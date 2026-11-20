@@ -15,6 +15,8 @@ describe('bundled query drift guard', () => {
     'go',
     'rust',
     'java',
+    'c',
+    'cpp',
   ])(
     '%s: bundled query matches the .scm source file byte-for-byte',
     (language) => {
