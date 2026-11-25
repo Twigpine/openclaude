@@ -1084,12 +1084,15 @@ async function* queryLoop(
       ? messageCountCompactionLimit.activeMessageLimit
       : 0
     if (canForceCompact) {
+      const nonVirtualMessageCount = messagesForQuery.filter(
+        message => message.isVirtual !== true,
+      ).length
       const messageCountTrigger = getMessageCountCompactionTrigger(
         messageCountCompactionLimit,
         isAutoCompactEnabled(),
       )
       if (
-        isAboveMaxActiveMessagesLimit(messagesForQuery.length, messageCountTrigger)
+        isAboveMaxActiveMessagesLimit(nonVirtualMessageCount, messageCountTrigger)
       ) {
         // The built-in hard cap is a safety net for token-light histories.
         // Keep it outside the configurable threshold's token-pressure gate.
@@ -1102,7 +1105,7 @@ async function* queryLoop(
             tracking?.forceReason === 'context-overflow'
               ? 'context-overflow'
               : 'message-count',
-          hardCapForced: hardCap > 0 && messagesForQuery.length > hardCap,
+          hardCapForced: hardCap > 0 && nonVirtualMessageCount > hardCap,
         }
       }
       if (consumeCompactionRequest()) {
