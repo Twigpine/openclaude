@@ -98,8 +98,8 @@ describe('FileReadTool.validateInput — vision gate (issue #1421)', () => {
 
     const result = await FileReadTool.validateInput(
       { file_path: 'fixture.png' },
-      createToolUseContext('mimo-v2.5', {
-        model: 'mimo-v2.5',
+      createToolUseContext('deepseek-v4-pro', {
+        model: 'deepseek-v4-pro',
         baseURL: 'https://opencode.ai/zen/go/v1',
         apiKey: 'test-key',
       }),
@@ -113,7 +113,7 @@ describe('FileReadTool.validateInput — vision gate (issue #1421)', () => {
 
     const result = await FileReadTool.validateInput(
       { file_path: 'fixture.png' },
-      createToolUseContext('mimo-v2.5'),
+      createToolUseContext('deepseek-v4-pro'),
     )
 
     expect(result).toMatchObject({ result: false, errorCode: 10 })
