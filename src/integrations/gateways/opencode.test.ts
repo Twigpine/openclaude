@@ -16,6 +16,7 @@ import {
   expectGatewayCatalog,
   type GatewayCatalogExpectations,
 } from '../../test/gatewayCatalogTestHelpers.js'
+import { mapOpenCodeGoModel } from './opencode-go.js'
 
 beforeEach(async () => {
   await acquireSharedMutationLock('integrations/gateways/opencode.test.ts')
@@ -59,7 +60,7 @@ describe('OpenCode gateway catalogs', () => {
       routeId: 'opencode-go',
       expected: {
         baseUrl: 'https://opencode.ai/zen/go/v1',
-        defaultModel: 'glm-5.1',
+        defaultModel: 'glm-5.3',
         category: 'aggregating',
         setup: {
           requiresAuth: true,
@@ -71,7 +72,9 @@ describe('OpenCode gateway catalogs', () => {
           vendorId: 'openai',
           apiKeyEnvVars: ['OPENCODE_API_KEY'],
         },
-        catalogSource: 'static',
+        catalogSource: 'hybrid',
+        discoveryRefreshMode: 'background-if-stale',
+        allowManualRefresh: true,
       } satisfies GatewayCatalogExpectations,
     },
   ])('$routeId catalog', ({ routeId, expected }) => {
@@ -246,11 +249,20 @@ describe('OpenCode model catalog', () => {
     const ids = models.map(m => m.id)
     const removedModelIds = [
       'opencode-go-minimax-m2.5',
+      'opencode-go-minimax-m2.7',
       'opencode-go-kimi-k2.5',
+      'opencode-go-kimi-k2.6',
       'opencode-go-glm-5',
+      'opencode-go-glm-5.1',
+      'opencode-go-glm-5.2',
       'opencode-go-qwen3.5-plus',
+      'opencode-go-qwen3.6-plus',
+      'opencode-go-qwen3.7-max',
       'opencode-go-mimo-v2-pro',
       'opencode-go-mimo-v2-omni',
+      'opencode-go-mimo-v2.5',
+      'opencode-go-mimo-v2.5-pro',
+      'opencode-go-deepseek-v4-flash',
       'opencode-go-hy3-preview',
     ]
     for (const id of removedModelIds) {
@@ -258,14 +270,48 @@ describe('OpenCode model catalog', () => {
     }
   })
 
+  test('go catalog includes the current free models', () => {
+    const models = getCatalogEntriesForRoute('opencode-go')
+    const ids = models.map(m => m.id)
+    for (const id of [
+      'opencode-go-beam-free',
+      'opencode-go-hy4-flash-free',
+      'opencode-go-iceman-contributor-free',
+      'opencode-go-hungerg-free',
+    ]) {
+      expect(ids).toContain(id)
+    }
+    for (const model of models.filter(m => m.id.endsWith('-free'))) {
+      expect(model.notes).toBe('Free')
+    }
+  })
+
+  test('go default model is part of the current catalog', () => {
+    const gateway = getGateway('opencode-go')
+    const ids = getCatalogEntriesForRoute('opencode-go').map(m => m.apiName)
+    expect(gateway!.defaultModel).toBeDefined()
+    expect(ids).toContain(gateway!.defaultModel ?? '')
+  })
+
+  test('go catalog uses live discovery alongside the offline floor', () => {
+    const gateway = getGateway('opencode-go')
+    expect(gateway!.catalog!.source).toBe('hybrid')
+    expect(gateway!.catalog!.discovery).toMatchObject({
+      kind: 'openai-compatible',
+      requiresAuth: false,
+    })
+    expect(typeof gateway!.catalog!.discovery!.mapModel).toBe('function')
+  })
+
   test('go Anthropic-format models use the messages endpoint with x-api-key auth', () => {
     const models = getCatalogEntriesForRoute('opencode-go')
     const messagesModelIds = [
       'opencode-go-minimax-m3',
-      'opencode-go-minimax-m2.7',
-      'opencode-go-qwen3.7-max',
+      'opencode-go-claude-haiku-5-5',
       'opencode-go-qwen3.7-plus',
-      'opencode-go-qwen3.6-plus',
+      'opencode-go-qwen3.8-max',
+      'opencode-go-qwen3.8-flash',
+      'opencode-go-qwen4-max',
     ]
     for (const id of messagesModelIds) {
       const model = models.find(m => m.id === id)
@@ -278,6 +324,125 @@ describe('OpenCode model catalog', () => {
         },
       })
     }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Live Model Mapping Tests
+// ---------------------------------------------------------------------------
+
+describe('OpenCode Go live model mapping', () => {
+  const baseRow = {
+    id: 'deepseek-v4.1-flash',
+    type: 'chat',
+    name: 'DeepSeek V4.1 Flash 1017',
+    api: { 'chat-completions': { base_url: 'https://opencode.ai/inference/go/openai/v1' } },
+    capabilities: {
+      tools: { supported: true },
+      reasoning: { supported: true, effort: ['low', 'high', 'max'] },
+      structured_output: true,
+    },
+    modalities: { input: ['text', 'image/png'], output: ['text'] },
+    limit: { context: 1_000_000, output: 384_000 },
+  }
+
+  test('maps chat-completions models with limits and capabilities', () => {
+    const entry = mapOpenCodeGoModel(baseRow)
+
+    expect(entry).toMatchObject({
+      id: 'opencode-go-deepseek-v4.1-flash',
+      apiName: 'deepseek-v4.1-flash',
+      label: 'DeepSeek V4.1 Flash 1017',
+      contextWindow: 1_000_000,
+      maxOutputTokens: 384_000,
+      capabilities: {
+        supportsVision: true,
+        supportsFunctionCalling: true,
+        supportsReasoning: true,
+        supportsJsonMode: true,
+      },
+    })
+    expect(entry?.transportOverrides).toBeUndefined()
+  })
+
+  test('maps messages models to the messages endpoint', () => {
+    const entry = mapOpenCodeGoModel({
+      ...baseRow,
+      id: 'claude-haiku-5-5',
+      name: 'Claude Haiku 5.5',
+      api: { messages: { base_url: 'https://opencode.ai/inference/go/anthropic/v1' } },
+    })
+
+    expect(entry?.transportOverrides?.openaiShim).toMatchObject({
+      endpointPath: '/messages',
+      defaultAuthHeader: { name: 'x-api-key', scheme: 'raw' },
+    })
+  })
+
+  test('applies the Z.A.I shim to GLM models', () => {
+    const entry = mapOpenCodeGoModel({
+      ...baseRow,
+      id: 'glm-5.3',
+      name: 'GLM-5.3',
+    })
+
+    expect(entry?.reasoning?.wireFormat).toBe('zai_compatible')
+    expect(entry?.reasoning?.levels).toEqual(['low', 'high', 'max'])
+    expect(entry?.transportOverrides?.openaiShim?.thinkingRequestFormat).toBe(
+      'zai-compatible',
+    )
+  })
+
+  test('prefers chat-completions when a model advertises multiple routes', () => {
+    const entry = mapOpenCodeGoModel({
+      ...baseRow,
+      id: 'multi-route-model',
+      api: { messages: {}, 'chat-completions': {} },
+    })
+
+    expect(entry?.apiName).toBe('multi-route-model')
+    expect(entry?.transportOverrides).toBeUndefined()
+  })
+
+  test('detects free tiers from zero-cost metadata without a suffix', () => {
+    const entry = mapOpenCodeGoModel({
+      ...baseRow,
+      id: 'zero-cost-model',
+      name: 'Zero Cost Model',
+      cost: { text: { input: { price: 0 }, output: { price: 0 } } },
+    })
+
+    expect(entry?.notes).toBe('Free')
+  })
+
+  test('marks free models', () => {
+    const entry = mapOpenCodeGoModel({
+      ...baseRow,
+      id: 'hy4-flash-free',
+      name: 'Hy4 flash Free',
+    })
+
+    expect(entry?.notes).toBe('Free')
+  })
+
+  test.each([
+    ['responses models', { ...baseRow, id: 'gpt-6-luna', api: { responses: {} } }],
+    ['generate-content models', {
+      ...baseRow,
+      id: 'gemini-4-argon',
+      api: { 'generate-content': {}, interactions: {} },
+    }],
+    ['decision models', { ...baseRow, id: 'jev-1.14', type: 'decision', api: { systemone: {} } }],
+    ['embedding models', {
+      ...baseRow,
+      id: 'text-embedding-3-small',
+      type: 'embedding',
+      api: { embeddings: {} },
+    }],
+    ['rows without an id', { ...baseRow, id: undefined }],
+    ['non-record rows', null],
+  ])('drops %s', (_label, row) => {
+    expect(mapOpenCodeGoModel(row)).toBeNull()
   })
 })
 
@@ -415,8 +580,8 @@ describe('OpenCode edge cases', () => {
 
     expect(models.get('opencode-qwen3.6-plus')?.contextWindow).toBe(262_144)
     expect(models.get('opencode-deepseek-v4-pro')?.maxOutputTokens).toBe(384_000)
-    expect(models.get('opencode-go-minimax-m2.7')?.maxOutputTokens).toBe(131_072)
-    expect(models.get('opencode-go-mimo-v2.5')?.contextWindow).toBe(1_000_000)
+    expect(models.get('opencode-go-minimax-m3')?.maxOutputTokens).toBe(131_072)
+    expect(models.get('opencode-go-mimo-v2.6-pro')?.contextWindow).toBe(1_048_576)
   })
 
   test('zen gateway validation message mentions OPENCODE_API_KEY', () => {

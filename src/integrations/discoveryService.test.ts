@@ -710,6 +710,86 @@ describe('discoverModelsForRoute', () => {
     expect(result?.models.some(m => m.apiName === 'custom-og/mimo-v3')).toBe(true)
   })
 
+  test('opencode-go discovery maps supported routes and drops unsupported ones', async () => {
+    const { discoverModelsForRoute } = await loadDiscoveryServiceModule()
+
+    let capturedUrl: string | undefined
+    setMockFetch(mock((input) => {
+      capturedUrl =
+        typeof input === 'string'
+          ? input
+          : input instanceof URL
+            ? input.toString()
+            : input.url
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            object: 'list',
+            data: [
+              {
+                id: 'glm-5.3',
+                type: 'chat',
+                name: 'GLM-5.3',
+                api: { 'chat-completions': {} },
+                limit: { context: 1_000_000, output: 131_072 },
+              },
+              {
+                id: 'new-chat-model',
+                type: 'chat',
+                name: 'New Chat Model',
+                api: { 'chat-completions': {} },
+                limit: { context: 500_000, output: 64_000 },
+              },
+              {
+                id: 'new-messages-model',
+                type: 'chat',
+                name: 'New Messages Model',
+                api: { messages: {} },
+                limit: { context: 200_000, output: 32_000 },
+              },
+              {
+                id: 'new-responses-model',
+                type: 'chat',
+                name: 'New Responses Model',
+                api: { responses: {} },
+              },
+              {
+                id: 'new-embedding',
+                type: 'embedding',
+                name: 'New Embedding',
+                api: { embeddings: {} },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+    }) as unknown as typeof globalThis.fetch)
+
+    const result = await discoverModelsForRoute('opencode-go', {
+      forceRefresh: true,
+    })
+
+    expect(capturedUrl).toBe('https://opencode.ai/zen/go/v1/models')
+    expect(result?.source).toBe('network')
+    // glm-5.3 dedupes onto the static floor; the two new supported models add.
+    expect(result?.discoveredModelCount).toBe(3)
+
+    const apiNames = result?.models.map(model => model.apiName) ?? []
+    expect(apiNames).toContain('new-chat-model')
+    expect(apiNames).toContain('new-messages-model')
+    expect(apiNames).not.toContain('new-responses-model')
+    expect(apiNames).not.toContain('new-embedding')
+
+    const messagesEntry = result?.models.find(
+      model => model.apiName === 'new-messages-model',
+    )
+    expect(messagesEntry?.transportOverrides?.openaiShim).toMatchObject({
+      endpointPath: '/messages',
+      defaultAuthHeader: { name: 'x-api-key', scheme: 'raw' },
+    })
+  })
+
   test('opengateway hybrid discovery shows active live models and drops retired ones', async () => {
     const { discoverModelsForRoute } = await loadDiscoveryServiceModule()
 

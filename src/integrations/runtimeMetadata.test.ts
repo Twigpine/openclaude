@@ -980,18 +980,93 @@ describe('resolveOpenAIShimRuntimeContext - GLM catalog-aware gating', () => {
 
   it('applies the full Z.A.I GLM shim to opencode-go GLM via catalog overrides', () => {
     const result = resolveOpenAIShimRuntimeContext({
-      model: 'glm-5.1',
+      model: 'glm-5.3',
       baseUrl: 'https://opencode.ai/zen/go/v1',
       processEnv: {},
     })
 
     expect(result.routeId).toBe('opencode-go')
-    expect(result.catalogEntry?.apiName).toBe('glm-5.1')
+    expect(result.catalogEntry?.apiName).toBe('glm-5.3')
     expect(result.openaiShimConfig.preserveReasoningContent).toBe(true)
     expect(result.openaiShimConfig.requireReasoningContentOnAssistantMessages).toBe(true)
     expect(result.openaiShimConfig.thinkingRequestFormat).toBe('zai-compatible')
     expect(result.openaiShimConfig.maxTokensField).toBe('max_tokens')
     expect(result.openaiShimConfig.removeBodyFields).toEqual(['store'])
+  })
+
+  it('uses discovered transport overrides for opencode-go models outside the static catalog', async () => {
+    await withTempConfigDir(async () => {
+      const baseUrl = 'https://opencode.ai/zen/go/v1'
+      await setCachedModels(getDiscoveryCacheKey('opencode-go', { baseUrl }), {
+        models: [
+          {
+            id: 'opencode-go-new-messages',
+            apiName: 'new-messages-model',
+            label: 'New Messages Model',
+            transportOverrides: {
+              openaiShim: {
+                endpointPath: '/messages',
+                defaultAuthHeader: { name: 'x-api-key', scheme: 'raw' },
+              },
+            },
+          },
+          {
+            id: 'opencode-go-glm-9.9',
+            apiName: 'glm-9.9',
+            label: 'GLM 9.9',
+            transportOverrides: {
+              openaiShim: { thinkingRequestFormat: 'zai-compatible' },
+            },
+          },
+        ],
+      })
+
+      const messages = resolveOpenAIShimRuntimeContext({
+        model: 'new-messages-model',
+        baseUrl,
+        processEnv: {},
+      })
+      expect(messages.routeId).toBe('opencode-go')
+      expect(messages.catalogEntry?.apiName).toBe('new-messages-model')
+      expect(messages.openaiShimConfig.endpointPath).toBe('/messages')
+      expect(messages.openaiShimConfig.defaultAuthHeader).toEqual({
+        name: 'x-api-key',
+        scheme: 'raw',
+      })
+
+      const glm = resolveOpenAIShimRuntimeContext({
+        model: 'glm-9.9',
+        baseUrl,
+        processEnv: {},
+      })
+      expect(glm.catalogEntry?.apiName).toBe('glm-9.9')
+      expect(glm.openaiShimConfig.thinkingRequestFormat).toBe('zai-compatible')
+    })
+  })
+
+  it('keeps the inferred GLM shim when another hybrid route discovers the model', async () => {
+    await withTempConfigDir(async () => {
+      const baseUrl = 'https://openrouter.ai/api/v1'
+      await setCachedModels(getDiscoveryCacheKey('openrouter', { baseUrl }), {
+        models: [
+          {
+            id: 'zhipuai/glm-5.3',
+            apiName: 'zhipuai/glm-5.3',
+            label: 'GLM 5.3',
+          },
+        ],
+      })
+
+      const result = resolveOpenAIShimRuntimeContext({
+        model: 'zhipuai/glm-5.3',
+        baseUrl,
+        processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      })
+      expect(result.routeId).toBe('openrouter')
+      expect(result.catalogEntry?.apiName).toBe('zhipuai/glm-5.3')
+      expect(result.openaiShimConfig.thinkingRequestFormat).toBe('zai-compatible')
+      expect(result.openaiShimConfig.enableToolStreaming).toBe(false)
+    })
   })
 
   it('applies the full Z.A.I GLM shim to opencode (Zen) GLM via catalog overrides', () => {
