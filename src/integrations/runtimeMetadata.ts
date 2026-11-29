@@ -330,7 +330,9 @@ export function resolveOpenAIShimRuntimeContext(options?: {
   const catalogEntry =
     staticEntry ??
     (descriptor && routeId
-      ? findCachedCatalogEntryForApiName(routeId, options?.model, runtimeEnv)
+      ? findCachedCatalogEntryForApiName(routeId, options?.model, runtimeEnv, {
+          includeStale: true,
+        })
       : null)
   const inferredConfig =
     options?.treatAsLocal === true
@@ -470,6 +472,7 @@ function findCachedCatalogEntryForApiName(
   routeId: string | null,
   modelApiName: string | undefined,
   runtimeEnv: NodeJS.ProcessEnv,
+  options?: { includeStale?: boolean },
 ): ModelCatalogEntry | null {
   const normalizedModel = normalizeModelApiName(modelApiName)
   if (!routeId || routeId === 'anthropic' || !normalizedModel) {
@@ -501,7 +504,9 @@ function findCachedCatalogEntryForApiName(
     cacheKey: cacheIdentity,
     headers: parseCustomHeadersEnv(runtimeEnv.ANTHROPIC_CUSTOM_HEADERS),
   })
-  const cached = getCachedModelsSync(cacheKey, getDiscoveryCacheTtlMs(routeId))
+  const cached = getCachedModelsSync(cacheKey, getDiscoveryCacheTtlMs(routeId), {
+    includeStale: options?.includeStale === true,
+  })
 
   return (
     cached?.models.find(entry =>

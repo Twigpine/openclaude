@@ -98,8 +98,8 @@ describe('FileReadTool.validateInput — vision gate (issue #1421)', () => {
 
     const result = await FileReadTool.validateInput(
       { file_path: 'fixture.png' },
-      createToolUseContext('deepseek-v4-pro', {
-        model: 'deepseek-v4-pro',
+      createToolUseContext('glm-5.3', {
+        model: 'glm-5.3',
         baseURL: 'https://opencode.ai/zen/go/v1',
         apiKey: 'test-key',
       }),
@@ -113,7 +113,7 @@ describe('FileReadTool.validateInput — vision gate (issue #1421)', () => {
 
     const result = await FileReadTool.validateInput(
       { file_path: 'fixture.png' },
-      createToolUseContext('deepseek-v4-pro'),
+      createToolUseContext('glm-5.3'),
     )
 
     expect(result).toMatchObject({ result: false, errorCode: 10 })

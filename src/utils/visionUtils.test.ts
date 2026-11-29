@@ -145,6 +145,11 @@ describe('isVisionSupported', () => {
 
   test('reads current OpenCode Go multimodal models as vision-capable', () => {
     for (const model of ['minimax-m3', 'qwen3.7-plus', 'kimi-k2.7-code']) {
+      const descriptor = findModelDescriptorForApiNameWithRoute(
+        model,
+        'opencode-go',
+      )
+      expect(descriptor?.capabilities?.supportsVision).toBe(true)
       expect(
         isVisionSupported(model, {
           baseUrl: 'https://opencode.ai/zen/go/v1',

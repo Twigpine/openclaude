@@ -1044,6 +1044,49 @@ describe('resolveOpenAIShimRuntimeContext - GLM catalog-aware gating', () => {
     })
   })
 
+  it('keeps stale discovered transport metadata for still-selectable models', async () => {
+    await withTempConfigDir(async () => {
+      const baseUrl = 'https://opencode.ai/zen/go/v1'
+      await setCachedModels(getDiscoveryCacheKey('opencode-go', { baseUrl }), {
+        models: [
+          {
+            id: 'opencode-go-stale-messages',
+            apiName: 'stale-messages-model',
+            label: 'Stale Messages Model',
+            contextWindow: 777_777,
+            transportOverrides: {
+              openaiShim: {
+                endpointPath: '/messages',
+                defaultAuthHeader: { name: 'x-api-key', scheme: 'raw' },
+              },
+            },
+          },
+        ],
+        updatedAt: Date.now() - 2 * 60 * 60 * 1000,
+      })
+
+      const shim = resolveOpenAIShimRuntimeContext({
+        model: 'stale-messages-model',
+        baseUrl,
+        processEnv: {},
+      })
+      expect(shim.catalogEntry?.apiName).toBe('stale-messages-model')
+      expect(shim.openaiShimConfig.endpointPath).toBe('/messages')
+      expect(shim.openaiShimConfig.defaultAuthHeader).toEqual({
+        name: 'x-api-key',
+        scheme: 'raw',
+      })
+
+      // Limit resolution still uses the fresh cache and must ignore the same
+      // stale row's context window.
+      const limits = resolveModelRuntimeLimits({
+        model: 'stale-messages-model',
+        processEnv: { OPENAI_BASE_URL: baseUrl },
+      })
+      expect(limits.contextWindow).not.toBe(777_777)
+    })
+  })
+
   it('keeps the inferred GLM shim when another hybrid route discovers the model', async () => {
     await withTempConfigDir(async () => {
       const baseUrl = 'https://openrouter.ai/api/v1'
