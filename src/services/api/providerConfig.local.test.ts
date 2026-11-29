@@ -116,7 +116,7 @@ test('keeps codex alias models on chat completions for local openai-compatible p
   )).toBe(true)
 })
 
-test('normalizes legacy Twigpine Opengateway provider-prefixed base URLs to the smart route', () => {
+test('normalizes legacy Twigpine OpenGateway provider-prefixed base URLs to the smart route', () => {
   process.env.CLAUDE_CODE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://opengateway.gitlawb.com/v1/xiaomi-mimo'
   process.env.OPENAI_MODEL = 'zai-org/GLM-5.1-FP8'
@@ -129,6 +129,19 @@ test('normalizes legacy Twigpine Opengateway provider-prefixed base URLs to the 
   })
 })
 
+test('normalizes provider-prefixed base URLs on api.twigpine.com to the smart route', () => {
+  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENAI_BASE_URL = 'https://api.twigpine.com/v1/gmi-cloud'
+  process.env.OPENAI_MODEL = 'mimo-v2.6-pro'
+
+  expect(resolveProviderRequest()).toMatchObject({
+    transport: 'chat_completions',
+    requestedModel: 'mimo-v2.6-pro',
+    resolvedModel: 'mimo-v2.6-pro',
+    baseUrl: 'https://api.twigpine.com/v1',
+  })
+})
+
 test('partitions local openai-compatible model cache scope by credentials and headers', () => {
   process.env.CLAUDE_CODE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'http://localhost:1234/v1'
@@ -137,6 +150,8 @@ test('partitions local openai-compatible model cache scope by credentials and he
   process.env.ANTHROPIC_CUSTOM_HEADERS = 'X-Route: first'
 
   const firstScope = getAdditionalModelOptionsCacheScope()
+  expect(getAdditionalModelOptionsCacheScope()).toBe(firstScope)
+  expect(firstScope).not.toContain('first-key')
 
   process.env.OPENAI_API_KEY = 'second-key'
   const secondScope = getAdditionalModelOptionsCacheScope()
@@ -144,6 +159,8 @@ test('partitions local openai-compatible model cache scope by credentials and he
   process.env.OPENAI_API_KEY = 'first-key'
   process.env.ANTHROPIC_CUSTOM_HEADERS = 'X-Route: second'
   const thirdScope = getAdditionalModelOptionsCacheScope()
+  process.env.ANTHROPIC_CUSTOM_HEADERS = 'X-Route: first'
+  expect(getAdditionalModelOptionsCacheScope()).toBe(firstScope)
 
   delete process.env.OPENAI_API_KEY
   process.env.ANTHROPIC_CUSTOM_HEADERS = 'X-Route: first'

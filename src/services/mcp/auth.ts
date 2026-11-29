@@ -44,6 +44,7 @@ import { jsonParse, jsonStringify } from '../../utils/slowOperations.js'
 import { jsonRedactor } from '../../utils/redaction.js'
 import { logEvent } from '../analytics/index.js'
 import type { AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS } from '../analytics/metadata.js'
+import { type CredentialScope, resumeIn } from './credentialScope.js'
 import { buildRedirectUri, findAvailablePort } from './oauthPort.js'
 import type { McpHTTPServerConfig, McpSSEServerConfig } from './types.js'
 import { getLoggingSafeMcpBaseUrl } from './utils.js'
@@ -262,8 +263,13 @@ export async function normalizeOAuthErrorBody(
 
 /**
  * Creates a fetch function with a fresh 30-second timeout for each OAuth request.
- * Used by ClaudeAuthProvider for metadata discovery and token refresh.
+ * Used by ClaudeAuthProvider for metadata discovery and token refresh, and by
+ * performMCPOAuthFlow for its whole sign-in.
  * Prevents stale timeout signals from affecting auth operations.
+ *
+ * The timeout and the caller's signal cover the response body too: it is read
+ * here, before cleanup, and handed back buffered. Returned after the headers
+ * alone, a body the server never finishes would outlive both.
  */
 function createAuthFetch(abortSignal?: AbortSignal): FetchLike {
   return async (url: string | URL, init?: RequestInit) => {
@@ -278,7 +284,9 @@ function createAuthFetch(abortSignal?: AbortSignal): FetchLike {
     try {
       // eslint-disable-next-line eslint-plugin-n/no-unsupported-features/node-builtins
       const response = await fetch(url, { ...init, signal })
-      return isPost ? await normalizeOAuthErrorBody(response) : response
+      // eslint-disable-next-line eslint-plugin-n/no-unsupported-features/node-builtins
+      const whole = new Response(response.body && (await response.arrayBuffer()), response)
+      return isPost ? await normalizeOAuthErrorBody(whole) : whole
     } finally {
       cleanup()
     }
@@ -717,62 +725,76 @@ async function performMCPXaaAuth(
   onAuthorizationUrl: (url: string) => void,
   abortSignal?: AbortSignal,
   skipBrowserOpen?: boolean,
+  credentialScope?: CredentialScope,
 ): Promise<void> {
   if (!serverConfig.oauth?.xaa) {
     throw new Error('XAA: oauth.xaa must be set') // guarded by caller
   }
 
-  // IdP config comes from user-level settings, not per-server.
-  const idp = getXaaIdpSettings()
-  if (!idp) {
-    throw new Error(
-      "XAA: no IdP connection configured. Run 'claude mcp xaa setup --issuer <url> --client-id <id> --client-secret' to configure.",
-    )
-  }
+  // The initial credential reads belong to the namespace the flow began
+  // in, like the exchange and the token save below: another turn may have
+  // applied its own environment while setup was pending, and reads outside
+  // the scope would look the client secret up in that namespace instead
+  // of this flow's. The browser wait stays outside the scope — only these
+  // reads enter it.
+  const { idp, clientId, clientSecret, idpClientSecret, idTokenCacheHit } =
+    await resumeIn(credentialScope, async () => {
+      // IdP config comes from user-level settings, not per-server.
+      const settings = getXaaIdpSettings()
+      if (!settings) {
+        throw new Error(
+          "XAA: no IdP connection configured. Run 'claude mcp xaa setup --issuer <url> --client-id <id> --client-secret' to configure.",
+        )
+      }
 
-  const clientId = serverConfig.oauth?.clientId
-  if (!clientId) {
-    throw new Error(
-      `XAA: server '${serverName}' needs an AS client_id. Re-add with --client-id.`,
-    )
-  }
+      const configuredClientId = serverConfig.oauth?.clientId
+      if (!configuredClientId) {
+        throw new Error(
+          `XAA: server '${serverName}' needs an AS client_id. Re-add with --client-id.`,
+        )
+      }
 
-  const clientConfig = getMcpClientConfig(serverName, serverConfig)
-  const clientSecret = clientConfig?.clientSecret
-  if (!clientSecret) {
-    // Diagnostic context for serverKey mismatch debugging. Only computed
-    // on the error path so there's no perf cost on success.
-    const wantedKey = getServerKey(serverName, serverConfig)
-    const haveKeys = Object.keys(
-      getSecureStorage().read()?.mcpOAuthClientConfig ?? {},
-    )
-    const headersForLogging = JSON.parse(
-      JSON.stringify(serverConfig.headers ?? {}, jsonRedactor),
-    )
-    logMCPDebug(
-      serverName,
-      `XAA: secret lookup miss. wanted=${wantedKey} have=[${haveKeys.join(', ')}] configHeaders=${jsonStringify(headersForLogging)}`,
-    )
-    throw new Error(
-      `XAA: AS client secret not found for '${serverName}'. Re-add with --client-secret.`,
-    )
-  }
+      const clientConfig = getMcpClientConfig(serverName, serverConfig)
+      const secret = clientConfig?.clientSecret
+      if (!secret) {
+        // Diagnostic context for serverKey mismatch debugging. Only computed
+        // on the error path so there's no perf cost on success.
+        const wantedKey = getServerKey(serverName, serverConfig)
+        const haveKeys = Object.keys(
+          getSecureStorage().read()?.mcpOAuthClientConfig ?? {},
+        )
+        const headersForLogging = JSON.parse(
+          JSON.stringify(serverConfig.headers ?? {}, jsonRedactor),
+        )
+        logMCPDebug(
+          serverName,
+          `XAA: secret lookup miss. wanted=${wantedKey} have=[${haveKeys.join(', ')}] configHeaders=${jsonStringify(headersForLogging)}`,
+        )
+        throw new Error(
+          `XAA: AS client secret not found for '${serverName}'. Re-add with --client-secret.`,
+        )
+      }
+
+      // IdP client secret lives in a separate keychain slot (keyed by IdP issuer),
+      // NOT the AS secret — different trust domain. Optional: if absent, PKCE-only.
+      // Peek the cache first so we can report idTokenCacheHit in analytics before
+      // acquireIdpIdToken potentially writes a fresh one.
+      return {
+        idp: settings,
+        clientId: configuredClientId,
+        clientSecret: secret,
+        idpClientSecret: getIdpClientSecret(settings.issuer),
+        idTokenCacheHit: getCachedIdpIdToken(settings.issuer) !== undefined,
+      }
+    })
 
   logMCPDebug(serverName, 'XAA: starting cross-app access flow')
-
-  // IdP client secret lives in a separate keychain slot (keyed by IdP issuer),
-  // NOT the AS secret — different trust domain. Optional: if absent, PKCE-only.
-  const idpClientSecret = getIdpClientSecret(idp.issuer)
-
-  // Acquire id_token (cached or via one OIDC browser pop at the IdP).
-  // Peek the cache first so we can report idTokenCacheHit in analytics before
-  // acquireIdpIdToken potentially writes a fresh one.
-  const idTokenCacheHit = getCachedIdpIdToken(idp.issuer) !== undefined
 
   let failureStage: XaaFailureStage = 'idp_login'
   try {
     let idToken
     try {
+      // Acquire id_token (cached or via one OIDC browser pop at the IdP).
       idToken = await acquireIdpIdToken({
         idpIssuer: idp.issuer,
         idpClientId: idp.clientId,
@@ -781,15 +803,34 @@ async function performMCPXaaAuth(
         onAuthorizationUrl,
         skipBrowserOpen,
         abortSignal,
+        credentialScope,
       })
     } catch (e) {
       if (abortSignal?.aborted) throw new AuthenticationCancelledError()
       throw e
     }
 
-    // Discover the IdP's token endpoint for the RFC 8693 exchange.
+    // A login in the browser hands its caller the URL and leaves it, and the
+    // turn that started the flow may have ended while the user was there.
+    // What is written from here on is written where the flow began (see
+    // CredentialScope) — including the silent case: a cached id_token still
+    // awaits network I/O, during which another session's turn may apply its
+    // own environment, so its writes belong to the captured scope too, not
+    // to whatever the process has by then. The browser wait itself stays
+    // outside the scope: the mutex is held only for these operations.
+    const resumeScope = credentialScope
+
+    // Discover the IdP's token endpoint for the RFC 8693 exchange. Under the
+    // flow's signal, like the login's discovery and the exchange: a cancel
+    // ends the request rather than leaving it to its own timeout.
     failureStage = 'discovery'
-    const oidc = await discoverOidc(idp.issuer)
+    let oidc
+    try {
+      oidc = await discoverOidc(idp.issuer, abortSignal)
+    } catch (e) {
+      if (abortSignal?.aborted) throw new AuthenticationCancelledError()
+      throw e
+    }
 
     // Run the exchange. performCrossAppAccess throws XaaTokenExchangeError
     // for the IdP leg and "jwt-bearer grant failed" for the AS leg.
@@ -818,7 +859,10 @@ async function performMCPXaaAuth(
       // → clear; 5xx IdP outage → preserve) rather than substring matching.
       if (e instanceof XaaTokenExchangeError) {
         if (e.shouldClearIdToken) {
-          clearIdpIdToken(idp.issuer)
+          await resumeIn(resumeScope, async () => {
+            if (abortSignal?.aborted) throw new AuthenticationCancelledError()
+            clearIdpIdToken(idp.issuer)
+          })
           logMCPDebug(
             serverName,
             'XAA: cleared cached id_token after token-exchange failure',
@@ -838,36 +882,45 @@ async function performMCPXaaAuth(
       throw e
     }
 
+    // A cancelled flow writes nothing, as in the consent flow. Its requests
+    // end on cancel, but one that ran to completion regardless — or a cancel
+    // landing just after — still returns tokens here.
+    if (abortSignal?.aborted) throw new AuthenticationCancelledError()
+
     // Save tokens via the same storage path as normal OAuth. We write directly
     // (instead of ClaudeAuthProvider.saveTokens) to avoid instantiating the
     // whole provider just to write the same keys.
-    const storage = getSecureStorage()
-    const existingData = storage.read() || {}
-    const serverKey = getServerKey(serverName, serverConfig)
-    const prev = existingData.mcpOAuth?.[serverKey]
-    storage.update({
-      ...existingData,
-      mcpOAuth: {
-        ...existingData.mcpOAuth,
-        [serverKey]: {
-          ...prev,
-          serverName,
-          serverUrl: serverConfig.url,
-          accessToken: tokens.access_token,
-          // AS may omit refresh_token on jwt-bearer — preserve any existing one
-          refreshToken: tokens.refresh_token ?? prev?.refreshToken,
-          expiresAt: Date.now() + (tokens.expires_in || 3600) * 1000,
-          scope: tokens.scope,
-          clientId,
-          clientSecret,
-          // Persist the AS URL so _doRefresh and revokeServerTokens can locate
-          // the token/revocation endpoints when MCP URL ≠ AS URL (the common
-          // XAA topology).
-          discoveryState: {
-            authorizationServerUrl: tokens.authorizationServerUrl,
+    await resumeIn(resumeScope, async () => {
+      // Acquiring the credential scope may have waited behind another turn.
+      if (abortSignal?.aborted) throw new AuthenticationCancelledError()
+      const storage = getSecureStorage()
+      const existingData = storage.read() || {}
+      const serverKey = getServerKey(serverName, serverConfig)
+      const prev = existingData.mcpOAuth?.[serverKey]
+      storage.update({
+        ...existingData,
+        mcpOAuth: {
+          ...existingData.mcpOAuth,
+          [serverKey]: {
+            ...prev,
+            serverName,
+            serverUrl: serverConfig.url,
+            accessToken: tokens.access_token,
+            // AS may omit refresh_token on jwt-bearer — preserve any existing one
+            refreshToken: tokens.refresh_token ?? prev?.refreshToken,
+            expiresAt: Date.now() + (tokens.expires_in || 3600) * 1000,
+            scope: tokens.scope,
+            clientId,
+            clientSecret,
+            // Persist the AS URL so _doRefresh and revokeServerTokens can locate
+            // the token/revocation endpoints when MCP URL ≠ AS URL (the common
+            // XAA topology).
+            discoveryState: {
+              authorizationServerUrl: tokens.authorizationServerUrl,
+            },
           },
         },
-      },
+      })
     })
 
     logMCPDebug(serverName, 'XAA: tokens saved')
@@ -900,6 +953,12 @@ export async function performMCPOAuthFlow(
   options?: {
     skipBrowserOpen?: boolean
     onWaitingForCallback?: (submit: (callbackUrl: string) => void) => void
+    /**
+     * Where the flow finishes once the user is back from the browser, for a
+     * caller whose environment will not be the same by then. See
+     * `CredentialScope`.
+     */
+    credentialScope?: CredentialScope
   },
 ): Promise<void> {
   // XAA (SEP-990): if configured, bypass the per-server consent dance.
@@ -917,7 +976,15 @@ export async function performMCPOAuthFlow(
   // Servers with `oauth.xaa` but CLAUDE_CODE_ENABLE_XAA unset hard-fail with
   // actionable copy rather than silently degrade to consent.
   if (serverConfig.oauth?.xaa) {
-    if (!isXaaEnabled()) {
+    // The enablement flag is part of the captured namespace, not the
+    // ambient environment: another session's turn may have applied its
+    // own flag while this flow waited (on init, or in the browser), so
+    // read it inside the scope the flow's reads and writes already use.
+    // A caller with no scope (print mode / CLI) reads it as it stands.
+    const xaaEnabled = options?.credentialScope
+      ? await resumeIn(options.credentialScope, async () => isXaaEnabled())
+      : isXaaEnabled()
+    if (!xaaEnabled) {
       throw new Error(
         `XAA is not enabled (set CLAUDE_CODE_ENABLE_XAA=1). Remove 'oauth.xaa' from server '${serverName}' to use the standard consent flow.`,
       )
@@ -944,24 +1011,47 @@ export async function performMCPOAuthFlow(
       onAuthorizationUrl,
       abortSignal,
       options?.skipBrowserOpen,
+      options?.credentialScope,
     )
     return
   }
 
+  // A flow cancelled before it starts writes nothing, like one cancelled
+  // later (see ClaudeAuthProvider): clearing below would discard a sign-in
+  // that is still good for an attempt that will never replace it.
+  if (abortSignal?.aborted) throw new AuthenticationCancelledError()
+
   // Check for cached step-up scope and resource metadata URL before clearing
   // tokens. The transport-attached auth provider persists scope when it receives
   // a step-up 401, so we can use it here instead of making an extra probe request.
-  const storage = getSecureStorage()
-  const serverKey = getServerKey(serverName, serverConfig)
-  const cachedEntry = storage.read()?.mcpOAuth?.[serverKey]
-  const cachedStepUpScope = cachedEntry?.stepUpScope
-  const cachedResourceMetadataUrl =
-    cachedEntry?.discoveryState?.resourceMetadataUrl
-
-  // Clear any existing stored credentials to ensure fresh client registration.
-  // Note: this deletes the entire entry (including discoveryState/stepUpScope),
-  // but we already read the cached values above.
-  clearServerTokensFromSecureStorage(serverName, serverConfig)
+  //
+  // Read and clear in the namespace the flow began in: the caller may have
+  // started this flow in one session's environment and another session's
+  // turn may have applied its own by now — a clear in that namespace would
+  // delete that session's saved credentials for this server, and the
+  // registration below would land there too. The browser wait is outside
+  // this scope: the mutex is held only for these operations.
+  const { cachedStepUpScope, cachedResourceMetadataUrl } = await resumeIn(
+    options?.credentialScope,
+    async () => {
+      // Acquiring the credential scope may have waited behind another
+      // turn. A cancel that landed while waiting must not clear the
+      // stored entry — it may be a newer flow's by now.
+      if (abortSignal?.aborted) throw new AuthenticationCancelledError()
+      const storage = getSecureStorage()
+      const serverKey = getServerKey(serverName, serverConfig)
+      const cachedEntry = storage.read()?.mcpOAuth?.[serverKey]
+      // Clear any existing stored credentials to ensure fresh client
+      // registration. Note: this deletes the entire entry (including
+      // discoveryState/stepUpScope), but we already read the cached values
+      // above.
+      clearServerTokensFromSecureStorage(serverName, serverConfig)
+      return {
+        cachedStepUpScope: cachedEntry?.stepUpScope,
+        cachedResourceMetadataUrl: cachedEntry?.discoveryState?.resourceMetadataUrl,
+      }
+    },
+  )
 
   // Use cached step-up scope and resource metadata URL if available.
   // The transport-attached auth provider caches these when it receives a
@@ -1020,7 +1110,12 @@ export async function performMCPOAuthFlow(
       true,
       onAuthorizationUrl,
       options?.skipBrowserOpen,
+      abortSignal,
     )
+    // The flow's requests — metadata, discovery, registration, the code
+    // exchange — run under its signal and a timeout, so cancelling the flow
+    // ends them instead of leaving it waiting on a server that never answers.
+    const authFetch = createAuthFetch(abortSignal)
 
     // Fetch and store OAuth metadata for scope information
     try {
@@ -1028,7 +1123,7 @@ export async function performMCPOAuthFlow(
         serverName,
         serverConfig.url,
         serverConfig.oauth?.authServerMetadataUrl,
-        undefined,
+        authFetch,
         wwwAuthParams.resourceMetadataUrl,
       )
       if (metadata) {
@@ -1220,11 +1315,17 @@ export async function performMCPOAuthFlow(
 
           // First call to start the auth flow - should redirect
           // Pass the scope and resource_metadata from WWW-Authenticate header if available
-          const result = await sdkAuth(provider, {
-            serverUrl: serverConfig.url,
-            scope: wwwAuthParams.scope,
-            resourceMetadataUrl: wwwAuthParams.resourceMetadataUrl,
-          })
+          // Discovery and dynamic client registration read and write the
+          // stored client in the namespace the flow began in, as the clear
+          // above does; the browser wait that follows is outside the scope.
+          const result = await resumeIn(options?.credentialScope, async () =>
+            sdkAuth(provider, {
+              serverUrl: serverConfig.url,
+              scope: wwwAuthParams.scope,
+              resourceMetadataUrl: wwwAuthParams.resourceMetadataUrl,
+              fetchFn: authFetch,
+            }),
+          )
           logMCPDebug(serverName, `Initial auth result: ${result}`)
 
           if (result !== 'REDIRECT') {
@@ -1260,47 +1361,58 @@ export async function performMCPOAuthFlow(
 
     authorizationCodeObtained = true
 
-    // Now complete the auth flow with the received code
-    logMCPDebug(serverName, `Completing auth flow with authorization code`)
-    const result = await sdkAuth(provider, {
-      serverUrl: serverConfig.url,
-      authorizationCode,
-      resourceMetadataUrl: wwwAuthParams.resourceMetadataUrl,
-    })
+    // The user is back from the browser, and the turn that started the flow
+    // may have ended while they were there: the exchange reads the client
+    // registered above and stores its tokens where the flow began (see
+    // CredentialScope).
+    await resumeIn(options?.credentialScope, async () => {
+      // A cancel that landed while the user was away, or while this waited
+      // its turn, ends the flow before it touches the entry.
+      if (abortSignal?.aborted) throw new AuthenticationCancelledError()
 
-    logMCPDebug(serverName, `Auth result: ${result}`)
+      // Now complete the auth flow with the received code
+      logMCPDebug(serverName, `Completing auth flow with authorization code`)
+      const result = await sdkAuth(provider, {
+        serverUrl: serverConfig.url,
+        authorizationCode,
+        resourceMetadataUrl: wwwAuthParams.resourceMetadataUrl,
+        fetchFn: authFetch,
+      })
 
-    if (result === 'AUTHORIZED') {
-      // Debug: Check if tokens were properly saved
-      const savedTokens = await provider.tokens()
-      logMCPDebug(
-        serverName,
-        `Tokens after auth: ${savedTokens ? 'Present' : 'Missing'}`,
-      )
-      if (savedTokens) {
+      logMCPDebug(serverName, `Auth result: ${result}`)
+
+      if (result === 'AUTHORIZED') {
+        // Debug: Check if tokens were properly saved
+        const savedTokens = await provider.tokens()
         logMCPDebug(
           serverName,
-          `Token access_token length: ${savedTokens.access_token?.length}`,
+          `Tokens after auth: ${savedTokens ? 'Present' : 'Missing'}`,
         )
-        logMCPDebug(serverName, `Token expires_in: ${savedTokens.expires_in}`)
-      }
+        if (savedTokens) {
+          logMCPDebug(
+            serverName,
+            `Token access_token length: ${savedTokens.access_token?.length}`,
+          )
+          logMCPDebug(serverName, `Token expires_in: ${savedTokens.expires_in}`)
+        }
 
-      logEvent('tengu_mcp_oauth_flow_success', {
-        flowAttemptId:
-          flowAttemptId as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-        transportType:
-          serverConfig.type as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-        ...(getLoggingSafeMcpBaseUrl(serverConfig)
-          ? {
-              mcpServerBaseUrl: getLoggingSafeMcpBaseUrl(
-                serverConfig,
-              ) as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-            }
-          : {}),
-      })
-    } else {
-      throw new Error('Unexpected auth result: ' + result)
-    }
+        logEvent('tengu_mcp_oauth_flow_success', {
+          flowAttemptId:
+            flowAttemptId as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
+          transportType:
+            serverConfig.type as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
+          ...(getLoggingSafeMcpBaseUrl(serverConfig)
+            ? {
+                mcpServerBaseUrl: getLoggingSafeMcpBaseUrl(
+                  serverConfig,
+                ) as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
+              }
+            : {}),
+        })
+      } else {
+        throw new Error('Unexpected auth result: ' + result)
+      }
+    })
   } catch (error) {
     logMCPDebug(serverName, `Error during auth completion: ${error}`)
 
@@ -1347,19 +1459,30 @@ export async function performMCPOAuthFlow(
       if (statusMatch) {
         httpStatus = Number(statusMatch[1])
       }
-      // If client not found, clear the stored client ID and suggest retry
+      // If client not found, clear the stored client ID and suggest retry —
+      // unless this flow was cancelled, when the entry may be a newer flow's.
       if (
         error.errorCode === 'invalid_client' &&
-        error.message.includes('Client not found')
+        error.message.includes('Client not found') &&
+        !abortSignal?.aborted
       ) {
-        const storage = getSecureStorage()
-        const existingData = storage.read() || {}
-        const serverKey = getServerKey(serverName, serverConfig)
-        if (existingData.mcpOAuth?.[serverKey]) {
-          delete existingData.mcpOAuth[serverKey].clientId
-          delete existingData.mcpOAuth[serverKey].clientSecret
-          storage.update(existingData)
+        const dropClient = async () => {
+          if (abortSignal?.aborted) throw new AuthenticationCancelledError()
+          const storage = getSecureStorage()
+          const existingData = storage.read() || {}
+          const serverKey = getServerKey(serverName, serverConfig)
+          if (existingData.mcpOAuth?.[serverKey]) {
+            delete existingData.mcpOAuth[serverKey].clientId
+            delete existingData.mcpOAuth[serverKey].clientSecret
+            storage.update(existingData)
+          }
         }
+        // The entry to clear is the one the exchange just read — where the
+        // flow began, once the user has been to the browser.
+        await resumeIn(
+          authorizationCodeObtained ? options?.credentialScope : undefined,
+          dropClient,
+        )
       }
     }
 
@@ -1628,6 +1751,7 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
   private _pendingStepUpScope?: string
   private onAuthorizationUrlCallback?: (url: string) => void
   private skipBrowserOpen: boolean
+  private abortSignal?: AbortSignal
 
   constructor(
     serverName: string,
@@ -1636,6 +1760,8 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
     handleRedirection = false,
     onAuthorizationUrl?: (url: string) => void,
     skipBrowserOpen?: boolean,
+    /** An interactive flow's signal; once it aborts, the flow writes nothing. */
+    abortSignal?: AbortSignal,
   ) {
     this.serverName = serverName
     this.serverConfig = serverConfig
@@ -1643,10 +1769,21 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
     this.handleRedirection = handleRedirection
     this.onAuthorizationUrlCallback = onAuthorizationUrl
     this.skipBrowserOpen = skipBrowserOpen ?? false
+    this.abortSignal = abortSignal
   }
 
   get redirectUrl(): string {
     return this.redirectUri
+  }
+
+  /**
+   * A cancelled interactive flow writes nothing more to this server's entry.
+   * Its requests end on cancel, but one that ran to completion regardless —
+   * or a cancel landing between the answer and the write — still reaches the
+   * SDK's writes, by then possibly over a newer flow that owns the entry.
+   */
+  private throwIfFlowCancelled(): void {
+    if (this.abortSignal?.aborted) throw new AuthenticationCancelledError()
   }
 
   get authorizationUrl(): string | undefined {
@@ -1865,6 +2002,7 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
   async saveClientInformation(
     clientInformation: OAuthClientInformationFull,
   ): Promise<void> {
+    this.throwIfFlowCancelled()
     const storage = getSecureStorage()
     const existingData = storage.read() || {}
     const serverKey = getServerKey(this.serverName, this.serverConfig)
@@ -2060,6 +2198,7 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
   }
 
   async saveTokens(tokens: OAuthTokens): Promise<void> {
+    this.throwIfFlowCancelled()
     this._pendingStepUpScope = undefined
     const storage = getSecureStorage()
     // Keep the final whole-record read and synchronous update adjacent. An
@@ -2394,6 +2533,7 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
   async invalidateCredentials(
     scope: 'all' | 'client' | 'tokens' | 'verifier' | 'discovery',
   ): Promise<void> {
+    this.throwIfFlowCancelled()
     const storage = getSecureStorage()
     const existingData = storage.read()
     if (!existingData?.mcpOAuth) return
@@ -2429,6 +2569,7 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
   }
 
   async saveDiscoveryState(state: OAuthDiscoveryState): Promise<void> {
+    this.throwIfFlowCancelled()
     const storage = getSecureStorage()
     const existingData = storage.read() || {}
     const serverKey = getServerKey(this.serverName, this.serverConfig)
@@ -2471,6 +2612,10 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
   async discoveryState(
     abortSignal?: AbortSignal,
   ): Promise<OAuthDiscoveryState | undefined> {
+    // The SDK calls this with no signal during an interactive flow; the
+    // flow's own signal then covers the configured-metadata request below,
+    // as it covers the flow's other requests.
+    const signal = abortSignal ?? this.abortSignal
     const storage = getSecureStorage()
     const data = storage.read()
     const serverKey = getServerKey(this.serverName, this.serverConfig)
@@ -2500,7 +2645,7 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
           this.serverName,
           this.serverConfig.url,
           metadataUrl,
-          createAuthFetch(abortSignal),
+          createAuthFetch(signal),
         )
         if (metadata) {
           return {
@@ -2510,7 +2655,7 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
           }
         }
       } catch (error) {
-        throwIfAborted(abortSignal, 'MCP token refresh aborted')
+        throwIfAborted(signal, 'MCP token refresh aborted')
         if (isAbortError(error)) throw error
         logMCPDebug(
           this.serverName,

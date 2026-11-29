@@ -87,12 +87,41 @@ export async function* geminiSseToAnthropic(
     hasEmittedStart = true
   }
 
+  // Same visible notice as the OpenAI-compatible path for content_filter, so
+  // a blocked reply is not mistaken for a complete one.
+  const emitBlockedNotice = async function* () {
+    if (
+      hasToolUse ||
+      (finishReason !== 'SAFETY' && finishReason !== 'RECITATION')
+    ) {
+      return
+    }
+    if (!hasEmittedTextStart) {
+      throwIfStreamAborted(signal)
+      yield {
+        type: 'content_block_start' as const,
+        index: contentBlockIndex,
+        content_block: { type: 'text' as const, text: '' },
+      }
+      hasEmittedTextStart = true
+    }
+    throwIfStreamAborted(signal)
+    yield {
+      type: 'content_block_delta' as const,
+      index: contentBlockIndex,
+      delta: {
+        type: 'text_delta' as const,
+        text: '\n\n[Content blocked by provider safety filter]',
+      },
+    }
+  }
+
   const mapFinishReason = (
     reason: string | undefined,
     hasToolUse: boolean,
   ): 'tool_use' | 'max_tokens' | 'end_turn' => {
     if (hasToolUse) return 'tool_use'
-    if (reason === 'MAX_TOKENS' || reason === 'SAFETY' || reason === 'RECITATION') return 'max_tokens'
+    if (reason === 'MAX_TOKENS') return 'max_tokens'
     return 'end_turn'
   }
 
@@ -114,18 +143,17 @@ export async function* geminiSseToAnthropic(
           },
         },
       )
-      if (done) {
-        streamComplete = true
-        streamTrace.recordEof()
-        break
-      }
       if (value) lastDataTime = performance.now()
       streamTrace.recordRaw(value)
 
       throwIfStreamAborted(signal)
-      buffer += decoder.decode(value, { stream: true })
+      buffer += done ? decoder.decode() : decoder.decode(value, { stream: true })
       const chunks = buffer.split(/\r?\n\r?\n/)
       buffer = chunks.pop() ?? ''
+      if (done && buffer.length > 0) {
+        chunks.push(buffer)
+        buffer = ''
+      }
 
       for (const chunk of chunks) {
         throwIfStreamAborted(signal)
@@ -141,6 +169,7 @@ export async function* geminiSseToAnthropic(
           streamTrace.recordControl()
           protocolComplete = true
           yield* emitMessageStart()
+          yield* emitBlockedNotice()
           if (hasEmittedTextStart || hasEmittedCurrentTool) {
             throwIfStreamAborted(signal)
             yield { type: 'content_block_stop', index: contentBlockIndex }
@@ -166,9 +195,9 @@ export async function* geminiSseToAnthropic(
           const value: unknown = JSON.parse(rawData)
           if (!value || typeof value !== 'object' || Array.isArray(value)) {
             streamTrace.recordIgnored()
-          } else {
-            streamTrace.recordParsed()
+            continue
           }
+          streamTrace.recordParsed()
           parsed = value as Record<string, unknown>
         } catch {
           streamTrace.recordIgnored()
@@ -184,6 +213,7 @@ export async function* geminiSseToAnthropic(
             output_tokens:
               (metadata.candidatesTokenCount ?? 0) +
               (metadata.thoughtsTokenCount ?? 0),
+            cached_content_token_count: metadata.cachedContentTokenCount ?? 0,
           })
         }
 
@@ -272,9 +302,15 @@ export async function* geminiSseToAnthropic(
           }
         }
       }
+      if (done) {
+        streamComplete = true
+        streamTrace.recordEof()
+        break
+      }
     }
 
     yield* emitMessageStart()
+    yield* emitBlockedNotice()
     if (hasEmittedTextStart || hasEmittedCurrentTool) {
       throwIfStreamAborted(signal)
       yield { type: 'content_block_stop', index: contentBlockIndex }

@@ -2,7 +2,7 @@ import { c as _c } from "react-compiler-runtime";
 import chalk from 'chalk';
 import type { UUID } from 'crypto';
 import * as React from 'react';
-import { getOriginalCwd, getSessionId } from '../../bootstrap/state.js';
+import { getProjectRoot, getSessionId } from '../../bootstrap/state.js';
 import { LogSelector } from '../../components/LogSelector.js';
 import { MessageResponse } from '../../components/MessageResponse.js';
 import { Spinner } from '../../components/Spinner.js';
@@ -15,25 +15,10 @@ import { loadReplayIndex } from '../../utils/replayIndex.js';
 import { getWorktreePaths } from '../../utils/getWorktreePaths.js';
 import { getSessionIdFromLog, getTranscriptPathForSession, isLiteLog, loadFullLog, loadSameRepoMessageLogs } from '../../utils/sessionStorage.js';
 import { validateUuid } from '../../utils/uuid.js';
-import { agenticSessionSearch } from '../../utils/agenticSessionSearch.js';
 import { ReplayTimeline } from './ReplayTimeline.js';
 
-function formatDuration(ms: number): string {
-  if (ms < 1000) return `${ms}ms`
-  if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`
-  const minutes = Math.floor(ms / 60000)
-  const seconds = Math.floor((ms % 60000) / 1000)
-  return `${minutes}m ${seconds}s`
-}
-
-function formatToolBreakdown(breakdown: Record<string, number>): string {
-  return Object.entries(breakdown)
-    .map(([tool, count]) => `${count} ${tool}`)
-    .join(', ')
-}
-
 async function findLogBySessionId(sessionId: UUID): Promise<LogOption | undefined> {
-  const logs = await loadSameRepoMessageLogs(await getWorktreePaths(getOriginalCwd()));
+  const logs = await loadSameRepoMessageLogs(await getWorktreePaths(getProjectRoot()));
   return logs.find(log => getSessionIdFromLog(log) === sessionId);
 }
 
@@ -53,7 +38,7 @@ function ReplaySessionPicker({
     async function loadLogs() {
       setLoading(true);
       try {
-        const allLogs = await loadSameRepoMessageLogs(await getWorktreePaths(getOriginalCwd()));
+        const allLogs = await loadSameRepoMessageLogs(await getWorktreePaths(getProjectRoot()));
         // Filter out sidechain sessions and current session
         const replayable = allLogs.filter(l => !l.isSidechain && getSessionIdFromLog(l) !== getSessionId());
         if (replayable.length === 0) {
@@ -77,7 +62,7 @@ function ReplaySessionPicker({
       return;
     }
 
-    let fullLog: LogOption
+    let fullLog: LogOption;
     try {
       fullLog = isLiteLog(log) ? await loadFullLog(log) : log;
     } catch {
@@ -150,7 +135,7 @@ export const call: LocalJSXCommandCall = async (onDone, context, args) => {
       }
 
       // Try to search by title
-      const logs = await loadSameRepoMessageLogs(await getWorktreePaths(getOriginalCwd()));
+      const logs = await loadSameRepoMessageLogs(await getWorktreePaths(getProjectRoot()));
       const matchingLog = logs.find(l =>
         l.customTitle?.toLowerCase().includes(query.toLowerCase()) ||
         l.firstPrompt?.toLowerCase().includes(query.toLowerCase())

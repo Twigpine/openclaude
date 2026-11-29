@@ -298,6 +298,24 @@ export function Config({
       });
     }
   }, {
+    id: 'idleCompaction',
+    label: 'Idle compact',
+    value: globalConfig.idleCompaction,
+    type: 'boolean' as const,
+    onChange(idleCompaction: boolean) {
+      saveGlobalConfig(current => ({
+        ...current,
+        idleCompaction
+      }));
+      setGlobalConfig({
+        ...getGlobalConfig(),
+        idleCompaction
+      });
+      logEvent('tengu_idle_compact_setting_changed', {
+        enabled: idleCompaction
+      });
+    }
+  }, {
     id: 'maxMessagesCompactionThreshold',
     label: 'Message-count compaction',
     value: normalizeMaxMessagesCompactionThreshold(globalConfig.maxMessagesCompactionThreshold),
@@ -810,6 +828,29 @@ export function Config({
         value: String(flickerFreeMode) as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS
       });
     }
+  }, {
+    id: 'focusView',
+    label: 'Focus view',
+    value: globalConfig.focusView ?? false,
+    type: 'boolean' as const,
+    onChange(focusView: boolean) {
+      saveGlobalConfig(current => ({
+        ...current,
+        focusView
+      }));
+      // The save can be skipped (permission error), so show and log what is stored.
+      const stored = getGlobalConfig().focusView ?? false;
+      setGlobalConfig({
+        ...getGlobalConfig(),
+        focusView: stored
+      });
+      if (stored === focusView) {
+        logEvent('tengu_config_changed', {
+          setting: 'focusView' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
+          value: String(focusView) as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS
+        });
+      }
+    }
   },
   // autoUpdates setting is hidden - use DISABLE_AUTOUPDATER env var to control
   autoUpdaterDisabledReason ? {
@@ -1319,6 +1360,9 @@ export function Config({
     }
     if (globalConfig.autoCompactEnabled !== initialConfig.current.autoCompactEnabled) {
       formattedChanges.push(`${globalConfig.autoCompactEnabled ? 'Enabled' : 'Disabled'} auto-compact`);
+    }
+    if (globalConfig.idleCompaction !== initialConfig.current.idleCompaction) {
+      formattedChanges.push(`${globalConfig.idleCompaction ? 'Enabled' : 'Disabled'} idle compact`);
     }
     if (globalConfig.maxMessagesCompactionThreshold !== initialConfig.current.maxMessagesCompactionThreshold) {
       const threshold = normalizeMaxMessagesCompactionThreshold(globalConfig.maxMessagesCompactionThreshold);

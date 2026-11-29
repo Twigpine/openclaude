@@ -9,6 +9,7 @@ import { findToolByName, type Tools, type ToolUseContext } from '../../Tool.js'
 import { BASH_TOOL_NAME } from '../../tools/BashTool/toolName.js'
 import type { AssistantMessage, Message } from '../../types/message.js'
 import { createChildAbortController } from '../../utils/abortController.js'
+import { recordDoomLoopProgress } from '../../utils/doomLoop.js'
 import {
   getMissingToolResultAbortMessage,
   shouldCreateUserInterruptionMessage,
@@ -58,6 +59,7 @@ export class StreamingToolExecutor {
   // so sibling subprocesses die immediately instead of running to completion.
   // Aborting this does NOT abort the parent — query.ts won't end the turn.
   private siblingAbortController: AbortController
+  private toolResultAbortController: AbortController
   private discarded = false
   // Signal to wake up getRemainingResults when progress is available
   private progressAvailableResolve?: () => void
@@ -68,6 +70,9 @@ export class StreamingToolExecutor {
     toolUseContext: ToolUseContext,
   ) {
     this.toolUseContext = toolUseContext
+    // A sibling error can precede discard. Keep result ownership separate so
+    // background work can still observe discard after that first abort.
+    this.toolResultAbortController = createChildAbortController(toolUseContext.abortController)
     this.siblingAbortController = createChildAbortController(
       toolUseContext.abortController,
       undefined,
@@ -86,6 +91,11 @@ export class StreamingToolExecutor {
   discard(): void {
     if (this.discarded) return
     this.discarded = true
+    requestAbort(this.toolResultAbortController, 'streaming_fallback', {
+      source: 'streaming_fallback',
+      subsystem: 'streaming_tool_executor',
+      controllerRole: 'tool-results',
+    })
     requestAbort(this.siblingAbortController, 'streaming_fallback', {
       source: 'streaming_fallback',
       subsystem: 'streaming_tool_executor',
@@ -118,6 +128,7 @@ export class StreamingToolExecutor {
   addTool(block: ToolUseBlock, assistantMessage: AssistantMessage): void {
     const toolDefinition = findToolByName(this.toolDefinitions, block.name)
     if (!toolDefinition) {
+      recordDoomLoopProgress(this.toolUseContext.doomLoopKey ?? this.toolUseContext.agentId)
       this.tools.push({
         id: block.id,
         block,
@@ -403,7 +414,11 @@ export class StreamingToolExecutor {
         tool.block,
         tool.assistantMessage,
         this.canUseTool,
-        { ...this.toolUseContext, abortController: toolAbortController },
+        {
+          ...this.toolUseContext,
+          abortController: toolAbortController,
+          toolResultAbortSignal: this.toolResultAbortController.signal,
+        },
       )
 
       // Track if this specific tool has produced an error result.

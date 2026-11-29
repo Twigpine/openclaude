@@ -7,11 +7,22 @@ import type { AppState } from '../../state/AppStateStore.js'
 import type { ToolUseContext } from '../../Tool.js'
 import type { Tools } from '../../Tool.js'
 import type { AgentDefinitionsResult } from '../../tools/AgentTool/loadAgentsDir.js'
-import type { Message } from '../../types/message.js'
+import type { CompactMetadata, Message } from '../../types/message.js'
 import { analyzeContextUsage, type ContextData } from '../../utils/analyzeContext.js'
-import { getContextWindowForModel, getModelMaxOutputTokens } from '../../utils/context.js'
+import { getGlobalConfig } from '../../utils/config.js'
+import {
+  CONTEXT_WINDOW_SOURCE_LABELS,
+  type ContextWindowSource,
+  getModelMaxOutputTokens,
+  resolveContextWindowForModel,
+} from '../../utils/context.js'
 import { formatNumber, formatDuration } from '../../utils/format.js'
-import { getMessagesAfterCompactBoundary } from '../../utils/messages.js'
+import {
+  getMaxActiveMessagesHardCap,
+  getMessageCountCompactionTrigger,
+  resolveMessageCountCompactionLimit,
+} from '../../utils/maxActiveMessages.js'
+import { getMessagesAfterCompactBoundary, isCompactBoundaryMessage } from '../../utils/messages.js'
 import { getCanonicalName } from '../../utils/model/model.js'
 import {
   getSdkBetas,
@@ -53,8 +64,12 @@ function toApiView(messages: Message[]): Message[] {
 export async function collectCtxData(context: CtxDataInput): Promise<{
   contextData: ContextData
   contextWindow: number
+  contextWindowSource: ContextWindowSource
   effectiveContext: number
   autoCompactThreshold: number
+  messageCountCompactAt: number
+  messageCountHardCap: number
+  lastCompaction: Pick<CompactMetadata, 'trigger' | 'autoCompactReason'> | null
   maxOutput: { default: number; upperLimit: number }
   canonicalName: string
   autoCompactEnabled: boolean
@@ -92,15 +107,50 @@ export async function collectCtxData(context: CtxDataInput): Promise<{
   )
 
   const model = mainLoopModel
+  const contextWindow = resolveContextWindowForModel(model, getSdkBetas())
+  const autoCompactEnabled = isAutoCompactEnabled()
+  let lastBoundary: Extract<Message, { subtype: 'compact_boundary' }> | undefined
+  for (let i = 0; i < messages.length; i++) {
+    const message = messages[i]!
+    if (!isCompactBoundaryMessage(message)) continue
+    lastBoundary = message
+    // Partial "from" compaction puts its kept prefix after the new boundary,
+    // including older boundaries. Resume restores that same segment order.
+    // Skip the preserved prefix when identifying operations, without changing
+    // the model-facing history. Fullscreen may also have these UUIDs earlier.
+    const segment = message.compactMetadata.preservedSegment
+    if (segment?.anchorUuid === message.uuid) {
+      const tailIndex = messages.findIndex(
+        (candidate, index) => index > i && candidate.uuid === segment.tailUuid,
+      )
+      if (tailIndex > i) i = tailIndex
+    }
+  }
 
   return {
     contextData,
-    contextWindow: getContextWindowForModel(model, getSdkBetas()),
+    contextWindow: contextWindow.contextWindow,
+    contextWindowSource: contextWindow.source,
     effectiveContext: getEffectiveContextWindowSize(model),
     autoCompactThreshold: getAutoCompactThreshold(model),
+    // Same resolution the query loop uses to force message-count compaction.
+    messageCountCompactAt: getMessageCountCompactionTrigger(
+      resolveMessageCountCompactionLimit(
+        getGlobalConfig().maxMessagesCompactionThreshold,
+        process.env.OPENCLAUDE_MAX_ACTIVE_MESSAGES,
+      ),
+      autoCompactEnabled,
+    ),
+    messageCountHardCap: getMaxActiveMessagesHardCap(),
+    lastCompaction: lastBoundary
+      ? {
+          trigger: lastBoundary.compactMetadata.trigger,
+          autoCompactReason: lastBoundary.compactMetadata.autoCompactReason,
+        }
+      : null,
     maxOutput: getModelMaxOutputTokens(model),
     canonicalName: getCanonicalName(model),
-    autoCompactEnabled: isAutoCompactEnabled(),
+    autoCompactEnabled,
     sessionInput: getTotalInputTokens(),
     sessionOutput: getTotalOutputTokens(),
     sessionCacheRead: getTotalCacheReadInputTokens(),
@@ -116,6 +166,21 @@ export async function collectCtxData(context: CtxDataInput): Promise<{
 
 /** Shape returned by collectCtxData, accepted by renderCtxReport. */
 export type RenderInput = Awaited<ReturnType<typeof collectCtxData>>
+
+const AUTO_COMPACT_REASON_LABELS: Record<NonNullable<CompactMetadata['autoCompactReason']>, string> = {
+  'token-threshold': 'token threshold',
+  'message-count': 'message count',
+  'memory-pressure': 'memory pressure',
+  'context-overflow': 'context-overflow recovery',
+}
+
+function formatLastCompaction(last: RenderInput['lastCompaction']): string {
+  if (!last) return 'none'
+  if (last.trigger === 'manual') return 'manual'
+  // Boundaries from older sessions carry no reason; do not guess one.
+  const reason = last.autoCompactReason ? AUTO_COMPACT_REASON_LABELS[last.autoCompactReason] : undefined
+  return `automatic (${reason ?? 'reason not recorded'})`
+}
 
 function themeColorToChalk(themeColor: string): (text: string) => string {
   if (themeColor === 'error') return chalk.red
@@ -159,11 +224,29 @@ export function renderCtxReport(d: RenderInput): string {
 
   lines.push(chalk.bold('  Window Capacity'))
   lines.push(`    ${figures.bullet} Context window:    ${chalk.bold(formatNumber(d.contextWindow))} tokens`)
+  lines.push(`    ${figures.bullet} Window source:      ${CONTEXT_WINDOW_SOURCE_LABELS[d.contextWindowSource]}`)
+  if (d.contextWindowSource === 'fallback') {
+    lines.push(chalk.dim('      Model limit unknown. Set it with /set-context-window, modelLimits in settings, or CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS.'))
+  }
   lines.push(`    ${figures.bullet} Effective context:  ${chalk.bold(formatNumber(d.effectiveContext))} tokens`)
   lines.push(`    ${figures.bullet} Max output:         ${chalk.bold(formatNumber(d.maxOutput.default))} tokens${d.maxOutput.default !== d.maxOutput.upperLimit ? ` (up to ${formatNumber(d.maxOutput.upperLimit)})` : ''}`)
   if (d.autoCompactEnabled) {
     lines.push(`    ${figures.bullet} Auto-compact at:    ${chalk.bold(formatNumber(d.autoCompactThreshold))} tokens`)
+  } else {
+    lines.push(`    ${figures.bullet} Auto-compact at:    ${chalk.bold('off')}`)
   }
+  if (d.messageCountCompactAt > 0) {
+    const hardCapNote =
+      d.messageCountHardCap > 0 && d.messageCountHardCap !== d.messageCountCompactAt
+        ? ` (hard cap ${d.messageCountHardCap})`
+        : d.messageCountHardCap === d.messageCountCompactAt
+          ? ' (hard cap)'
+          : ''
+    lines.push(`    ${figures.bullet} Message-count at:   ${chalk.bold(String(d.messageCountCompactAt))} messages${hardCapNote}`)
+  } else {
+    lines.push(`    ${figures.bullet} Message-count at:   ${chalk.bold('off')}`)
+  }
+  lines.push(`    ${figures.bullet} Last compaction:    ${formatLastCompaction(d.lastCompaction)}`)
   lines.push('')
 
   lines.push(chalk.bold('  Current Context (what the model sees)'))

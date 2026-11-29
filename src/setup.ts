@@ -27,8 +27,6 @@ import { prefetchApiKeyFromApiKeyHelperIfSafe } from './utils/auth.js'
 import { clearMemoryFileCaches } from './utils/claudemd.js'
 import { getCurrentProjectConfig, getGlobalConfig } from './utils/config.js'
 import { logForDiagnosticsNoPII } from './utils/diagLogs.js'
-import { env } from './utils/env.js'
-import { envDynamic } from './utils/envDynamic.js'
 import { isBareMode, isEnvTruthy } from './utils/envUtils.js'
 import { errorMessage } from './utils/errors.js'
 import { findCanonicalGitRoot, findGitRoot, getIsGit } from './utils/git.js'
@@ -275,6 +273,7 @@ export async function setup(
     // cron/etc. should resolve here. (EnterWorktreeTool mid-session does NOT
     // touch projectRoot — that's a throwaway worktree, project stays stable.)
     setProjectRoot(getCwd())
+    worktreeSession.projectRootIsWorktree = true
     saveWorktreeState(worktreeSession)
     // Clear memory files cache since originalCwd has changed
     clearMemoryFileCaches()

@@ -104,6 +104,16 @@ let rememberedProviderFlag:
     }
   | null = null
 
+const PROFILE_ENV_APPLIED_ID = 'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID'
+
+let rememberedModelFlag:
+  | {
+      model: string
+      profileId: string
+      routeIdentity: string
+    }
+  | null = null
+
 /**
  * Extract the value of --provider from argv.
  * Returns null if the flag is absent or has no value.
@@ -132,6 +142,10 @@ export function applyProviderFlagFromArgs(
   return result
 }
 
+/**
+ * Reapply the explicit provider after settings merge. Throw on validation
+ * failure so callers cannot silently continue with a different provider.
+ */
 export function reapplyRememberedProviderFlag():
   | { error?: string }
   | undefined {
@@ -142,7 +156,9 @@ export function reapplyRememberedProviderFlag():
     args.push('--model', rememberedProviderFlag.model)
   }
 
-  return applyProviderFlag(rememberedProviderFlag.provider, args)
+  const result = applyProviderFlag(rememberedProviderFlag.provider, args)
+  if (result.error) throw new Error(result.error)
+  return result
 }
 
 export function clearRememberedProviderFlagForTests(): void {
@@ -298,6 +314,9 @@ function usableProviderModelEnvValue(
  */
 export function applyModelFlagFromArgs(
   args: string[],
+  options?: {
+    rememberForSettingsEnv?: boolean
+  },
 ): { error?: string } | undefined {
   if (parseProviderFlag(args)) return
   const model = parseModelFlag(args)
@@ -314,6 +333,60 @@ export function applyModelFlagFromArgs(
     if (error) return { error }
   }
 
+  applyModelToActiveProviderEnv(effectiveModel)
+  if (options?.rememberForSettingsEnv) {
+    const profileId = process.env[PROFILE_ENV_APPLIED_ID]?.trim()
+    // Only saved profiles need replay to undo their model being restored by
+    // settings merges. An absent ID cannot identify an env-only provider.
+    rememberedModelFlag = profileId &&
+      process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED === '1'
+      ? { model: effectiveModel, profileId, routeIdentity: getModelFlagRouteIdentity() }
+      : null
+  }
+
+  return {}
+}
+
+// Settings env merges re-apply the active saved profile, which restores the
+// profile's model over a standalone --model (#2388). Restore the flag only
+// while the original profile AND route are active: editing a profile can keep
+// its ID while changing the endpoint or protocol that accepts the model.
+export function reapplyRememberedModelFlag(): void {
+  if (!rememberedModelFlag) return
+  const profileId = process.env[PROFILE_ENV_APPLIED_ID]?.trim() || undefined
+  if (
+    process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED !== '1' ||
+    profileId !== rememberedModelFlag.profileId ||
+    getModelFlagRouteIdentity() !== rememberedModelFlag.routeIdentity
+  ) return
+  applyModelToActiveProviderEnv(rememberedModelFlag.model)
+}
+
+function getModelFlagRouteIdentity(): string {
+  // Route IDs alone cannot distinguish two custom endpoints. Exclude model
+  // defaults and credentials so ordinary profile reconciliation/key rotation
+  // still restores the startup override on the same route.
+  return JSON.stringify([
+    resolveActiveRouteIdFromEnv(process.env),
+    PROVIDER_SELECTION_FLAGS.map(flag => isEnvTruthy(process.env[flag])),
+    process.env.OPENAI_BASE_URL,
+    process.env.OPENAI_API_BASE,
+    process.env.OPENAI_API_FORMAT,
+    process.env.OPENAI_AZURE_STYLE,
+    process.env.ANTHROPIC_BASE_URL,
+    process.env.ANTHROPIC_BEDROCK_BASE_URL,
+    process.env.ANTHROPIC_VERTEX_BASE_URL,
+    process.env.GEMINI_BASE_URL,
+    process.env.MISTRAL_BASE_URL,
+    process.env.GITHUB_ENTERPRISE_URL,
+  ])
+}
+
+export function clearRememberedModelFlagForTests(): void {
+  rememberedModelFlag = null
+}
+
+function applyModelToActiveProviderEnv(effectiveModel: string): void {
   const useGeminiVertex = isEnvTruthy(process.env.CLAUDE_CODE_USE_GEMINI_VERTEX)
   const useGemini = isEnvTruthy(process.env.CLAUDE_CODE_USE_GEMINI)
   const useMistral = isEnvTruthy(process.env.CLAUDE_CODE_USE_MISTRAL)
@@ -331,8 +404,6 @@ export function applyModelFlagFromArgs(
   } else {
     process.env.ANTHROPIC_MODEL = effectiveModel
   }
-
-  return {}
 }
 
 /**
@@ -373,6 +444,27 @@ export function applyProviderFlag(
         )
       : null
     if (error) return { error }
+  }
+
+  // Validate before provider-state cleanup so invalid requests do not mutate env.
+  if (provider === 'custom-anthropic') {
+    if (!process.env.ANTHROPIC_BASE_URL?.trim()) {
+      return {
+        error: 'Custom Anthropic-compatible provider requires ANTHROPIC_BASE_URL.',
+      }
+    }
+    if (isFirstPartyAnthropicBaseUrlForEnv(process.env)) {
+      return {
+        error: 'Custom Anthropic-compatible provider requires a non-Anthropic ANTHROPIC_BASE_URL.',
+      }
+    }
+    const hasAuthToken = Boolean(process.env.ANTHROPIC_AUTH_TOKEN?.trim())
+    const hasApiKey = Boolean(process.env.ANTHROPIC_API_KEY?.trim())
+    if (!hasAuthToken && !hasApiKey) {
+      return {
+        error: 'Custom Anthropic-compatible provider requires ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY.',
+      }
+    }
   }
 
   const opengatewayApiKey = process.env.OPENGATEWAY_API_KEY?.trim()
@@ -493,23 +585,7 @@ export function applyProviderFlag(
     }
 
     case 'custom-anthropic':
-      if (!process.env.ANTHROPIC_BASE_URL?.trim()) {
-        return {
-          error: 'Custom Anthropic-compatible provider requires ANTHROPIC_BASE_URL.',
-        }
-      }
-      if (isFirstPartyAnthropicBaseUrlForEnv(process.env)) {
-        return {
-          error: 'Custom Anthropic-compatible provider requires a non-Anthropic ANTHROPIC_BASE_URL.',
-        }
-      }
       const hasAuthToken = Boolean(process.env.ANTHROPIC_AUTH_TOKEN?.trim())
-      const hasApiKey = Boolean(process.env.ANTHROPIC_API_KEY?.trim())
-      if (!hasAuthToken && !hasApiKey) {
-        return {
-          error: 'Custom Anthropic-compatible provider requires ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY.',
-        }
-      }
       if (hasAuthToken) {
         delete process.env.ANTHROPIC_API_KEY
       } else {
@@ -634,10 +710,10 @@ export function applyProviderFlag(
       } else {
         applyOpenAIBaseUrlDefault(
           provider,
-          defaultBaseUrl ?? 'https://opengateway.gitlawb.com/v1',
+          defaultBaseUrl ?? 'https://api.twigpine.com/v1',
         )
       }
-      process.env.OPENAI_MODEL ??= defaultModel ?? 'mimo-v2.5-pro'
+      process.env.OPENAI_MODEL ??= defaultModel ?? 'auto'
       if (model) process.env.OPENAI_MODEL = model
       if (opengatewayApiKey) {
         process.env.OPENAI_API_KEY = opengatewayApiKey

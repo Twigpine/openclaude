@@ -12,6 +12,9 @@ import chalk from 'chalk';
 // eslint-disable-next-line custom-rules/prefer-use-keybindings -- / n N Esc [ v are bare letters in transcript modal context, same class as g/G/j/k in ScrollKeybindingHandler
 import { useInput } from '../ink.js';
 import { useSearchInput } from '../hooks/useSearchInput.js';
+import { useIdleCompaction } from '../hooks/useIdleCompaction.js';
+import { runIdleCompaction } from '../services/compact/idleCompaction.js';
+import { getCacheSafeParams } from '../services/compact/getCacheSafeParams.js';
 import { useTerminalSize } from '../hooks/useTerminalSize.js';
 import { useSearchHighlight } from '../ink/hooks/use-search-highlight.js';
 import type { JumpHandle } from '../components/VirtualMessageList.js';
@@ -42,7 +45,7 @@ import { QueryLifecycleOperationTracker, formatQueryLifecycleAbortSignalReason, 
 import { claimBackgroundTurnBudget, canRestoreDeferredMaxTurnsCap, computeDeferredMaxTurnsCapForBackgroundHandoff, createForegroundTurnBudgetHandoff, getReplMaxTurnsWarning, releaseForegroundTurnBudget, resolveReplMaxTurnsForSession, shouldShowReplMaxTurnsUnlimitedWarning, shouldContinueBackgroundAfterForegroundQuery, waitForForegroundTurnBudgetSettlement, type ForegroundTurnBudgetHandoff } from './replMaxTurns.js';
 import { createCombinedAbortSignal } from '../utils/combinedAbortSignal.js';
 import { isEnvTruthy } from '../utils/envUtils.js';
-import { formatTokens, truncateToWidth } from '../utils/format.js';
+import { formatTokens } from '../utils/format.js';
 import { consumeEarlyInput } from '../utils/earlyInput.js';
 import { setMemberActive } from '../utils/swarm/teamHelpers.js';
 import { isSwarmWorker, generateSandboxRequestId, sendSandboxPermissionRequestViaMailbox, sendSandboxPermissionResponseViaMailbox } from '../utils/swarm/permissionSync.js';
@@ -225,7 +228,6 @@ import { IdeOnboardingDialog } from '../components/IdeOnboardingDialog.js';
 import { EffortCallout, shouldShowEffortCallout } from '../components/EffortCallout.js';
 import { getDisplayedEffortLevel, type EffortValue } from '../utils/effort.js';
 import { RemoteCallout } from '../components/RemoteCallout.js';
-import { getAPIProvider } from '../utils/model/providers.js';
 import { activityManager } from '../utils/activityManager.js';
 import { createAbortController } from '../utils/abortController.js';
 import {
@@ -295,12 +297,16 @@ import { CompanionSprite, CompanionFloatingBubble, MIN_COLS_FOR_FULL_SPRITE } fr
 import { CompanionActionFX } from '../buddy/CompanionActionFX.js';
 import { isBuddyEnabled } from '../buddy/feature.js';
 import { fireCompanionObserver } from '../buddy/observer.js';
+import type { CompanionActivity } from '../buddy/heroMoods.js';
+import { lastTurnFailed } from '../buddy/turnOutcome.js';
+import { useCompanionMoodClock } from '../buddy/useCompanionMoodClock.js';
 // Session manager removed - using AppState now
 import type { RemoteSessionConfig } from '../remote/RemoteSessionManager.js';
 import { REMOTE_SAFE_COMMANDS } from '../commands.js';
 import type { RemoteMessageContent } from '../utils/teleport/api.js';
 import { FullscreenLayout, useUnseenDivider, computeUnseenDivider } from '../components/FullscreenLayout.js';
 import { isFullscreenEnvEnabled, maybeGetTmuxMouseHint, isMouseTrackingEnabled } from '../utils/fullscreen.js';
+import { focusUnseenDivider, isFocusViewActive } from '../utils/focusView.js';
 import { AlternateScreen } from '../ink/components/AlternateScreen.js';
 import { ScrollKeybindingHandler } from '../components/ScrollKeybindingHandler.js';
 import { useMessageActions, MessageActionsKeybindings, MessageActionsBar, type MessageActionsState, type MessageActionsNav, type MessageActionCaps } from '../components/messageActions.js';
@@ -359,12 +365,6 @@ async function launchUltraplan(_opts: {
   onSessionReady: (msg: string) => void;
 }): Promise<string> {
   throw new Error('Ultraplan is not available in this build');
-}
-
-function median(values: number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 0 ? Math.round((sorted[mid - 1]! + sorted[mid]!) / 2) : sorted[mid]!;
 }
 
 /**
@@ -1413,9 +1413,20 @@ export function REPL({
   const [cursor, setCursor] = useState<MessageActionsState | null>(null);
   const cursorNavRef = useRef<MessageActionsNav | null>(null);
   // Memoized so Messages' React.memo holds.
-  const unseenDivider = useMemo(() => computeUnseenDivider(messages, dividerIndex),
+  // Read at render time: /tui and /config can change the inputs mid-session.
+  const focusViewOn = isFocusViewActive({
+    isBriefOnly,
+    disableSlashCommands,
+    isRemoteSession: isRemoteSession || !!sshSession || !!directConnectConfig
+  });
+  const unseenDivider = useMemo(() => {
+    const divider = computeUnseenDivider(messages, dividerIndex);
+    if (!focusViewOn) return divider;
+    // Focus view hides tool rows and narration, so count only turns that
+    // end in a final response.
+    return focusUnseenDivider(divider, messages, dividerIndex, isLoading);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- length change covers appends; useUnseenDivider's count-drop guard clears dividerIndex on replace/rewind
-    [dividerIndex, messages.length]);
+  }, [dividerIndex, messages.length, focusViewOn, focusViewOn && isLoading]);
   // Re-pin scroll to bottom and clear the unseen-messages baseline. Called
   // on any user-driven return-to-live action (submit, type-into-empty,
   // overlay appear/dismiss).
@@ -1424,6 +1435,14 @@ export function REPL({
     onRepin();
     setCursor(null);
   }, [onRepin, setCursor]);
+  // Toggling focus view collapses or restores most of the list, so snap to the
+  // bottom and clear the message cursor, which may point at a hidden row.
+  const prevFocusViewOn = useRef(focusViewOn);
+  useEffect(() => {
+    if (prevFocusViewOn.current === focusViewOn) return;
+    prevFocusViewOn.current = focusViewOn;
+    repinScroll();
+  }, [focusViewOn, repinScroll]);
   // Backstop for the submit-handler repin at onSubmit. If a buffered stdin
   // event (wheel/drag) races between handler-fire and state-commit, the
   // handler's scrollToBottom can be undone. This effect fires on the render
@@ -1547,6 +1566,13 @@ export function REPL({
     setLocalCommands(prev => prev.filter(cmd => remoteCommandSet.has(cmd.name) || REMOTE_SAFE_COMMANDS.has(cmd)));
   }, [setLocalCommands]);
   const [inProgressToolUseIDs, setInProgressToolUseIDs] = useState<Set<string>>(new Set());
+  // What the agent is doing, for the companion's mood. isWaitingForApproval
+  // is scoped to this session's permission queue and prompts. lastTurnFailed
+  // scans back only to the last assistant message, so it stays cheap. The
+  // mood clock lives here, not in the sprite, because the sprite unmounts
+  // while dialogs cover the prompt.
+  const companionActivity: CompanionActivity = isWaitingForApproval ? 'waiting' : isLoading ? inProgressToolUseIDs.size > 0 ? 'working' : 'thinking' : 'idle';
+  const companionMoodClock = useCompanionMoodClock(companionActivity, lastTurnFailed(messages));
   const hasInterruptibleToolInProgressRef = useRef(false);
   const queryLifecycleTrackerRef = useRef(new QueryLifecycleOperationTracker());
 
@@ -3083,6 +3109,48 @@ export function REPL({
     setAbortController,
     onBackgroundQuery: handleBackgroundQuery
   });
+  const idleCompactionAbortRef = useRef<AbortController | null>(null);
+  useIdleCompaction(messages, isLoading || isRemoteSession, async currentMessages => {
+    const idleAbortController = createAbortController();
+    idleCompactionAbortRef.current = idleAbortController;
+    try {
+      const context = getToolUseContext([...currentMessages], [], idleAbortController, mainLoopModel);
+      const postCompact = await runIdleCompaction(currentMessages, context);
+      if (!postCompact || idleAbortController.signal.aborted) return false;
+      // A turn submitted while compaction was in flight replaced the
+      // messages array; drop the stale result instead of clobbering it.
+      if (messagesRef.current !== currentMessages) return false;
+      setMessages(prev => {
+        if (prev !== currentMessages) return prev;
+        // Match the compact-boundary path in onQueryEvent: fullscreen
+        // keeps one compact-interval of pre-boundary scrollback.
+        return isFullscreenEnvEnabled() ? [...getMessagesAfterCompactBoundary(prev, {
+          includeSnipped: true
+        }), ...postCompact] : postCompact;
+      });
+      setAutoCompactTrackingForSession(getSessionId(), undefined);
+      if (feature('PROACTIVE') || feature('KAIROS')) {
+        proactiveModule?.setContextBlocked(false);
+      }
+      setConversationId(randomUUID());
+      addNotification({
+        key: 'idle-compact-notice',
+        text: 'Conversation compacted after a long idle. Turn it off with the "Idle compact" option in /config or by setting "idleCompaction" to false.',
+        priority: 'medium',
+        timeoutMs: 10000
+      });
+      return true;
+    } finally {
+      if (idleCompactionAbortRef.current === idleAbortController) {
+        idleCompactionAbortRef.current = null;
+      }
+    }
+  });
+  // Cancel in-flight idle compaction when a turn starts or the REPL unmounts.
+  useEffect(() => {
+    if (isLoading) idleCompactionAbortRef.current?.abort();
+    return () => idleCompactionAbortRef.current?.abort();
+  }, [isLoading]);
   const onQueryEvent = useCallback((event: Parameters<typeof handleMessageFromStream>[0]) => {
     handleMessageFromStream(event, newMessage => {
       if (isCompactBoundaryMessage(newMessage)) {
@@ -5203,7 +5271,7 @@ export function REPL({
         jumpToNew(scrollRef.current);
       }} scrollable={<>
         <TeammateViewHeader />
-        <Messages messages={displayedMessages} tools={tools} commands={renderCommands} verbose={verbose} toolJSX={toolJSX} toolUseConfirmQueue={activeToolUseConfirmQueue} inProgressToolUseIDs={viewedTeammateTask ? viewedTeammateTask.inProgressToolUseIDs ?? new Set() : inProgressToolUseIDs} isMessageSelectorVisible={isMessageSelectorVisible} conversationId={conversationId} screen={screen} streamingToolUses={streamingToolUses} showAllInTranscript={showAllInTranscript} agentDefinitions={agentDefinitions} onOpenRateLimitOptions={handleOpenRateLimitOptions} isLoading={isLoading} streamingText={isLoading && !viewedAgentTask ? visibleStreamingText : null} isBriefOnly={viewedAgentTask ? false : isBriefOnly} unseenDivider={viewedAgentTask ? undefined : unseenDivider} scrollRef={isFullscreenEnvEnabled() ? scrollRef : undefined} trackStickyPrompt={isFullscreenEnvEnabled() ? true : undefined} cursor={cursor} setCursor={setCursor} cursorNavRef={cursorNavRef} />
+        <Messages messages={displayedMessages} tools={tools} commands={renderCommands} verbose={verbose} toolJSX={toolJSX} toolUseConfirmQueue={activeToolUseConfirmQueue} inProgressToolUseIDs={viewedTeammateTask ? viewedTeammateTask.inProgressToolUseIDs ?? new Set() : inProgressToolUseIDs} isMessageSelectorVisible={isMessageSelectorVisible} conversationId={conversationId} screen={screen} streamingToolUses={streamingToolUses} showAllInTranscript={showAllInTranscript} agentDefinitions={agentDefinitions} onOpenRateLimitOptions={handleOpenRateLimitOptions} isLoading={isLoading} streamingText={isLoading && !viewedAgentTask ? visibleStreamingText : null} isBriefOnly={viewedAgentTask ? false : isBriefOnly} isFocusView={viewedAgentTask || isBriefOnly ? false : focusViewOn} unseenDivider={viewedAgentTask ? undefined : unseenDivider} scrollRef={isFullscreenEnvEnabled() ? scrollRef : undefined} trackStickyPrompt={isFullscreenEnvEnabled() ? true : undefined} cursor={cursor} setCursor={setCursor} cursorNavRef={cursorNavRef} />
         <AwsAuthStatusBox />
         {/* Hide the processing placeholder while a modal is showing —
                   it would sit at the last visible transcript row right above
@@ -5228,7 +5296,7 @@ export function REPL({
         {!showSpinner && !isLoading && !userInputOnProcessing && !hasRunningTeammates && isBriefOnly && !viewedAgentTask && <BriefIdleStatus />}
         {isFullscreenEnvEnabled() && <PromptInputQueuedCommands />}
       </>} bottom={<Box flexDirection={isBuddyEnabled() && companionNarrow ? 'column' : 'row'} width="100%" alignItems={isBuddyEnabled() && companionNarrow ? undefined : 'flex-end'}>
-        {isBuddyEnabled() && companionNarrow && isFullscreenEnvEnabled() && companionVisible ? <CompanionSprite /> : null}
+        {isBuddyEnabled() && companionNarrow && isFullscreenEnvEnabled() && companionVisible ? <CompanionSprite moodClock={companionMoodClock} /> : null}
         <Box flexDirection="column" flexGrow={1}>
           {permissionStickyFooter}
           {/* Immediate local-jsx commands (/btw, /sandbox, /assistant,
@@ -5574,23 +5642,8 @@ export function REPL({
             }
             const newAbortController = createAbortController();
             const context = getToolUseContext(compactMessages, [], newAbortController, mainLoopModel);
-            const appState = context.getAppState();
-            const defaultSysPrompt = await getSystemPrompt(context.options.tools, context.options.mainLoopModel, Array.from(appState.toolPermissionContext.additionalWorkingDirectories.keys()), context.options.mcpClients);
-            const systemPrompt = buildEffectiveSystemPrompt({
-              mainThreadAgentDefinition: undefined,
-              toolUseContext: context,
-              customSystemPrompt: context.options.customSystemPrompt,
-              defaultSystemPrompt: defaultSysPrompt,
-              appendSystemPrompt: context.options.appendSystemPrompt
-            });
-            const [userContext, systemContext] = await Promise.all([getUserContext(), getSystemContext()]);
-            const result = await partialCompactConversation(compactMessages, messageIndex, context, {
-              systemPrompt,
-              userContext,
-              systemContext,
-              toolUseContext: context,
-              forkContextMessages: compactMessages
-            }, feedback, direction);
+            const cacheSafeParams = await getCacheSafeParams(context, compactMessages);
+            const result = await partialCompactConversation(compactMessages, messageIndex, context, cacheSafeParams, feedback, direction);
             const kept = result.messagesToKeep ?? [];
             const ordered = direction === 'up_to' ? [...result.summaryMessages, ...kept] : [...kept, ...result.summaryMessages];
             const postCompact = [result.boundaryMarker, ...ordered, ...result.attachments, ...result.hookResults];
@@ -5636,7 +5689,7 @@ export function REPL({
             setMessageSelectorPreselect(undefined);
           }} />}
         </Box>
-        {isBuddyEnabled() && !(companionNarrow && isFullscreenEnvEnabled()) && companionVisible ? <CompanionSprite /> : null}
+        {isBuddyEnabled() && !(companionNarrow && isFullscreenEnvEnabled()) && companionVisible ? <CompanionSprite moodClock={companionMoodClock} /> : null}
       </Box>} />
     </MCPConnectionManager>
   </KeybindingSetup>;

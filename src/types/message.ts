@@ -61,6 +61,16 @@ export type CompactMetadata = {
   preTokens: number
   userContext?: string
   messagesSummarized?: number
+  /**
+   * Why automatic compaction ran. Recorded only by autoCompactIfNeeded;
+   * absent for manual compaction and for boundaries written before this
+   * field existed.
+   */
+  autoCompactReason?:
+    | 'token-threshold'
+    | 'message-count'
+    | 'memory-pressure'
+    | 'context-overflow'
   preservedSegment?: {
     headUuid: UUID
     anchorUuid: UUID
@@ -100,6 +110,11 @@ export interface UserMessage<C = string | ContentBlockParam[]> {
   isVisibleInTranscriptOnly?: boolean
   isVirtual?: boolean
   isCompactSummary?: boolean
+  /**
+   * Set on notices the input pipeline writes in place of a prompt (a hook
+   * stop, an unknown skill), so they are not mistaken for one the user typed.
+   */
+  isLocalNotice?: boolean
   /**
    * Set when a context-collapse summary placeholder is converted to (or merged
    * into) a user message. Keeps the `<collapsed>` summary non-snippable: the
@@ -348,6 +363,24 @@ export interface SystemSnipBoundaryMessage extends SystemMessageBase {
   }
 }
 
+/** Synthetic focus view row: earlier turns hidden, plus the compaction notice. */
+export interface SystemFocusMarkerMessage extends SystemMessageBase {
+  subtype: 'focus_marker'
+  hiddenTurns: number
+  compacted: boolean
+}
+
+/** Synthetic focus view row: one line of tool activity for the latest turn. */
+export interface SystemFocusSummaryMessage extends SystemMessageBase {
+  subtype: 'focus_summary'
+  summary: {
+    toolCount: number
+    linesAdded: number
+    linesRemoved: number
+    failed: number
+  }
+}
+
 export type SystemMessage =
   | SystemInformationalMessage
   | SystemPermissionRetryMessage
@@ -366,6 +399,8 @@ export type SystemMessage =
   | SystemFileSnapshotMessage
   | SystemThinkingMessage
   | SystemSnipBoundaryMessage
+  | SystemFocusMarkerMessage
+  | SystemFocusSummaryMessage
 
 // ---------------------------------------------------------------------------
 // The Message union

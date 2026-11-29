@@ -38,6 +38,14 @@ bun run dev
 
 ## Provider Examples
 
+An explicit `--provider` selection is reapplied after settings environment
+variables are loaded. If the selection becomes invalid, reapplication raises a
+validation error instead of continuing with another provider enabled by settings.
+A runtime settings update rejected during provider validation keeps the
+previously active provider and transport configuration.
+For `--provider custom-anthropic`, keep `ANTHROPIC_BASE_URL` set to a non-Anthropic
+endpoint and provide `ANTHROPIC_AUTH_TOKEN` or `ANTHROPIC_API_KEY`.
+
 ### OpenAI
 
 ```bash
@@ -59,6 +67,12 @@ tag preserves the same route, including when combined with a reasoning query.
 If you use the in-app provider wizard, choose `Codex OAuth` to open ChatGPT sign-in in your browser and let OpenClaude store Codex credentials securely.
 
 If you already use the Codex CLI, OpenClaude reads `~/.codex/auth.json` automatically. You can also point it elsewhere with `CODEX_AUTH_JSON_PATH` or override the token directly with `CODEX_API_KEY`.
+
+For file-based automatic detection, an explicit `CODEX_AUTH_JSON_PATH` must
+resolve both an access token and an account ID under the runtime's credential
+rules. A missing, malformed, or incomplete file does not select Codex ahead of
+another usable provider credential. The `CODEX_API_KEY`, `CHATGPT_ACCOUNT_ID`,
+and `CODEX_ACCOUNT_ID` environment overrides take priority over file detection.
 
 If you set `CODEX_API_KEY` manually and are not relying on `auth.json` or stored
 Codex OAuth credentials, also set `CHATGPT_ACCOUNT_ID` (or
@@ -104,11 +118,11 @@ npm i -g google-auth-library
 gcloud auth application-default login
 export GEMINI_VERTEX_PROJECT=my-gcp-project
 export GEMINI_VERTEX_LOCATION=global
-openclaude --provider gemini-vertex --model gemini-2.5-flash
+openclaude --provider gemini-vertex --model gemini-3.8-flash
 ```
 
 Alternatively set `CLAUDE_CODE_USE_GEMINI_VERTEX=1` and
-`GEMINI_VERTEX_MODEL=gemini-2.5-flash`. Project aliases are checked in order:
+`GEMINI_VERTEX_MODEL=gemini-3.8-flash`. Project aliases are checked in order:
 `GEMINI_VERTEX_PROJECT`, `GOOGLE_CLOUD_PROJECT`, `GCLOUD_PROJECT`,
 `GOOGLE_PROJECT_ID`. ADC may supply the project when none is set. ADC supports
 `GOOGLE_APPLICATION_CREDENTIALS` and the ambient Google credential chain.
@@ -315,21 +329,40 @@ MiMo, MiniMax, Qwen). Uses the same `OPENCODE_API_KEY` as OpenCode Zen.
 OpenClaude automatically sends the session and product identity headers that
 OpenCode Go requires for prompt caching and traffic attribution.
 
-### Twigpine Opengateway
+### Twigpine OpenGateway
 
 ```bash
 export CLAUDE_CODE_USE_OPENAI=1
-export OPENAI_BASE_URL=https://opengateway.gitlawb.com/v1
+export OPENAI_BASE_URL=https://api.twigpine.com/v1
 export OPENGATEWAY_API_KEY=ogw_live_...
-export OPENAI_MODEL=mimo-v2.5-pro
+export OPENAI_MODEL=auto
 ```
 
-The Opengateway route is the fresh-install startup default and requires an API
-key from https://gitlawb.com/opengateway/keys. Keep the base URL at `/v1` and
-switch models with `/model` or `OPENAI_MODEL`. Current partner models include:
+The OpenGateway route is the fresh-install startup default and requires an API
+key from https://twigpine.com/console/gateway/keys. Keep the base URL at `/v1`
+and switch models with `/model` or `OPENAI_MODEL`. The older
+`https://opengateway.gitlawb.com/v1` address still works for existing setups.
 
-- `mimo-v2.5-pro`
-- `google/gemini-3.1-flash-lite-preview`
+New setups default to `auto`, the gateway's smart routing: it may select an
+eligible free model for a key with no credits, subject to free-usage quotas and
+rate limits. For funded keys, routing starts with the cheapest model expected
+to handle the request. The `x-gateway-served-model` response header names the
+model that answered. OpenGateway setups keep a saved profile's model or an
+`OPENAI_MODEL` you already set; settings tied to another provider's endpoint
+are not adopted by the fresh-install default.
+
+`/model` shows the gateway's list of active models from the public
+`GET https://api.twigpine.com/v1/models` endpoint (no key needed). OpenClaude
+caches that list for an hour and fetches it again at startup once the cache has
+expired, so a model the gateway adds shows up on the next launch an hour or more
+later; press `r` in `/model` to refresh it on demand. If the startup refresh
+fails, the picker keeps showing the last cached list, so a model the gateway has
+retired since then can stay listed until a refresh succeeds. A manual refresh
+discards the cached list first, so if it fails only the catalog floor below
+remains until the next successful refresh. `auto` (smart routing),
+`mimo-v2.6-pro`, and `mimo-v2.6-flash` form the route's catalog floor, kept even
+when the list has never been fetched. A saved provider profile's own model list
+or an `availableModels` allowlist can still narrow what the picker shows.
 
 ### Xiaomi MiMo
 
@@ -438,14 +471,14 @@ bundled**. They are loaded on demand, and the CLI prints an `npm install <pkg>`
 hint (add `-g` for the global CLI) if you enable a feature whose package is
 missing. Install only what you need:
 
-**Image handling note:** default global installs do **not** ship `sharp`. Clipboard paste, drag-and-drop of a local image path, and FileReadTool paths that decode a local file need `npm i -g sharp`. Forwarding an already-encoded image URL/base64 that the API accepts without local decode (passthrough) does not. This opt-in is intentional for published installs; it is not an accidental omission.
+**Image handling note:** default global installs do **not** ship `sharp`. Install it with `npm i -g sharp` when an image needs resizing, compression, or BMP-to-PNG conversion. Clipboard images, dragged image paths, and Read tool results can pass through without it when their format and size already meet the applicable API and token limits. Read may require compression even when the same image fits the clipboard's byte limit. Common uncompressed 24/32-bit BMP screenshots are converted after opting in; missing processing support produces installation guidance rather than an empty-clipboard message. This opt-in is intentional for published installs; it is not an accidental omission.
 
 | Feature | Trigger | Install |
 | --- | --- | --- |
 | AWS Bedrock | `CLAUDE_CODE_USE_BEDROCK=1` | `npm i -g @anthropic-ai/bedrock-sdk`. Profile-based auth (`~/.aws/credentials`) additionally needs `@aws-sdk/credential-providers` and `@aws-sdk/client-sts`; model listing needs `@aws-sdk/client-bedrock`. Proxy and skip-auth setups may also need `@aws-sdk/credential-provider-node`, `@smithy/node-http-handler`, or `@smithy/core`. The CLI prints the exact missing package if you hit one. |
 | Azure Foundry | `CLAUDE_CODE_USE_FOUNDRY=1` | `npm i -g @anthropic-ai/foundry-sdk @azure/identity` |
 | Claude on Vertex AI / Gemini ADC / Gemini on Vertex AI | `CLAUDE_CODE_USE_VERTEX=1` / Gemini ADC auth / `CLAUDE_CODE_USE_GEMINI_VERTEX=1` | `npm i -g google-auth-library` |
-| Reading/processing images (clipboard paste, drag-and-drop paths, FileReadTool local decode) | local image decode — **not** pre-encoded URL/base64 passthrough | `npm i -g sharp` (intentionally opt-in; prebuilt releases load it externally only when processing requires it) |
+| Image resizing, compression, and BMP clipboard conversion | image processing required to meet format, byte or token limits; in-budget supported images can pass through | `npm i -g sharp` (intentionally opt-in; prebuilt releases load it externally only when processing requires it) |
 | Optional error reporting | `SENTRY_DSN` is set | `npm i -g @sentry/node@11.9.0`. Without this package installed, setting `SENTRY_DSN` has no effect and reporting is silently disabled. |
 
 When installing OpenClaude from source (`bun install`), all of these are
@@ -573,6 +606,14 @@ host. Without this variable the behavior is unchanged.
 | `OPENCLAUDE_DISABLE_CO_AUTHORED_BY` | No | Suppress the default `Co-Authored-By` trailer in generated git commits |
 | `OPENCLAUDE_LOG_TOKEN_USAGE` | No | When truthy (e.g. `verbose`), emits one JSON line on stderr per API request with input/output/cache tokens and the resolved provider. **User-facing debug output** — complements the REPL display controlled by `/config showCacheStats`. Distinct from `CLAUDE_CODE_ENABLE_TOKEN_USAGE_ATTACHMENT`, which is **model-facing** (injects context usage info into the prompt itself). Both can run together. |
 
+Repeated identical tool calls are blocked starting with the third call. If a model
+ignores that feedback, five consecutive doom-loop blocks force-terminate its turn
+without another model request. A non-blocked call or successful tool result resets
+the consecutive-block count; each agent and new user turn tracks its own streak.
+Headless runs (`--bare -p`) print the terminal error and exit with status 1. Change
+the approach or tool arguments before retrying. This safeguard applies even when
+the general tool-failure threshold or turn limit is disabled.
+
 Model env vars are provider-scoped: first-party Anthropic sessions read
 `ANTHROPIC_MODEL`, OpenAI-compatible sessions read `OPENAI_MODEL`, Gemini reads
 `GEMINI_MODEL`, Gemini on Vertex reads `GEMINI_VERTEX_MODEL`, and Mistral reads
@@ -584,6 +625,16 @@ model in its configured list and the supported saved `/model` selection restored
 for that profile. Query options such as `?reasoning=high` or `?thinking=disabled`
 remain in the selected model, but context-limit keys use the model name before
 `?`. For example, `gpt-5.4?reasoning=high` uses the `gpt-5.4` context limit.
+
+### Session behavior
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `CLAUDE_CODE_DISABLE_ULTRATHINK` | No | Set truthy to stop the `ultrathink` keyword from raising the turn to high effort |
+| `CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES` | No | Set truthy to stop periodic forked-agent progress-summary requests for running agents |
+| `CLAUDE_CODE_DISABLE_FILE_MENTIONS` | No | Set truthy so `@`-mentioned files pass their path only; contents are not read into context |
+| `CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND` | No | Set truthy to stop advertising MCP task support, so tools/call never returns a server-side task. Tools a server marks `taskSupport: "required"` become unavailable |
+| `CLAUDE_CODE_RESUME_HINT_COMMAND` | No | Override the program name printed in the exit-time resume hint (default: `openclaude`) |
 
 ### Web search
 
@@ -597,9 +648,10 @@ search (`/search test`). `/search` saves its choices to the `env` block of
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `WEB_SEARCH_PROVIDER` | No | `auto` (default): keyed Exa first, then other configured backends in the auto chain, then the Exa free tier, then DuckDuckGo. Anthropic first-party, Vertex, Foundry, and Codex keep their built-in search in `auto`. Set one backend (`exa`, `anysearch`, `tavily`, `brave`, `firecrawl`, `you`, `jina`, `bing`, `mojeek`, `linkup`, `ollama`, `ddg`, `custom`, or `native`) to use only that backend and fail instead of falling back. AnySearch is explicit-only and does not join `auto`. |
+| `WEB_SEARCH_PROVIDER` | No | `auto` (default): keyed Exa first, then other configured backends in the auto chain, then the Exa free tier, then DuckDuckGo. Anthropic first-party, Vertex, Foundry, and Codex keep their built-in search in `auto`. Set one backend (`exa`, `anysearch`, `keenable`, `aimlapi`, `tavily`, `brave`, `firecrawl`, `you`, `jina`, `bing`, `mojeek`, `linkup`, `ollama`, `ddg`, `custom`, or `native`) to use only that backend and fail instead of falling back. AnySearch, Keenable and AI/ML API (`aimlapi`, billed per search, uses `AIMLAPI_API_KEY`) are explicit-only and do not join `auto`. |
 | `ANYSEARCH_API_KEY` | No | Optional AnySearch API key. Without one, `/search anysearch` sends anonymous requests without an Authorization header. Add or remove a saved key with `/search key anysearch` or `/search remove-key anysearch`. |
 | `ANYSEARCH_MAX_RESULTS` | No | Requested AnySearch results, integer 1–10 (default `10`; invalid values use the default). |
+| `KEENABLE_API_KEY` | No | Optional Keenable API key for higher rate limits. Without one, `/search keenable` uses the keyless endpoint. Add or remove a saved key with `/search key keenable` or `/search remove-key keenable`. |
 | `EXA_API_KEY` | No | Exa API key for higher limits than the free tier. Free keys: https://dashboard.exa.ai/api-keys |
 | `EXA_SEARCH_TYPE` | No | Exa search type with a key: `auto` (default), `instant`, `fast`, `deep-lite`, `deep`, or `deep-reasoning`. The deep types can need a higher `WEB_SEARCH_TIMEOUT_SEC`. |
 | `EXA_NUM_RESULTS` | No | Results per Exa search, 1–50 (default `15`). |
@@ -652,6 +704,21 @@ addition to the `CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS` /
   catalogued model. For a custom or discovered model, use `modelLimits` or an
   exact env entry. Use `/set-context-window <tokens>` for the current session
   only.
+- **Saving from the command** — `/set-context-window [model] <tokens> --save`
+  applies the session override and also writes
+  `modelLimits["<model>"].contextWindow` to your user `settings.json`, keeping
+  other settings and the entry's `maxOutputTokens`. The saved value follows the
+  precedence above after a restart; if an env override, the catalog, or another
+  `modelLimits` entry would take precedence, the command says so. It also
+  lists any other invalid settings in the file, because they make the whole
+  file ignored after a restart. If the save makes a previously invalid file
+  valid, the command names the file's `env` settings that the current session
+  did not load: they can apply after a restart, and the precedence check does
+  not account for them. If the save fails, the override still applies to the
+  current session.
+- **Checking the active source** — `/ctx` shows a **Window source** line naming
+  the step that supplied the current window (for example an env override,
+  `modelLimits`, provider discovery, or the fallback for an unknown model).
 
 ### Exact-model pricing overrides (`settings.json`)
 
@@ -750,6 +817,44 @@ Notes:
   Source builds (`bun install`) already include it as a dev dependency, so no
   extra step is needed there.
 
+## OpenTelemetry logs (opt-in)
+
+OpenClaude can emit `claude_code.*` log events to your own OTLP collector over
+OTLP/HTTP JSON. This is off by default; nothing is sent anywhere unless you
+enable it and point it at an endpoint:
+
+```bash
+export CLAUDE_CODE_ENABLE_TELEMETRY=1
+export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
+```
+
+Events are batched and POSTed to `<endpoint>/v1/logs`. Supported variables:
+
+- `CLAUDE_CODE_ENABLE_TELEMETRY`: master switch, required.
+- `OTEL_LOGS_EXPORTER`: `otlp` (default), `console` (print each event as a JSON
+  line to stdout, no endpoint needed), or `none`.
+- `OTEL_EXPORTER_OTLP_ENDPOINT`: base endpoint; `/v1/logs` is appended.
+- `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`: full logs endpoint, takes precedence.
+- `OTEL_EXPORTER_OTLP_HEADERS` / `OTEL_EXPORTER_OTLP_LOGS_HEADERS`:
+  `key=value,key2=value2` request headers (for collector auth).
+- `OTEL_LOGS_EXPORT_INTERVAL`: batch flush interval in ms (default 5000).
+- `OTEL_EXPORTER_OTLP_TIMEOUT`: export request timeout in ms (default 10000).
+- `OTEL_RESOURCE_ATTRIBUTES`: `key=value,key2=value2` resource attributes added
+  to every batch.
+- `OTEL_LOG_USER_PROMPTS`: include prompt text in `user_prompt` events.
+  Without it prompts are sent as `<REDACTED>`.
+- `OTEL_LOG_TOOL_DETAILS`: include tool parameters (bash commands, MCP server
+  and tool names, MCP server URLs), raw error output, and free-text safety
+  reasons in tool and safety events. Off by default; MCP tool names are
+  reported as `mcp_tool`, errors are sent as a classified category, and
+  safety reasons are limited to categorical values.
+
+Emitted events include `claude_code.user_prompt`, `claude_code.api_request`
+and `claude_code.api_error` (with `gen_ai.*` semantic-convention attributes),
+`claude_code.tool_result`, `claude_code.safety_event` (which mechanism denied
+or prompted on a tool call), and hook lifecycle events. Tool events from
+subagents carry `agent_id` and `parent_agent_id`.
+
 ## Safety strictness
 
 OpenClaude runs several "safety" checks: a model-level refusal directive, bash
@@ -821,7 +926,13 @@ Notes:
 
 ## Provider Launch Profiles
 
-Use profile launchers to avoid repeated environment setup:
+Use profile launchers to avoid repeated environment setup. The profile defaults
+to `auto` when omitted. Put launcher options (`--fast` and `--goal`) before CLI
+arguments; the first CLI argument starts passthrough, so prompts and option values
+are forwarded unchanged. A leading provider name such as `ollama` still selects
+that profile. To use it as a prompt, pass it as a CLI argument, for example
+`bun run scripts/provider-launch.ts -p ollama`, or pass a `--` separator through
+to the launcher before the prompt (some Bun invocations consume that separator):
 
 ```bash
 # one-time profile bootstrap (prefer viable local Ollama, otherwise OpenAI)
@@ -884,6 +995,12 @@ OpenAI-compatible providers. On the same route, that saved key takes precedence 
 `MINIMAX_API_KEY`, `VENICE_API_KEY`, or `MIMO_API_KEY` in your shell; the live
 provider-specific value takes precedence over the saved value. This applies to
 both MiMo API and token-plan routes.
+
+For DeepSeek models on Venice, OpenClaude translates the thinking toggle to
+Venice's `reasoning.enabled` field and preserves `reasoning_effort` when thinking
+is enabled. Venice does not accept DeepSeek's top-level `thinking` field. This
+translation applies only to `api.venice.ai`; direct DeepSeek endpoints and other
+gateways retain their own request format.
 
 Launch reconstruction retains these dedicated keys only for their matching
 routes. A shell override to another provider's URL does not carry the saved
@@ -971,6 +1088,26 @@ when the setting is unset or `off`. An explicit numeric setting takes
 precedence over that legacy value. `OPENCLAUDE_MAX_ACTIVE_MESSAGES_HARD_CAP`
 can override the safety cap; set it to `0` only for diagnostics.
 
+`/ctx` shows the resolved message-count threshold next to the token threshold,
+including `off` when neither the setting nor the hard cap applies. Its
+**Last compaction** line shows whether the most recent compaction was manual or
+automatic and, for automatic compaction, which trigger fired: token threshold,
+message count, memory pressure, or context-overflow recovery. It shows `none`
+before the first compaction and `reason not recorded` for automatic compactions
+saved by earlier versions.
+
+### Idle compaction
+
+A session left idle for roughly 54 minutes with at least 200,000 estimated
+tokens compacts automatically, posting a notice when it does. Any activity (a
+new turn) resets the timer, and a session already compacted at its current
+size is not compacted again until new content arrives.
+
+Idle compaction is on by default. Turn it off with the **Idle compact** option
+in `/config`, or set `"idleCompaction": false` in `~/.openclaude.json`.
+`DISABLE_COMPACT` disables it along with the other compaction paths. Lower or
+raise the size threshold with `CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS`.
+
 ### Long-session memory guard validation
 
 For changes that touch auto-compact, provider request conversion, transcript
@@ -1000,3 +1137,30 @@ project's `disabledMcpServers` key to restore inheritance. Builtin servers that
 are disabled by default keep their separate project-level `enabledMcpServers`
 allowlist. Existing running sessions are not forcibly disconnected by a toggle
 in another project.
+
+## MCP server tasks
+
+A server that supports the MCP tasks extension may answer a `tools/call` with
+a task handle instead of a result when the tool's listing marks it
+`execution.taskSupport`. When that happens, OpenClaude registers a
+`mcp_server` background task, returns a "task started" result immediately,
+and delivers the real result as a task notification when the server finishes.
+The task list (`/tasks` or the background-tasks dialog) shows these under
+"Server tasks"; `x` sends `tasks/cancel` to the server. If the server
+rejects the cancel, the task stays in the list with the reason and `x` can be
+pressed again. When a subagent exits, OpenClaude sends `tasks/cancel` for the
+tasks it started, since nothing remains to receive their completion. If the
+server rejects that cancel, the local task is marked failed and its
+notification is dropped, but the server may keep running it.
+
+The client polls `tasks/get` at the interval the server suggests and also
+listens for `notifications/tasks/status`. A disconnect before the task
+finishes marks the local task failed. When the server reports a task as
+failed or cancelled, OpenClaude also asks for `tasks/result` and, if the server
+returns diagnostic content, saves it to the task output file; otherwise the
+notification and output rely on the server's `statusMessage`. Set
+`CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND` to disable the whole path: the
+tasks capability is then not advertised and every tool call stays synchronous.
+A tool the server marks `execution.taskSupport: "required"` is unavailable
+while the opt-out is set, because the server rejects a plain call to it; tools
+that allow plain calls still run synchronously.

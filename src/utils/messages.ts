@@ -85,7 +85,7 @@ import {
   memoryHeader,
 } from './attachments.js'
 import { quote } from './bash/shellQuote.js'
-import { formatNumber, formatTokens } from './format.js'
+import { formatNumber } from './format.js'
 import { jsonStringify } from './slowOperations.js'
 
 // Hook attachments that have a hookName field (excludes HookPermissionDecisionAttachment)
@@ -115,13 +115,6 @@ import {
 } from 'src/tools/FileReadTool/prompt.js'
 import type { DeepImmutable } from 'src/types/utils.js'
 import { getStrictToolResultPairing } from '../bootstrap/state.js'
-import {
-  COMMAND_ARGS_TAG,
-  COMMAND_MESSAGE_TAG,
-  COMMAND_NAME_TAG,
-  LOCAL_COMMAND_CAVEAT_TAG,
-  LOCAL_COMMAND_STDOUT_TAG,
-} from '../constants/xml.js'
 import { DiagnosticTrackingService } from '../services/diagnosticTracking.js'
 import {
   findToolByName,
@@ -140,26 +133,16 @@ import { TASK_UPDATE_TOOL_NAME } from '../tools/TaskUpdateTool/constants.js'
 import type { PermissionMode } from '../types/permissions.js'
 import { normalizeToolInput, normalizeToolInputForAPI } from './api.js'
 import { logAntError, logForDebugging } from './debug.js'
-import { hasEmbeddedSearchTools } from './embeddedTools.js'
 import { formatFileSize } from './format.js'
 import { validateImagesForAPI } from './imageValidation.js'
 import { safeParseJSON } from './json.js'
 import { logError, logMCPDebug } from './log.js'
 import { normalizeLegacyToolName } from './permissions/permissionRuleParser.js'
-import { isDangerousPermissionMode } from './permissions/PermissionMode.js'
-import {
-  getPlanModeV2AgentCount,
-  getPlanModeV2ExploreAgentCount,
-  isPlanModeInterviewPhaseEnabled,
-} from './planModeV2.js'
 import { isTodoV2Enabled } from './tasks.js'
 import {
-  CANCEL_MESSAGE,
   createUserMessage,
-  INTERRUPT_MESSAGE,
   INTERRUPT_MESSAGE_FOR_TOOL_USE,
   isSyntheticApiErrorMessage,
-  REJECT_MESSAGE,
 } from './messages/factories.js'
 import {
   formatToolResultPairingIssue,
@@ -226,6 +209,16 @@ export const SUBAGENT_REJECT_MESSAGE_WITH_REASON_PREFIX =
   'Permission for this tool use was denied. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). The user said:\n'
 export const PLAN_REJECTION_PREFIX =
   'The agent proposed a plan that was rejected by the user. The user chose to stay in plan mode rather than proceed with implementation.\n\nRejected plan:\n'
+// Shown when a UserPromptSubmit hook stops a submission, optionally followed
+// by ": <reason>".
+export const HOOK_STOPPED_MESSAGE = 'Operation stopped by hook'
+export const UNKNOWN_SKILL_PREFIX = 'Unknown skill: '
+// Written when a slash command has no parseable name.
+export const SLASH_FORM_NOTICE = 'Commands are in the form `/command [args]`'
+// Written when a user types a skill that only the model may invoke.
+export const MODEL_ONLY_SKILL_PREFIX =
+  'This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "'
+export const MODEL_ONLY_SKILL_SUFFIX = '" skill for you.'
 
 /**
  * Shared guidance for permission denials, instructing the model on appropriate workarounds.
@@ -1660,7 +1653,7 @@ export function normalizeMessagesForAPI(
           // tool_result content, as these are only valid with the tool search beta.
           // When tool search IS enabled, strip only tool_reference blocks for
           // tools that no longer exist (e.g., MCP server was disconnected).
-          let normalizedMessage = message
+          let normalizedMessage: UserMessage
           if (!isToolSearchEnabledOptimistic()) {
             normalizedMessage = stripToolReferenceBlocksFromUserMessage(message)
           } else {

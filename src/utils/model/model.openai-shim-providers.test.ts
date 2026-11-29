@@ -4,7 +4,10 @@ import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
 } from '../../test/sharedMutationLock.js'
-import { resetStateForTests } from '../../bootstrap/state.js'
+import {
+  resetModelStringsForTestingOnly,
+  resetStateForTests,
+} from '../../bootstrap/state.js'
 import {
   type GlobalConfig,
   getGlobalConfig,
@@ -339,6 +342,22 @@ test('getSmallFastModel returns OPENAI_MODEL for Xiaomi MiMo', async () => {
   expect(getSmallFastModel()).toBe('mimo-v2-flash')
 })
 
+test('Gemini small-fast and haiku defaults use a model that is still served', async () => {
+  process.env.CLAUDE_CODE_USE_GEMINI = '1'
+  delete process.env.GEMINI_MODEL
+  delete process.env.ANTHROPIC_SMALL_FAST_MODEL
+
+  const { getSmallFastModel, getDefaultHaikuModel } =
+    await importFreshModelModule()
+  const { getModelStrings } = await import('./modelStrings.js')
+  expect(getSmallFastModel()).toBe('gemini-3.1-flash-lite')
+  expect(getDefaultHaikuModel()).toBe('gemini-3.1-flash-lite')
+  // The /model picker compares these two to pick the Haiku option label.
+  resetModelStringsForTestingOnly()
+  expect(getModelStrings().haiku45).toBe(getDefaultHaikuModel())
+  resetModelStringsForTestingOnly()
+})
+
 test('getDefaultOpusModel returns OPENAI_MODEL for MiniMax', async () => {
   process.env.MINIMAX_API_KEY = 'minimax-test'
   process.env.OPENAI_MODEL = 'MiniMax-M2.7'
@@ -645,7 +664,18 @@ test('Vertex without a model override ignores a saved model from another provide
   saveGlobalConfig(current => ({ ...current, model: 'claude-sonnet-4-6' }))
   process.env.CLAUDE_CODE_USE_GEMINI_VERTEX = '1'
   const { getUserSpecifiedModelSetting } = await importFreshModelModule()
-  expect(getUserSpecifiedModelSetting()).toBe('gemini-2.5-flash')
+  expect(getUserSpecifiedModelSetting()).toBe('gemini-3.8-flash')
   process.env.GEMINI_VERTEX_MODEL = 'gemini-2.5-pro'
   expect(getUserSpecifiedModelSetting()).toBe('gemini-2.5-pro')
+})
+
+test('Vertex sonnet, haiku and small-fast defaults use the current flash model', async () => {
+  process.env.CLAUDE_CODE_USE_GEMINI_VERTEX = '1'
+  delete process.env.GEMINI_VERTEX_MODEL
+  const { getSmallFastModel, getDefaultSonnetModel, getDefaultHaikuModel, getDefaultMainLoopModelSetting } =
+    await importFreshModelModule()
+  const getters = [getSmallFastModel, getDefaultSonnetModel, getDefaultHaikuModel, getDefaultMainLoopModelSetting]
+  for (const getModel of getters) expect(getModel()).toBe('gemini-3.8-flash')
+  process.env.GEMINI_VERTEX_MODEL = 'gemini-2.5-pro'
+  for (const getModel of getters) expect(getModel()).toBe('gemini-2.5-pro')
 })

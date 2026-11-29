@@ -17,7 +17,6 @@ import {
 } from './envUtils.js'
 import { getProviderValidationError } from './providerValidation.js'
 import {
-  applySavedProfileToCurrentSession,
   applyStartupEnvFromProfile,
   buildStartupEnvFromProfile,
   buildAtomicChatProfileEnv,
@@ -30,13 +29,11 @@ import {
   buildLaunchEnv,
   buildOllamaProfileEnv,
   buildOpenAIProfileEnv,
-  clearPersistedCodexOAuthProfile,
   createProfileFile,
   DEFAULT_STARTUP_PROVIDER_ENV_VAR,
   deleteProfileFile,
   getDefaultProfileFilePath,
   isDefaultStartupProviderEnv,
-  isPersistedCodexOAuthProfile,
   maskSecretForDisplay,
   loadProfileFile,
   PROFILE_FILE_NAME,
@@ -206,7 +203,7 @@ test('openai launch omits api key when no key is resolved', async () => {
     }),
     goal: 'balanced',
     processEnv: {
-      OPENAI_API_KEY: undefined as any,
+      OPENAI_API_KEY: undefined,
     },
   })
 
@@ -1142,16 +1139,31 @@ test('openai launch ignores codex persisted transport hints', async () => {
   assert.equal(env.OPENAI_API_KEY, 'sk-live')
 })
 
-test('buildStartupEnvFromProfile defaults fresh installs to Twigpine Opengateway', async () => {
+test('buildStartupEnvFromProfile defaults fresh installs to Twigpine OpenGateway', async () => {
   const env = await buildStartupEnvFromProfile({
     persisted: null,
     processEnv: {},
   })
 
   assert.equal(env.CLAUDE_CODE_USE_OPENAI, '1')
-  assert.equal(env.OPENAI_BASE_URL, 'https://opengateway.gitlawb.com/v1')
-  assert.equal(env.OPENAI_MODEL, 'mimo-v2.5-pro')
+  assert.equal(env.OPENAI_BASE_URL, 'https://api.twigpine.com/v1')
+  assert.equal(env.OPENAI_MODEL, 'auto')
   assert.equal(isDefaultStartupProviderEnv(env), true)
+})
+
+test('buildStartupEnvFromProfile keeps the model of a saved OpenGateway profile', async () => {
+  const env = await buildStartupEnvFromProfile({
+    persisted: profile('openai', {
+      OPENAI_BASE_URL: 'https://api.twigpine.com/v1',
+      OPENAI_MODEL: 'mimo-v2.6-pro',
+      OPENAI_API_KEY: 'ogw_live_saved',
+    }),
+    processEnv: {},
+  })
+
+  assert.equal(env.OPENAI_BASE_URL, 'https://api.twigpine.com/v1')
+  assert.equal(env.OPENAI_MODEL, 'mimo-v2.6-pro')
+  assert.equal(isDefaultStartupProviderEnv(env), false)
 })
 
 test('buildStartupEnvFromProfile fresh-install OpenGateway env is invalid without an API key (issue #1651)', async () => {
@@ -1251,9 +1263,63 @@ test('applyStartupEnvFromProfile applies valid startup env (issue #1651)', async
   assert.equal(error, null)
   assert.deepEqual(warnings, [])
   assert.equal(processEnv.CLAUDE_CODE_USE_OPENAI, '1')
-  assert.equal(processEnv.OPENAI_BASE_URL, 'https://opengateway.gitlawb.com/v1')
-  assert.equal(processEnv.OPENAI_MODEL, 'mimo-v2.5-pro')
+  assert.equal(processEnv.OPENAI_BASE_URL, 'https://api.twigpine.com/v1')
+  assert.equal(processEnv.OPENAI_MODEL, 'auto')
   assert.equal(processEnv.OPENGATEWAY_API_KEY, 'test-key')
+})
+
+test('fresh OpenGateway startup preserves the configured model through validation and application', async () => {
+  for (const endpointEnv of [
+    {},
+    { OPENAI_BASE_URL: 'https://api.twigpine.com/v1' },
+    { OPENAI_BASE_URL: 'https://opengateway.gitlawb.com/v1' },
+    // OPENGATEWAY_BASE_URL is the gateway's own endpoint setting and takes
+    // precedence over a generic base URL left over from another provider.
+    {
+      OPENAI_BASE_URL: 'https://api.openai.com/v1',
+      OPENGATEWAY_BASE_URL: 'https://api.twigpine.com/v1',
+    },
+    {
+      OPENAI_BASE_URL: 'https://api.openai.com/v1',
+      OPENGATEWAY_BASE_URL: 'http://localhost:8787/v1',
+    },
+  ]) {
+    const processEnv: NodeJS.ProcessEnv = {
+      OPENGATEWAY_API_KEY: 'ogw_live_test',
+      OPENAI_MODEL: ' mimo-v2.6-pro ',
+      ...endpointEnv,
+    }
+
+    const error = await applyStartupEnvFromProfile({ persisted: null, processEnv })
+
+    assert.equal(error, null)
+    assert.equal(processEnv.OPENAI_MODEL, 'mimo-v2.6-pro')
+    assert.equal(resolveActiveRouteIdFromEnv(processEnv), 'gitlawb-opengateway')
+    assert.equal(processEnv.OPENGATEWAY_API_KEY, 'ogw_live_test')
+  }
+})
+
+test('fresh OpenGateway startup sanitizes the primary model before adopting it', async () => {
+  for (const [model, expected] of [
+    ['   ', 'auto'],
+    ['ogw_live_test', 'auto'],
+    ['ogw_live_test, mimo-v2.6-pro', 'auto'],
+    [' ogw_live_test ; mimo-v2.6-pro ', 'auto'],
+    [' mimo-v2.6-pro ; ogw_live_test ', 'mimo-v2.6-pro'],
+  ]) {
+    const processEnv: NodeJS.ProcessEnv = {
+      OPENGATEWAY_API_KEY: 'ogw_live_test',
+      OPENAI_MODEL: model,
+    }
+
+    const error = await applyStartupEnvFromProfile({
+      persisted: null,
+      processEnv,
+    })
+
+    assert.equal(error, null)
+    assert.equal(processEnv.OPENAI_MODEL, expected)
+  }
 })
 
 test('applyStartupEnvFromProfile overlays a root model before validating a saved Command Code profile', async () => {
@@ -1380,8 +1446,8 @@ test('buildStartupEnvFromProfile does not activate non-NIM env-only OpenAI-compa
 
   assert.equal(env.CLAUDE_CODE_USE_OPENAI, '1')
   assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, undefined)
-  assert.equal(env.OPENAI_BASE_URL, 'https://opengateway.gitlawb.com/v1')
-  assert.equal(env.OPENAI_MODEL, 'mimo-v2.5-pro')
+  assert.equal(env.OPENAI_BASE_URL, 'https://api.twigpine.com/v1')
+  assert.equal(env.OPENAI_MODEL, 'auto')
   assert.equal(env.OPENAI_API_KEY, undefined)
   assert.equal(resolveActiveRouteIdFromEnv(env), 'gitlawb-opengateway')
   assert.equal(isDefaultStartupProviderEnv(env), true)
@@ -1483,13 +1549,13 @@ test('buildStartupEnvFromProfile preserves env-only Fireworks setup without a sa
     },
   })
 
-  // Must NOT fall through to Twigpine Opengateway default
+  // Must NOT fall through to Twigpine OpenGateway default
   assert.equal(env.FIREWORKS_API_KEY, 'fw-key')
   assert.equal(env.CLAUDE_CODE_USE_OPENAI, undefined)
   assert.equal(
     env.OPENAI_BASE_URL,
     undefined,
-    'should not inject Twigpine Opengateway base URL',
+    'should not inject Twigpine OpenGateway base URL',
   )
   assert.equal(isDefaultStartupProviderEnv(env), false)
 })
@@ -1506,7 +1572,7 @@ test('buildStartupEnvFromProfile preserves env-only NEAR AI setup without a save
   assert.equal(
     env.OPENAI_BASE_URL,
     undefined,
-    'should not inject Twigpine Opengateway base URL',
+    'should not inject Twigpine OpenGateway base URL',
   )
   assert.equal(isDefaultStartupProviderEnv(env), false)
 })
@@ -1523,7 +1589,7 @@ test('buildStartupEnvFromProfile preserves env-only LongCat setup without a save
   assert.equal(
     env.OPENAI_BASE_URL,
     undefined,
-    'should not inject Twigpine Opengateway base URL',
+    'should not inject Twigpine OpenGateway base URL',
   )
   assert.equal(isDefaultStartupProviderEnv(env), false)
 })

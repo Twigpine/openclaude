@@ -15,6 +15,7 @@ import { PROVIDER_SELECTION_FLAGS } from './providerSelectionFlags.js'
 
 const TEST_ENV_KEYS = [
   'NODE_OPTIONS',
+  'AIMLAPI_API_KEY',
   'AZURE_OPENAI_API_VERSION',
   'CLAUDE_CODE_USE_OPENAI',
   'CODEX_AUTH_JSON_PATH',
@@ -37,6 +38,7 @@ const TEST_ENV_KEYS = [
   'OPENAI_BASE_URL',
   'OPENAI_MODEL',
   'OPENCLAUDE_OLLAMA_NUM_CTX',
+  'REQUESTY_API_KEY',
   'OLLAMA_API_KEY',
   'OLLAMA_BASE_URL',
   ...PROVIDER_SELECTION_FLAGS,
@@ -57,6 +59,7 @@ const TEST_ENV_KEYS = [
   'WEB_CUSTOM_ALLOW_PRIVATE',
   'WEB_CUSTOM_MAX_BODY_KB',
   'WEB_CUSTOM_TIMEOUT_SEC',
+  'WEB_FETCH_PROVIDER',
   'WEB_HEADERS',
   'WEB_JSON_PATH',
   'WEB_KEY',
@@ -383,6 +386,21 @@ describe('loadEnvFile', () => {
     expect(process.env.MERGE_GATEWAY_API_KEY).toBe('shell-merge-key')
   })
 
+  it('loads the documented AI/ML API key and WebFetch provider values', () => {
+    const filePath = writeTempEnvFile(
+      ['AIMLAPI_API_KEY=aimlapi-key', 'WEB_FETCH_PROVIDER=aimlapi'].join('\n'),
+    )
+
+    const loaded = loadEnvFile(filePath)
+
+    expect(process.env.AIMLAPI_API_KEY).toBe('aimlapi-key')
+    expect(process.env.WEB_FETCH_PROVIDER).toBe('aimlapi')
+    expect(loaded).toEqual({
+      AIMLAPI_API_KEY: 'aimlapi-key',
+      WEB_FETCH_PROVIDER: 'aimlapi',
+    })
+  })
+
   it('loads the dedicated LLMTR credential without selecting a route', () => {
     const filePath = writeTempEnvFile('LLMTR_API_KEY=llmtr-key')
 
@@ -392,6 +410,17 @@ describe('loadEnvFile', () => {
     expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
     expect(process.env.OPENAI_BASE_URL).toBeUndefined()
     expect(loaded).toEqual({ LLMTR_API_KEY: 'llmtr-key' })
+  })
+
+  it('loads the dedicated Requesty credential without selecting a route', () => {
+    const filePath = writeTempEnvFile('REQUESTY_API_KEY=requesty-key')
+
+    const loaded = loadEnvFile(filePath)
+
+    expect(process.env.REQUESTY_API_KEY).toBe('requesty-key')
+    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+    expect(process.env.OPENAI_BASE_URL).toBeUndefined()
+    expect(loaded).toEqual({ REQUESTY_API_KEY: 'requesty-key' })
   })
 
   it('loads the dedicated Command Code credential without selecting a route', () => {

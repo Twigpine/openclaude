@@ -10,7 +10,10 @@ import {
 import { clearMTLSCache } from './mtls.js'
 import { clearProxyCache, configureGlobalAgents } from './proxy.js'
 import { applyActiveProviderProfileFromConfig } from './providerProfiles.js'
-import { reapplyRememberedProviderFlag } from './providerFlag.js'
+import {
+  reapplyRememberedModelFlag,
+  reapplyRememberedProviderFlag,
+} from './providerFlag.js'
 import { isSettingSourceEnabled } from './settings/constants.js'
 import {
   getSettings_DEPRECATED,
@@ -72,9 +75,9 @@ function withoutHostManagedProviderVars(
 let ccdSpawnEnvKeys: Set<string> | null | undefined
 
 function withoutCcdSpawnEnvKeys(
-  env: Record<string, string> | undefined,
+  env: Record<string, string>,
 ): Record<string, string> {
-  if (!env || !ccdSpawnEnvKeys) return env || {}
+  if (!ccdSpawnEnvKeys) return env
   const out: Record<string, string> = {}
   for (const [key, value] of Object.entries(env)) {
     if (!ccdSpawnEnvKeys.has(key)) out[key] = value
@@ -187,9 +190,11 @@ export function applySafeConfigEnvironmentVariables(): void {
   // settings.env was loaded, restore those explicit routing inputs after every
   // settings merge so saved env cannot clobber the selected provider endpoint
   // or compatibility key mapping. Reapply --provider last so it keeps the
-  // highest precedence if both flags are present.
+  // highest precedence if both flags are present. A standalone --model then
+  // overrides the model restored by the active profile.
   reapplyRememberedEnvFileValues()
   reapplyRememberedProviderFlag()
+  reapplyRememberedModelFlag()
 }
 
 /**
@@ -200,15 +205,30 @@ export function applySafeConfigEnvironmentVariables(): void {
  * dangerous environment variables such as LD_PRELOAD, PATH, etc.
  */
 export function applyConfigEnvironmentVariables(): void {
-  Object.assign(process.env, filterSettingsEnv(getGlobalConfig().env))
+  const previousEnv = { ...process.env }
+  try {
+    Object.assign(process.env, filterSettingsEnv(getGlobalConfig().env))
 
-  Object.assign(process.env, filterSettingsEnv(getSettings_DEPRECATED()?.env))
+    Object.assign(process.env, filterSettingsEnv(getSettings_DEPRECATED()?.env))
 
-  // Keep runtime provider/model env aligned with the active profile, except
-  // when an explicit provider selection is already present in process.env.
-  applyActiveProviderProfileFromConfig()
-  reapplyRememberedEnvFileValues()
-  reapplyRememberedProviderFlag()
+    // Keep runtime provider/model env aligned with the active profile, except
+    // when an explicit provider selection is already present in process.env.
+    applyActiveProviderProfileFromConfig()
+    reapplyRememberedEnvFileValues()
+    reapplyRememberedProviderFlag()
+    reapplyRememberedModelFlag()
+  } catch (error) {
+    // The runtime settings handler logs errors and continues. Roll back this
+    // synchronous merge, including profile/env-file replay, so the previous
+    // route and installed transport agents still match the effective env.
+    for (const key of new Set([...Object.keys(previousEnv), ...Object.keys(process.env)])) {
+      const value = previousEnv[key]
+      if (process.env[key] === value) continue
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+    throw error
+  }
 
   // Clear caches so agents are rebuilt with the new env vars
   clearCACertsCache()

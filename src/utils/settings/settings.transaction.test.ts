@@ -16,7 +16,7 @@ import { hostname, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { Readable } from 'node:stream'
 import { expect, spyOn, test } from 'bun:test'
-import { getOriginalCwd, setOriginalCwd } from '../../bootstrap/state.js'
+import { getOriginalCwd, getProjectRoot, setOriginalCwd, setProjectRoot } from '../../bootstrap/state.js'
 import {
   getClaudeConfigHomeDirOverrideForTesting,
   setClaudeConfigHomeDirForTesting,
@@ -340,6 +340,38 @@ test('reads the merge base from disk after ownership, not from warm caches', asy
       CACHED: 'yes',
       EXTERNAL: 'yes',
       LOCAL: 'yes',
+    })
+  })
+})
+
+test('an unrelated update keeps a command hook that runtime loading skips', async () => {
+  await withIsolatedUserSettings((_root, settingsPath) => {
+    const hooks = {
+      PreToolUse: [
+        {
+          matcher: 'Bash',
+          hooks: [
+            { type: 'command', command: 'sh', args: ['-c', 'printf HOOK'] },
+            { type: 'command', command: 'echo kept' },
+          ],
+        },
+      ],
+    }
+    writeFileSync(
+      settingsPath,
+      `${JSON.stringify({ env: { BEFORE: 'yes' }, hooks }, null, 2)}\n`,
+    )
+    expect(
+      getSettingsForSource('userSettings')?.hooks?.PreToolUse?.[0]?.hooks,
+    ).toEqual([{ type: 'command', command: 'echo kept' }])
+
+    expect(
+      updateSettingsForSource('userSettings', { env: { AFTER: 'yes' } }),
+    ).toEqual({ error: null })
+
+    expect(JSON.parse(readFileSync(settingsPath, 'utf8'))).toEqual({
+      env: { BEFORE: 'yes', AFTER: 'yes' },
+      hooks,
     })
   })
 })
@@ -773,7 +805,9 @@ test(
           lstatSync(path) {
             if (
               !removedContendedLock &&
-              resolve(path) === resolve(`${settingsPath}.lock`)
+              // The transaction locks the real path; macOS tmpdir may be a
+              // /var -> /private/var alias, so compare against the real lock.
+              resolve(path) === resolve(fs.realpathSync(`${settingsPath}.lock`))
             ) {
               removedContendedLock = true
               holder.process.kill('SIGKILL')
@@ -1271,6 +1305,7 @@ test('repository settings sources arrange their global gitignore rules', () => {
   const root = mkdtempSync(join(tmpdir(), 'openclaude-settings-gitignore-'))
   const project = join(root, 'project')
   const previousOriginalCwd = getOriginalCwd()
+  const previousProjectRoot = getProjectRoot()
   const previousOverride = getClaudeConfigHomeDirOverrideForTesting()
   const addRule = spyOn(
     gitignore,
@@ -1279,6 +1314,7 @@ test('repository settings sources arrange their global gitignore rules', () => {
   try {
     mkdirSync(project)
     setOriginalCwd(project)
+    setProjectRoot(project)
     setClaudeConfigHomeDirForTesting(join(root, 'config'))
     resetSettingsCache()
 
@@ -1307,6 +1343,7 @@ test('repository settings sources arrange their global gitignore rules', () => {
   } finally {
     addRule.mockRestore()
     setOriginalCwd(previousOriginalCwd)
+    setProjectRoot(previousProjectRoot)
     setClaudeConfigHomeDirForTesting(previousOverride)
     resetSettingsCache()
     rmSync(root, { recursive: true, force: true })
