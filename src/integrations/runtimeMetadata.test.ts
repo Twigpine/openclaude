@@ -1057,7 +1057,7 @@ describe('resolveOpenAIShimRuntimeContext - GLM catalog-aware gating', () => {
           transportOverrides: {
             openaiShim: {
               endpointPath: '/messages',
-              defaultAuthHeader: { name: 'x-api-key', scheme: 'raw' },
+              defaultAuthHeader: { name: 'x-api-key', scheme: 'raw' as const },
             },
           },
         },
