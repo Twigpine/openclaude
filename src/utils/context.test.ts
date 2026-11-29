@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test'
 import { acquireSharedMutationLock, releaseSharedMutationLock } from '../test/sharedMutationLock.js'
 
 import { getMaxOutputTokensForModel } from '../services/api/claude.ts'
+import { resetGrowthBook } from '../services/analytics/growthbook.js'
 import { resolveOpenAIShimRuntimeContext } from '../integrations/runtimeMetadata.ts'
 import {
   calculateContextPercentages,
@@ -37,6 +38,7 @@ const originalEnv = {
   USER_TYPE: process.env.USER_TYPE,
   OPENCLAUDE_MAX_TURNS: process.env.OPENCLAUDE_MAX_TURNS,
   CLAUDE_CODE_MAX_TURNS: process.env.CLAUDE_CODE_MAX_TURNS,
+  OPENCLAUDE_FEATURE_FLAGS_FILE: process.env.OPENCLAUDE_FEATURE_FLAGS_FILE,
 }
 
 beforeEach(async () => {
@@ -62,10 +64,25 @@ beforeEach(async () => {
   delete process.env.USER_TYPE
   delete process.env.OPENCLAUDE_MAX_TURNS
   delete process.env.CLAUDE_CODE_MAX_TURNS
+  // Isolate the GrowthBook feature-flag loader: getMaxOutputTokensForModel
+  // consults the tengu_otk_slot_v1 cap flag, which the loader would otherwise
+  // read from the developer's real flag overrides. Point at a nonexistent
+  // path (highest loader priority) and drop the cache so flags resolve to
+  // defaults for every assertion in this file.
+  process.env.OPENCLAUDE_FEATURE_FLAGS_FILE =
+    '/nonexistent/openclaude-context-feature-flags.json'
+  resetGrowthBook()
 })
 
 afterEach(() => {
   try {
+    if (originalEnv.OPENCLAUDE_FEATURE_FLAGS_FILE === undefined) {
+      delete process.env.OPENCLAUDE_FEATURE_FLAGS_FILE
+    } else {
+      process.env.OPENCLAUDE_FEATURE_FLAGS_FILE =
+        originalEnv.OPENCLAUDE_FEATURE_FLAGS_FILE
+    }
+    resetGrowthBook()
     if (originalEnv.CLAUDE_CODE_USE_GEMINI_VERTEX === undefined) {
       delete process.env.CLAUDE_CODE_USE_GEMINI_VERTEX
     } else {
