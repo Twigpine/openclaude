@@ -1047,21 +1047,34 @@ describe('resolveOpenAIShimRuntimeContext - GLM catalog-aware gating', () => {
   it('keeps stale discovered transport metadata for still-selectable models', async () => {
     await withTempConfigDir(async () => {
       const baseUrl = 'https://opencode.ai/zen/go/v1'
-      await setCachedModels(getDiscoveryCacheKey('opencode-go', { baseUrl }), {
-        models: [
-          {
-            id: 'opencode-go-stale-messages',
-            apiName: 'stale-messages-model',
-            label: 'Stale Messages Model',
-            contextWindow: 777_777,
-            transportOverrides: {
-              openaiShim: {
-                endpointPath: '/messages',
-                defaultAuthHeader: { name: 'x-api-key', scheme: 'raw' },
-              },
+      const cacheKey = getDiscoveryCacheKey('opencode-go', { baseUrl })
+      const models = [
+        {
+          id: 'opencode-go-stale-messages',
+          apiName: 'stale-messages-model',
+          label: 'Stale Messages Model',
+          contextWindow: 777_777,
+          transportOverrides: {
+            openaiShim: {
+              endpointPath: '/messages',
+              defaultAuthHeader: { name: 'x-api-key', scheme: 'raw' },
             },
           },
-        ],
+        },
+      ]
+
+      // Control: a fresh Go discovery row is used for runtime limits.
+      await setCachedModels(cacheKey, { models, updatedAt: Date.now() })
+      expect(
+        resolveModelRuntimeLimits({
+          model: 'stale-messages-model',
+          processEnv: { OPENAI_BASE_URL: baseUrl },
+          resolvedRouteId: 'opencode-go',
+        }).contextWindow,
+      ).toBe(777_777)
+
+      await setCachedModels(cacheKey, {
+        models,
         updatedAt: Date.now() - 2 * 60 * 60 * 1000,
       })
 
@@ -1082,6 +1095,7 @@ describe('resolveOpenAIShimRuntimeContext - GLM catalog-aware gating', () => {
       const limits = resolveModelRuntimeLimits({
         model: 'stale-messages-model',
         processEnv: { OPENAI_BASE_URL: baseUrl },
+        resolvedRouteId: 'opencode-go',
       })
       expect(limits.contextWindow).not.toBe(777_777)
     })
