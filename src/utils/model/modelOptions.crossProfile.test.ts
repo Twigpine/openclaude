@@ -868,9 +868,9 @@ test.each(['MiniMax-M2.7', 'minimax-m3-free', 'minimax-m3.1-flash-free'])('MiniM
 })
 
 test.each([
-  ['https://opencode.ai/zen/v1', 'gpt-5.4'],
-  ['https://opencode.ai/zen/go/v1', 'glm-5.1'],
-])('getModelOptions retains available MiniMax gateway choices on %s', async (baseUrl, model) => {
+  ['https://opencode.ai/zen/v1', 'gpt-5.4', 'minimax-m2.7'],
+  ['https://opencode.ai/zen/go/v1', 'glm-5.3', 'minimax-m3'],
+])('getModelOptions retains available MiniMax gateway choices on %s', async (baseUrl, model, miniMaxModel) => {
   const restoreEnv = snapshotEnv([
     'CLAUDE_CODE_USE_OPENAI', 'OPENAI_BASE_URL', 'OPENAI_API_BASE', 'OPENAI_MODEL',
     'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED', 'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID',
@@ -884,7 +884,7 @@ test.each([
       getActiveProviderProfile: () => undefined,
     })
     const values = getModelOptions(false).map(option => option.value)
-    expect(values).toContain('minimax-m2.7')
+    expect(values).toContain(miniMaxModel)
     expect(values).not.toContain('minimax-m3-free')
     expect(values).not.toContain('minimax-m3.1-flash-free')
   } finally {

@@ -319,13 +319,15 @@ Qwen, MiniMax, GLM, Kimi, Grok, Big Pickle, DeepSeek, and Nemotron. Uses the sam
 export CLAUDE_CODE_USE_OPENAI=1
 export OPENCODE_API_KEY=...
 export OPENAI_BASE_URL=https://opencode.ai/zen/go/v1
-export OPENAI_MODEL=glm-5.1
+export OPENAI_MODEL=glm-5.3
 
 openclaude
 ```
 
-OpenCode Go is a $10/mo subscription for 13 open models (GLM, Kimi, DeepSeek,
-MiMo, MiniMax, Qwen). Uses the same `OPENCODE_API_KEY` as OpenCode Zen.
+OpenCode Go is a $10/mo subscription for open models (GLM, Kimi, DeepSeek,
+MiMo, MiniMax, Qwen, and more). OpenClaude refreshes the model list from the
+live `GET /zen/go/v1/models` endpoint, so newly launched models appear in the
+picker without a release. Uses the same `OPENCODE_API_KEY` as OpenCode Zen.
 OpenClaude automatically sends the session and product identity headers that
 OpenCode Go requires for prompt caching and traffic attribution.
 

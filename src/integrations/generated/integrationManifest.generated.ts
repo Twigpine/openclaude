@@ -460,7 +460,7 @@ export const PROVIDER_PRESET_MANIFEST = [
     "routeId": "opencode-go",
     "vendorId": "openai",
     "gatewayId": "opencode-go",
-    "description": "OpenCode Go - $10/mo subscription for open models (13 models)",
+    "description": "OpenCode Go - $10/mo subscription for open models",
     "apiKeyEnvVars": [
       "OPENCODE_API_KEY"
     ],

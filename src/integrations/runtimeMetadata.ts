@@ -317,16 +317,29 @@ export function resolveOpenAIShimRuntimeContext(options?: {
       : null
   const effectiveBaseUrl =
     options?.baseUrl ?? runtimeEnv.OPENAI_BASE_URL ?? runtimeEnv.OPENAI_API_BASE
-  const catalogEntry =
+  const staticEntry =
     descriptor && routeId
       ? getCatalogEntryForModel(routeId, options?.model)
       : null
+  // Hybrid routes may only learn a model's transport contract through
+  // discovery (e.g. OpenCode Go's `/messages` models). Fall back to the cached
+  // discovered entry so those overrides reach request planning too, not just
+  // runtime limits. Keep the static entry separate: the name-based GLM shim
+  // inference deliberately skips catalog-backed models, and a discovered row
+  // without transport overrides must not silently drop that inferred shim.
+  const catalogEntry =
+    staticEntry ??
+    (descriptor && routeId
+      ? findCachedCatalogEntryForApiName(routeId, options?.model, runtimeEnv, {
+          includeStale: true,
+        })
+      : null)
   const inferredConfig =
     options?.treatAsLocal === true
       ? {
           maxTokensField: 'max_tokens' as const,
         }
-      : inferRemoteModelOpenAIShimConfig(options?.model, catalogEntry)
+      : inferRemoteModelOpenAIShimConfig(options?.model, staticEntry)
 
   return {
     routeId,
@@ -459,6 +472,7 @@ function findCachedCatalogEntryForApiName(
   routeId: string | null,
   modelApiName: string | undefined,
   runtimeEnv: NodeJS.ProcessEnv,
+  options?: { includeStale?: boolean },
 ): ModelCatalogEntry | null {
   const normalizedModel = normalizeModelApiName(modelApiName)
   if (!routeId || routeId === 'anthropic' || !normalizedModel) {
@@ -490,7 +504,9 @@ function findCachedCatalogEntryForApiName(
     cacheKey: cacheIdentity,
     headers: parseCustomHeadersEnv(runtimeEnv.ANTHROPIC_CUSTOM_HEADERS),
   })
-  const cached = getCachedModelsSync(cacheKey, getDiscoveryCacheTtlMs(routeId))
+  const cached = getCachedModelsSync(cacheKey, getDiscoveryCacheTtlMs(routeId), {
+    includeStale: options?.includeStale === true,
+  })
 
   return (
     cached?.models.find(entry =>

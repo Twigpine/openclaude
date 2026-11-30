@@ -1851,10 +1851,11 @@ test.each([
 
 test.each([
   'minimax-m3',
-  'minimax-m2.7',
-  'qwen3.7-max',
+  'claude-haiku-5-5',
   'qwen3.7-plus',
-  'qwen3.6-plus',
+  'qwen3.8-max',
+  'qwen3.8-flash',
+  'qwen4-max',
 ])('opencode go %s direct env routing ignores stale custom auth and uses the Anthropic Messages request contract', async model => {
   let capturedUrl = ''
   let capturedHeaders: Headers | undefined

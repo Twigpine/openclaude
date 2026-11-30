@@ -50,10 +50,10 @@ describe('findModelDescriptorForApiName', () => {
 
   test('uses route-specific catalog mappings before global model ids', () => {
     const descriptor = findModelDescriptorForApiNameWithRoute(
-      'mimo-v2.5',
+      'deepseek-v4-pro',
       'opencode-go',
     )
-    expect(descriptor?.id).toBe('opencode-go-mimo-v2.5')
+    expect(descriptor?.id).toBe('opencode-go-deepseek-v4-pro')
     expect(descriptor?.capabilities?.supportsVision).toBe(false)
   })
 
@@ -135,12 +135,38 @@ describe('isVisionSupported', () => {
     expect(isVisionSupported('mimo-v2.5-free')).toBe(false)
   })
 
-  test('returns false for route-specific catalog aliases that collide with global vision models', () => {
+  test('returns false for route-specific non-vision catalog models', () => {
     expect(
-      isVisionSupported('mimo-v2.5', {
+      isVisionSupported('deepseek-v4-pro', {
         baseUrl: 'https://opencode.ai/zen/go/v1',
       }),
     ).toBe(false)
+  })
+
+  test('reads current OpenCode Go multimodal models as vision-capable', () => {
+    for (const model of ['minimax-m3', 'qwen3.7-plus', 'kimi-k2.7-code']) {
+      const descriptor = findModelDescriptorForApiNameWithRoute(
+        model,
+        'opencode-go',
+      )
+      expect(descriptor?.capabilities?.supportsVision).toBe(true)
+      expect(
+        isVisionSupported(model, {
+          baseUrl: 'https://opencode.ai/zen/go/v1',
+        }),
+      ).toBe(true)
+    }
+  })
+
+  test('keeps OpenCode Go text-only GLM metadata scoped to that route', () => {
+    expect(
+      isVisionSupported('glm-5.3', {
+        baseUrl: 'https://opencode.ai/zen/go/v1',
+      }),
+    ).toBe(false)
+    // Without a route the catalog-scoped descriptors are skipped, so the
+    // lookup fails open instead of blocking images with the Go-only metadata.
+    expect(isVisionSupported('glm-5.3')).toBe(true)
   })
 
   test('returns false for the text-only MiniMax M2.7 model on the MiniMax route', () => {
@@ -228,10 +254,10 @@ describe('checkVisionCapabilityForFile (issue #1421)', () => {
     expect(result.result).toBe(true)
   })
 
-  test('refuses PNG read for a route-specific non-vision catalog model that collides with a global vision model', () => {
+  test('refuses PNG read for a route-specific non-vision catalog model', () => {
     const result = checkVisionCapabilityForFile(
       'C:\\foo\\bar.png',
-      'mimo-v2.5',
+      'deepseek-v4-pro',
       { baseUrl: 'https://opencode.ai/zen/go/v1' },
     )
     expect(result.result).toBe(false)
