@@ -103,6 +103,10 @@ export type AutoCompactTrackingState = {
   // provider-overflow recovery also bypass user-disable; process-memory
   // pressure respects that setting.
   forceReason?: 'memory-pressure' | 'message-count' | 'context-overflow'
+  // Set when the built-in active-message hard cap (not the configurable
+  // message-count threshold) forced compaction. The hard cap is a safety net
+  // and stays outside the token-pressure gate.
+  hardCapForced?: boolean
 }
 
 // Threshold buffer: auto-compact fires when token usage reaches this far below
@@ -349,6 +353,8 @@ export async function shouldAutoCompact(
   // context-collapse guards. Only message-count and provider-overflow also
   // bypass a user-disabled auto-compact setting.
   forceReason?: AutoCompactTrackingState['forceReason'],
+  // The hard-cap safety net is exempt from the message-count token gate.
+  hardCapForced = false,
 ): Promise<boolean> {
   // Recursion guards. session_memory and compact are forked agents that
   // would deadlock.
@@ -444,6 +450,7 @@ export async function shouldAutoCompact(
     // model's own threshold so it works across all providers.
     if (
       forceReason === 'message-count' &&
+      !hardCapForced &&
       tokenCount < threshold * MESSAGE_COUNT_COMPACTION_MIN_TOKEN_RATIO
     ) {
       logForDebugging(
@@ -492,8 +499,12 @@ export async function autoCompactIfNeeded(
   // Message-count and provider-overflow bypass user-disable gates; memory
   // pressure does not. All forced paths preserve recursion/collapse guards.
   const forcedBy = tracking?.forceReason
+  const forcedByHardCap = tracking?.hardCapForced === true
   if (tracking?.forceReason) {
     tracking.forceReason = undefined
+  }
+  if (tracking?.hardCapForced) {
+    tracking.hardCapForced = undefined
   }
   if (!forcedBy && isEnvTruthy(process.env.DISABLE_COMPACT)) {
     return { wasCompacted: false }
@@ -518,6 +529,7 @@ export async function autoCompactIfNeeded(
     querySource,
     snipTokensFreed,
     forcedBy,
+    forcedByHardCap,
   )
 
   if (!shouldCompact) {

@@ -39,6 +39,9 @@ const SAVED_ENV = {
     process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE,
   DISABLE_AUTO_COMPACT: process.env.DISABLE_AUTO_COMPACT,
   DISABLE_COMPACT: process.env.DISABLE_COMPACT,
+  CLAUDE_CODE_USE_OPENAI: process.env.CLAUDE_CODE_USE_OPENAI,
+  CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE:
+    process.env.CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE,
   OPENCLAUDE_MAX_ACTIVE_MESSAGES: process.env.OPENCLAUDE_MAX_ACTIVE_MESSAGES,
   OPENCLAUDE_MAX_ACTIVE_MESSAGES_HARD_CAP:
     process.env.OPENCLAUDE_MAX_ACTIVE_MESSAGES_HARD_CAP,
@@ -169,6 +172,17 @@ function toolUseContext() {
       toolPermissionContext: { mode: 'default' },
     }),
     setInProgressToolUseIDs: () => {},
+  } as never
+}
+
+function unknownModelToolUseContext() {
+  const base = toolUseContext() as {
+    options: { mainLoopModel: string }
+    [key: string]: unknown
+  }
+  return {
+    ...base,
+    options: { ...base.options, mainLoopModel: 'glm-5.3' },
   } as never
 }
 
@@ -587,6 +601,42 @@ test('active-message hard cap blocks when forced compaction fails', async () => 
   const text = apiError!.message.content[0].text
   expect(text).toContain('active-message safety limit')
   expect(text).toContain('stopped before sending another oversized request')
+})
+
+test('unknown capacity does not apply the guessed local blocking limit', async () => {
+  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE = '100'
+  const callModel = mock(async function* () {
+    yield assistantToolUseMessage()
+  })
+  const deps: QueryDeps = {
+    callModel: callModel as QueryDeps['callModel'],
+    microcompact: mock(async (input: Message[]) => ({
+      messages: input,
+    })) as QueryDeps['microcompact'],
+    autocompact: mock(async () => ({
+      wasCompacted: false,
+    })) as QueryDeps['autocompact'],
+    uuid: () => 'test-uuid',
+  }
+
+  const { query } = await loadQuery()
+  const { terminal } = await drain(
+    query({
+      messages: [overAutoCompactThresholdMessage()],
+      systemPrompt: asSystemPrompt([]),
+      userContext: {},
+      systemContext: {},
+      canUseTool,
+      toolUseContext: unknownModelToolUseContext(),
+      querySource: 'repl_main_thread',
+      maxTurns: 1,
+      deps,
+    }),
+  )
+
+  expect(callModel).toHaveBeenCalledTimes(1)
+  expect(terminal.reason).toBe('max_turns')
 })
 
 test('auto-compact failure emits a visible warning before retrying later', async () => {

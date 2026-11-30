@@ -1093,11 +1093,13 @@ Message-count compaction defaults to `200` messages. Select
 **Message-count compaction** to choose a different threshold (`100`, `500`, or
 `1000`), or set it to `off` to disable the setting's proactive guard. The
 built-in hard cap remains, and an `OPENCLAUDE_MAX_ACTIVE_MESSAGES` override
-remains active when configured. This guard also requires meaningful token
-pressure (at least half the model's auto-compact threshold), so a tool-heavy
-session with hundreds of tiny messages and low context usage is not summarized.
-After any automatic compaction, at least two completed turns must pass before
-another one can run; provider-confirmed context-overflow recovery is exempt.
+remains active when configured. The configurable guard requires meaningful
+token pressure (at least half the model's auto-compact threshold), so a
+tool-heavy session with hundreds of tiny messages and low context usage is not
+summarized by it. The 1000-message hard cap is exempt and still compacts
+token-light histories. After any automatic compaction, at least two completed
+turns must pass before another one can run; provider-confirmed context-overflow
+recovery is exempt.
 
 The legacy `OPENCLAUDE_MAX_ACTIVE_MESSAGES` environment variable is honored
 when the setting is unset or `off`. An explicit numeric setting takes

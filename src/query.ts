@@ -10,6 +10,7 @@ import { isMainThreadGoalSource } from './services/goal/controller.js'
 import {
   calculateTokenWarningState,
   getAutoCompactThreshold,
+  hasUnknownContextWindow,
   isAutoCompactEnabled,
   MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES,
   type AutoCompactTrackingState,
@@ -1063,18 +1064,20 @@ async function* queryLoop(
       ? messageCountCompactionLimit.activeMessageLimit
       : 0
     if (canForceCompact) {
+      const messageCountTrigger = getMessageCountCompactionTrigger(
+        messageCountCompactionLimit,
+        isAutoCompactEnabled(),
+      )
       if (
-        isAboveMaxActiveMessagesLimit(
-          messagesForQuery.length,
-          getMessageCountCompactionTrigger(
-            messageCountCompactionLimit,
-            isAutoCompactEnabled(),
-          ),
-        )
+        isAboveMaxActiveMessagesLimit(messagesForQuery.length, messageCountTrigger)
       ) {
+        // The built-in hard cap is a safety net for token-light histories.
+        // Keep it outside the configurable threshold's token-pressure gate.
+        const hardCap = getMaxActiveMessagesHardCap()
         tracking = {
           ...(tracking ?? { compacted: false, turnId: '', turnCounter: 0 }),
           forceReason: 'message-count',
+          hardCapForced: hardCap > 0 && messageCountTrigger >= hardCap,
         }
       }
       if (consumeCompactionRequest()) {
@@ -1403,7 +1406,13 @@ async function* queryLoop(
         tokenCountWithEstimation(messagesForQuery) - snipTokensFreed,
         toolUseContext.options.mainLoopModel,
       )
-      if (isAtBlockingLimit) {
+      // With an unknown capacity the local limit is derived from a guessed
+      // window. Do not stop the request on it — let the provider decide whether
+      // the real window can hold it (#2303).
+      if (
+        isAtBlockingLimit &&
+        !hasUnknownContextWindow(toolUseContext.options.mainLoopModel)
+      ) {
         yield createAssistantAPIErrorMessage({
           content: PROMPT_TOO_LONG_ERROR_MESSAGE,
           error: 'invalid_request',
