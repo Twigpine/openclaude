@@ -548,13 +548,16 @@ export async function autoCompactIfNeeded(
       // A fallback context window cannot prove that the previous overflow
       // failure has recovered. Keep its retry history for the next provider-
       // confirmed overflow instead of clearing it as restored headroom.
+      const breakerTripped =
+        (tracking?.consecutiveFailures ?? 0) >=
+        MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES
       return {
         wasCompacted: false,
         consecutiveFailures: tracking?.consecutiveFailures,
         nextRetryAtMs: tracking?.nextRetryAtMs,
         lastFailureAtMs: tracking?.lastFailureAtMs,
-        circuitBreakerActive: false,
-        circuitBreakerTripped: false,
+        circuitBreakerActive: breakerTripped,
+        circuitBreakerTripped: breakerTripped,
         ...messageCountDeferral,
       }
     }
