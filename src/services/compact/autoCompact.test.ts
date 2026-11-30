@@ -13,6 +13,7 @@ import {
 } from '../../test/sharedMutationLock.js'
 import type { Message } from '../../types/message.js'
 import { createCompactBoundaryMessage } from '../../utils/messages/systemFactories.js'
+import type { AutoCompactTrackingState } from './autoCompact.js'
 
 const nonce = `${Date.now()}-${Math.random()}`
 const realConfig = {
@@ -171,6 +172,26 @@ function overThresholdMessages(): Message[] {
 
 function underThresholdMessages(): Message[] {
   return [userMessage('small conversation')]
+}
+
+function assistantMessageWithUsage(tokens: number): Message {
+  return {
+    type: 'assistant',
+    uuid: `test-usage-${tokens}` as Message['uuid'],
+    timestamp: new Date().toISOString(),
+    message: {
+      id: 'msg-with-usage',
+      role: 'assistant',
+      model: 'test-model',
+      content: [{ type: 'text', text: 'ok' }],
+      usage: {
+        input_tokens: tokens,
+        output_tokens: 0,
+        cache_creation_input_tokens: 0,
+        cache_read_input_tokens: 0,
+      },
+    },
+  } as Message
 }
 
 function toolUseContext() {
@@ -742,7 +763,7 @@ describe('autoCompactIfNeeded circuit breaker', () => {
       trySessionMemoryCompaction,
     })
 
-    const messages = underThresholdMessages()
+    const messages = overThresholdMessages()
     const result = await autoCompactIfNeeded(
       messages,
       toolUseContext(),
@@ -863,7 +884,7 @@ describe('autoCompactIfNeeded circuit breaker', () => {
       trySessionMemoryCompaction,
     })
 
-    const messages = underThresholdMessages()
+    const messages = overThresholdMessages()
     const result = await autoCompactIfNeeded(
       messages,
       toolUseContext(),
@@ -1085,5 +1106,297 @@ describe('autoCompactIfNeeded circuit breaker', () => {
     expect(result.circuitBreakerActive).toBe(false)
     expect(result.consecutiveFailures).toBe(0)
     expect(result.nextRetryAtMs).toBeUndefined()
+  })
+})
+
+describe('low-usage compaction guards (#2303)', () => {
+  beforeEach(() => {
+    process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = '1'
+  })
+
+  test('defers message-count compaction while token usage is low', async () => {
+    const compactConversation = mock(async () => compactResult())
+    const trySessionMemoryCompaction = mock(async () => null)
+    const { autoCompactIfNeeded } = await importAutoCompact({
+      compactConversation,
+      trySessionMemoryCompaction,
+    })
+
+    const messages = underThresholdMessages()
+    const result = await autoCompactIfNeeded(
+      messages,
+      toolUseContext(),
+      cacheSafeParams(messages),
+      'repl_main_thread',
+      {
+        compacted: false,
+        turnCounter: 0,
+        turnId: 'turn',
+        forceReason: 'message-count',
+      },
+    )
+
+    expect(compactConversation).not.toHaveBeenCalled()
+    expect(trySessionMemoryCompaction).not.toHaveBeenCalled()
+    expect(result.wasCompacted).toBe(false)
+    expect(result.messageCountCompactionDeferred).toBe(true)
+  })
+
+  test('allows message-count compaction once token pressure is meaningful', async () => {
+    const compactConversation = mock(async () => compactResult())
+    const trySessionMemoryCompaction = mock(async () => null)
+    const { autoCompactIfNeeded } = await importAutoCompact({
+      compactConversation,
+      trySessionMemoryCompaction,
+    })
+
+    const messages = overThresholdMessages()
+    const result = await autoCompactIfNeeded(
+      messages,
+      toolUseContext(),
+      cacheSafeParams(messages),
+      'repl_main_thread',
+      {
+        compacted: false,
+        turnCounter: 0,
+        turnId: 'turn',
+        forceReason: 'message-count',
+      },
+    )
+
+    expect(compactConversation).toHaveBeenCalledTimes(1)
+    expect(result.wasCompacted).toBe(true)
+  })
+
+  test('skips proactive compaction on fallback capacity but keeps overflow recovery', async () => {
+    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    const compactConversation = mock(async () => compactResult())
+    const trySessionMemoryCompaction = mock(async () => null)
+    const {
+      autoCompactIfNeeded,
+      hasUnknownContextWindow,
+    } =
+      await importAutoCompact({
+        compactConversation,
+        trySessionMemoryCompaction,
+      })
+
+    expect(hasUnknownContextWindow('glm-5.3')).toBe(true)
+
+    const messages = overThresholdMessages()
+    const unknownModelContext = {
+      agentId: undefined,
+      options: { mainLoopModel: 'glm-5.3' },
+    } as never
+
+    const proactive = await autoCompactIfNeeded(
+      messages,
+      unknownModelContext,
+      cacheSafeParams(messages),
+      'repl_main_thread',
+      { compacted: false, turnCounter: 0, turnId: 'turn' },
+    )
+    expect(compactConversation).not.toHaveBeenCalled()
+    expect(proactive.wasCompacted).toBe(false)
+
+    const overflow = await autoCompactIfNeeded(
+      messages,
+      unknownModelContext,
+      cacheSafeParams(messages),
+      'repl_main_thread',
+      {
+        compacted: false,
+        turnCounter: 0,
+        turnId: 'turn',
+        forceReason: 'context-overflow',
+      },
+    )
+    expect(compactConversation).toHaveBeenCalledTimes(1)
+    expect(overflow.wasCompacted).toBe(true)
+  })
+
+  test('fallback-capacity deferral preserves overflow failure history', async () => {
+    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    const compactConversation = mock(async () => compactResult())
+    const trySessionMemoryCompaction = mock(async () => null)
+    const { autoCompactIfNeeded } = await importAutoCompact({
+      compactConversation,
+      trySessionMemoryCompaction,
+    })
+
+    const messages = underThresholdMessages()
+    const unknownModelContext = {
+      agentId: undefined,
+      options: { mainLoopModel: 'glm-5.3' },
+    } as never
+    const lastFailureAtMs = Date.now() - 5_000
+    const nextRetryAtMs = Date.now() + 60_000
+    const result = await autoCompactIfNeeded(
+      messages,
+      unknownModelContext,
+      cacheSafeParams(messages),
+      'repl_main_thread',
+      {
+        compacted: false,
+        turnCounter: 0,
+        turnId: 'turn',
+        consecutiveFailures: 2,
+        lastFailureAtMs,
+        nextRetryAtMs,
+      },
+    )
+
+    expect(compactConversation).not.toHaveBeenCalled()
+    expect(result.wasCompacted).toBe(false)
+    expect(result.consecutiveFailures).toBe(2)
+    expect(result.lastFailureAtMs).toBe(lastFailureAtMs)
+    expect(result.nextRetryAtMs).toBe(nextRetryAtMs)
+  })
+
+  test('defers consecutive compactions until enough turns have passed', async () => {
+    const compactConversation = mock(async () => compactResult())
+    const trySessionMemoryCompaction = mock(async () => null)
+    const { autoCompactIfNeeded, MIN_TURNS_BETWEEN_AUTOCOMPACTS } =
+      await importAutoCompact({
+        compactConversation,
+        trySessionMemoryCompaction,
+      })
+
+    const messages = overThresholdMessages()
+
+    const tooSoon = await autoCompactIfNeeded(
+      messages,
+      toolUseContext(),
+      cacheSafeParams(messages),
+      'repl_main_thread',
+      {
+        compacted: true,
+        turnCounter: MIN_TURNS_BETWEEN_AUTOCOMPACTS - 1,
+        turnId: 'turn',
+        forceReason: 'message-count',
+      },
+    )
+    expect(compactConversation).not.toHaveBeenCalled()
+    expect(tooSoon.wasCompacted).toBe(false)
+    expect(tooSoon.messageCountCompactionDeferred).toBe(true)
+
+    const allowed = await autoCompactIfNeeded(
+      messages,
+      toolUseContext(),
+      cacheSafeParams(messages),
+      'repl_main_thread',
+      {
+        compacted: true,
+        turnCounter: MIN_TURNS_BETWEEN_AUTOCOMPACTS,
+        turnId: 'turn',
+      },
+    )
+    expect(compactConversation).toHaveBeenCalledTimes(1)
+    expect(allowed.wasCompacted).toBe(true)
+  })
+
+  test('provider overflow bypasses the post-compaction turn guard', async () => {
+    const compactConversation = mock(async () => compactResult())
+    const trySessionMemoryCompaction = mock(async () => null)
+    const { autoCompactIfNeeded } = await importAutoCompact({
+      compactConversation,
+      trySessionMemoryCompaction,
+    })
+
+    const messages = overThresholdMessages()
+    const result = await autoCompactIfNeeded(
+      messages,
+      toolUseContext(),
+      cacheSafeParams(messages),
+      'repl_main_thread',
+      {
+        compacted: true,
+        turnCounter: 0,
+        turnId: 'turn',
+        forceReason: 'context-overflow',
+      },
+    )
+
+    expect(compactConversation).toHaveBeenCalledTimes(1)
+    expect(result.wasCompacted).toBe(true)
+  })
+
+  test('hard-cap force stays outside the message-count token gate', async () => {
+    const compactConversation = mock(async () => compactResult())
+    const trySessionMemoryCompaction = mock(async () => null)
+    const { autoCompactIfNeeded } = await importAutoCompact({
+      compactConversation,
+      trySessionMemoryCompaction,
+    })
+
+    const tracking: AutoCompactTrackingState = {
+      compacted: false,
+      turnCounter: 0,
+      turnId: 'turn',
+      forceReason: 'message-count',
+      hardCapForced: true,
+    }
+    const messages = underThresholdMessages()
+    const result = await autoCompactIfNeeded(
+      messages,
+      toolUseContext(),
+      cacheSafeParams(messages),
+      'repl_main_thread',
+      tracking,
+    )
+
+    expect(compactConversation).toHaveBeenCalledTimes(1)
+    expect(result.wasCompacted).toBe(true)
+    expect(tracking.hardCapForced).toBeUndefined()
+  })
+
+  test('message-count gate uses the ratio boundary, not the full threshold', async () => {
+    delete process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE
+    delete process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW
+    const compactConversation = mock(async () => compactResult())
+    const trySessionMemoryCompaction = mock(async () => null)
+    const {
+      autoCompactIfNeeded,
+      getAutoCompactThreshold,
+      MESSAGE_COUNT_COMPACTION_MIN_TOKEN_RATIO,
+    } = await importAutoCompact({
+      compactConversation,
+      trySessionMemoryCompaction,
+    })
+
+    const threshold = getAutoCompactThreshold('claude-sonnet-4')
+    const guard = Math.floor(threshold * MESSAGE_COUNT_COMPACTION_MIN_TOKEN_RATIO)
+    expect(guard).toBeLessThan(threshold)
+
+    const params = cacheSafeParams([])
+    const below = await autoCompactIfNeeded(
+      [assistantMessageWithUsage(guard - 1)],
+      toolUseContext(),
+      params,
+      'repl_main_thread',
+      {
+        compacted: false,
+        turnCounter: 0,
+        turnId: 'turn',
+        forceReason: 'message-count',
+      },
+    )
+    expect(compactConversation).not.toHaveBeenCalled()
+    expect(below.wasCompacted).toBe(false)
+
+    const atGuard = await autoCompactIfNeeded(
+      [assistantMessageWithUsage(guard)],
+      toolUseContext(),
+      params,
+      'repl_main_thread',
+      {
+        compacted: false,
+        turnCounter: 0,
+        turnId: 'turn',
+        forceReason: 'message-count',
+      },
+    )
+    expect(compactConversation).toHaveBeenCalledTimes(1)
+    expect(atGuard.wasCompacted).toBe(true)
   })
 })

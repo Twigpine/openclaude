@@ -725,6 +725,12 @@ addition to the `CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS` /
 - **Checking the active source** — `/ctx` shows a **Window source** line naming
   the step that supplied the current window (for example an env override,
   `modelLimits`, provider discovery, or the fallback for an unknown model).
+- **Unknown window disables proactive compaction** — when the source is
+  `fallback for unknown model`, OpenClaude does not guess a capacity for
+  token-based auto-compaction, so proactive compaction is skipped. Set an exact
+  env entry, a `modelLimits` entry, or a session override with
+  `/set-context-window` to enable it. Provider-reported context-overflow
+  recovery still runs without a known window.
 
 ### Exact-model pricing overrides (`settings.json`)
 
@@ -1087,7 +1093,16 @@ Message-count compaction defaults to `200` messages. Select
 **Message-count compaction** to choose a different threshold (`100`, `500`, or
 `1000`), or set it to `off` to disable the setting's proactive guard. The
 built-in hard cap remains, and an `OPENCLAUDE_MAX_ACTIVE_MESSAGES` override
-remains active when configured.
+remains active when configured. The configurable guard requires meaningful
+token pressure (at least half the model's auto-compact threshold), so a
+tool-heavy session with hundreds of tiny messages and low context usage is not
+summarized by it. The 1000-message hard cap is exempt from that requirement and
+still compacts token-light histories when the model's context window is known;
+for an unknown window, proactive compaction is skipped and the session stops
+after it exceeds the hard cap. After any automatic compaction, at least two
+query-loop iterations must pass before another one can run. Tool execution can
+advance that count before a user request finishes; provider-confirmed
+context-overflow recovery is exempt.
 
 The legacy `OPENCLAUDE_MAX_ACTIVE_MESSAGES` environment variable is honored
 when the setting is unset or `off`. An explicit numeric setting takes
