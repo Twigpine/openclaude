@@ -115,7 +115,7 @@ export const tr = {
   'skills.autoModeSetup.description':
     'Bu projeyi ve son oturumları inceleyin, ardından autoMode sınıflandırıcı yapılandırmasını yazın.',
   'skills.simplify.description':
-    'Kodda yeniden kullanım, kalite ve verimlilik açısından inceleme yapın, ardından bulunan sorunları düzeltin.',
+    'Değiştirilen kodu yeniden kullanım, kalite ve verimlilik açısından inceleyin, ardından bulunan sorunları düzeltin.',
   'skills.update-config.description':
     'Claude Code ortamını settings.json üzerinden yapılandırmak için bu beceriyi kullanın. Otomatik davranışlar ("X olduğunda", "her X", "X ne zaman", "X’ten önce/sonra") settings.json içinde kancalar gerektirir — bunları Claude değil ortam yürütür; bu nedenle bellek veya tercihler bunları karşılayamaz. Ayrıca şunlar için kullanın: izinler ("X’e izin ver", "izin ekle", "izni kullanıcı ayarlarına taşı"), ortam değişkenleri ("X=Y ayarla"), kanca sorun giderme veya settings.json/settings.local.json dosyalarındaki diğer değişiklikler. Örnekler: "npm komutlarına izin ver", "bq iznini genel ayarlara ekle", "izni kullanıcı ayarlarına taşı", "DEBUG=true ayarla", "Claude durduğunda X göster". Tema veya model gibi basit ayarlar için Yapılandırma aracını kullanın.',
 } as const
