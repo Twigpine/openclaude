@@ -18,7 +18,7 @@ import {
   resetSettingsCache,
 } from '../settings/settingsCache.js'
 import { snapshotEnv } from '../../test/envSnapshot.js'
-let restoreVertexEnv: () => void
+let restoreGeminiEnv: () => void
 let allowedModels: Set<string> | undefined
 
 async function importFreshModelModule() {
@@ -135,7 +135,7 @@ beforeEach(async () => {
   resetStateForTests()
   resetSettingsCache()
   clearPluginSettingsBase()
-  restoreVertexEnv = snapshotEnv(['CLAUDE_CODE_USE_GEMINI_VERTEX', 'GEMINI_VERTEX_MODEL'], { clear: true })
+  restoreGeminiEnv = snapshotEnv(['CLAUDE_CODE_USE_GEMINI_VERTEX', 'GEMINI_VERTEX_MODEL', 'GEMINI_MODEL'], { clear: true })
   allowedModels = undefined
   delete process.env.CLAUDE_CODE_USE_OPENAI
   delete process.env.CLAUDE_CODE_USE_GEMINI
@@ -178,7 +178,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   try {
-    restoreVertexEnv()
+    restoreGeminiEnv()
     mock.restore()
     resetStateForTests()
     resetSettingsCache()
@@ -356,6 +356,17 @@ test('Gemini small-fast and haiku defaults use a model that is still served', as
   resetModelStringsForTestingOnly()
   expect(getModelStrings().haiku45).toBe(getDefaultHaikuModel())
   resetModelStringsForTestingOnly()
+})
+
+test('Gemini opus default uses a model that is still served', async () => {
+  process.env.CLAUDE_CODE_USE_GEMINI = '1'
+  delete process.env.GEMINI_MODEL
+  delete process.env.ANTHROPIC_DEFAULT_OPUS_MODEL
+
+  const { getDefaultOpusModel } = await importFreshModelModule()
+  expect(getDefaultOpusModel()).toBe('gemini-3.8-flash')
+  process.env.GEMINI_MODEL = 'gemini-3.5-flash'
+  expect(getDefaultOpusModel()).toBe('gemini-3.5-flash')
 })
 
 test('getDefaultOpusModel returns OPENAI_MODEL for MiniMax', async () => {
