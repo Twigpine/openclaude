@@ -312,8 +312,8 @@ async function pollMcpServerTask(
       return
     }
 
-    // A push landing while this request is in flight supersedes its reply,
-    // even if both carry the same lastUpdatedAt.
+    // Snapshot before the request so a push landing while it is in flight can
+    // disambiguate an equal-timestamp reply. A strictly newer reply still wins.
     const observationSeqBeforeRequest = entry.observationSeq
     let status: McpTask
     try {
@@ -337,7 +337,13 @@ async function pollMcpServerTask(
     }
 
     delay = pollDelayWithinTtl(clampPollInterval(status.pollInterval), status)
-    const superseded = entry.observationSeq !== observationSeqBeforeRequest
+    const replyAtMs = parseTimeMs(status.lastUpdatedAt)
+    const strictlyNewer =
+      replyAtMs !== undefined && replyAtMs > entry.lastUpdatedAtMs
+    // A push during the request only makes an equal/older reply ambiguous;
+    // a strictly newer reply is current regardless of what landed meanwhile.
+    const superseded =
+      !strictlyNewer && entry.observationSeq !== observationSeqBeforeRequest
     const observed = superseded
       ? false
       : applyMcpTaskStatusMessage(
@@ -374,9 +380,10 @@ async function pollMcpServerTask(
  * it ends the task locally and a late copy must not undo a newer status.
  *
  * Accepting an observation advances the entry's sequence so an in-flight
- * tasks/get can tell that a newer status landed while it waited. A push and a
- * poll reply may carry the same lastUpdatedAt, so ordering by time alone is
- * not enough. Notifications arrive in order on a connection, so arrival order
+ * tasks/get can tell that a status landed while it waited. A push and a poll
+ * reply may carry the same lastUpdatedAt, so ordering by time alone is not
+ * enough for that case; a strictly newer reply is applied regardless of the
+ * sequence. Notifications arrive in order on a connection, so arrival order
  * is authoritative for them; the crossing this guards is a delayed poll reply.
  */
 function applyMcpTaskStatusMessage(

@@ -1586,6 +1586,57 @@ test('a superseded input_required poll reply does not fail a resumed task at the
   _resetMcpServerTasksForTest()
 })
 
+test('a strictly newer input_required poll reply is applied after a working push', async () => {
+  _resetMcpServerTasksForTest()
+  _resetTaskOutputDirForTest()
+  clearCommandQueue()
+  const state = makeState()
+  let release!: () => void
+  const gate = new Promise<void>(resolve => {
+    release = resolve
+  })
+  const { client, calls } = makeClient({
+    getTask: async id => {
+      await gate
+      // Sampled before the push, but genuinely newer when delivered.
+      return makeMcpTask({
+        taskId: id,
+        status: 'input_required',
+        statusMessage: 'Newer input request',
+        lastUpdatedAt: '2026-01-01T00:00:02Z',
+      })
+    },
+  })
+  const taskId = trackMcpServerTask({
+    connection: makeConnection(client, { capabilities: TASK_CAPS }),
+    task: makeMcpTask({ pollInterval: 1000 }),
+    toolName: 't',
+    description: 'srv: t',
+    setAppState: state.set,
+  })
+
+  await waitFor(() => calls.getTask.length === 1, 2500)
+  handleMcpTaskStatusNotification('srv', {
+    ...makeMcpTask({
+      status: 'working',
+      statusMessage: 'Resumed',
+      lastUpdatedAt: '2026-01-01T00:00:01Z',
+    }),
+  }, client)
+  release()
+  await waitFor(() => taskFrom(state, taskId).status !== 'running')
+
+  const task = taskFrom(state, taskId)
+  assert.equal(task.status, 'failed')
+  assert.match(task.statusMessage ?? '', /Newer input request/)
+  assert.equal(
+    getCommandQueue().filter(c => c.mode === 'task-notification').length,
+    1,
+  )
+  clearCommandQueue()
+  _resetMcpServerTasksForTest()
+})
+
 test('a current input_required push fails the task at the last applied timestamp', async () => {
   _resetMcpServerTasksForTest()
   _resetTaskOutputDirForTest()
