@@ -491,6 +491,10 @@ export async function autoCompactIfNeeded(
   lastFailureAtMs?: number
   circuitBreakerActive?: boolean
   circuitBreakerTripped?: boolean
+  // The message-count trigger was intentionally deferred by a compaction
+  // guard, so the configurable threshold must not become a blocking limit.
+  // The built-in hard cap is excluded from this signal.
+  messageCountCompactionDeferred?: boolean
 }> {
   const model = toolUseContext.options.mainLoopModel
   // Force compaction if a pressure/count signal set forceReason.
@@ -500,6 +504,10 @@ export async function autoCompactIfNeeded(
   // pressure does not. All forced paths preserve recursion/collapse guards.
   const forcedBy = tracking?.forceReason
   const forcedByHardCap = tracking?.hardCapForced === true
+  const messageCountDeferral =
+    forcedBy === 'message-count' && !forcedByHardCap
+      ? { messageCountCompactionDeferred: true }
+      : {}
   if (tracking?.forceReason) {
     tracking.forceReason = undefined
   }
@@ -507,7 +515,7 @@ export async function autoCompactIfNeeded(
     tracking.hardCapForced = undefined
   }
   if (!forcedBy && isEnvTruthy(process.env.DISABLE_COMPACT)) {
-    return { wasCompacted: false }
+    return { wasCompacted: false, ...messageCountDeferral }
   }
   // A successful compaction replaces the transcript with a small tail. Require
   // a few completed turns before another proactive compaction can fire, so a
@@ -539,9 +547,10 @@ export async function autoCompactIfNeeded(
         consecutiveFailures: 0,
         circuitBreakerActive: false,
         circuitBreakerTripped: false,
+        ...messageCountDeferral,
       }
     }
-    return { wasCompacted: false }
+    return { wasCompacted: false, ...messageCountDeferral }
   }
 
   const now = Date.now()

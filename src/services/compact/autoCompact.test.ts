@@ -1139,6 +1139,7 @@ describe('low-usage compaction guards (#2303)', () => {
     expect(compactConversation).not.toHaveBeenCalled()
     expect(trySessionMemoryCompaction).not.toHaveBeenCalled()
     expect(result.wasCompacted).toBe(false)
+    expect(result.messageCountCompactionDeferred).toBe(true)
   })
 
   test('allows message-count compaction once token pressure is meaningful', async () => {

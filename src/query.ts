@@ -1121,6 +1121,7 @@ async function* queryLoop(
       lastFailureAtMs,
       circuitBreakerActive,
       circuitBreakerTripped,
+      messageCountCompactionDeferred,
     } = await deps.autocompact(
       messagesForQuery,
       toolUseContext,
@@ -1478,8 +1479,9 @@ async function* queryLoop(
       getMaxActiveMessagesHardCap(),
     )
     const shouldEnforceActiveMessageLimit =
-      (!collapseOwnsIt && isAutoCompactEnabled()) ||
-      hasActiveMessageLimitOverride ||
+      (((!collapseOwnsIt && isAutoCompactEnabled()) ||
+        hasActiveMessageLimitOverride) &&
+        !messageCountCompactionDeferred) ||
       isAboveActiveMessageHardCap
     if (
       tracking?.consecutiveFailures !== undefined &&

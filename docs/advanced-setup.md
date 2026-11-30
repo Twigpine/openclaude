@@ -1098,8 +1098,8 @@ token pressure (at least half the model's auto-compact threshold), so a
 tool-heavy session with hundreds of tiny messages and low context usage is not
 summarized by it. The 1000-message hard cap is exempt from that requirement and
 still compacts token-light histories when the model's context window is known;
-for an unknown window, proactive compaction is skipped and the session stops at
-the active-message limit instead. After any automatic compaction, at least two
+for an unknown window, proactive compaction is skipped and the session stops
+after it exceeds the hard cap. After any automatic compaction, at least two
 query-loop iterations must pass before another one can run. Tool execution can
 advance that count before a user request finishes; provider-confirmed
 context-overflow recovery is exempt.
