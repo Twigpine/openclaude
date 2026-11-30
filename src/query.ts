@@ -1096,7 +1096,12 @@ async function* queryLoop(
         const hardCap = getMaxActiveMessagesHardCap()
         tracking = {
           ...(tracking ?? { compacted: false, turnId: '', turnCounter: 0 }),
-          forceReason: 'message-count',
+          // A provider-confirmed overflow retry keeps its exemption from the
+          // post-compaction interval and unknown-capacity gates.
+          forceReason:
+            tracking?.forceReason === 'context-overflow'
+              ? 'context-overflow'
+              : 'message-count',
           hardCapForced: hardCap > 0 && messagesForQuery.length > hardCap,
         }
       }
@@ -1428,10 +1433,19 @@ async function* queryLoop(
       )
       // With an unknown capacity the local limit is derived from a guessed
       // window. Do not stop the request on it — let the provider decide whether
-      // the real window can hold it (#2303).
+      // the real window can hold it (#2303). An explicit user override is
+      // authoritative even when the capacity is unknown.
+      const blockingLimitOverride =
+        process.env.CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE
+      const parsedBlockingLimitOverride = blockingLimitOverride
+        ? parseInt(blockingLimitOverride, 10)
+        : NaN
+      const hasExplicitBlockingLimitOverride =
+        !isNaN(parsedBlockingLimitOverride) && parsedBlockingLimitOverride > 0
       if (
         isAtBlockingLimit &&
-        !hasUnknownContextWindow(toolUseContext.options.mainLoopModel)
+        (hasExplicitBlockingLimitOverride ||
+          !hasUnknownContextWindow(toolUseContext.options.mainLoopModel))
       ) {
         yield createAssistantAPIErrorMessage({
           content: PROMPT_TOO_LONG_ERROR_MESSAGE,

@@ -186,6 +186,26 @@ function unknownModelToolUseContext() {
   } as never
 }
 
+function assistantMessageWithUsage(tokens: number): Message {
+  return {
+    type: 'assistant',
+    message: {
+      id: 'msg-with-usage',
+      role: 'assistant',
+      model: 'test-model',
+      content: [{ type: 'text', text: 'ok' }],
+      usage: {
+        input_tokens: tokens,
+        output_tokens: 0,
+        cache_creation_input_tokens: 0,
+        cache_read_input_tokens: 0,
+      },
+    },
+    uuid: `assistant-usage-${tokens}` as Message['uuid'],
+    timestamp: new Date().toISOString(),
+  } as unknown as Message
+}
+
 function assistantTextMessage(): Message {
   return {
     type: 'assistant',
@@ -622,6 +642,42 @@ test('active-message hard cap blocks when forced compaction fails', async () => 
 
 test('unknown capacity does not apply the guessed local blocking limit', async () => {
   process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  delete process.env.CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE
+  const callModel = mock(async function* () {
+    yield assistantToolUseMessage()
+  })
+  const deps: QueryDeps = {
+    callModel: callModel as QueryDeps['callModel'],
+    microcompact: mock(async (input: Message[]) => ({
+      messages: input,
+    })) as QueryDeps['microcompact'],
+    autocompact: mock(async () => ({
+      wasCompacted: false,
+    })) as QueryDeps['autocompact'],
+    uuid: () => 'test-uuid',
+  }
+
+  const { query } = await loadQuery()
+  const { terminal } = await drain(
+    query({
+      messages: [assistantMessageWithUsage(200_000)],
+      systemPrompt: asSystemPrompt([]),
+      userContext: {},
+      systemContext: {},
+      canUseTool,
+      toolUseContext: unknownModelToolUseContext(),
+      querySource: 'repl_main_thread',
+      maxTurns: 1,
+      deps,
+    }),
+  )
+
+  expect(callModel).toHaveBeenCalledTimes(1)
+  expect(terminal.reason).toBe('max_turns')
+})
+
+test('explicit blocking-limit override still applies with unknown capacity', async () => {
+  process.env.CLAUDE_CODE_USE_OPENAI = '1'
   process.env.CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE = '100'
   const callModel = mock(async function* () {
     yield assistantToolUseMessage()
@@ -640,7 +696,7 @@ test('unknown capacity does not apply the guessed local blocking limit', async (
   const { query } = await loadQuery()
   const { terminal } = await drain(
     query({
-      messages: [overAutoCompactThresholdMessage()],
+      messages: [assistantMessageWithUsage(200_000)],
       systemPrompt: asSystemPrompt([]),
       userContext: {},
       systemContext: {},
@@ -652,8 +708,57 @@ test('unknown capacity does not apply the guessed local blocking limit', async (
     }),
   )
 
-  expect(callModel).toHaveBeenCalledTimes(1)
-  expect(terminal.reason).toBe('max_turns')
+  expect(callModel).not.toHaveBeenCalled()
+  expect(terminal.reason).toBe('blocking_limit')
+})
+
+test('message-count check preserves a provider-overflow force reason', async () => {
+  const seenTracking: Array<AutoCompactTrackingState | undefined> = []
+  const callModel = mock(async function* () {
+    yield assistantToolUseMessage()
+  })
+  const deps: QueryDeps = {
+    callModel: callModel as QueryDeps['callModel'],
+    microcompact: mock(async (input: Message[]) => ({
+      messages: input,
+    })) as QueryDeps['microcompact'],
+    autocompact: mock(
+      async (
+        _messages: AutocompactArgs[0],
+        _toolUseContext: AutocompactArgs[1],
+        _params: AutocompactArgs[2],
+        _querySource: AutocompactArgs[3],
+        tracking: AutocompactArgs[4],
+      ) => {
+        seenTracking.push(tracking)
+        return { wasCompacted: false }
+      },
+    ) as QueryDeps['autocompact'],
+    uuid: () => 'test-uuid',
+  }
+
+  const { query } = await loadQuery()
+  await drain(
+    query({
+      messages: manySmallMessages(201),
+      systemPrompt: asSystemPrompt([]),
+      userContext: {},
+      systemContext: {},
+      canUseTool,
+      toolUseContext: toolUseContext(),
+      querySource: 'repl_main_thread',
+      maxTurns: 1,
+      deps,
+      autoCompactTracking: {
+        compacted: true,
+        turnCounter: 0,
+        turnId: 'turn',
+        forceReason: 'context-overflow',
+      },
+    }),
+  )
+
+  expect(seenTracking[0]?.forceReason).toBe('context-overflow')
 })
 
 test('auto-compact failure emits a visible warning before retrying later', async () => {
