@@ -1172,7 +1172,10 @@ describe('low-usage compaction guards (#2303)', () => {
     process.env.CLAUDE_CODE_USE_OPENAI = '1'
     const compactConversation = mock(async () => compactResult())
     const trySessionMemoryCompaction = mock(async () => null)
-    const { autoCompactIfNeeded, hasUnknownContextWindow } =
+    const {
+      autoCompactIfNeeded,
+      hasUnknownContextWindow,
+    } =
       await importAutoCompact({
         compactConversation,
         trySessionMemoryCompaction,
@@ -1212,6 +1215,44 @@ describe('low-usage compaction guards (#2303)', () => {
     expect(overflow.wasCompacted).toBe(true)
   })
 
+  test('fallback-capacity deferral preserves overflow failure history', async () => {
+    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    const compactConversation = mock(async () => compactResult())
+    const trySessionMemoryCompaction = mock(async () => null)
+    const { autoCompactIfNeeded } = await importAutoCompact({
+      compactConversation,
+      trySessionMemoryCompaction,
+    })
+
+    const messages = underThresholdMessages()
+    const unknownModelContext = {
+      agentId: undefined,
+      options: { mainLoopModel: 'glm-5.3' },
+    } as never
+    const lastFailureAtMs = Date.now() - 5_000
+    const nextRetryAtMs = Date.now() + 60_000
+    const result = await autoCompactIfNeeded(
+      messages,
+      unknownModelContext,
+      cacheSafeParams(messages),
+      'repl_main_thread',
+      {
+        compacted: false,
+        turnCounter: 0,
+        turnId: 'turn',
+        consecutiveFailures: 2,
+        lastFailureAtMs,
+        nextRetryAtMs,
+      },
+    )
+
+    expect(compactConversation).not.toHaveBeenCalled()
+    expect(result.wasCompacted).toBe(false)
+    expect(result.consecutiveFailures).toBe(2)
+    expect(result.lastFailureAtMs).toBe(lastFailureAtMs)
+    expect(result.nextRetryAtMs).toBe(nextRetryAtMs)
+  })
+
   test('defers consecutive compactions until enough turns have passed', async () => {
     const compactConversation = mock(async () => compactResult())
     const trySessionMemoryCompaction = mock(async () => null)
@@ -1232,10 +1273,12 @@ describe('low-usage compaction guards (#2303)', () => {
         compacted: true,
         turnCounter: MIN_TURNS_BETWEEN_AUTOCOMPACTS - 1,
         turnId: 'turn',
+        forceReason: 'message-count',
       },
     )
     expect(compactConversation).not.toHaveBeenCalled()
     expect(tooSoon.wasCompacted).toBe(false)
+    expect(tooSoon.messageCountCompactionDeferred).toBe(true)
 
     const allowed = await autoCompactIfNeeded(
       messages,

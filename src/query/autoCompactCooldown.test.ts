@@ -25,6 +25,7 @@ mock.module('../utils/config.js', () => ({ ...realConfigModule }))
 
 const { getGlobalConfig, saveGlobalConfig } = realConfigModule
 const {
+  autoCompactIfNeeded,
   getAutoCompactThreshold,
   MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES,
 } = (await import(
@@ -743,6 +744,93 @@ test('unknown capacity does not apply the guessed local blocking limit', async (
       querySource: 'repl_main_thread',
       maxTurns: 1,
       deps,
+    }),
+  )
+
+  expect(callModel).toHaveBeenCalledTimes(1)
+  expect(terminal.reason).toBe('max_turns')
+})
+
+test('unknown capacity does not block on fallback thresholds after overflow failures', async () => {
+  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  delete process.env.CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE
+  const callModel = mock(async function* () {
+    yield assistantToolUseMessage()
+  })
+  const deps: QueryDeps = {
+    callModel: callModel as QueryDeps['callModel'],
+    microcompact: mock(async (input: Message[]) => ({
+      messages: input,
+    })) as QueryDeps['microcompact'],
+    autocompact: autoCompactIfNeeded,
+    uuid: () => 'test-uuid',
+  }
+
+  const nextRetryAtMs = Date.now() + 60_000
+  let updatedTracking: AutoCompactTrackingState | undefined
+  const { query } = await loadQuery()
+  const { terminal } = await drain(
+    query({
+      messages: [assistantMessageWithUsage(200_000)],
+      systemPrompt: asSystemPrompt([]),
+      userContext: {},
+      systemContext: {},
+      canUseTool,
+      toolUseContext: unknownModelToolUseContext(),
+      querySource: 'repl_main_thread',
+      maxTurns: 1,
+      deps,
+      autoCompactTracking: {
+        compacted: false,
+        turnCounter: 0,
+        turnId: 'turn',
+        consecutiveFailures: MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES,
+        nextRetryAtMs,
+      },
+      onAutoCompactTrackingChange: tracking => {
+        updatedTracking = tracking
+      },
+    }),
+  )
+
+  expect(callModel).toHaveBeenCalledTimes(1)
+  expect(terminal.reason).toBe('max_turns')
+  expect(updatedTracking?.consecutiveFailures).toBe(
+    MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES,
+  )
+  expect(updatedTracking?.nextRetryAtMs).toBe(nextRetryAtMs)
+})
+
+test('post-compaction message-count interval deferral lets the provider decide', async () => {
+  const callModel = mock(async function* () {
+    yield assistantToolUseMessage()
+  })
+  const deps: QueryDeps = {
+    callModel: callModel as QueryDeps['callModel'],
+    microcompact: mock(async (input: Message[]) => ({
+      messages: input,
+    })) as QueryDeps['microcompact'],
+    autocompact: autoCompactIfNeeded,
+    uuid: () => 'test-uuid',
+  }
+
+  const { query } = await loadQuery()
+  const { terminal } = await drain(
+    query({
+      messages: manySmallMessages(201),
+      systemPrompt: asSystemPrompt([]),
+      userContext: {},
+      systemContext: {},
+      canUseTool,
+      toolUseContext: toolUseContext(),
+      querySource: 'repl_main_thread',
+      maxTurns: 1,
+      deps,
+      autoCompactTracking: {
+        compacted: true,
+        turnCounter: 1,
+        turnId: 'recent-compact',
+      },
     }),
   )
 

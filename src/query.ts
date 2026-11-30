@@ -1493,10 +1493,11 @@ async function* queryLoop(
     ) {
       const model = toolUseContext.options.mainLoopModel
       const tokenUsage = tokenCountWithEstimation(messagesForQuery) - snipTokensFreed
-      const { isAboveAutoCompactThreshold } = calculateTokenWarningState(
-        tokenUsage,
-        model,
-      )
+      const unknownCapacity = hasUnknownContextWindow(model)
+      const isAboveAutoCompactThreshold = unknownCapacity
+        ? false
+        : calculateTokenWarningState(tokenUsage, model)
+            .isAboveAutoCompactThreshold
       const isAboveActiveMessageSafetyLimit =
         isAboveMaxActiveMessagesLimit(
           messagesForQuery.length,
@@ -1504,7 +1505,8 @@ async function* queryLoop(
         ) && shouldEnforceActiveMessageLimit
       const isAboveBreakerThreshold =
         isAboveAutoCompactThreshold ||
-        ((circuitBreakerActive === true || circuitBreakerTripped === true) &&
+        (!unknownCapacity &&
+          (circuitBreakerActive === true || circuitBreakerTripped === true) &&
           tokenUsage >= getAutoCompactThreshold(model)) ||
         isAboveActiveMessageSafetyLimit
       if (isAboveBreakerThreshold) {

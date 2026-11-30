@@ -515,7 +515,7 @@ export async function autoCompactIfNeeded(
     tracking.hardCapForced = undefined
   }
   if (!forcedBy && isEnvTruthy(process.env.DISABLE_COMPACT)) {
-    return { wasCompacted: false, ...messageCountDeferral }
+    return { wasCompacted: false }
   }
   // A successful compaction replaces the transcript with a small tail. Require
   // a few completed turns before another proactive compaction can fire, so a
@@ -529,7 +529,7 @@ export async function autoCompactIfNeeded(
     logForDebugging(
       `autocompact: deferred — ${tracking.turnCounter} turn(s) since last compaction`,
     )
-    return { wasCompacted: false }
+    return { wasCompacted: false, ...messageCountDeferral }
   }
   const shouldCompact = await shouldAutoCompact(
     messages,
@@ -541,6 +541,23 @@ export async function autoCompactIfNeeded(
   )
 
   if (!shouldCompact) {
+    const hasBreakerHistory =
+      (tracking?.consecutiveFailures ?? 0) > 0 ||
+      tracking?.nextRetryAtMs !== undefined
+    if (hasBreakerHistory && hasUnknownContextWindow(model)) {
+      // A fallback context window cannot prove that the previous overflow
+      // failure has recovered. Keep its retry history for the next provider-
+      // confirmed overflow instead of clearing it as restored headroom.
+      return {
+        wasCompacted: false,
+        consecutiveFailures: tracking?.consecutiveFailures,
+        nextRetryAtMs: tracking?.nextRetryAtMs,
+        lastFailureAtMs: tracking?.lastFailureAtMs,
+        circuitBreakerActive: false,
+        circuitBreakerTripped: false,
+        ...messageCountDeferral,
+      }
+    }
     if ((tracking?.consecutiveFailures ?? 0) > 0 || tracking?.nextRetryAtMs) {
       return {
         wasCompacted: false,
