@@ -16,6 +16,10 @@ type OpenCodeModelSpec = {
   reasoning?: boolean
   vision?: boolean
   coding?: boolean
+  // Gateway-scoped GLM names collide with the direct Z.AI catalog, which owns
+  // the global vision metadata for those ids. Keep this descriptor reachable
+  // only through this route's catalog entry.
+  runtimeMetadataScope?: 'catalog'
 }
 
 function openCodeModel(spec: OpenCodeModelSpec) {
@@ -41,6 +45,9 @@ function openCodeModel(spec: OpenCodeModelSpec) {
     },
     contextWindow: spec.contextWindow,
     maxOutputTokens: spec.maxOutputTokens,
+    ...(spec.runtimeMetadataScope
+      ? { runtimeMetadataScope: spec.runtimeMetadataScope }
+      : {}),
   })
 }
 
@@ -101,17 +108,38 @@ const zenModels: OpenCodeModelSpec[] = [
 const goModels: OpenCodeModelSpec[] = [
   { id: 'opencode-go-glm-5.2', label: 'GLM 5.2', defaultModel: 'glm-5.2', contextWindow: 1_000_000, maxOutputTokens: 131_072, reasoning: true, coding: true },
   { id: 'opencode-go-qwen3.7-max', label: 'Qwen3.7 Max', defaultModel: 'qwen3.7-max', contextWindow: 1_000_000, maxOutputTokens: 65_536, reasoning: true, coding: true },
-  { id: 'opencode-go-kimi-k2.7-code', label: 'Kimi K2.7 Code', defaultModel: 'kimi-k2.7-code', contextWindow: 262_144, maxOutputTokens: 262_144, reasoning: true, coding: true },
+  { id: 'opencode-go-kimi-k2.7-code', label: 'Kimi K2.7 Code', defaultModel: 'kimi-k2.7-code', contextWindow: 262_144, maxOutputTokens: 262_144, reasoning: true, vision: true, coding: true },
   { id: 'opencode-go-mimo-v2.5-pro', label: 'MiMo V2.5 Pro', defaultModel: 'mimo-v2.5-pro', contextWindow: 1_048_576, maxOutputTokens: 128_000, reasoning: true, coding: true },
   { id: 'opencode-go-deepseek-v4-pro', label: 'DeepSeek V4 Pro', defaultModel: 'deepseek-v4-pro', contextWindow: 1_000_000, maxOutputTokens: 384_000, reasoning: true, coding: true },
-  { id: 'opencode-go-qwen3.7-plus', label: 'Qwen3.7 Plus', defaultModel: 'qwen3.7-plus', contextWindow: 1_000_000, maxOutputTokens: 65_536, reasoning: true, coding: true },
-  { id: 'opencode-go-minimax-m3', label: 'MiniMax M3', defaultModel: 'minimax-m3', contextWindow: 512_000, maxOutputTokens: 131_072, reasoning: true, coding: true },
+  { id: 'opencode-go-qwen3.7-plus', label: 'Qwen3.7 Plus', defaultModel: 'qwen3.7-plus', contextWindow: 1_000_000, maxOutputTokens: 65_536, reasoning: true, vision: true, coding: true },
+  { id: 'opencode-go-minimax-m3', label: 'MiniMax M3', defaultModel: 'minimax-m3', contextWindow: 1_000_000, maxOutputTokens: 131_072, reasoning: true, vision: true, coding: true },
   { id: 'opencode-go-mimo-v2.5', label: 'MiMo V2.5', defaultModel: 'mimo-v2.5', contextWindow: 1_000_000, maxOutputTokens: 128_000, reasoning: true, coding: true },
   { id: 'opencode-go-deepseek-v4-flash', label: 'DeepSeek V4 Flash', defaultModel: 'deepseek-v4-flash', contextWindow: 1_000_000, maxOutputTokens: 384_000, coding: true },
   { id: 'opencode-go-glm-5.1', label: 'GLM 5.1', defaultModel: 'glm-5.1', contextWindow: 202_752, maxOutputTokens: 32_768, reasoning: true, coding: true },
   { id: 'opencode-go-kimi-k2.6', label: 'Kimi K2.6', defaultModel: 'kimi-k2.6', contextWindow: 262_144, maxOutputTokens: 65_536, reasoning: true, coding: true },
   { id: 'opencode-go-qwen3.6-plus', label: 'Qwen3.6 Plus', defaultModel: 'qwen3.6-plus', contextWindow: 1_000_000, maxOutputTokens: 65_536, reasoning: true, coding: true },
   { id: 'opencode-go-minimax-m2.7', label: 'MiniMax M2.7', defaultModel: 'minimax-m2.7', contextWindow: 204_800, maxOutputTokens: 131_072, reasoning: true, vision: true, coding: true },
+  { id: 'opencode-go-deepseek-v4.1-flash', label: 'DeepSeek V4.1 Flash', defaultModel: 'deepseek-v4.1-flash', contextWindow: 1_000_000, maxOutputTokens: 384_000, reasoning: true, vision: true, coding: true },
+  { id: 'opencode-go-glm-5.3', label: 'GLM 5.3', defaultModel: 'glm-5.3', contextWindow: 1_000_000, maxOutputTokens: 131_072, reasoning: true, coding: true, runtimeMetadataScope: 'catalog' },
+  { id: 'opencode-go-glm-5.3-flash', label: 'GLM 5.3 Flash', defaultModel: 'glm-5.3-flash', contextWindow: 1_000_000, maxOutputTokens: 131_072, reasoning: true, vision: true, coding: true, runtimeMetadataScope: 'catalog' },
+  { id: 'opencode-go-claude-haiku-5-5', label: 'Claude Haiku 5.5', defaultModel: 'claude-haiku-5-5', contextWindow: 1_000_000, maxOutputTokens: 128_000, reasoning: true, vision: true, coding: true },
+  { id: 'opencode-go-hy3', label: 'Hy3', defaultModel: 'hy3', contextWindow: 256_000, maxOutputTokens: 128_000, reasoning: true, coding: true },
+  { id: 'opencode-go-hy4-preview', label: 'Hy4 Preview', defaultModel: 'hy4-preview', contextWindow: 1_048_576, maxOutputTokens: 65_536, reasoning: true, coding: true },
+  { id: 'opencode-go-kimi-k3', label: 'Kimi K3', defaultModel: 'kimi-k3', contextWindow: 1_048_576, maxOutputTokens: 1_048_576, reasoning: true, vision: true, coding: true },
+  { id: 'opencode-go-mimo-v2.6-flash', label: 'MiMo V2.6 Flash', defaultModel: 'mimo-v2.6-flash', contextWindow: 1_048_576, maxOutputTokens: 131_072, reasoning: true, vision: true, coding: true },
+  { id: 'opencode-go-mimo-v2.6-pro', label: 'MiMo V2.6 Pro', defaultModel: 'mimo-v2.6-pro', contextWindow: 1_048_576, maxOutputTokens: 131_072, reasoning: true, vision: true, coding: true },
+  { id: 'opencode-go-minimax-m3.1-flash', label: 'MiniMax M3.1 Flash', defaultModel: 'minimax-m3.1-flash', contextWindow: 1_000_000, maxOutputTokens: 512_000, reasoning: true, vision: true, coding: true },
+  { id: 'opencode-go-step-5-preview', label: 'Step 5 Preview', defaultModel: 'step-5-preview', contextWindow: 1_000_000, maxOutputTokens: 65_536, reasoning: true, vision: true, coding: true },
+  { id: 'opencode-go-beam-free', label: 'Beam Free', defaultModel: 'beam-free', contextWindow: 1_048_576, maxOutputTokens: 131_072, reasoning: true, coding: true },
+  { id: 'opencode-go-qwen3.8-max', label: 'Qwen3.8 Max', defaultModel: 'qwen3.8-max', contextWindow: 1_000_000, maxOutputTokens: 131_072, reasoning: true, vision: true, coding: true },
+  { id: 'opencode-go-qwen3.8-flash', label: 'Qwen3.8 Flash', defaultModel: 'qwen3.8-flash', contextWindow: 1_000_000, maxOutputTokens: 131_072, reasoning: true, vision: true, coding: true },
+  { id: 'opencode-go-kimi-k3.1-pro', label: 'Kimi K3.1 Pro', defaultModel: 'kimi-k3.1-pro', contextWindow: 1_048_576, maxOutputTokens: 1_048_576, reasoning: true, vision: true, coding: true },
+  { id: 'opencode-go-iceman-contributor-free', label: 'Iceman Contributor Free', defaultModel: 'iceman-contributor-free', contextWindow: 262_144, maxOutputTokens: 131_072, reasoning: true, coding: true },
+  { id: 'opencode-go-hy4', label: 'Hy4', defaultModel: 'hy4', contextWindow: 1_048_576, maxOutputTokens: 65_536, reasoning: true, vision: true, coding: true },
+  { id: 'opencode-go-hy4-flash-free', label: 'Hy4 Flash Free', defaultModel: 'hy4-flash-free', contextWindow: 1_048_576, maxOutputTokens: 65_536, reasoning: true, vision: true, coding: true },
+  { id: 'opencode-go-qwen4-max', label: 'Qwen4 Max', defaultModel: 'qwen4-max', contextWindow: 1_000_000, maxOutputTokens: 262_144, reasoning: true, vision: true, coding: true },
+  { id: 'opencode-go-longcat-2.5', label: 'LongCat 2.5', defaultModel: 'longcat-2.5', contextWindow: 1_000_000, maxOutputTokens: 262_144, reasoning: true, vision: true, coding: true },
+  { id: 'opencode-go-hungerg-free', label: 'HungerG Free', defaultModel: 'hungerg-free', contextWindow: 1_000_000, maxOutputTokens: 65_536, reasoning: true, vision: true, coding: true },
 ]
 
 export default [...zenModels, ...goModels].map(openCodeModel)

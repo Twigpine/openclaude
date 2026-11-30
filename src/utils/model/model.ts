@@ -242,11 +242,11 @@ export function getDefaultOpusModel(): ModelName {
   }
   // Gemini provider
   if (getAPIProvider() === 'gemini') {
-    return process.env.GEMINI_MODEL || 'gemini-2.5-pro'
+    return process.env.GEMINI_MODEL || 'gemini-3.8-flash'
   }
   // Gemini on Vertex AI
   if (getAPIProvider() === 'gemini-vertex') {
-    return process.env.GEMINI_VERTEX_MODEL || 'gemini-2.5-pro'
+    return process.env.GEMINI_VERTEX_MODEL || DEFAULT_GEMINI_VERTEX_MODEL
   }
   // Mistral provider
   if (getAPIProvider() === 'mistral') {
