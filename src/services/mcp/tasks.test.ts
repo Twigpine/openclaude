@@ -1352,6 +1352,7 @@ test('input_required from tasks/get fails closed without polling forever', async
         taskId: id,
         status: 'input_required',
         statusMessage: 'Waiting for approval',
+        pollInterval: 1000,
       }),
   })
   const taskId = trackMcpServerTask({
@@ -1503,6 +1504,7 @@ test('an in-memory input_required task fails closed and stops polling', async ()
           taskId: m.params.taskId,
           status: 'input_required',
           statusMessage: 'Need approval',
+          pollInterval: 1000,
         }),
       } as any)
     }
@@ -1532,6 +1534,88 @@ test('an in-memory input_required task fails closed and stops polling', async ()
 
   await client.close()
   await serverSide.close()
+  clearCommandQueue()
+  _resetMcpServerTasksForTest()
+})
+
+test('a superseded input_required poll reply does not fail a resumed task at the same timestamp', async () => {
+  _resetMcpServerTasksForTest()
+  _resetTaskOutputDirForTest()
+  clearCommandQueue()
+  const state = makeState()
+  let release!: () => void
+  const gate = new Promise<void>(resolve => {
+    release = resolve
+  })
+  const { client, calls } = makeClient({
+    getTask: async id => {
+      await gate
+      // Sampled before the push, delivered after it with the same timestamp.
+      return makeMcpTask({
+        taskId: id,
+        status: 'input_required',
+        statusMessage: 'Old input request',
+        lastUpdatedAt: '2026-01-01T00:00:01Z',
+      })
+    },
+  })
+  const taskId = trackMcpServerTask({
+    connection: makeConnection(client, { capabilities: TASK_CAPS }),
+    task: makeMcpTask({ pollInterval: 1000 }),
+    toolName: 't',
+    description: 'srv: t',
+    setAppState: state.set,
+  })
+
+  await waitFor(() => calls.getTask.length === 1, 2500)
+  handleMcpTaskStatusNotification('srv', {
+    ...makeMcpTask({
+      status: 'working',
+      statusMessage: 'Resumed',
+      lastUpdatedAt: '2026-01-01T00:00:01Z',
+    }),
+  }, client)
+  release()
+  await new Promise(resolve => setTimeout(resolve, 100))
+
+  const task = taskFrom(state, taskId)
+  assert.equal(task.status, 'running')
+  assert.equal(task.statusMessage, 'Resumed')
+  assert.equal(getCommandQueue().filter(c => c.mode === 'task-notification').length, 0)
+  clearCommandQueue()
+  _resetMcpServerTasksForTest()
+})
+
+test('a current input_required push fails the task at the last applied timestamp', async () => {
+  _resetMcpServerTasksForTest()
+  _resetTaskOutputDirForTest()
+  clearCommandQueue()
+  const state = makeState()
+  const { client } = makeClient({})
+  const taskId = trackMcpServerTask({
+    connection: makeConnection(client, { capabilities: TASK_CAPS }),
+    task: makeMcpTask({ pollInterval: 60000 }),
+    toolName: 't',
+    description: 'srv: t',
+    setAppState: state.set,
+  })
+
+  handleMcpTaskStatusNotification('srv', {
+    ...makeMcpTask({
+      status: 'input_required',
+      statusMessage: 'Need approval',
+      lastUpdatedAt: '2026-01-01T00:00:00Z',
+    }),
+  }, client)
+  await waitFor(() => taskFrom(state, taskId).status !== 'running')
+
+  const task = taskFrom(state, taskId)
+  assert.equal(task.status, 'failed')
+  assert.match(task.statusMessage ?? '', /Need approval/)
+  assert.equal(
+    getCommandQueue().filter(c => c.mode === 'task-notification').length,
+    1,
+  )
   clearCommandQueue()
   _resetMcpServerTasksForTest()
 })

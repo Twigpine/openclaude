@@ -147,6 +147,12 @@ type TrackedMcpServerTask = {
   // Newest server update time accepted so far (ms since epoch); a status
   // observation older than this is a late reply and is ignored.
   lastUpdatedAtMs: number
+  // Bumped for every accepted status observation. An in-flight tasks/get
+  // snapshots this before its request: if it changed by the time the reply
+  // arrives, a newer status landed while the reply was in flight. Two distinct
+  // transitions may share a lastUpdatedAt, so the timestamp alone cannot tell
+  // a superseded input_required reply from a current one.
+  observationSeq: number
 }
 
 const trackedByLocalId = new Map<string, TrackedMcpServerTask>()
@@ -233,6 +239,7 @@ export function trackMcpServerTask(opts: {
     abort: new AbortController(),
     finalized: false,
     lastUpdatedAtMs: parseTimeMs(task.lastUpdatedAt) ?? 0,
+    observationSeq: 0,
   }
   trackedByLocalId.set(localTaskId, entry)
   localIdByMcpTaskId.set(
@@ -305,6 +312,9 @@ async function pollMcpServerTask(
       return
     }
 
+    // A push landing while this request is in flight supersedes its reply,
+    // even if both carry the same lastUpdatedAt.
+    const observationSeqBeforeRequest = entry.observationSeq
     let status: McpTask
     try {
       status = (await entry.client.experimental.tasks.getTask(
@@ -327,11 +337,14 @@ async function pollMcpServerTask(
     }
 
     delay = pollDelayWithinTtl(clampPollInterval(status.pollInterval), status)
-    const observed = applyMcpTaskStatusMessage(
-      localTaskId,
-      status.statusMessage,
-      status.lastUpdatedAt,
-    )
+    const superseded = entry.observationSeq !== observationSeqBeforeRequest
+    const observed = superseded
+      ? false
+      : applyMcpTaskStatusMessage(
+          localTaskId,
+          status.statusMessage,
+          status.lastUpdatedAt,
+        )
 
     if (observed && status.status === 'input_required') {
       await failInputRequiredMcpServerTask(localTaskId, status.statusMessage)
@@ -359,6 +372,12 @@ async function pollMcpServerTask(
  * transitions do not consult this: a server's terminal status is authoritative
  * even when its timestamp is old. An `input_required` observation does, since
  * it ends the task locally and a late copy must not undo a newer status.
+ *
+ * Accepting an observation advances the entry's sequence so an in-flight
+ * tasks/get can tell that a newer status landed while it waited. A push and a
+ * poll reply may carry the same lastUpdatedAt, so ordering by time alone is
+ * not enough. Notifications arrive in order on a connection, so arrival order
+ * is authoritative for them; the crossing this guards is a delayed poll reply.
  */
 function applyMcpTaskStatusMessage(
   localTaskId: string,
@@ -379,6 +398,7 @@ function applyMcpTaskStatusMessage(
       task.statusMessage === statusMessage ? task : { ...task, statusMessage },
     )
   }
+  entry.observationSeq++
   return true
 }
 
