@@ -1043,7 +1043,7 @@ test('a stale tasks/get response does not overwrite a newer pushed status', asyn
   await waitFor(() => calls.getTask.length === 1, 2500)
   handleMcpTaskStatusNotification('srv', {
     ...makeMcpTask({
-      status: 'input_required',
+      status: 'working',
       statusMessage: 'Waiting for input',
       lastUpdatedAt: '2026-01-01T00:00:02Z',
     }),
@@ -1337,6 +1337,201 @@ test('a disconnect during agent-exit cancel keeps the task failed, not killed', 
 
   assert.equal(taskFrom(state, taskId).status, 'failed')
   assert.match(taskFrom(state, taskId).statusMessage ?? '', /disconnected/)
+  clearCommandQueue()
+  _resetMcpServerTasksForTest()
+})
+
+test('input_required from tasks/get fails closed without polling forever', async () => {
+  _resetMcpServerTasksForTest()
+  _resetTaskOutputDirForTest()
+  clearCommandQueue()
+  const state = makeState()
+  const { client, calls } = makeClient({
+    getTask: async id =>
+      makeMcpTask({
+        taskId: id,
+        status: 'input_required',
+        statusMessage: 'Waiting for approval',
+      }),
+  })
+  const taskId = trackMcpServerTask({
+    connection: makeConnection(client, { capabilities: TASK_CAPS }),
+    task: makeMcpTask({ pollInterval: 1000 }),
+    toolName: 't',
+    description: 'srv: t',
+    setAppState: state.set,
+  })
+
+  await waitFor(() => taskFrom(state, taskId).status !== 'running', 5000)
+
+  const task = taskFrom(state, taskId)
+  assert.equal(task.status, 'failed')
+  assert.equal(task.notified, true)
+  assert.ok(task.endTime)
+  assert.match(task.statusMessage ?? '', /Waiting for approval/)
+  assert.match(task.statusMessage ?? '', /CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND/)
+  // A locally generated failure must not ask the server for a result.
+  assert.deepEqual(calls.getTaskResult, [])
+  assert.equal(
+    getCommandQueue().filter(c => c.mode === 'task-notification').length,
+    1,
+  )
+  assert.match(await readFile(getTaskOutputPath(taskId), 'utf8'), /Waiting for approval/)
+
+  const pollsAtTerminal = calls.getTask.length
+  assert.ok(pollsAtTerminal >= 1)
+  await new Promise(resolve => setTimeout(resolve, 1200))
+  assert.equal(calls.getTask.length, pollsAtTerminal, 'polling must stop')
+  clearCommandQueue()
+  _resetMcpServerTasksForTest()
+})
+
+test('input_required notification races the poll loop into one terminal transition', async () => {
+  _resetMcpServerTasksForTest()
+  _resetTaskOutputDirForTest()
+  clearCommandQueue()
+  const state = makeState()
+  let release!: () => void
+  const gate = new Promise<void>(resolve => {
+    release = resolve
+  })
+  const { client, calls } = makeClient({
+    getTask: async id => {
+      await gate
+      // The poll sampled before the push; it must not finalize a second time.
+      return makeMcpTask({ taskId: id, status: 'working' })
+    },
+  })
+  const taskId = trackMcpServerTask({
+    connection: makeConnection(client, { capabilities: TASK_CAPS }),
+    task: makeMcpTask({ pollInterval: 1000 }),
+    toolName: 't',
+    description: 'srv: t',
+    setAppState: state.set,
+  })
+
+  await waitFor(() => calls.getTask.length === 1, 2500)
+  handleMcpTaskStatusNotification('srv', {
+    ...makeMcpTask({
+      status: 'input_required',
+      statusMessage: 'Need approval',
+      lastUpdatedAt: '2026-01-01T00:00:02Z',
+    }),
+  }, client)
+  release()
+  await waitFor(() => taskFrom(state, taskId).status !== 'running')
+
+  const task = taskFrom(state, taskId)
+  assert.equal(task.status, 'failed')
+  assert.match(task.statusMessage ?? '', /Need approval/)
+  assert.deepEqual(calls.getTaskResult, [])
+  assert.equal(
+    getCommandQueue().filter(c => c.mode === 'task-notification').length,
+    1,
+  )
+  clearCommandQueue()
+  _resetMcpServerTasksForTest()
+})
+
+test('a stale input_required notification does not fail a task that has progressed', async () => {
+  _resetMcpServerTasksForTest()
+  _resetTaskOutputDirForTest()
+  clearCommandQueue()
+  const state = makeState()
+  const { client } = makeClient({})
+  const taskId = trackMcpServerTask({
+    connection: makeConnection(client, { capabilities: TASK_CAPS }),
+    task: makeMcpTask({ pollInterval: 60000 }),
+    toolName: 't',
+    description: 'srv: t',
+    setAppState: state.set,
+  })
+
+  handleMcpTaskStatusNotification('srv', {
+    ...makeMcpTask({
+      status: 'working',
+      statusMessage: 'Resumed',
+      lastUpdatedAt: '2026-01-01T00:00:03Z',
+    }),
+  }, client)
+  handleMcpTaskStatusNotification('srv', {
+    ...makeMcpTask({
+      status: 'input_required',
+      statusMessage: 'Old request',
+      lastUpdatedAt: '2026-01-01T00:00:02Z',
+    }),
+  }, client)
+
+  const task = taskFrom(state, taskId)
+  assert.equal(task.status, 'running')
+  assert.equal(task.statusMessage, 'Resumed')
+  assert.equal(getCommandQueue().filter(c => c.mode === 'task-notification').length, 0)
+  clearCommandQueue()
+  _resetMcpServerTasksForTest()
+})
+
+test('an in-memory input_required task fails closed and stops polling', async () => {
+  _resetMcpServerTasksForTest()
+  _resetTaskOutputDirForTest()
+  clearCommandQueue()
+  const state = makeState()
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+  const client = new SdkClient(
+    { name: 'c', version: '1' },
+    { capabilities: { tasks: {} } },
+  )
+  let getCount = 0
+  serverSide.onmessage = (m: any) => {
+    if (m.method === 'initialize') {
+      void serverSide.send({
+        jsonrpc: '2.0',
+        id: m.id,
+        result: {
+          protocolVersion: m.params.protocolVersion,
+          capabilities: { tasks: {} },
+          serverInfo: { name: 's', version: '1' },
+        },
+      } as any)
+      return
+    }
+    if (m.method === 'tasks/get') {
+      getCount++
+      void serverSide.send({
+        jsonrpc: '2.0',
+        id: m.id,
+        result: makeMcpTask({
+          taskId: m.params.taskId,
+          status: 'input_required',
+          statusMessage: 'Need approval',
+        }),
+      } as any)
+    }
+  }
+  await serverSide.start()
+  await client.connect(clientSide)
+
+  const taskId = trackMcpServerTask({
+    connection: makeConnection(client as unknown as Client, {
+      capabilities: TASK_CAPS,
+    }),
+    task: makeMcpTask({ pollInterval: 1000 }),
+    toolName: 't',
+    description: 'srv: t',
+    setAppState: state.set,
+  })
+  await waitFor(() => taskFrom(state, taskId).status !== 'running', 5000)
+
+  const task = taskFrom(state, taskId)
+  assert.equal(task.status, 'failed')
+  assert.match(task.statusMessage ?? '', /Need approval/)
+  assert.match(task.statusMessage ?? '', /CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND/)
+  const pollsAtTerminal = getCount
+  assert.ok(pollsAtTerminal >= 1)
+  await new Promise(resolve => setTimeout(resolve, 1200))
+  assert.equal(getCount, pollsAtTerminal, 'polling must stop')
+
+  await client.close()
+  await serverSide.close()
   clearCommandQueue()
   _resetMcpServerTasksForTest()
 })

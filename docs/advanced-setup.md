@@ -1164,9 +1164,15 @@ listens for `notifications/tasks/status`. A disconnect before the task
 finishes marks the local task failed. When the server reports a task as
 failed or cancelled, OpenClaude also asks for `tasks/result` and, if the server
 returns diagnostic content, saves it to the task output file; otherwise the
-notification and output rely on the server's `statusMessage`. Set
-`CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND` to disable the whole path: the
-tasks capability is then not advertised and every tool call stays synchronous.
-A tool the server marks `execution.taskSupport: "required"` is unavailable
-while the opt-out is set, because the server rejects a plain call to it; tools
-that allow plain calls still run synchronously.
+notification and output rely on the server's `statusMessage`. If the server
+reports the task as `input_required`, OpenClaude marks the local task failed
+with an explanation instead of polling until the server's TTL: taskified
+server-initiated requests (elicitation and sampling) are not advertised by the
+client, so no path exists to supply that input. The server task may keep
+running until its TTL. Set `CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND` and rerun
+the tool to use the synchronous `tools/call` path, where elicitation is
+supported. With that opt-out the tasks capability is not advertised at all and
+every tool call stays synchronous. A tool the server marks
+`execution.taskSupport: "required"` is then unavailable because the server
+rejects a plain call to it; tools that allow plain calls still run
+synchronously.
