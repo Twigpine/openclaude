@@ -5,6 +5,13 @@ import type { Locale } from './types.js'
 const LANGUAGE_MAP: Map<string, Locale> = new Map([
   ['english', 'en'],
   ['en', 'en'],
+  ['tr', 'tr'],
+  ['tr-tr', 'tr'],
+  ['tr_tr', 'tr'],
+  ['turkish', 'tr'],
+  // JS lowercases "Türkçe" to "türkçe"; accept the ASCII spelling too.
+  ['türkçe', 'tr'],
+  ['turkce', 'tr'],
   ['vietnamese', 'vi'],
   ['vi', 'vi'],
   ['zh-hk', 'zh-HK'],
@@ -28,6 +35,7 @@ function localeFromEnv(): Locale | undefined {
   const [lang, region] = langRegion.split(/[-_]/)
 
   if (lang === 'zh' && region === 'hk') return 'zh-HK'
+  if (lang === 'tr') return 'tr'
   if (lang === 'vi') return 'vi'
   if (lang === 'en') return 'en'
 

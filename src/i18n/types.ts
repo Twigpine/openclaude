@@ -1,4 +1,4 @@
-export type Locale = 'en' | 'vi' | 'zh-HK'
+export type Locale = 'en' | 'tr' | 'vi' | 'zh-HK'
 
 export type LocalizationKey = string
 
