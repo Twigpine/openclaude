@@ -108,6 +108,10 @@ export GEMINI_API_KEY=...
 export GEMINI_MODEL=gemini-3-flash-preview
 ```
 
+Without `ANTHROPIC_DEFAULT_OPUS_MODEL` or `GEMINI_MODEL` set to a
+non-empty value, the `opus` and `best` model aliases resolve to
+`gemini-3.8-flash`, the replacement for the retired `gemini-2.5-pro`.
+
 ### Gemini on Vertex AI (native)
 
 Use the native Gemini endpoint with an explicit CLI or environment selection:
@@ -586,7 +590,7 @@ host. Without this variable the behavior is unchanged.
 | `MIMO_API_KEY` | Xiaomi MiMo route | Xiaomi MiMo API key for `https://api.xiaomimimo.com/v1`; mirrored into the OpenAI-compatible auth env when the MiMo route is active |
 | `CLAUDE_CODE_USE_GEMINI` | Gemini only | Set to `1` to enable the direct Gemini provider path |
 | `GEMINI_API_KEY` / `GOOGLE_API_KEY` | Gemini API-key auth | Gemini API key for direct Gemini setup |
-| `GEMINI_MODEL` | Gemini only | Model name such as `gemini-3-flash-preview` or `gemini-2.5-pro` |
+| `GEMINI_MODEL` | Gemini only | Model name such as `gemini-3-flash-preview` or `gemini-3.8-flash` |
 | `GEMINI_BASE_URL` | No | Override the Gemini base URL |
 | `CLAUDE_CODE_USE_MISTRAL` | Mistral only | Set to `1` to enable the dedicated Mistral provider path |
 | `MISTRAL_API_KEY` | Mistral only | Mistral API key |
