@@ -941,6 +941,26 @@ async function* queryLoop(
     }
 
     let tracking = autoCompactTracking
+
+    // A completed query turn is the counting unit for the post-compaction
+    // interval. Text-only completions and tool-using completions must both
+    // advance it, otherwise the interval can never expire without tool calls.
+    function recordPostAutocompactTurn(): void {
+      if (!tracking?.compacted) return
+      tracking = {
+        ...tracking,
+        turnCounter: tracking.turnCounter + 1,
+      }
+      updateAutoCompactTracking(tracking)
+      logEvent('tengu_post_autocompact_turn', {
+        turnId:
+          tracking.turnId as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
+        turnCounter: tracking.turnCounter,
+        queryChainId: queryChainIdForAnalytics,
+        queryDepth: queryTracking.depth,
+      })
+    }
+
     const configuredMaxMessagesCompactionThreshold =
       getGlobalConfig().maxMessagesCompactionThreshold
 
@@ -1077,7 +1097,7 @@ async function* queryLoop(
         tracking = {
           ...(tracking ?? { compacted: false, turnId: '', turnCounter: 0 }),
           forceReason: 'message-count',
-          hardCapForced: hardCap > 0 && messageCountTrigger >= hardCap,
+          hardCapForced: hardCap > 0 && messagesForQuery.length > hardCap,
         }
       }
       if (consumeCompactionRequest()) {
@@ -2740,6 +2760,7 @@ async function* queryLoop(
         }
       }
 
+      recordPostAutocompactTurn()
       return { reason: 'completed' }
     }
 
@@ -3039,21 +3060,7 @@ async function* queryLoop(
         .catch(() => null)
     }
 
-    if (tracking?.compacted) {
-      tracking = {
-        ...tracking,
-        turnCounter: tracking.turnCounter + 1,
-      }
-      updateAutoCompactTracking(tracking)
-      logEvent('tengu_post_autocompact_turn', {
-        turnId:
-          tracking.turnId as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-        turnCounter: tracking.turnCounter,
-
-        queryChainId: queryChainIdForAnalytics,
-        queryDepth: queryTracking.depth,
-      })
-    }
+    recordPostAutocompactTurn()
 
     // Be careful to do this after tool calls are done, because the API
     // will error if we interleave tool_result messages with regular user messages.

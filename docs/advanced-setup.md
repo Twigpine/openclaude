@@ -1096,10 +1096,12 @@ built-in hard cap remains, and an `OPENCLAUDE_MAX_ACTIVE_MESSAGES` override
 remains active when configured. The configurable guard requires meaningful
 token pressure (at least half the model's auto-compact threshold), so a
 tool-heavy session with hundreds of tiny messages and low context usage is not
-summarized by it. The 1000-message hard cap is exempt and still compacts
-token-light histories. After any automatic compaction, at least two completed
-turns must pass before another one can run; provider-confirmed context-overflow
-recovery is exempt.
+summarized by it. The 1000-message hard cap is exempt from that requirement and
+still compacts token-light histories when the model's context window is known;
+for an unknown window, proactive compaction is skipped and the session stops at
+the active-message limit instead. After any automatic compaction, at least two
+completed turns must pass before another one can run; provider-confirmed
+context-overflow recovery is exempt.
 
 The legacy `OPENCLAUDE_MAX_ACTIVE_MESSAGES` environment variable is honored
 when the setting is unset or `off`. An explicit numeric setting takes

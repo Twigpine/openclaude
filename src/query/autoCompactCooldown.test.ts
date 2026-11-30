@@ -186,6 +186,21 @@ function unknownModelToolUseContext() {
   } as never
 }
 
+function assistantTextMessage(): Message {
+  return {
+    type: 'assistant',
+    message: {
+      id: 'msg-text',
+      role: 'assistant',
+      model: 'test-model',
+      content: [{ type: 'text', text: 'done' }],
+      usage: { input_tokens: 10, output_tokens: 1 },
+    },
+    uuid: 'assistant-text' as Message['uuid'],
+    timestamp: new Date().toISOString(),
+  } as unknown as Message
+}
+
 function assistantToolUseMessage(): Message {
   // Minimal fixture (no model/usage) — cast type-side only.
   return {
@@ -380,6 +395,7 @@ test('default active-message hard cap forces compaction', async () => {
   expect(terminal.reason).toBe('max_turns')
   expect(callModel).toHaveBeenCalledTimes(1)
   expect(seenTracking[0]?.forceReason).toBe('message-count')
+  expect(seenTracking[0]?.hardCapForced).toBe(true)
 })
 
 test('unset message threshold forces compaction at the 200-message default', async () => {
@@ -389,6 +405,7 @@ test('unset message threshold forces compaction at the 200-message default', asy
   expect(terminal.reason).toBe('max_turns')
   expect(callModel).toHaveBeenCalledTimes(1)
   expect(seenTracking[0]?.forceReason).toBe('message-count')
+  expect(seenTracking[0]?.hardCapForced).toBe(false)
 })
 
 test('invalid legacy message threshold keeps the 200-message default', async () => {
@@ -873,6 +890,53 @@ test('auto-compact cooldown tracking is carried into the next query call', async
   expect(seenTracking[1]?.consecutiveFailures).toBe(
     MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES,
   )
+})
+
+test('text-only completion advances the post-compaction turn counter', async () => {
+  const initialTracking: AutoCompactTrackingState = {
+    compacted: true,
+    turnId: 'compact-turn',
+    turnCounter: 0,
+    consecutiveFailures: 0,
+  }
+  const trackingUpdates: AutoCompactTrackingState[] = []
+  const deps: QueryDeps = {
+    callModel: mock(async function* () {
+      yield assistantTextMessage()
+    }) as QueryDeps['callModel'],
+    microcompact: mock(async (input: Message[]) => ({
+      messages: input,
+    })) as QueryDeps['microcompact'],
+    autocompact: mock(async () => ({
+      wasCompacted: false,
+    })) as QueryDeps['autocompact'],
+    uuid: () => 'test-uuid',
+  }
+
+  const { query } = await loadQuery()
+  const { terminal } = await drain(
+    query({
+      messages: [userMessage('hello')],
+      systemPrompt: asSystemPrompt([]),
+      userContext: {},
+      systemContext: {},
+      canUseTool,
+      toolUseContext: toolUseContext(),
+      querySource: 'repl_main_thread',
+      deps,
+      autoCompactTracking: initialTracking,
+      onAutoCompactTrackingChange: tracking => {
+        if (tracking) {
+          trackingUpdates.push(tracking)
+        }
+      },
+    }),
+  )
+
+  expect(terminal.reason).toBe('completed')
+  expect(trackingUpdates).toHaveLength(1)
+  expect(trackingUpdates[0]?.turnCounter).toBe(1)
+  expect(initialTracking.turnCounter).toBe(0)
 })
 
 test('post-compact turn tracking callback publishes a fresh object', async () => {
