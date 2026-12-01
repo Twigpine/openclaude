@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import type { UUID } from 'node:crypto'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -314,9 +314,10 @@ afterEach(async () => {
 })
 
 test('workspace rollback restores process and logical roots with the active worktree', async () => {
-  const outgoing = await mkdtemp(join(tmpdir(), 'resume-worktree-outgoing-'))
+  const tempRoot = await realpath(tmpdir())
+  const outgoing = await mkdtemp(join(tempRoot, 'resume-worktree-outgoing-'))
   tempDirs.push(outgoing)
-  const incoming = await mkdtemp(join(tmpdir(), 'resume-worktree-incoming-'))
+  const incoming = await mkdtemp(join(tempRoot, 'resume-worktree-incoming-'))
   tempDirs.push(incoming)
   const restoreOriginal = captureResumeWorkspace()
   try {

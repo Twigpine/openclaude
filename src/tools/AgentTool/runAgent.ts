@@ -799,7 +799,7 @@ export async function* runAgent({
             primitiveTools: getReplPrimitiveTools(),
             sessionTools: allTools,
             simpleMode: isEnvTruthy(process.env.CLAUDE_CODE_SIMPLE),
-            mainThreadAgent: agentDefinition,
+            subagent: { definition: agentDefinition, isAsync },
           }),
     }),
     commands: [],
