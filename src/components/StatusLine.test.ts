@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { resetStateForTests } from '../cost-tracker.js'
 import { getUnreportedSessionUsage } from '../utils/tokens.js'
 import { createCompactBoundaryMessage } from '../utils/messages/systemFactories.js'
@@ -10,10 +10,6 @@ import {
   shouldStatusLineIntervalRefresh,
 } from './StatusLine.js'
 import type { AssistantMessage, Message } from '../types/message.js'
-
-;(globalThis as unknown as { MACRO: { VERSION: string } }).MACRO = {
-  VERSION: 'test-version',
-}
 
 const assistantMessage = (
   content: string,
@@ -133,8 +129,23 @@ describe('shouldStatusLineIntervalRefresh', () => {
 })
 
 describe('buildStatusLineCommandInput', () => {
+  const macroGlobal = globalThis as typeof globalThis & {
+    MACRO?: { VERSION: string }
+  }
+  let originalMacro: PropertyDescriptor | undefined
+
   beforeEach(() => {
     resetStateForTests()
+    originalMacro = Object.getOwnPropertyDescriptor(macroGlobal, 'MACRO')
+    macroGlobal.MACRO = { VERSION: 'test-version' }
+  })
+
+  afterEach(() => {
+    if (originalMacro) {
+      Object.defineProperty(macroGlobal, 'MACRO', originalMacro)
+    } else {
+      delete macroGlobal.MACRO
+    }
   })
 
   it('emits estimated cumulative totals for unreported provider usage', () => {
