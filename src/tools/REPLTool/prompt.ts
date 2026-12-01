@@ -1,6 +1,8 @@
 import type { Tool, ToolPermissionContext, Tools } from "../../Tool.js"
+import { shouldForceSyncSubagentsInCopilotMode } from "../../utils/copilotOptimization.js"
 import { filterDeniedAgents } from "../../utils/permissions/permissions.js"
 import { zodToJsonSchema } from "../../utils/zodToJsonSchema.js"
+import { requiresBackgroundAgentExecution } from "../AgentTool/AgentTool.js"
 import { AGENT_TOOL_NAME } from "../AgentTool/constants.js"
 import {
   filterAgentsByMcpRequirements,
@@ -399,8 +401,12 @@ export function filterReplAgentDefinitions(input: {
     }
   }
 
+  const forceSync = input.permissionContext.mode === "plan" || shouldForceSyncSubagentsInCopilotMode()
+  const foregroundAgents = input.agents.filter(
+    agent => !requiresBackgroundAgentExecution(agent.background === true, forceSync),
+  )
   let filtered = filterDeniedAgents(
-    filterAgentsByMcpRequirements([...input.agents], mcpServersWithTools),
+    filterAgentsByMcpRequirements(foregroundAgents, mcpServersWithTools),
     input.permissionContext,
     AGENT_TOOL_NAME,
   )

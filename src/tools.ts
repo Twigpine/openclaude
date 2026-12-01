@@ -291,7 +291,11 @@ export const getTools = (
   permissionContext: ToolPermissionContext,
   options: GetToolsOptions = {},
 ): Tools => {
-  const replModeActive = isReplModeEnabled() && !options.forceDirectToolInventory
+  const coordinatorModeActive = coordinatorModeModule?.isCoordinatorMode() === true
+  // The coordinator dispatches workers through the direct Agent tool. Its
+  // tool filter excludes REPL, which can only run foreground calls.
+  const replModeActive =
+    isReplModeEnabled() && !options.forceDirectToolInventory && !coordinatorModeActive
 
   // Simple mode: only Bash, Read, and Edit tools
   if (isEnvTruthy(process.env.CLAUDE_CODE_SIMPLE)) {
@@ -311,24 +315,13 @@ export const getTools = (
       !replDenied &&
       isReplUsableInPermissionContext(permissionContext)
     ) {
-      const replSimple: Tool[] = [activeREPLTool]
-      if (
-        feature('COORDINATOR_MODE') &&
-        coordinatorModeModule?.isCoordinatorMode()
-      ) {
-        const sendMessageTool = getSendMessageTool()
-        if (sendMessageTool) replSimple.push(TaskStopTool, sendMessageTool)
-      }
-      return filterToolsByDenyRules(replSimple, permissionContext)
+      return filterToolsByDenyRules([activeREPLTool], permissionContext)
     }
     const simpleTools: Tool[] = [BashTool, FileReadTool, FileEditTool]
     // When coordinator mode is also active, include AgentTool and TaskStopTool
     // so the coordinator gets Task+TaskStop (via useMergedTools filtering) and
     // workers get Bash/Read/Edit (via filterToolsForAgent filtering).
-    if (
-      feature('COORDINATOR_MODE') &&
-      coordinatorModeModule?.isCoordinatorMode()
-    ) {
+    if (coordinatorModeActive) {
       simpleTools.push(AgentTool, TaskStopTool)
       const sendMessageTool = getSendMessageTool()
       if (sendMessageTool) simpleTools.push(sendMessageTool)

@@ -80,6 +80,10 @@ const isBackgroundTasksDisabled =
 // eslint-disable-next-line custom-rules/no-process-env-top-level -- Intentional: schema must be defined at module load
 isEnvTruthy(process.env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS);
 
+export function requiresBackgroundAgentExecution(backgroundRequested: boolean, forceSync: boolean): boolean {
+  return backgroundRequested && !forceSync && !isBackgroundTasksDisabled;
+}
+
 // Auto-background agent tasks after this many ms (0 = disabled)
 // Enabled by env var OR GrowthBook gate (checked lazily since GB may not be ready at module load)
 function getAutoBackgroundMs(): number {
@@ -611,12 +615,14 @@ export const AgentTool = buildTool({
     }
     const replInnerExecution = toolUseContext.replInnerExecution === true;
     const asyncRequiredByAgentOrRuntime = selectedAgent.background === true || isCoordinator || forceAsync || assistantForceAsync || (proactiveModule?.isProactiveActive() ?? false);
-    if (replInnerExecution && asyncRequiredByAgentOrRuntime && !forceSyncCopilot && !forcePlanModeSync && !isBackgroundTasksDisabled) {
+    const forceSync = forceSyncCopilot || forcePlanModeSync;
+    if (replInnerExecution && requiresBackgroundAgentExecution(asyncRequiredByAgentOrRuntime, forceSync)) {
       throw new Error(`Agent '${selectedAgent.agentType}' requires background execution, which is unavailable inside a foreground REPL script.`);
     }
-    const shouldRunAsync = forceSyncCopilot || forcePlanModeSync || replInnerExecution
-      ? false
-      : (run_in_background === true || asyncRequiredByAgentOrRuntime) && !isBackgroundTasksDisabled;
+    const shouldRunAsync = requiresBackgroundAgentExecution(
+      run_in_background === true || asyncRequiredByAgentOrRuntime,
+      forceSync || replInnerExecution
+    );
 
     // Resolve agent params for logging and prebuilt system prompts. runAgent
     // resolves the same settings again before the actual query.
