@@ -654,11 +654,10 @@ describe('MCP server tasks', () => {
     reset()
   })
 
-  test('a closed session found during dispatch-time discovery takes the session-expiry path', async () => {
+  test.each([true, false])('recovers a closed discovery session with server tasks allowed: %s', async allowServerTasks => {
     reset()
     const state = makeState()
-    // Expired HTTP session: tools/list fails (so discovery returns []),
-    // then the closed SDK client rejects the dispatch with "Not connected".
+    // An expired HTTP session surfaces during tools/list.
     const request = vi.fn(async (_req: { method: string }) => {
       throw new Error('Not connected')
     })
@@ -691,6 +690,7 @@ describe('MCP server tasks', () => {
         args: {},
         signal: new AbortController().signal,
         setAppState: state.set,
+        allowServerTasks,
       }),
     ).rejects.toMatchObject({ name: 'McpSessionExpiredError' })
     // The closed connection was torn down, never re-dispatched on, and the
@@ -699,6 +699,7 @@ describe('MCP server tasks', () => {
     expect(
       request.mock.calls.filter(c => c[0].method === 'tools/call'),
     ).toHaveLength(0)
+    expect(callTool).toHaveBeenCalledTimes(allowServerTasks ? 1 : 0)
     expect(
       (connectToServer.cache as unknown as Map<string, unknown>).has(cacheKey),
     ).toBe(false)

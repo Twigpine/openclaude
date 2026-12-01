@@ -228,6 +228,13 @@ export function isMcpSessionExpiredError(error: Error): boolean {
   )
 }
 
+function isMcpSessionLoss(error: Error, config: ConnectedMCPServer['config']): boolean {
+  if (isMcpSessionExpiredError(error)) return true
+  if (config.type !== 'http' && config.type !== 'claudeai-proxy') return false
+  return error.message === 'Not connected' ||
+    ('code' in error && error.code === -32000 && error.message.includes('Connection closed'))
+}
+
 /**
  * Default timeout for MCP tool calls (5 minutes — reasonable for most tools).
  * Use MCP_TOOL_TIMEOUT env var to override per-server.
@@ -2987,12 +2994,18 @@ export function mcpToolInputToAutoClassifierInput(
     : toolName
 }
 
+// Discovery normally returns an empty inventory on failure. Retain a session
+// loss by client generation so foreground tool calls can recover without
+// dispatching a plain call whose task contract is still unknown.
+const toolsDiscoverySessionLoss = new WeakMap<Client, Error>()
+
 export const fetchToolsForClient = memoizeWithLRU(
   async (
     client: MCPServerConnection,
     options?: { signal?: AbortSignal },
   ): Promise<Tool[]> => {
     if (client.type !== 'connected') return []
+    toolsDiscoverySessionLoss.delete(client.client)
 
     try {
       if (!client.capabilities?.tools) {
@@ -3023,7 +3036,11 @@ export const fetchToolsForClient = memoizeWithLRU(
               // A cancelled request is not a failure to retry: the
               // attempt is over, and the next request would abort again
               // at once after waiting out the backoff.
-              if (options?.signal?.aborted || isAbortError(err)) {
+              if (
+                options?.signal?.aborted ||
+                isAbortError(err) ||
+                (err instanceof Error && isMcpSessionLoss(err, client.config))
+              ) {
                 break
               }
               if (attempt < 2) {
@@ -3423,6 +3440,9 @@ export const fetchToolsForClient = memoizeWithLRU(
         return []
       }
       logMCPError(client.name, `Failed to fetch tools: ${errorMessage(error)}`)
+      if (error instanceof Error && isMcpSessionLoss(error, client.config)) {
+        toolsDiscoverySessionLoss.set(client.client, error)
+      }
       // Discovery did not record support for this connection. Support is
       // keyed by the connection's SDK client, so this only ever clears this
       // connection's own entry.
@@ -4788,7 +4808,8 @@ async function callMCPTool({
       if ((canTrackServerTask || requireForeground) && isMcpToolTaskSupportUnknown(connection, { requireForeground })) {
         fetchToolsForClient.cache.delete(getDiscoveryCacheKey(connection))
         if (requireForeground) {
-          throw new Error(`Unable to confirm foreground support for MCP tool "${tool}"`)
+          throw toolsDiscoverySessionLoss.get(client) ??
+            new Error(`Unable to confirm foreground support for MCP tool "${tool}"`)
         }
       }
       if (requireForeground && declaredMcpToolTaskSupport(connection, tool) === 'required') {
@@ -4962,22 +4983,10 @@ async function callMCPTool({
       // requests already running on it. When the cache already holds a
       // different generation, the clear leaves it intact and the retry
       // uses it (CodeRabbit #2493 review 5961865068).
-      const isSessionExpired = isMcpSessionExpiredError(e)
-      const isConnectionClosedOnHttp =
-        'code' in e &&
-        (e as Error & { code?: number }).code === -32000 &&
-        e.message.includes('Connection closed') &&
-        (config.type === 'http' || config.type === 'claudeai-proxy')
-      // Dispatch-time discovery swallows its own session-loss error and
-      // returns []; the closed SDK client then rejects the call itself with
-      // a plain "Not connected" that has no code to match above.
-      const isNotConnectedOnHttp =
-        e.message === 'Not connected' &&
-        (config.type === 'http' || config.type === 'claudeai-proxy')
-      if (isSessionExpired || isConnectionClosedOnHttp || isNotConnectedOnHttp) {
+      if (isMcpSessionLoss(e, config)) {
         logMCPDebug(
           name,
-          `MCP session expired during tool call (${isSessionExpired ? '404/-32001' : 'connection closed'}), clearing connection cache for re-initialization`,
+          'MCP session lost during tool call, clearing connection cache for re-initialization',
         )
         logEvent('tengu_mcp_session_expired', {})
         await clearServerCache(name, config, undefined, {

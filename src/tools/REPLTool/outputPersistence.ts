@@ -129,14 +129,22 @@ type InlineExcerptRef = {
   write: (next: string) => void
 }
 
-function collectInlineExcerpts(bounded: Record<string, unknown>): InlineExcerptRef[] {
+function collectInlineExcerpts(
+  bounded: Record<string, unknown>,
+  truncatedFields: string[],
+): InlineExcerptRef[] {
   const refs: InlineExcerptRef[] = []
   for (const key of ['code', 'result', 'stdout', 'stderr']) {
-    if (typeof bounded[key] === 'string') {
+    const value = bounded[key]
+    const text = typeof value === 'string'
+      ? value
+      : key === 'result' && value !== undefined ? jsonStringify(value) : undefined
+    if (text !== undefined) {
       refs.push({
-        read: () => bounded[key] as string,
+        read: () => text,
         write: next => {
           bounded[key] = next
+          if (!truncatedFields.includes(key)) truncatedFields.push(key)
         },
       })
     }
@@ -190,14 +198,14 @@ function shrinkExcerpt(value: string, maxChars: number): string {
  * account for. Measure the serialized inline result and shrink the largest
  * excerpts until the total fits under the artifact threshold with headroom.
  */
-function enforceInlineSizeBudget(bounded: Record<string, unknown>): void {
+function enforceInlineSizeBudget(bounded: Record<string, unknown>, truncatedFields: string[]): void {
   const budget = REPL_OUTPUT_ARTIFACT_THRESHOLD_BYTES - REPL_OUTPUT_INLINE_OVERHEAD_RESERVE_CHARS
   for (let attempt = 0; attempt < 32; attempt++) {
     const excess = serializedInlineBytes(bounded) - budget
     if (excess <= 0) return
-    const largest = collectInlineExcerpts(bounded)
+    const largest = collectInlineExcerpts(bounded, truncatedFields)
       .filter(ref => ref.read().length > REPL_OUTPUT_INLINE_MIN_EXCERPT_CHARS)
-      .sort((a, b) => b.read().length - a.read().length)[0]
+      .sort((a, b) => serializedInlineBytes(b.read()) - serializedInlineBytes(a.read()))[0]
     if (!largest) return
     const current = largest.read()
     const nextLength = Math.max(
@@ -282,6 +290,6 @@ export async function boundReplToolUseResultForPersistence(
     bounded.persistedOutputPreview = persisted.preview
     if (persisted.truncated === true) bounded.persistedOutputTruncated = true
   }
-  enforceInlineSizeBudget(bounded)
+  enforceInlineSizeBudget(bounded, truncatedFields)
   return bounded
 }
