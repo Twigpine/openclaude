@@ -2866,13 +2866,10 @@ export function REPL({
     // async as servers connect — the store may have newer MCP state than
     // the closure captured at render time. Also doubles as refreshTools()
     // for mid-query tool list updates.
-    const computeTools = () => {
+    const refreshTools: NonNullable<ProcessUserInputContext['options']['refreshTools']> = options => {
       const state = store.getState();
       // Reassemble the current built-ins and merge only the startup extras.
-      return resolveInteractiveToolPool(initialTools, state.mcp.tools, state.toolPermissionContext, mainThreadAgentDefinition).tools;
-    };
-    const refreshTools = () => {
-      const tools = computeTools();
+      const { tools } = resolveInteractiveToolPool(initialTools, state.mcp.tools, state.toolPermissionContext, mainThreadAgentDefinition, options);
       return {
         tools,
         replPrimitiveToolNames: tools.some(tool => tool.name === REPL_TOOL_NAME)

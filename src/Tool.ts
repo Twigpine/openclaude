@@ -211,7 +211,7 @@ export type ToolUseContext = {
     /** Override querySource for analytics tracking */
     querySource?: QuerySource
     /** Refresh the visible pool and its Code Mode primitive contract together. */
-    refreshTools?: () => {
+    refreshTools?: (options?: { forceDirectToolInventory?: boolean }) => {
       tools: Tools
       replPrimitiveToolNames?: readonly string[]
     }
