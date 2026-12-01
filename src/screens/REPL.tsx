@@ -77,7 +77,7 @@ import type { SSHSession } from '../ssh/createSSHSession.js';
 import { SpinnerWithVerb, BriefIdleStatus, type SpinnerMode } from '../components/Spinner.js';
 import { CompletionFlash } from '../components/Spinner/CompletionFlash.js';
 import { getSystemPrompt } from '../constants/prompts.js';
-import { CODE_MODE_STARTUP_NOTICE, isReplModeEnabled, REPL_TOOL_NAME } from '../tools/REPLTool/constants.js';
+import { isReplModeEnabled, REPL_TOOL_NAME } from '../tools/REPLTool/constants.js';
 import { getReplPrimitiveTools } from '../tools/REPLTool/primitiveTools.js';
 import { resolveReplPrimitiveNames } from '../tools/REPLTool/toolWrappers.js';
 import { buildEffectiveSystemPrompt } from '../utils/systemPrompt.js';
@@ -158,8 +158,7 @@ import type { Terminal as QueryTerminal } from '../query/transitions.js';
 import type { AutoCompactTrackingState } from '../services/compact/autoCompact.js';
 import { mergeClients, useMergedClients } from '../hooks/useMergedClients.js';
 import { getQuerySourceForREPL } from '../utils/promptCategory.js';
-import { useMergedTools } from '../hooks/useMergedTools.js';
-import { mergeAndFilterTools } from '../utils/toolPool.js';
+import { resolveInteractiveToolPool } from '../hooks/useMergedTools.js';
 import { useMergedCommands } from '../hooks/useMergedCommands.js';
 import { useSkillsChange } from '../hooks/useSkillsChange.js';
 import { useManagePlugins } from '../hooks/useManagePlugins.js';
@@ -174,9 +173,8 @@ import { randomUUID, type UUID } from 'crypto';
 import { processSessionStartHooks } from '../utils/sessionStart.js';
 import { executeSessionEndHooks, getSessionEndHookTimeoutMs } from '../utils/hooks.js';
 import { type IDESelection, useIdeSelection } from '../hooks/useIdeSelection.js';
-import { getTools, assembleToolPool } from '../tools.js';
+import { getTools } from '../tools.js';
 import type { AgentDefinition } from '../tools/AgentTool/loadAgentsDir.js';
-import { resolveAgentTools } from '../tools/AgentTool/agentToolUtils.js';
 import { resumeAgentBackground } from '../tools/AgentTool/resumeAgent.js';
 import { useMainLoopModel } from '../hooks/useMainLoopModel.js';
 import { useAppState, useSetAppState, useAppStateStore, type AppState } from '../state/AppState.js';
@@ -196,7 +194,7 @@ import type { AgentColorName } from '../tools/AgentTool/agentColorManager.js';
 import { fileHistoryMakeSnapshot, type FileHistoryState, fileHistoryRewind, type FileHistorySnapshot, copyFileHistoryForResume, fileHistoryEnabled, fileHistoryHasAnyChanges } from '../utils/fileHistory.js';
 import { type AttributionState, incrementPromptCount } from '../utils/commitAttribution.js';
 import { recordAttributionSnapshot } from '../utils/sessionStorage.js';
-import { captureResumeWorkspace, withCodeModeResumeActivation, computeStandaloneAgentContext, restoreAgentFromSession, restoreSessionStateFromLog, restoreWorktreeForResume, exitRestoredWorktree } from '../utils/sessionRestore.js';
+import { captureResumeWorkspace, withCodeModeResumeActivation, withCodeModeStartupNotice, computeStandaloneAgentContext, restoreAgentFromSession, restoreSessionStateFromLog, restoreWorktreeForResume, exitRestoredWorktree } from '../utils/sessionRestore.js';
 import { notifySessionMetadataChanged } from '../utils/sessionState.js';
 import { isBgSession, updateSessionName, updateSessionActivity } from '../utils/concurrentSessions.js';
 import { isInProcessTeammateTask, type InProcessTeammateTaskState } from '../tasks/InProcessTeammateTask/types.js';
@@ -963,25 +961,13 @@ export function REPL({
   useSwarmInitialization(setAppState, initialMessages, {
     enabled: !isRemoteSession
   });
-  const mergedTools = useMergedTools(combinedInitialTools, mcp.tools, toolPermissionContext);
-
-  // Apply agent tool restrictions if mainThreadAgentDefinition is set
   const {
     tools,
     allowedAgentTypes
-  } = useMemo(() => {
-    if (!mainThreadAgentDefinition) {
-      return {
-        tools: mergedTools,
-        allowedAgentTypes: undefined as string[] | undefined
-      };
-    }
-    const resolved = resolveAgentTools(mainThreadAgentDefinition, mergedTools, false, true);
-    return {
-      tools: resolved.resolvedTools,
-      allowedAgentTypes: resolved.allowedAgentTypes
-    };
-  }, [mainThreadAgentDefinition, mergedTools]);
+  } = useMemo(
+    () => resolveInteractiveToolPool(combinedInitialTools, mcp.tools, toolPermissionContext, mainThreadAgentDefinition),
+    [combinedInitialTools, mcp.tools, toolPermissionContext, mainThreadAgentDefinition]
+  );
 
   // Merge commands from local state, plugins, and MCP
   const commandsWithPlugins = useMergedCommands(localCommands, pluginCommands as Command[]);
@@ -1391,17 +1377,7 @@ export function REPL({
     rawSetMessages(next);
   }, [interruptionCorrectionTracker]);
   useEffect(() => {
-    if (!isReplModeEnabled()) return;
-    setMessages(prev => {
-      const alreadyShown = prev.some(message =>
-        message.type === 'system' &&
-        message.subtype === 'informational' &&
-        message.content === CODE_MODE_STARTUP_NOTICE,
-      );
-      return alreadyShown
-        ? prev
-        : [...prev, createSystemMessage(CODE_MODE_STARTUP_NOTICE, 'warning')];
-    });
+    setMessages(withCodeModeStartupNotice);
   }, [setMessages]);
   // Capture the baseline message count alongside the placeholder text so
   // the render can hide it once displayedMessages grows past the baseline.
@@ -2072,6 +2048,7 @@ export function REPL({
     const preResumeMainThreadAgentDefinition = mainThreadAgentDefinitionRef.current;
     const {
       agent: preResumeAgentState,
+      agentDefinitions: preResumeAgentDefinitions,
       standaloneAgentContext: preResumeStandaloneAgentContext,
       fileHistory: preResumeFileHistory,
       attribution: preResumeAttribution,
@@ -2080,6 +2057,7 @@ export function REPL({
     const preResumeAgentType = getMainThreadAgentType();
     const preResumeModelOverride = getMainLoopModelOverride();
     let restoreWorkspace: (() => void) | undefined;
+    let restoreCoordinatorEnv: (() => void) | undefined;
     try {
       // Validate and activate the transcript's conversation mode around the
       // fallible resume work. The helper restores the prior mode override if
@@ -2095,8 +2073,16 @@ export function REPL({
           /* eslint-disable @typescript-eslint/no-require-imports */
           const coordinatorModule = require('../coordinator/coordinatorMode.js') as typeof import('../coordinator/coordinatorMode.js');
           /* eslint-enable @typescript-eslint/no-require-imports */
+          const preResumeCoordinatorEnv = process.env.CLAUDE_CODE_COORDINATOR_MODE;
           const warning = coordinatorModule.matchSessionMode(log.mode);
           if (warning) {
+            restoreCoordinatorEnv = () => {
+              if (preResumeCoordinatorEnv === undefined) {
+                delete process.env.CLAUDE_CODE_COORDINATOR_MODE;
+              } else {
+                process.env.CLAUDE_CODE_COORDINATOR_MODE = preResumeCoordinatorEnv;
+              }
+            };
             // Re-derive agent definitions after mode switch so built-in agents
             // reflect the new coordinator/normal mode
             /* eslint-disable @typescript-eslint/no-require-imports */
@@ -2150,9 +2136,10 @@ export function REPL({
         const replacements = contentReplacementStateRef.current && entrypoint !== 'fork'
           ? reconstructContentReplacementState(messages, log.contentReplacements ?? [])
           : contentReplacementStateRef.current;
+        const resumedMessages = withCodeModeStartupNotice(messages);
         const hydratedMessages = replacements
-          ? applyToolResultReplacementsToMessages(messages, replacements.replacements)
-          : messages;
+          ? applyToolResultReplacementsToMessages(resumedMessages, replacements.replacements)
+          : resumedMessages;
         let compactPending: { tokenCount: number; model: string; messages: MessageType[] } | null = null;
         if (feature('RESUME_COMPACT_PROMPT')) {
           const { shouldPromptCompactOnResume } = await import('../services/compact/resumeCompactPrompt.js');
@@ -2302,6 +2289,7 @@ export function REPL({
       // published: without this the screen would hold the resumed session's
       // transcript while the mode (and any later direct-tool turns) belongs
       // to the prior conversation.
+      restoreCoordinatorEnv?.();
       try {
         restoreWorkspace?.();
       } catch (workspaceError) {
@@ -2331,6 +2319,7 @@ export function REPL({
       setAppState(prev => ({
         ...prev,
         agent: preResumeAgentState,
+        ...(restoreCoordinatorEnv && { agentDefinitions: preResumeAgentDefinitions }),
         standaloneAgentContext: preResumeStandaloneAgentContext,
         fileHistory: preResumeFileHistory,
         attribution: preResumeAttribution,
@@ -2879,13 +2868,8 @@ export function REPL({
     // for mid-query tool list updates.
     const computeTools = () => {
       const state = store.getState();
-      const assembled = assembleToolPool(state.toolPermissionContext, state.mcp.tools);
-      // assembled already contains the built-ins for the current mode. Merge only
-      // the startup extras here so a stale memoized built-in from the prior
-      // conversation mode cannot survive an in-place resume.
-      const merged = mergeAndFilterTools(initialTools, assembled, state.toolPermissionContext.mode);
-      if (!mainThreadAgentDefinition) return merged;
-      return resolveAgentTools(mainThreadAgentDefinition, merged, false, true).resolvedTools;
+      // Reassemble the current built-ins and merge only the startup extras.
+      return resolveInteractiveToolPool(initialTools, state.mcp.tools, state.toolPermissionContext, mainThreadAgentDefinition).tools;
     };
     const refreshTools = () => {
       const tools = computeTools();

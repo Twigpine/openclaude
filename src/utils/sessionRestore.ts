@@ -26,7 +26,9 @@ import {
 } from '../tools/AgentTool/loadAgentsDir.js'
 import {
   CODE_MODE_RESUME_GUIDANCE,
+  CODE_MODE_STARTUP_NOTICE,
   getReplModeConversationOverride,
+  isReplModeEnabled,
   isReplModeEligibleForSession,
   setReplModeForConversation,
 } from '../tools/REPLTool/constants.js'
@@ -86,6 +88,20 @@ type ResumeResult = {
   contextCollapseCommits?: ContextCollapseCommitEntry[]
   contextCollapseSnapshot?: ContextCollapseSnapshotEntry
   goal?: GoalState | null
+}
+
+export function withCodeModeStartupNotice(messages: Message[]): Message[] {
+  if (
+    !isReplModeEnabled() ||
+    messages.some(message =>
+      message.type === 'system' &&
+      message.subtype === 'informational' &&
+      message.content === CODE_MODE_STARTUP_NOTICE,
+    )
+  ) {
+    return messages
+  }
+  return [...messages, createSystemMessage(CODE_MODE_STARTUP_NOTICE, 'warning')]
 }
 
 /**

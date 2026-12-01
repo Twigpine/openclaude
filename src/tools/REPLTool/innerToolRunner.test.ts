@@ -192,6 +192,18 @@ describe('ReplInnerToolRunner', () => {
     expect(called).toBe(false)
   })
 
+  test('allows a required false background field on an MCP foreground call', async () => {
+    resetDoomLoop()
+    const tool = createToolFixture(z.object({ run_in_background: z.boolean() }), {
+      name: 'mcp__fixture__foreground',
+      isMcp: true,
+      async call() { return { data: 'foreground' } },
+    })
+    const runner = createRunner([tool])
+    await expect(runner.callTool(tool.name, { run_in_background: false })).resolves.toBe('foreground')
+    await expect(runner.callTool(tool.name, { run_in_background: true })).rejects.toThrow('run_in_background is unavailable')
+  })
+
   test('enforces the injectable total cap before host work starts', async () => {
     resetDoomLoop()
     let calls = 0

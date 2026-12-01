@@ -1484,7 +1484,7 @@ function isTwoStageClassifierEnabled(): boolean {
   return v === true || v === 'fast' || v === 'thinking'
 }
 
-function isJsonlTranscriptEnabled(): boolean {
+export function isJsonlTranscriptEnabled(): boolean {
   if (process.env.USER_TYPE === 'ant') {
     const env = process.env.CLAUDE_CODE_JSONL_TRANSCRIPT
     if (isEnvTruthy(env)) return true

@@ -113,6 +113,16 @@ describe('REPL resume rollback wiring', () => {
     expect(catchBody).not.toContain('if (messagesRef.current !== preResumeMessages)')
   })
 
+  test('restores coordinator mode and definitions before releasing a failed resume', () => {
+    const body = getResumeBody()
+    expect(body.indexOf('preResumeCoordinatorEnv =')).toBeLessThan(body.indexOf('coordinatorModule.matchSessionMode'))
+    expect(body).toContain('agentDefinitions: preResumeAgentDefinitions')
+    const catchBody = getResumeCatchBody()
+    expect(catchBody).toContain('restoreCoordinatorEnv?.()')
+    expect(catchBody).toContain('agentDefinitions: preResumeAgentDefinitions')
+    expect(catchBody.indexOf('restoreCoordinatorEnv?.()')).toBeLessThan(catchBody.indexOf('throw error'))
+  })
+
   test('rolls back before rethrowing so observers never see the mixed state', () => {
     const catchBody = getResumeCatchBody()
     const rollbackIndex = catchBody.indexOf('setMessages(() => preResumeMessages)')

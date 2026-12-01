@@ -298,37 +298,36 @@ describe('auto mode REPL classifier bounds', () => {
     expect(replClassifierAppliesForMode('default', true)).toBe(false)
   })
 
-  test('measures the serialized legacy representation rather than the raw script length', async () => {
-    // Legacy classifier lines are `REPL <code>\n`: a 31,996-char script
-    // serializes to 32,002 chars even though the raw string passes a
-    // raw-length guard at 32,000.
+  test('denies oversized scripts in headless contexts without a permission hook', async () => {
     const result = await hasPermissionsToUseTool(
       REPLTool,
-      { code: 'x'.repeat(31_996) },
-      contextFor('auto'),
+      { code: 'x'.repeat(32_001) },
+      contextFor('auto', { shouldAvoidPermissionPrompts: true }),
       assistantMessage,
       'repl-tool-use-id',
     )
 
-    expect(result.behavior).toBe('ask')
-    if (result.behavior !== 'ask') {
-      throw new Error(`Expected ask decision, received ${result.behavior}`)
-    }
-    expect(result.message).toContain('require manual approval')
+    expect(result).toMatchObject({
+      behavior: 'deny',
+      decisionReason: { type: 'asyncAgent' },
+      message: expect.stringContaining('require manual approval'),
+    })
   })
 
-  test('measures the JSON-escaped representation when JSONL transcripts are enabled', async () => {
+  test.each([
+    ['legacy', '0', 'x'.repeat(31_996)],
+    ['JSONL', '1', '\t'.repeat(20_000)],
+  ])('measures the serialized %s representation rather than the raw script length', async (_format, jsonl, code) => {
     const originalUserType = process.env.USER_TYPE
     const originalJsonl = process.env.CLAUDE_CODE_JSONL_TRANSCRIPT
     process.env.USER_TYPE = 'ant'
-    process.env.CLAUDE_CODE_JSONL_TRANSCRIPT = '1'
+    process.env.CLAUDE_CODE_JSONL_TRANSCRIPT = jsonl
     try {
-      // 20,000 tabs JSON-escape to 40,000 chars inside the {"REPL":"..."}
-      // line the classifier receives, far beyond the 32,000-char budget the
-      // raw-length guard measures.
+      // The legacy prefix or JSONL escaping puts the serialized input over
+      // budget even though the raw code fits.
       const result = await hasPermissionsToUseTool(
         REPLTool,
-        { code: '\t'.repeat(20_000) },
+        { code },
         contextFor('auto'),
         assistantMessage,
         'repl-tool-use-id',

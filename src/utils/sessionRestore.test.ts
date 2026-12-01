@@ -38,6 +38,7 @@ import {
   enforceCodeModeResumeCompatibility,
   processResumedConversation,
   withCodeModeResumeActivation,
+  withCodeModeStartupNotice,
   type ProcessedResume,
 } from './sessionRestore.js'
 import type { ContentReplacementRecord } from './toolResultStorage.js'
@@ -429,6 +430,20 @@ describe('Code Mode resume compatibility', () => {
     })
     expect(result).toBe('done')
     expect(getReplModeConversationOverride()).toBe(true)
+  })
+
+  test('adds one startup notice when an in-place resume activates Code Mode', async () => {
+    const messages = sourceMessages()
+    setReplModeEnabledForSession(true)
+    enforceCodeModeResumeCompatibility(false)
+    expect(withCodeModeStartupNotice(messages)).toBe(messages)
+
+    const resumed = await withCodeModeResumeActivation(true, async () =>
+      withCodeModeStartupNotice(messages),
+    )
+    expect(resumed).toHaveLength(messages.length + 1)
+    expect(resumed.at(-1)).toMatchObject({ type: 'system', subtype: 'informational' })
+    expect(withCodeModeStartupNotice(resumed)).toBe(resumed)
   })
 
   test('withCodeModeResumeActivation restores the prior override when work fails after validation', async () => {
