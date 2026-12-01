@@ -688,7 +688,6 @@ class QueryImpl implements Query {
           // Handle continue/fork/resume session resolution
           let effectiveSessionId: string | undefined = self._sessionId
           let resolvedTranscriptDir: string | null = null
-          let transcriptLoaded = false
 
           if (self.continueSession && !self._sessionIdExplicitlyProvided) {
             const sessions = await listSessions({ dir: self.cwd, limit: 1 })
@@ -697,7 +696,6 @@ class QueryImpl implements Query {
               const result = await loadAndInjectSessionMessages(effectiveSessionId, self.cwd, self.engine, self.resumeSessionAt)
               if (result.loaded) {
                 resolvedTranscriptDir = result.transcriptDir
-                transcriptLoaded = true
               } else {
                 effectiveSessionId = undefined
               }
@@ -717,7 +715,6 @@ class QueryImpl implements Query {
               const result = await loadAndInjectSessionMessages(effectiveSessionId, self.cwd, self.engine)
               if (result.loaded) {
                 resolvedTranscriptDir = result.transcriptDir
-                transcriptLoaded = true
               } else {
                 effectiveSessionId = undefined
               }
@@ -729,7 +726,6 @@ class QueryImpl implements Query {
             const result = await loadAndInjectSessionMessages(self._sessionId, self.cwd, self.engine, self.resumeSessionAt)
             if (result.loaded) {
               resolvedTranscriptDir = result.transcriptDir
-              transcriptLoaded = true
             } else {
               // Session file not found — preserve constructor UUID for fresh session
               effectiveSessionId = self._sessionId
