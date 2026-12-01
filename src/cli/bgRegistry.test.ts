@@ -441,29 +441,43 @@ describe('background session registry', () => {
   })
 
   it('keeps killed facts strongest on the direct exact-id path', async () => {
-    await createBackgroundSession({
-      id: 'bg-direct-killed',
-      pid: 334,
+    const id = 'bg-direct-killed'
+    const pid = 334
+    const metadataDir = join(configDir, 'bg-sessions', 'sessions')
+    const logDir = join(configDir, 'bg-sessions', 'logs')
+    // Seed persisted metadata to exercise the resolver independently of
+    // registration's metadata lock and disk sync.
+    const storedSession: BackgroundSession = {
+      id,
+      pid,
       cwd: '/repo',
+      status: 'running',
+      startedAt: '2026-06-15T08:00:00.000Z',
+      updatedAt: '2026-06-15T08:00:00.000Z',
       command: ['openclaude', '--print', 'direct killed'],
       sessionId: 'conversation-direct-killed',
-    })
-    await writeTerminalFact('bg-direct-killed', 'natural', {
-      pid: 334,
+      stdoutLogPath: join(logDir, `${id}.out.log`),
+      stderrLogPath: join(logDir, `${id}.err.log`),
+    }
+    await mkdir(metadataDir, { recursive: true })
+    await writeFile(
+      join(metadataDir, `${id}.json`),
+      JSON.stringify(storedSession),
+    )
+    await writeTerminalFact(id, 'natural', {
+      pid,
       status: 'failed',
       finishedAt: '2026-06-15T08:04:00.000Z',
       exitCode: 17,
       terminalReason: 'exit_code',
     })
-    await writeTerminalFact('bg-direct-killed', 'killed', {
-      pid: 334,
+    await writeTerminalFact(id, 'killed', {
+      pid,
       status: 'killed',
       finishedAt: '2026-06-15T08:05:00.000Z',
       terminalReason: 'explicit_kill',
     })
-    const { session, listCalls } = await resolveWithListCallCount(
-      'bg-direct-killed',
-    )
+    const { session, listCalls } = await resolveWithListCallCount(id)
 
     expect(session).toMatchObject({
       status: 'killed',
