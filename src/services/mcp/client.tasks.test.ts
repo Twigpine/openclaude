@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js'
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import type { Task as McpTask } from '@modelcontextprotocol/sdk/types.js'
 import type { AppState } from '../../state/AppState.js'
@@ -11,6 +12,7 @@ import {
   fetchToolsForClient,
   getDiscoveryCacheKey,
   getServerCacheKey,
+  McpAuthError,
 } from './client.js'
 import {
   _resetMcpServerTasksForTest,
@@ -652,6 +654,32 @@ describe('MCP server tasks', () => {
     expect(seen).toHaveLength(1)
     expect(seen[0]!.onprogress).toBeUndefined()
     reset()
+  })
+
+  test.each([
+    ['SDK UnauthorizedError', new UnauthorizedError('SDK authorization required')],
+    ['transport 401', Object.assign(new Error('HTTP authorization required'), { code: 401 })],
+  ] as const)('preserves a foreground discovery authentication failure: %s', async (_kind, error) => {
+    const state = makeState()
+    const request = vi.fn(async ({ method }: { method: string }) => {
+      expect(method).toBe('tools/list')
+      throw error
+    })
+    const callTool = vi.fn(async () => ({ content: [] }))
+    const connection = makeConnection({ request, callTool })
+
+    await expect(
+      callMCPToolWithUrlElicitationRetry({
+        client: connection,
+        clientConnection: connection,
+        tool: 'slow-tool',
+        args: {},
+        signal: new AbortController().signal,
+        setAppState: state.set,
+        allowServerTasks: false,
+      }),
+    ).rejects.toBeInstanceOf(McpAuthError)
+    expect(callTool).not.toHaveBeenCalled()
   })
 
   test.each([true, false])('recovers a closed discovery session with server tasks allowed: %s', async allowServerTasks => {
