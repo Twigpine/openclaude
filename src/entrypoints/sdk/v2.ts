@@ -387,6 +387,12 @@ class SDKSessionImpl implements SDKSession {
   private mcpConnected = false
   /** In-flight MCP connect, shared by the first turn and pre-turn auth. */
   private mcpConnectPromise: Promise<boolean> | null = null
+  /**
+   * Identity of the attempt stored in `mcpConnectPromise`. The promise
+   * itself is not compared: a settled attempt clears the slot only when
+   * this object is still the current one.
+   */
+  private mcpConnectAttempt: object | null = null
   /** The session's current MCP tools, for rebuilding the pool after a reconnect. */
   private mcpTools: Tool[] = []
   /** In-flight OAuth flows, one per server — a newer call supersedes the old. */
@@ -874,16 +880,20 @@ class SDKSessionImpl implements SDKSession {
       if (this.mcpConnected) return !this.closed
       const existing = this.mcpConnectPromise
       if (existing) return existing
+      const attempt = {}
       const promise = this.connectMcpServersOnce()
+      this.mcpConnectAttempt = attempt
       this.mcpConnectPromise = promise
       try {
         return await promise
       } finally {
-        // Identity, not value: the promise is already awaited above, so
-        // this only clears the slot when it still holds this attempt —
-        // a later caller may have installed a newer one (CodeQL alert
-        // 495, "Missing await", is a false positive here).
-        if (this.mcpConnectPromise === promise) this.mcpConnectPromise = null
+        // A newer attempt may have replaced the slot before this one
+        // settled. Compare the attempt object, not the promise, and
+        // clear only the slot that still belongs to this attempt.
+        if (this.mcpConnectAttempt === attempt) {
+          this.mcpConnectPromise = null
+          this.mcpConnectAttempt = null
+        }
       }
     }
     return setupScope ? resumeIn(setupScope, runConnect) : runConnect()
