@@ -240,7 +240,7 @@ async function executeForkedSlashCommand(command: CommandBase & PromptCommand, a
       isAsync: false,
       querySource: 'agent:custom',
       model: command.model as ModelAlias | undefined,
-      availableTools: getForkedCommandToolPool(agentDefinition, context.options)
+      ...getForkedCommandToolPool(agentDefinition, context.options)
     })) {
       agentMessages.push(message);
       const normalizedNew = normalizeMessages([message]);
