@@ -2,6 +2,7 @@ type QueryEvent = ReturnType<typeof query> extends AsyncGenerator<infer Event> ?
 import { describe, expect, spyOn, test } from 'bun:test'
 import { PassThrough } from 'node:stream'
 import { snapshotEnv } from '../test/envSnapshot.js'
+import { createToolFixture } from '../test/toolFixtures.js'
 import { REAL_PROVIDER_TEST_CHILD_ENV, REAL_PROVIDER_TEST_TIMEOUT_MS, runTestFileWithRealProviders } from '../test/providerModuleIsolation.js'
 import { createElement } from 'react'
 import { z } from 'zod/v4'
@@ -162,6 +163,54 @@ async function drain(params: QueryParams): Promise<{
     yielded.push(next.value)
   }
 }
+
+test('a mid-query refresh publishes and executes the same Code Mode tool contract', async () => {
+  const { REPLTool } = await import('../tools/REPLTool/REPLTool.js')
+  const mcpTool = createToolFixture(z.object({}), {
+    name: 'mcp__test__lookup',
+    isMcp: true,
+  })
+  let turn = 0
+  const params = makeParams(async function* ({ tools, options, messages }) {
+    turn += 1
+    if (turn === 1) {
+      expect(options.replPrimitiveToolNames).toEqual(['Read'])
+      expect(tools).not.toContain(mcpTool)
+      yield createAssistantMessage({
+        content: [{ type: 'tool_use', id: 'toolu_refresh_echo', name: 'Echo', input: { text: 'connect' } }],
+      })
+    } else if (turn === 2) {
+      expect(options.replPrimitiveToolNames).toEqual(['Edit'])
+      expect(tools).toContain(mcpTool)
+      yield createAssistantMessage({
+        content: [{
+          type: 'tool_use',
+          id: 'toolu_refresh_repl',
+          name: 'REPL',
+          input: { code: 'return [typeof Read, typeof Edit, typeof mcp__test__lookup].join(",")' },
+        }],
+      })
+    } else {
+      const result = messages.flatMap(message =>
+        typeof message.message.content === 'string' ? [] : message.message.content,
+      ).find(block =>
+        block.type === 'tool_result' && block.tool_use_id === 'toolu_refresh_repl',
+      )
+      expect(result).toMatchObject({
+        content: expect.stringContaining('result: "undefined,function,function"'),
+      })
+      yield createAssistantMessage({ content: 'done' })
+    }
+  }, [echoTool, REPLTool])
+  params.toolUseContext.options.replPrimitiveToolNames = ['Read']
+  params.toolUseContext.options.refreshTools = () => ({
+    tools: [echoTool, REPLTool, mcpTool],
+    replPrimitiveToolNames: ['Edit'],
+  })
+
+  await drain(params)
+  expect(turn).toBe(3)
+})
 
 function makeAliasParent(callModel: QueryDeps['callModel']): QueryParams {
   const params = makeParams(callModel)
@@ -617,7 +666,7 @@ describe('fork request selection at context boundaries', () => {
         ? { smartRouting: { enabled: true, simpleModel: 'gpt-4o', strongModel: 'gpt-4o' } } : {},
     })
     params.toolUseContext.options.tools = [echoTool]
-    params.toolUseContext.options.refreshTools = () => [echoTool]
+    params.toolUseContext.options.refreshTools = () => ({ tools: [echoTool] })
     params.deps = { ...params.deps!, autocompact: async (_messages, context) => {
       budgets.push(context.options.mainLoopModel)
       return { wasCompacted: false }
@@ -684,7 +733,7 @@ describe('fork request selection at context boundaries', () => {
     })
     params.querySource = 'repl_main_thread'
     params.toolUseContext.options.tools = [echoTool]
-    params.toolUseContext.options.refreshTools = () => refresh ? [echoTool] : params.toolUseContext.options.tools
+    params.toolUseContext.options.refreshTools = () => ({ tools: refresh ? [echoTool] : params.toolUseContext.options.tools })
     const forkQuery = spyOn(queryModule, 'query').mockImplementation(input => originalQuery({ ...input, deps: params.deps }))
     registerPostSamplingHook(context => {
       if (context.toolUseContext.agentId || hookWork) return
@@ -745,7 +794,7 @@ describe('fork request selection at context boundaries', () => {
         ? { smartRouting: { enabled: true, simpleModel: route, strongModel: route } } : {},
     })
     params.toolUseContext.options.tools = [echoTool]
-    params.toolUseContext.options.refreshTools = () => [echoTool]
+    params.toolUseContext.options.refreshTools = () => ({ tools: [echoTool] })
     if (fixed) params.toolUseContext.options.providerOverride = {
       model: route!, baseURL: 'https://provider-a.example/v1', apiKey: 'test-key',
     }

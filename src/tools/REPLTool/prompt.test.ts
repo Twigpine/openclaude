@@ -9,6 +9,8 @@ import { getMainThreadAgentType, setMainThreadAgentType } from "../../bootstrap/
 import { acquireSharedMutationLock, releaseSharedMutationLock } from "../../test/sharedMutationLock.js"
 import { createToolFixture } from "../../test/toolFixtures.js"
 import type { AgentDefinition } from "../AgentTool/loadAgentsDir.js"
+import { toolToAPISchema } from "../../utils/api.js"
+import { REPLTool } from "./REPLTool.js"
 import { BASH_TOOL_NAME } from "../BashTool/toolName.js"
 import { POWERSHELL_TOOL_NAME } from "../PowerShellTool/toolName.js"
 import {
@@ -124,6 +126,30 @@ describe("getReplToolPrompt", () => {
     expect(names).not.toContain("Glob")
     expect(names).not.toContain("Agent")
     expect(prompt).toContain("Primitive tools unavailable in this session")
+  })
+
+  test("publishes the current callable inventory even after the API schema is cached", async () => {
+    const mcpTool = createToolFixture(z.object({}), { name: "mcp__test__lookup", isMcp: true })
+    const initial = await toolToAPISchema(REPLTool, {
+      ...makeOptions({ tools: [REPLTool] }),
+      replPrimitiveToolNames: ["Read"],
+    })
+    const refreshed = await toolToAPISchema(REPLTool, {
+      ...makeOptions({ tools: [REPLTool, mcpTool] }),
+      replPrimitiveToolNames: ["Edit"],
+    })
+
+    if (
+      !("description" in initial) || typeof initial.description !== "string" ||
+      !("description" in refreshed) || typeof refreshed.description !== "string"
+    ) {
+      throw new Error("Expected REPL tool descriptions")
+    }
+    expect(contractNames(extractContract(initial.description))).toEqual(["Read"])
+    expect(contractNames(extractContract(refreshed.description))).toEqual([
+      "Edit",
+      "mcp__test__lookup",
+    ])
   })
 
   test("reflects a restricted main agent definition and allowed agent types", async () => {

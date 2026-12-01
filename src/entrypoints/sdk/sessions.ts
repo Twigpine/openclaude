@@ -16,11 +16,7 @@ import { randomUUID, type UUID } from 'crypto'
 import { createReadStream, existsSync } from 'fs'
 import { appendFile, mkdir, unlink, writeFile } from 'fs/promises'
 import { dirname, join } from 'path'
-import {
-  CODE_MODE_ENV_VAR,
-  isReplModeEligibleForSession,
-  setReplModeForConversation,
-} from '../../tools/REPLTool/constants.js'
+import { CODE_MODE_RESUME_GUIDANCE } from '../../tools/REPLTool/constants.js'
 import {
   listSessionsImpl,
   parseSessionInfoFromLite,
@@ -56,9 +52,7 @@ import {
 
 export class CodeModeTranscriptCompatibilityError extends Error {
   constructor() {
-    super(
-      `This session was created in Code Mode and cannot be resumed with direct tools. Restart with ${CODE_MODE_ENV_VAR}=1 to resume it.`,
-    )
+    super(CODE_MODE_RESUME_GUIDANCE)
     this.name = 'CodeModeTranscriptCompatibilityError'
   }
 }
@@ -139,7 +133,7 @@ async function scanPreBoundaryCodeMode(
 }
 
 /**
- * Apply the CLI Code Mode resume contract before transcript messages enter an
+ * Reject interactive Code Mode transcripts before messages enter a direct-tool
  * SDK engine. A post-boundary marker is newer than anything before the last
  * compact boundary, so only scan pre-boundary bytes when no marker survives in
  * the parsed entries.
@@ -149,7 +143,7 @@ export async function enforceSdkCodeModeTranscriptCompatibility(input: {
   entries: JsonlEntry[]
   sessionId: string
   preBoundaryEndOffset?: number
-}): Promise<boolean> {
+}): Promise<void> {
   let codeMode = codeModeFromEntries(input.entries, input.sessionId)
   if (codeMode === undefined && input.preBoundaryEndOffset) {
     codeMode = await scanPreBoundaryCodeMode(
@@ -159,12 +153,9 @@ export async function enforceSdkCodeModeTranscriptCompatibility(input: {
     )
   }
 
-  const transcriptUsedCodeMode = codeMode === true
-  if (transcriptUsedCodeMode && !isReplModeEligibleForSession()) {
+  if (codeMode === true) {
     throw new CodeModeTranscriptCompatibilityError()
   }
-  setReplModeForConversation(transcriptUsedCodeMode)
-  return transcriptUsedCodeMode
 }
 
 // ============================================================================

@@ -731,6 +731,7 @@ export type Options = {
   querySource: QuerySource
   agents: AgentDefinition[]
   allowedAgentTypes?: string[]
+  replPrimitiveToolNames?: readonly string[]
   hasAppendSystemPrompt: boolean
   fetchOverride?: ClientOptions['fetch']
   enablePromptCaching?: boolean
@@ -1405,6 +1406,7 @@ async function* queryModel(
         tools,
         agents: options.agents,
         allowedAgentTypes: options.allowedAgentTypes,
+        replPrimitiveToolNames: options.replPrimitiveToolNames,
         model: options.model,
         deferLoading: willDefer(tool),
       }),

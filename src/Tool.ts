@@ -210,8 +210,11 @@ export type ToolUseContext = {
     appendSystemPrompt?: string
     /** Override querySource for analytics tracking */
     querySource?: QuerySource
-    /** Optional callback to get the latest tools (e.g., after MCP servers connect mid-query) */
-    refreshTools?: () => Tools
+    /** Refresh the visible pool and its Code Mode primitive contract together. */
+    refreshTools?: () => {
+      tools: Tools
+      replPrimitiveToolNames?: readonly string[]
+    }
     /** Per-agent provider override from agentRouting config */
     providerOverride?: { model: string; baseURL: string; apiKey: string }
     /** Primitive tool names the current session contract permits inside Code Mode. */
@@ -624,6 +627,7 @@ export type Tool<
     tools: Tools
     agents: AgentDefinition[]
     allowedAgentTypes?: string[]
+    replPrimitiveToolNames?: readonly string[]
   }): Promise<string>
   userFacingName(input: Partial<z.infer<Input>> | undefined): string
   userFacingNameBackgroundColor?(

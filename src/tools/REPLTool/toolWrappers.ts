@@ -1,5 +1,8 @@
 import type { Tool, ToolPermissionContext, Tools } from '../../Tool.js'
 import { filterToolsByDenyRules } from '../../tools.js'
+import { resolveAgentTools } from '../AgentTool/agentToolUtils.js'
+import type { AgentDefinition } from '../AgentTool/loadAgentsDir.js'
+import { BASH_TOOL_NAME } from '../BashTool/toolName.js'
 import { POWERSHELL_TOOL_NAME } from '../PowerShellTool/toolName.js'
 import { getReplPrimitiveTools } from './primitiveTools.js'
 
@@ -34,6 +37,29 @@ function addToolOnce(tools: Tool[], seen: Set<string>, tool: Tool): void {
   if (seen.has(tool.name)) return
   seen.add(tool.name)
   tools.push(tool)
+}
+
+export function resolveReplPrimitiveNames(input: {
+  primitiveTools: Tools
+  sessionTools: Tools
+  simpleMode: boolean
+  mainThreadAgent?: AgentDefinition
+}): readonly string[] {
+  let tools = input.primitiveTools
+  if (input.simpleMode) {
+    tools = tools.filter(tool =>
+      tool.name === BASH_TOOL_NAME || tool.name === 'Read' || tool.name === 'Edit',
+    )
+  } else if (!tools.some(tool => tool.name === POWERSHELL_TOOL_NAME)) {
+    // A session-supplied PowerShell tool is also a primitive.
+    const powerShell = input.sessionTools.find(tool => tool.name === POWERSHELL_TOOL_NAME)
+    if (powerShell) tools = [...tools, powerShell]
+  }
+
+  return (input.mainThreadAgent
+    ? resolveAgentTools(input.mainThreadAgent, tools, false, true).resolvedTools
+    : tools
+  ).map(tool => tool.name)
 }
 
 export function buildReplToolInventory(input: {
