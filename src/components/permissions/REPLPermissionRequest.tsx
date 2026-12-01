@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react'
-import { stripVTControlCharacters } from 'node:util'
 import { useAppState } from 'src/state/AppState.js'
 import { getOriginalCwd } from '../../bootstrap/state.js'
 import { Box, Text } from '../../ink.js'
@@ -20,13 +19,6 @@ const PERMISSION_PREVIEW_BUDGET_CHARS = 8_000
 const PERMISSION_PREVIEW_HEAD_CHARS = 6_000
 const PERMISSION_PREVIEW_TAIL_CHARS = 1_500
 
-function stripUnsafeControlCharacters(value: string): string {
-  return stripVTControlCharacters(value).replace(
-    /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,
-    '�',
-  )
-}
-
 export function formatReplPermissionPreview(code: string): {
   text: string
   fullText: string
@@ -34,7 +26,11 @@ export function formatReplPermissionPreview(code: string): {
   characterCount: number
   omittedCharacters: number
 } {
-  const sanitized = stripUnsafeControlCharacters(code)
+  // Preserve source line boundaries and replace individual controls without
+  // interpreting sequences that can span printable source text.
+  const sanitized = code
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, '�')
   const lineCount = sanitized.length === 0 ? 0 : sanitized.split('\n').length
   if (sanitized.length <= PERMISSION_PREVIEW_BUDGET_CHARS) {
     return {

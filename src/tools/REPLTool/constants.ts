@@ -1,6 +1,7 @@
 import {
   CODE_MODE_ENV_VAR,
   getOriginalProcessEnvBeforeSettings,
+  isCodeModeEnvKey,
 } from '../../utils/managedEnvConstants.js'
 import { isEnvDefinedFalsy, isEnvTruthy } from '../../utils/envUtils.js'
 
@@ -62,12 +63,19 @@ export function resolveCodeModeEnablement(input: {
   userSettingsEnv?: Readonly<Record<string, string | undefined>>
   isInteractive: boolean
   entrypoint: string | undefined
+  platform?: NodeJS.Platform
 }): boolean {
   if (!input.isInteractive || input.entrypoint !== 'cli') return false
 
+  const { platform = process.platform, userSettingsEnv } = input
+  // Windows applies differently cased aliases in settings order, so the
+  // final matching key supplies the value for the existing opt-out rule.
+  const userSettingsKey = platform === 'win32'
+    ? Object.keys(userSettingsEnv ?? {}).findLast(isCodeModeEnvKey) ?? CODE_MODE_ENV_VAR
+    : CODE_MODE_ENV_VAR
   const acceptedValues = [
     input.originalProcessEnv?.[CODE_MODE_ENV_VAR],
-    input.userSettingsEnv?.[CODE_MODE_ENV_VAR],
+    userSettingsEnv?.[userSettingsKey],
   ]
   if (acceptedValues.some(isEnvDefinedFalsy)) return false
   return acceptedValues.some(isEnvTruthy)
