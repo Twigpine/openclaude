@@ -258,15 +258,20 @@ function isRecordableMessage(
 
 export function getForkedCommandToolPool(
   agentDefinition: AgentDefinition,
-  { tools, refreshTools }: Pick<ToolUseContext['options'], 'tools' | 'refreshTools'>,
-): Tools {
+  { tools, refreshTools, replPrimitiveToolNames, agentDefinitions }: ToolUseContext['options'],
+): { availableTools: Tools; availableReplPrimitiveToolNames?: readonly string[] } {
   const repl = tools.find(tool => tool.name === REPL_TOOL_NAME)
-  if (repl && refreshTools && resolveAgentTools(agentDefinition, [repl]).resolvedTools.length === 0) {
+  if (!repl) return { availableTools: tools }
+  if (refreshTools && resolveAgentTools(agentDefinition, [repl]).resolvedTools.length === 0) {
     // The wrapped pool omits direct primitives. Refresh through the parent's
     // permission filters before applying the forked agent's own tool list.
-    return refreshTools({ forceDirectToolInventory: true }).tools
+    return { availableTools: refreshTools({ forceDirectToolInventory: true }).tools }
   }
-  return tools
+  return {
+    availableTools: tools,
+    availableReplPrimitiveToolNames:
+      replPrimitiveToolNames ?? getDefaultReplPrimitiveNames(tools, agentDefinitions.activeAgents),
+  }
 }
 
 export async function* runAgent({
@@ -284,6 +289,7 @@ export async function* runAgent({
   maxSteps,
   preserveToolUseResults,
   availableTools,
+  availableReplPrimitiveToolNames,
   allowedTools,
   onCacheSafeParams,
   contentReplacementState,
@@ -319,11 +325,11 @@ export async function* runAgent({
   maxSteps?: number
   /** Preserve toolUseResult on messages for subagents with viewable transcripts */
   preserveToolUseResults?: boolean
-  /** Precomputed tool pool for the worker agent. Computed by the caller
-   * (AgentTool.tsx) to avoid a circular dependency between runAgent and tools.ts.
-   * Always contains the full tool pool assembled with the worker's own permission
-   * mode, independent of the parent's tool restrictions. */
+  /** Tool pool selected by the caller. AgentTool assembles a worker pool with
+   * the worker's permission mode. Forked commands inherit the parent's pool. */
   availableTools: Tools
+  /** When inheriting a wrapped tool pool, limit primitives to the parent's grant. */
+  availableReplPrimitiveToolNames?: readonly string[]
   /** Tool permission rules to add to the agent's session allow rules.
    * When provided, replaces ALL allow rules so the agent only has what's
    * explicitly listed (parent approvals don't leak through). */
@@ -813,7 +819,7 @@ export async function* runAgent({
             sessionTools: allTools,
             simpleMode: isEnvTruthy(process.env.CLAUDE_CODE_SIMPLE),
             subagent: { definition: agentDefinition, isAsync },
-          }),
+          }).filter(name => availableReplPrimitiveToolNames?.includes(name) ?? true),
     }),
     commands: [],
     debug: toolUseContext.options.debug,

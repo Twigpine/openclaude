@@ -167,7 +167,14 @@ describe('runAgent provider routing', () => {
     }
   })
 
-  test.each(['Read', 'REPL'])('resolves the foreground fork tool grant for %s', async allowedTool => {
+  test.each([
+    ['direct Read', ['Read'], ['Read'], ['Read'], undefined],
+    ['wildcard', ['*'], ['Read'], ['REPL'], ['Read']],
+    ['empty parent grant', ['*'], [], ['REPL'], []],
+    ['narrower child grant', ['REPL', 'Write'], ['Read'], ['REPL'], []],
+  ] as const)('resolves the foreground fork tool grant for %s', async (
+    _name, childGrant, parentGrant, expectedTools, expectedPrimitives,
+  ) => {
     const { REPLTool } = await import('../REPLTool/REPLTool.js')
     const { getForkedCommandToolPool } = await import('./runAgent.js')
     const read = createToolFixture(z.object({}), { name: 'Read' })
@@ -176,10 +183,11 @@ describe('runAgent provider routing', () => {
     const parent = createToolUseContext('parent-model')
     parent.options.tools = [REPLTool]
     parent.options.refreshTools = refreshTools
-    const agentDefinition = { ...createAgentDefinition(), tools: [allowedTool] }
+    parent.options.replPrimitiveToolNames = parentGrant
+    const agentDefinition = { ...createAgentDefinition(), tools: [...childGrant] }
     const runAgent = await importRunAgent()
     const stop = new Error('stop after capturing child context')
-    let toolNames: string[] | undefined
+    let childOptions: ToolUseContext['options'] | undefined
     const iterator = runAgent({
       agentDefinition,
       promptMessages: [createUserMessage({ content: 'Inspect the selected tool pool' })],
@@ -187,16 +195,17 @@ describe('runAgent provider routing', () => {
       canUseTool: async () => ({ behavior: 'allow' }),
       isAsync: false,
       querySource: 'agent:custom',
-      availableTools: getForkedCommandToolPool(agentDefinition, parent.options),
+      ...getForkedCommandToolPool(agentDefinition, parent.options),
       onCacheSafeParams: params => {
-        toolNames = params.toolUseContext.options.tools.map(tool => tool.name)
+        childOptions = params.toolUseContext.options
         throw stop
       },
     })
 
     await expect(iterator.next()).rejects.toBe(stop)
-    expect(toolNames).toEqual([allowedTool])
-    if (allowedTool === 'Read') {
+    expect(childOptions?.tools.map(tool => tool.name)).toEqual([...expectedTools])
+    expect(childOptions?.replPrimitiveToolNames).toEqual(expectedPrimitives)
+    if (expectedTools[0] === 'Read') {
       expect(refreshTools).toHaveBeenCalledWith({ forceDirectToolInventory: true })
     } else {
       expect(refreshTools).not.toHaveBeenCalled()
