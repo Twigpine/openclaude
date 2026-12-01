@@ -218,6 +218,22 @@ describe("getReplToolPrompt", () => {
     expect(prompt).toContain("- allowed-worker:")
   })
 
+  test("advertises background-only agents only when the permission mode forces a foreground launch", async () => {
+    const agents = [
+      makeAgent("foreground-worker"),
+      makeAgent("background-worker", { background: true }),
+    ]
+    const prompt = await getReplToolPrompt(makeOptions({ agents }))
+    expect(prompt).toContain("- foreground-worker:")
+    expect(prompt).not.toContain("- background-worker:")
+
+    const planPrompt = await getReplToolPrompt(makeOptions({
+      agents,
+      permissionContext: { ...getEmptyToolPermissionContext(), mode: "plan" },
+    }))
+    expect(planPrompt).toContain("- background-worker:")
+  })
+
   test("filters the agent catalog by MCP requirements", async () => {
     const slackAgent = makeAgent("slack-worker", { requiredMcpServers: ["slack"] })
     const plainAgent = makeAgent("plain-worker")
