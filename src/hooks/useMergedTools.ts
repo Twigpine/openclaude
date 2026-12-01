@@ -12,6 +12,7 @@ export function resolveInteractiveToolPool(
   mcpTools: Tools,
   toolPermissionContext: ToolPermissionContext,
   mainThreadAgent?: AgentDefinition,
+  { forceDirectToolInventory = false }: { forceDirectToolInventory?: boolean } = {},
 ): { tools: Tools; allowedAgentTypes?: string[] } {
   const merge = (forceDirectToolInventory: boolean) =>
     mergeAndFilterTools(
@@ -19,7 +20,7 @@ export function resolveInteractiveToolPool(
       assembleToolPool(toolPermissionContext, mcpTools, { forceDirectToolInventory }),
       toolPermissionContext.mode,
     )
-  const merged = merge(false)
+  const merged = merge(forceDirectToolInventory)
   if (!mainThreadAgent) return { tools: merged }
 
   let resolved = resolveAgentTools(mainThreadAgent, merged, false, true)

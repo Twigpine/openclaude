@@ -12,6 +12,12 @@ import {
   resetSettingsCache,
 } from '../../utils/settings/settingsCache.js'
 import type { SettingsJson } from '../../utils/settings/types.js'
+import {
+  getReplModeConversationOverride,
+  isReplModeEligibleForSession,
+  setReplModeEnabledForSession,
+  setReplModeForConversation,
+} from '../REPLTool/constants.js'
 import type { AgentDefinition } from './loadAgentsDir.js'
 
 type PromptsModule = typeof import('../../constants/prompts.js')
@@ -191,6 +197,33 @@ test('REPL inner execution keeps ordinary agents synchronous', async () => {
 
   expect(result.data.status).toBe('completed')
   expect(getRunAgentParams()).toBeDefined()
+})
+
+test('a background agent in Code Mode receives the direct worker inventory', async () => {
+  const { AgentTool, getRunAgentParams } = await importAgentToolWithRoutingMocks()
+  const priorEligibility = isReplModeEligibleForSession()
+  const priorOverride = getReplModeConversationOverride()
+  setReplModeEnabledForSession(true)
+  try {
+    const result = await AgentTool.call(
+      {
+        description: 'Inspect implementation',
+        prompt: 'Find the relevant source',
+        subagent_type: 'general-purpose',
+        run_in_background: true,
+      },
+      createToolUseContext('parent-model', [createAgentDefinition()], 'dontAsk'),
+      mock(async () => ({ behavior: 'allow' })) as never,
+      { requestId: 'req-background' } as never,
+    )
+    expect(result.data.status).toBe('async_launched')
+    const names = getRunAgentParams()?.availableTools.map(tool => tool.name)
+    expect(names).toContain('Read')
+    expect(names).not.toContain('REPL')
+  } finally {
+    setReplModeEnabledForSession(priorEligibility)
+    setReplModeForConversation(priorOverride)
+  }
 })
 
 test('sync agents forward long-running tool progress to the parent tool call', async () => {

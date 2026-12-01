@@ -753,7 +753,7 @@ export const AgentTool = buildTool({
       mode: selectedAgent.permissionMode ?? 'acceptEdits'
     };
     const workerTools = assembleToolPool(workerPermissionContext, appState.mcp.tools, {
-      forceDirectToolInventory: toolUseContext.options.isNonInteractiveSession || toolUseContext.replInnerExecution === true,
+      forceDirectToolInventory: shouldRunAsync || toolUseContext.options.isNonInteractiveSession || replInnerExecution,
     });
 
     // Reserve the slot before creating isolation, and release it on setup or
