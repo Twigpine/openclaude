@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
 import type { ToolUseContext } from '../../Tool.js'
 import type { AppState } from '../../state/AppStateStore.js'
+import { snapshotEnv } from '../../test/envSnapshot.js'
 import { asSessionId } from '../../types/ids.js'
 import { getSessionId, switchSession } from '../../bootstrap/state.js'
 import {
@@ -11,7 +12,7 @@ import {
   createFileStateCacheWithSizeLimit,
   READ_FILE_STATE_CACHE_SIZE,
 } from '../../utils/fileStateCache.js'
-import { createUserMessage } from '../../utils/messages.js'
+import { createAssistantMessage, createUserMessage } from '../../utils/messages.js'
 import {
   resetSettingsCache,
 } from '../../utils/settings/settingsCache.js'
@@ -117,6 +118,51 @@ describe('runAgent provider routing', () => {
     expect(parentContext.options.mainLoopModel).toBe('parent-model')
     expect(parentContext.options.providerOverride).toBeUndefined()
     expect(parentContext.getAppState().mainLoopModel).toBe('parent-model')
+  })
+
+  test.each([false, true])('matches the REPL Agent binding to the direct child grant with wildcard %s', async wildcard => {
+    const restoreEnv = snapshotEnv(['CLAUDE_CODE_SIMPLE'], { clear: true })
+    try {
+      const { AgentTool } = await import('./AgentTool.js')
+      const { REPLTool } = await import('../REPLTool/REPLTool.js')
+      const runAgent = await importRunAgent()
+      const stop = new Error('stop after capturing child context')
+      let childContext: ToolUseContext | undefined
+      const iterator = runAgent({
+        agentDefinition: {
+          ...createAgentDefinition(),
+          tools: wildcard ? ['*'] : ['REPL', 'Agent'],
+        },
+        promptMessages: [createUserMessage({ content: 'inspect tool bindings' })],
+        toolUseContext: createToolUseContext('parent-model'),
+        canUseTool: async () => ({ behavior: 'allow' }),
+        isAsync: false,
+        querySource: 'agent:builtin:general-purpose',
+        availableTools: [AgentTool, REPLTool],
+        onCacheSafeParams: params => {
+          childContext = params.toolUseContext
+          throw stop
+        },
+      })
+
+      await expect(iterator.next()).rejects.toBe(stop)
+      if (!childContext) throw new Error('Expected the resolved child context')
+      expect(childContext.options.tools).toContain(REPLTool)
+      expect(childContext.options.tools.includes(AgentTool)).toBe(wildcard)
+      const result = await REPLTool.call(
+        { code: 'return typeof Agent' },
+        childContext,
+        async () => ({ behavior: 'allow' }),
+        createAssistantMessage({ content: [] }),
+        undefined,
+      )
+      expect(result.data).toMatchObject({
+        status: 'completed',
+        result: wildcard ? 'function' : 'undefined',
+      })
+    } finally {
+      restoreEnv()
+    }
   })
 
   test('rejects disallowed routed models before building child context', async () => {

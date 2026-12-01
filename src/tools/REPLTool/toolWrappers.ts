@@ -45,8 +45,10 @@ export function resolveReplPrimitiveNames(input: {
   primitiveTools: Tools
   sessionTools: Tools
   simpleMode: boolean
-  mainThreadAgent?: AgentDefinition
-}): readonly string[] {
+} & (
+  | { mainThreadAgent?: AgentDefinition; subagent?: never }
+  | { mainThreadAgent?: never; subagent: { definition: AgentDefinition; isAsync: boolean } }
+)): readonly string[] {
   let tools = input.primitiveTools
   if (input.simpleMode) {
     tools = tools.filter(tool =>
@@ -58,10 +60,16 @@ export function resolveReplPrimitiveNames(input: {
     if (powerShell) tools = [...tools, powerShell]
   }
 
-  return (input.mainThreadAgent
-    ? resolveAgentTools(input.mainThreadAgent, tools, false, true).resolvedTools
+  const agent = input.subagent?.definition ?? input.mainThreadAgent
+  const resolved = agent
+    ? resolveAgentTools(
+        agent,
+        tools,
+        input.subagent?.isAsync ?? false,
+        input.subagent === undefined,
+      ).resolvedTools
     : tools
-  ).map(tool => tool.name)
+  return resolved.map(tool => tool.name)
 }
 
 export function getDefaultReplPrimitiveNames(
