@@ -399,7 +399,7 @@ describe('Code Mode resume compatibility', () => {
         { forkSession: true },
         testContext(),
       ),
-    ).rejects.toThrow('cannot be resumed with direct tools')
+    ).rejects.toThrow('then run openclaude --resume in an interactive terminal')
   })
 
   test('a direct transcript resumed in Code Mode keeps the direct contract', () => {
