@@ -54,9 +54,10 @@ import { createAgentWorktree, hasWorktreeChanges, removeAgentWorktree } from '..
 import { BASH_TOOL_NAME } from '../BashTool/toolName.js';
 import { BackgroundHint } from '../BashTool/UI.js';
 import { FILE_READ_TOOL_NAME } from '../FileReadTool/prompt.js';
+import { REPL_TOOL_NAME } from '../REPLTool/constants.js';
 import { spawnTeammate } from '../shared/spawnMultiAgent.js';
 import { setAgentColor } from './agentColorManager.js';
-import { agentToolResultSchema, classifyHandoffIfNeeded, emitTaskProgress, extractPartialResult, finalizeAgentTool, getLastToolUseName, runAsyncAgentLifecycle } from './agentToolUtils.js';
+import { agentToolResultSchema, classifyHandoffIfNeeded, emitTaskProgress, extractPartialResult, finalizeAgentTool, getLastToolUseName, resolveAgentTools, runAsyncAgentLifecycle } from './agentToolUtils.js';
 import { GENERAL_PURPOSE_AGENT } from './built-in/generalPurposeAgent.js';
 import { AGENT_TOOL_NAME, LEGACY_AGENT_TOOL_NAME, ONE_SHOT_BUILTIN_AGENT_TYPES } from './constants.js';
 import { buildForkedMessages, buildWorktreeNotice, FORK_AGENT, isForkSubagentEnabled, isInForkChild } from './forkSubagent.js';
@@ -752,9 +753,15 @@ export const AgentTool = buildTool({
       ...appState.toolPermissionContext,
       mode: selectedAgent.permissionMode ?? 'acceptEdits'
     };
-    const workerTools = assembleToolPool(workerPermissionContext, appState.mcp.tools, {
+    let workerTools = assembleToolPool(workerPermissionContext, appState.mcp.tools, {
       forceDirectToolInventory: shouldRunAsync || toolUseContext.options.isNonInteractiveSession || replInnerExecution,
     });
+    const replTool = workerTools.find(tool => toolMatchesName(tool, REPL_TOOL_NAME));
+    if (replTool && resolveAgentTools(selectedAgent, [replTool], shouldRunAsync).resolvedTools.length === 0) {
+      workerTools = assembleToolPool(workerPermissionContext, appState.mcp.tools, {
+        forceDirectToolInventory: true,
+      });
+    }
 
     // Reserve the slot before creating isolation, and release it on setup or
     // execution failure as well as normal completion.

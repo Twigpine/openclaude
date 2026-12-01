@@ -494,7 +494,7 @@ function handleInteractivePermission(
                 { permissionPromptStartTimeMs },
               )
               resolveOnce(
-                ctx.cancelAndAbort(`Denied via channel ${response.fromServer}`),
+                ctx.cancelAndAbort({ reason: `Denied via channel ${response.fromServer}` }),
               )
             }
           },

@@ -226,6 +226,37 @@ test('a background agent in Code Mode receives the direct worker inventory', asy
   }
 })
 
+test('a synchronous Code Mode worker without REPL keeps its allowed direct tool', async () => {
+  const { AgentTool, getRunAgentParams } = await importAgentToolWithRoutingMocks()
+  const { resolveAgentTools } = await import('./agentToolUtils.js')
+  const priorEligibility = isReplModeEligibleForSession()
+  const priorOverride = getReplModeConversationOverride()
+  setReplModeEnabledForSession(true)
+  try {
+    const agent = { ...createAgentDefinition(), tools: ['Read'] }
+    const result = await AgentTool.call(
+      {
+        description: 'Inspect implementation',
+        prompt: 'Find the relevant source',
+        subagent_type: 'general-purpose',
+      },
+      createToolUseContext('parent-model', [agent]),
+      mock(async () => ({ behavior: 'allow' })) as never,
+      { requestId: 'req-restricted-sync' } as never,
+    )
+    expect(result.data.status).toBe('completed')
+    const params = getRunAgentParams()
+    expect(params).toBeDefined()
+    if (!params) throw new Error('Expected worker invocation')
+    expect(
+      resolveAgentTools(agent, params.availableTools).resolvedTools.map(tool => tool.name),
+    ).toEqual(['Read'])
+  } finally {
+    setReplModeEnabledForSession(priorEligibility)
+    setReplModeForConversation(priorOverride)
+  }
+})
+
 test('sync agents forward long-running tool progress to the parent tool call', async () => {
   const mcpProgress = {
     type: 'progress' as const,
