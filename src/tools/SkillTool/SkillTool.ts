@@ -234,7 +234,7 @@ async function executeForkedSkill(
       isAsync: false,
       querySource: 'agent:custom',
       model: command.model as ModelAlias | undefined,
-      ...getForkedCommandToolPool(agentDefinition, context.options),
+      ...getForkedCommandToolPool(agentDefinition, context),
       override: { agentId },
     })) {
       agentMessages.push(message)
