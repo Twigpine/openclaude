@@ -123,6 +123,17 @@ describe('REPL resume rollback wiring', () => {
     expect(catchBody.indexOf('restoreCoordinatorEnv?.()')).toBeLessThan(catchBody.indexOf('throw error'))
   })
 
+  test('uses the published agent definitions to restore the resumed agent after a mode switch', () => {
+    const body = getResumeBody()
+    const publishIndex = body.indexOf('agentDefinitions: {')
+    const restoreIndex = body.indexOf('restoreAgentFromSession(')
+    expect(publishIndex).toBeGreaterThan(-1)
+    expect(restoreIndex).toBeGreaterThan(publishIndex)
+    expect(body.slice(restoreIndex)).toMatch(
+      /^restoreAgentFromSession\(\s*log\.agentSetting,\s*initialMainThreadAgentDefinition,\s*store\.getState\(\)\.agentDefinitions,?\s*\)/,
+    )
+  })
+
   test('rolls back before rethrowing so observers never see the mixed state', () => {
     const catchBody = getResumeCatchBody()
     const rollbackIndex = catchBody.indexOf('setMessages(() => preResumeMessages)')

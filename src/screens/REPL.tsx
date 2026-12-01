@@ -2164,7 +2164,11 @@ export function REPL({
         // matching the standaloneAgentContext pattern below
         const {
           agentDefinition: restoredAgent
-        } = restoreAgentFromSession(log.agentSetting, initialMainThreadAgentDefinition, agentDefinitions);
+        } = restoreAgentFromSession(
+          log.agentSetting,
+          initialMainThreadAgentDefinition,
+          store.getState().agentDefinitions
+        );
         setMainThreadAgentDefinition(restoredAgent);
         setAppState(prev => ({
           ...prev,
