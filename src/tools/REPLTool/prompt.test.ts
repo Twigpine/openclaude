@@ -270,6 +270,33 @@ describe("getReplToolPrompt", () => {
     expect(contract.nonPrimitiveInputSchemasOmitted).toBeGreaterThanOrEqual(0)
   })
 
+  test("omits references whose definitions exceed the contract budget", async () => {
+    const schema = {
+      type: "object" as const,
+      required: ["payload"],
+      properties: { payload: { $ref: "#/$defs/payload00" } },
+      $defs: Object.fromEntries(Array.from({ length: 24 }, (_, i) => [
+        `payload${String(i).padStart(2, "0")}`,
+        { enum: [String(i).padStart(3, "0") + "p".repeat(210)] },
+      ])),
+    }
+    const tools = Array.from({ length: 4 }, (_, i) =>
+      createToolFixture(z.object({}), {
+        name: `mcp__test__ref${i}`, isMcp: true, inputJSONSchema: schema,
+      }),
+    )
+    const complete = extractContract(await getReplToolPrompt(makeOptions({ tools: tools.slice(0, 1) })))
+    expect(complete.inputSchemas["mcp__test__ref0"]).toMatchObject({
+      properties: { payload: { $ref: "#/$defs/payload00" } },
+    })
+    const compact = extractContract(await getReplToolPrompt(makeOptions({ tools })))
+    expect(compact.inputSchemas["mcp__test__ref0"]).toMatchObject({
+      required: ["payload"],
+      properties: { payload: { refOmitted: true } },
+    })
+    expect(JSON.stringify(compact.inputSchemas["mcp__test__ref0"])).not.toContain('"$ref"')
+  })
+
   test("preserves own __proto__ schema keys in the compact input contract", async () => {
     // JSON.parse produces genuine own __proto__ properties; object literals
     // cannot express them. A schema author can require such a parameter, and

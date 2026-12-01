@@ -8,6 +8,7 @@ import type { CanUseToolFn } from '../../hooks/useCanUseTool.js'
 import { getSessionId } from '../../bootstrap/state.js'
 import { runToolUse, type MessageUpdateLazy } from '../../services/tools/toolExecution.js'
 import { getDefaultAppState } from '../../state/AppStateStore.js'
+import { snapshotEnv } from '../../test/envSnapshot.js'
 import { createToolFixture } from '../../test/toolFixtures.js'
 import { getEmptyToolPermissionContext, type ToolUseContext } from '../../Tool.js'
 import { getAllBaseTools, getTools } from '../../tools.js'
@@ -178,6 +179,23 @@ describe('REPLTool', () => {
     expect(result.data.code).toBe("console.log('hello'); return {value: 2}")
     expect(result.data.result).toEqual({ value: 2 })
     expect(result.data.stdout).toContain('hello')
+  })
+
+  test('applies simple-mode primitive restrictions without a supplied snapshot', async () => {
+    const restoreEnv = snapshotEnv(['CLAUDE_CODE_SIMPLE'])
+    process.env.CLAUDE_CODE_SIMPLE = '1'
+    try {
+      const result = await REPLTool.call(
+        { code: 'return [typeof Read, typeof Write].join(",")' },
+        createContext(),
+        allow,
+        createAssistantMessage({ content: [] }),
+        undefined,
+      )
+      expect(result.data).toMatchObject({ status: 'completed', result: 'function,undefined' })
+    } finally {
+      restoreEnv()
+    }
   })
 
   test('maps output to concise model-facing text rather than raw script state', async () => {

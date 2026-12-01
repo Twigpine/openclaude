@@ -87,7 +87,7 @@ import {
   CodeModeTranscriptCompatibilityError,
   enforceSdkCodeModeTranscriptCompatibility,
   listSessions,
-  forkSession,
+  forkSessionForQuery,
 } from './sessions.js'
 import {
   parseJsonlEntries as parseJsonlLines,
@@ -705,7 +705,7 @@ class QueryImpl implements Query {
             }
           } else if (self.shouldFork && self._sessionId) {
             try {
-              const forkResult = await forkSession(self._sessionId, {
+              const forkResult = await forkSessionForQuery(self._sessionId, {
                 dir: self.cwd,
                 ...(self.resumeSessionAt
                   ? { upToMessageId: self.resumeSessionAt }

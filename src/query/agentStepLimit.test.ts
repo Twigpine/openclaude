@@ -208,7 +208,8 @@ test('a mid-query refresh publishes and executes the same Code Mode tool contrac
     replPrimitiveToolNames: ['Edit'],
   })
 
-  await drain(params)
+  const { returned } = await drain(params)
+  expect(returned.reason).toBe('completed')
   expect(turn).toBe(3)
 })
 

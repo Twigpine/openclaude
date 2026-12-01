@@ -5,6 +5,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import {
+  getCwdState,
+  getOriginalCwd,
+  getProjectRoot,
+  setCwdState,
+  setOriginalCwd,
+  setProjectRoot,
   getSessionId,
   getSessionProjectDir,
   isSessionPersistenceDisabled,
@@ -28,12 +34,14 @@ import {
   resetSessionFilePointer,
 } from './sessionStorage.ts'
 import {
+  captureResumeWorkspace,
   enforceCodeModeResumeCompatibility,
   processResumedConversation,
   withCodeModeResumeActivation,
   type ProcessedResume,
 } from './sessionRestore.js'
 import type { ContentReplacementRecord } from './toolResultStorage.js'
+import { getCurrentWorktreeSession, restoreWorktreeSession } from './worktree.js'
 import { loadConversationForResume } from './conversationRecovery.js'
 import {
   getReplModeConversationOverride,
@@ -302,6 +310,43 @@ afterEach(async () => {
     switchSession(originalSessionId as never, originalSessionProjectDir)
     resetProjectForTesting()
     releaseSharedMutationLock()
+  }
+})
+
+test('workspace rollback restores process and logical roots with the active worktree', async () => {
+  const outgoing = await mkdtemp(join(tmpdir(), 'resume-worktree-outgoing-'))
+  tempDirs.push(outgoing)
+  const incoming = await mkdtemp(join(tmpdir(), 'resume-worktree-incoming-'))
+  tempDirs.push(incoming)
+  const restoreOriginal = captureResumeWorkspace()
+  try {
+    process.chdir(outgoing)
+    setCwdState(outgoing)
+    setOriginalCwd(outgoing)
+    setProjectRoot(outgoing)
+    const priorWorktree = {
+      sessionId: sourceSessionId,
+      worktreeName: 'outgoing',
+      originalCwd: incoming,
+      worktreePath: outgoing,
+    }
+    restoreWorktreeSession(priorWorktree)
+    const rollbackWorkspace = captureResumeWorkspace()
+
+    process.chdir(incoming)
+    setCwdState(incoming)
+    setOriginalCwd(incoming)
+    setProjectRoot(incoming)
+    restoreWorktreeSession({ ...priorWorktree, worktreePath: incoming })
+
+    rollbackWorkspace()
+    expect(process.cwd()).toBe(outgoing)
+    expect(getCwdState()).toBe(outgoing)
+    expect(getOriginalCwd()).toBe(outgoing)
+    expect(getProjectRoot()).toBe(outgoing)
+    expect(getCurrentWorktreeSession()).toBe(priorWorktree)
+  } finally {
+    restoreOriginal()
   }
 })
 

@@ -1,5 +1,6 @@
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test'
 import { randomUUID } from 'crypto'
+import { readdir } from 'node:fs/promises'
 import { join } from 'path'
 import {
   forkSession,
@@ -182,15 +183,16 @@ describe('SDK Code Mode transcript boundaries', () => {
     })
   })
 
-  test('query fork does not swallow the Code Mode compatibility error', async () => {
+  test('query fork rejects a Code Mode transcript without publishing a fork', async () => {
     await withTempDir(async dir => {
       const sourceSessionId = randomUUID()
-      createSessionJsonl(
+      const sessionDir = createSessionJsonl(
         dir,
         sourceSessionId,
         conversationWithCodeModeMarker(sourceSessionId, true),
       )
 
+      const before = await readdir(sessionDir)
       const q = query({
         prompt: 'continue',
         options: { cwd: dir, sessionId: sourceSessionId, fork: true },
@@ -204,20 +206,24 @@ describe('SDK Code Mode transcript boundaries', () => {
         'cannot be resumed with direct tools',
       )
       expect(mockEngine.getMessages()).toEqual([])
+      expect(await readdir(sessionDir)).toEqual(before)
       q.close()
     })
   })
 
-  test('forkSession copies the Code Mode marker onto the forked session', async () => {
+  test.each([false, true])('forkSession preserves the source mode with truncation %s', async truncate => {
     await withTempDir(async dir => {
       const sourceSessionId = randomUUID()
+      const messages = createMinimalConversation(sourceSessionId)
       const sessionDir = createSessionJsonl(
         dir,
         sourceSessionId,
-        conversationWithCodeModeMarker(sourceSessionId, true),
+        [...messages, { type: 'code-mode', sessionId: sourceSessionId, codeMode: true }],
       )
 
-      const forked = await forkSession(sourceSessionId, { dir })
+      const forked = await forkSession(sourceSessionId, {
+        dir, ...(truncate ? { upToMessageId: String(messages[0]!.uuid) } : {}),
+      })
       const forkedEntries = await readJSONLFile<JsonlEntry>(
         join(sessionDir, `${forked.sessionId}.jsonl`),
       )
