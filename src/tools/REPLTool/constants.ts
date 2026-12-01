@@ -7,6 +7,8 @@ import { isEnvDefinedFalsy, isEnvTruthy } from '../../utils/envUtils.js'
 export const REPL_TOOL_NAME = 'REPL'
 export { CODE_MODE_ENV_VAR }
 
+export const CODE_MODE_RESUME_GUIDANCE = `This session was created in Code Mode and cannot be resumed with direct tools. Resume it in the interactive CLI with ${CODE_MODE_ENV_VAR}=1.`
+
 export const CODE_MODE_STARTUP_NOTICE = `Experimental Code Mode is active. The model can orchestrate tools through JavaScript in this interactive session. This session can be resumed only when ${CODE_MODE_ENV_VAR} is enabled.`
 
 /**

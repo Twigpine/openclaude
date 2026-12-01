@@ -9,14 +9,13 @@ import {
   type AgentDefinition,
 } from "../AgentTool/loadAgentsDir.js"
 import { formatAgentLine } from "../AgentTool/prompt.js"
-import { resolveAgentTools } from "../AgentTool/agentToolUtils.js"
 import { BASH_TOOL_NAME } from "../BashTool/toolName.js"
 import { POWERSHELL_TOOL_NAME } from "../PowerShellTool/toolName.js"
 import { getReplErgonomicAlias } from "./constants.js"
 import { isLegalGuestIdentifier } from "./guestIdentifiers.js"
 import { DEFAULT_REPL_RESOURCE_CAPS } from "./innerToolRunner.js"
 import { getReplPrimitiveTools } from "./primitiveTools.js"
-import { buildReplToolInventory, REPL_EXCLUDED_TOOLS } from "./toolWrappers.js"
+import { buildReplToolInventory, REPL_EXCLUDED_TOOLS, resolveReplPrimitiveNames } from "./toolWrappers.js"
 
 const NEWLINE = String.fromCharCode(10)
 const INPUT_CONTRACT_BUDGET_CHARS = 14_000
@@ -29,6 +28,7 @@ export type ReplToolPromptOptions = {
   tools: Tools
   agents: AgentDefinition[]
   allowedAgentTypes?: string[]
+  replPrimitiveToolNames?: readonly string[]
 }
 
 type JsonObject = Record<string, unknown>
@@ -350,30 +350,6 @@ function renderBoundedInputContract(entries: readonly ContractToolEntry[]): stri
   return best
 }
 
-export function resolveReplPrimitiveNames(input: {
-  primitiveNames: readonly string[]
-  availableTools: Tools
-  simpleMode: boolean
-  mainThreadAgentType?: string
-  agents: readonly AgentDefinition[]
-}): readonly string[] | undefined {
-  if (input.simpleMode) {
-    return input.primitiveNames.filter(name =>
-      name === BASH_TOOL_NAME || name === "Read" || name === "Edit",
-    )
-  }
-
-  if (!input.mainThreadAgentType) return undefined
-  const mainAgent = input.agents.find(agent => agent.agentType === input.mainThreadAgentType)
-  if (!mainAgent) return undefined
-
-  const resolvedNames = new Set(
-    resolveAgentTools(mainAgent, input.availableTools, false, true)
-      .resolvedTools.map(tool => tool.name),
-  )
-  return input.primitiveNames.filter(name => resolvedNames.has(name))
-}
-
 export function filterReplAgentDefinitions(input: {
   agents: readonly AgentDefinition[]
   tools: Tools
@@ -460,13 +436,13 @@ export async function getReplToolPrompt(options: ReplToolPromptOptions): Promise
   const permissionContext = await options.getToolPermissionContext()
   const primitiveTools = getReplPrimitiveTools()
   const primitiveNames = primitiveTools.map(tool => tool.name)
-  const allowedPrimitiveNames = resolveReplPrimitiveNames({
-    primitiveNames,
-    availableTools: [...primitiveTools, ...options.tools],
-    simpleMode: isEnvTruthy(process.env.CLAUDE_CODE_SIMPLE),
-    mainThreadAgentType: getMainThreadAgentType(),
-    agents: options.agents,
-  })
+  const allowedPrimitiveNames = options.replPrimitiveToolNames ??
+    resolveReplPrimitiveNames({
+      primitiveTools,
+      sessionTools: options.tools,
+      simpleMode: isEnvTruthy(process.env.CLAUDE_CODE_SIMPLE),
+      mainThreadAgent: options.agents.find(agent => agent.agentType === getMainThreadAgentType()),
+    })
   const inventory = buildReplToolInventory({
     sessionTools: options.tools,
     permissionContext,

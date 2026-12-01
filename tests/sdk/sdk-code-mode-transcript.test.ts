@@ -37,6 +37,9 @@ import {
 } from './helpers/query-test-doubles.js'
 import { MockQueryEngine } from './helpers/mock-engine.js'
 
+const interactiveResumeGuidance =
+  'Resume it in the interactive CLI with CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1.'
+
 let originalSessionId: SessionId
 let originalSessionProjectDir: string | null
 let originalCwd: string
@@ -84,7 +87,8 @@ afterEach(() => {
 })
 
 describe('SDK Code Mode transcript boundaries', () => {
-  test('v2 resume rejects a Code Mode transcript when only direct tools are available', async () => {
+  test.each([false, true])('v2 resume rejects a Code Mode transcript with interactive eligibility %s', async eligible => {
+    setReplModeEnabledForSession(eligible)
     await withTempDir(async dir => {
       const sessionId = randomUUID()
       createSessionJsonl(
@@ -95,11 +99,12 @@ describe('SDK Code Mode transcript boundaries', () => {
 
       await expect(
         unstable_v2_resumeSession(sessionId, { cwd: dir }),
-      ).rejects.toThrow('cannot be resumed with direct tools')
+      ).rejects.toThrow(interactiveResumeGuidance)
+      expect(isReplModeEnabled()).toBe(eligible)
     })
   })
 
-  test('v2 resume keeps a direct transcript on direct tools when Code Mode is enabled', async () => {
+  test('v2 resume keeps a direct transcript on direct tools without changing interactive mode', async () => {
     await withTempDir(async dir => {
       setReplModeEnabledForSession(true)
       const sessionId = randomUUID()
@@ -111,7 +116,7 @@ describe('SDK Code Mode transcript boundaries', () => {
 
       const session = await unstable_v2_resumeSession(sessionId, { cwd: dir })
       try {
-        expect(isReplModeEnabled()).toBe(false)
+        expect(isReplModeEnabled()).toBe(true)
         const toolNames = sessionInternals(session)._engine?.config.tools.map(
           tool => tool.name,
         )
@@ -123,31 +128,8 @@ describe('SDK Code Mode transcript boundaries', () => {
     })
   })
 
-  test('v2 resume builds the Code Mode tool surface before injecting a Code Mode transcript', async () => {
-    await withTempDir(async dir => {
-      setReplModeEnabledForSession(true)
-      const sessionId = randomUUID()
-      createSessionJsonl(
-        dir,
-        sessionId,
-        conversationWithCodeModeMarker(sessionId, true),
-      )
-
-      const session = await unstable_v2_resumeSession(sessionId, { cwd: dir })
-      try {
-        expect(isReplModeEnabled()).toBe(true)
-        const toolNames = sessionInternals(session)._engine?.config.tools.map(
-          tool => tool.name,
-        )
-        expect(toolNames).toContain('REPL')
-        expect(toolNames).not.toContain('Read')
-      } finally {
-        session.close()
-      }
-    })
-  })
-
-  test('query rejects a Code Mode transcript before injecting it into a direct engine', async () => {
+  test.each([false, true])('query rejects a Code Mode transcript with interactive eligibility %s', async eligible => {
+    setReplModeEnabledForSession(eligible)
     await withTempDir(async dir => {
       const sessionId = randomUUID()
       createSessionJsonl(
@@ -165,15 +147,14 @@ describe('SDK Code Mode transcript boundaries', () => {
 
       const error = await iterateError(q)
       expect(error).toBeInstanceOf(Error)
-      expect((error as Error).message).toContain(
-        'cannot be resumed with direct tools',
-      )
+      expect((error as Error).message).toContain(interactiveResumeGuidance)
+      expect(isReplModeEnabled()).toBe(eligible)
       expect(mockEngine.getMessages()).toEqual([])
       q.close()
     })
   })
 
-  test('query rebuilds direct tools before resuming a direct transcript in a Code Mode process', async () => {
+  test('query keeps direct tools after a permission refresh and direct transcript resume', async () => {
     await withTempDir(async dir => {
       setReplModeEnabledForSession(true)
       const sessionId = randomUUID()
@@ -189,9 +170,10 @@ describe('SDK Code Mode transcript boundaries', () => {
       })
       const mockEngine = new MockQueryEngine()
       queryInternals(q).setEngine(mockEngine)
+      await q.setPermissionMode('default')
       await collectMessages(q)
 
-      expect(isReplModeEnabled()).toBe(false)
+      expect(isReplModeEnabled()).toBe(true)
       const toolNames = mockEngine.config.tools.map(tool => tool.name)
       expect(toolNames).toContain('Read')
       expect(toolNames).not.toContain('REPL')

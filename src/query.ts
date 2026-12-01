@@ -1649,6 +1649,7 @@ async function* queryLoop(
               agents: toolUseContext.options.agentDefinitions.activeAgents,
               allowedAgentTypes:
                 toolUseContext.options.agentDefinitions.allowedAgentTypes,
+              replPrimitiveToolNames: toolUseContext.options.replPrimitiveToolNames,
               hasAppendSystemPrompt:
                 !!toolUseContext.options.appendSystemPrompt,
               maxOutputTokensOverride: effectiveMaxOutputTokensOverride,
@@ -3215,8 +3216,12 @@ async function* queryLoop(
 
     // Refresh tools between turns so newly-connected MCP servers become available
     if (updatedToolUseContext.options.refreshTools) {
-      const refreshedTools = updatedToolUseContext.options.refreshTools()
-      if (refreshedTools !== updatedToolUseContext.options.tools) {
+      const { tools, replPrimitiveToolNames } =
+        updatedToolUseContext.options.refreshTools()
+      if (
+        tools !== updatedToolUseContext.options.tools ||
+        replPrimitiveToolNames !== updatedToolUseContext.options.replPrimitiveToolNames
+      ) {
         // A provider can also switch during the tool. Preserve that transition
         // before cloning options, while the old ownership proof is still valid.
         updatedToolUseContext = refreshAmbientQueryModelSelection(updatedToolUseContext)
@@ -3225,7 +3230,8 @@ async function* queryLoop(
           ...updatedToolUseContext,
           options: {
             ...updatedToolUseContext.options,
-            tools: refreshedTools,
+            tools,
+            replPrimitiveToolNames,
           },
         }
         // Keep earlier sampled/retained contexts valid too. Moving a shared

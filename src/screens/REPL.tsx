@@ -77,8 +77,9 @@ import type { SSHSession } from '../ssh/createSSHSession.js';
 import { SpinnerWithVerb, BriefIdleStatus, type SpinnerMode } from '../components/Spinner.js';
 import { CompletionFlash } from '../components/Spinner/CompletionFlash.js';
 import { getSystemPrompt } from '../constants/prompts.js';
-import { CODE_MODE_STARTUP_NOTICE, isReplModeEnabled } from '../tools/REPLTool/constants.js';
+import { CODE_MODE_STARTUP_NOTICE, isReplModeEnabled, REPL_TOOL_NAME } from '../tools/REPLTool/constants.js';
 import { getReplPrimitiveTools } from '../tools/REPLTool/primitiveTools.js';
+import { resolveReplPrimitiveNames } from '../tools/REPLTool/toolWrappers.js';
 import { buildEffectiveSystemPrompt } from '../utils/systemPrompt.js';
 import { getSystemContext, getUserContext } from '../context.js';
 import { getMemoryFiles } from '../utils/claudemd.js';
@@ -2866,24 +2867,6 @@ export function REPL({
     // async as servers connect — the store may have newer MCP state than
     // the closure captured at render time. Also doubles as refreshTools()
     // for mid-query tool list updates.
-    const computeReplPrimitiveToolNames = () => {
-      // Filter to the simple-mode primitives first, then apply the main-thread
-      // agent's tool resolution. Returning before resolveAgentTools would
-      // reintroduce tools the agent disallow-listed (e.g. a wildcard agent
-      // with disallowedTools: ['Edit']) into the inner inventory.
-      const simpleMode = isEnvTruthy(process.env.CLAUDE_CODE_SIMPLE);
-      const primitives = [...getReplPrimitiveTools()].filter(tool =>
-        !simpleMode || tool.name === 'Bash' || tool.name === 'Read' || tool.name === 'Edit');
-      if (!mainThreadAgentDefinition) return primitives.map(tool => tool.name);
-      const primitiveSet = new Set(primitives.map(tool => tool.name));
-      const resolved = resolveAgentTools(
-        mainThreadAgentDefinition,
-        [...primitives, ...computeTools()],
-        false,
-        true,
-      ).resolvedTools;
-      return resolved.filter(tool => primitiveSet.has(tool.name)).map(tool => tool.name);
-    };
     const computeTools = () => {
       const state = store.getState();
       const assembled = assembleToolPool(state.toolPermissionContext, state.mcp.tools);
@@ -2893,6 +2876,20 @@ export function REPL({
       const merged = mergeAndFilterTools(initialTools, assembled, state.toolPermissionContext.mode);
       if (!mainThreadAgentDefinition) return merged;
       return resolveAgentTools(mainThreadAgentDefinition, merged, false, true).resolvedTools;
+    };
+    const refreshTools = () => {
+      const tools = computeTools();
+      return {
+        tools,
+        replPrimitiveToolNames: tools.some(tool => tool.name === REPL_TOOL_NAME)
+          ? resolveReplPrimitiveNames({
+              primitiveTools: getReplPrimitiveTools(),
+              sessionTools: tools,
+              simpleMode: isEnvTruthy(process.env.CLAUDE_CODE_SIMPLE),
+              mainThreadAgent: mainThreadAgentDefinition
+            })
+          : undefined
+      };
     };
     const queryActivity = queryGeneration === undefined ? undefined : {
       registerActivity: (reason: string) => {
@@ -2906,7 +2903,7 @@ export function REPL({
       ...(queryLifecycle ? { queryLifecycle } : {}),
       options: {
         commands,
-        tools: computeTools(),
+        ...refreshTools(),
         debug,
         verbose: s.verbose,
         mainLoopModel,
@@ -2928,8 +2925,7 @@ export function REPL({
         } : s.agentDefinitions,
         customSystemPrompt,
         appendSystemPrompt,
-        refreshTools: computeTools,
-        replPrimitiveToolNames: computeReplPrimitiveToolNames()
+        refreshTools
       },
       getAppState: () => store.getState(),
       setAppState,

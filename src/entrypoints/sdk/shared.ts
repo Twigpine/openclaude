@@ -12,6 +12,8 @@ import type {
 } from './coreTypes.generated.js'
 import { validateUuid } from '../../utils/sessionStoragePortable.js'
 
+export const SDK_TOOL_POOL_OPTIONS = { forceDirectToolInventory: true } as const
+
 // ============================================================================
 // Session ID validation
 // ============================================================================

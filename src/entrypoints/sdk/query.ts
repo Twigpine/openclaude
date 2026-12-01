@@ -62,6 +62,7 @@ import {
   releaseMcpClientSetupReservation,
 } from '../../services/mcp/client.js'
 import {
+  SDK_TOOL_POOL_OPTIONS,
   acquireEnvMutex,
   releaseEnvMutex,
   type SDKMessage,
@@ -88,7 +89,6 @@ import {
   listSessions,
   forkSession,
 } from './sessions.js'
-import { isReplModeEnabled } from '../../tools/REPLTool/constants.js'
 import {
   parseJsonlEntries as parseJsonlLines,
   findLastCompactBoundary,
@@ -424,7 +424,6 @@ class QueryImpl implements Query {
   private timeoutQueue: SDKPermissionTimeoutMessage[] = []
   private agentFailureQueue: SDKAgentLoadFailureMessage[] = []
   private hookCallbacks: Partial<Record<HookEvent, HookCallbackMatcher[]>> = {}
-  private readonly initialReplModeEnabled: boolean
 
   constructor(
     engine: QueryEngine | null,
@@ -457,7 +456,6 @@ class QueryImpl implements Query {
     this.userAgents = userAgents
     this.mcpServers = mcpServers
     this.permissionContext = permissionContext
-    this.initialReplModeEnabled = isReplModeEnabled()
     // Keep SDK callbacks on this query, never in the process-global registry.
     for (const [event, matchers] of Object.entries(hooks ?? {})) {
       if (!isHookEvent(event) || !Array.isArray(matchers)) continue
@@ -678,7 +676,7 @@ class QueryImpl implements Query {
                   }
                 }
                 if (mcpTools.length > 0) {
-                  self.engine.updateTools(assembleToolPool(self.permissionContext, mcpTools))
+                  self.engine.updateTools(assembleToolPool(self.permissionContext, mcpTools, SDK_TOOL_POOL_OPTIONS))
                 }
               }
             } catch (err) {
@@ -738,20 +736,7 @@ class QueryImpl implements Query {
             }
           }
 
-          // The engine is created before the transcript can be read. If the
-          // transcript boundary changed the conversation's tool contract,
-          // rebuild the pool before the first submitted turn.
-          if (
-            transcriptLoaded &&
-            isReplModeEnabled() !== self.initialReplModeEnabled
-          ) {
-            self.engine.updateTools(
-              assembleToolPool(self.permissionContext, self.sdkMcpTools),
-            )
-          }
-
-          // Inject agents only after the transcript boundary has selected the
-          // tool surface, since injection validates agent tool references.
+          // Inject agents after resume validation, using the direct SDK pool.
           if (mergedAgentDefs.activeAgents.length > 0) {
             self.appStateStore.setState(prev => ({
               ...prev,
@@ -873,7 +858,7 @@ class QueryImpl implements Query {
       toolPermissionContext: newPermissionContext,
     }))
     // Refresh the engine's tool list to reflect new permissions
-    const updatedTools = assembleToolPool(newPermissionContext, this.sdkMcpTools)
+    const updatedTools = assembleToolPool(newPermissionContext, this.sdkMcpTools, SDK_TOOL_POOL_OPTIONS)
     this.engine.updateTools(updatedTools)
   }
 
@@ -1229,7 +1214,7 @@ export function query(params: {
   const appStateStore = createStore<AppState>(stateWithPermissions)
 
   // Get tools filtered by permission context
-  const tools = getTools(permissionContext)
+  const tools = getTools(permissionContext, SDK_TOOL_POOL_OPTIONS)
 
   // Create file state cache
   const readFileCache = createFileStateCacheWithSizeLimit(100)

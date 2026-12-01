@@ -21,7 +21,7 @@ import {
   getAgentDefinitionsWithOverrides,
 } from '../tools/AgentTool/loadAgentsDir.js'
 import {
-  CODE_MODE_ENV_VAR,
+  CODE_MODE_RESUME_GUIDANCE,
   getReplModeConversationOverride,
   isReplModeEligibleForSession,
   setReplModeForConversation,
@@ -454,9 +454,7 @@ export function validateCodeModeResumeCompatibility(
   sessionCodeMode: boolean | undefined,
 ): void {
   if (sessionCodeMode === true && !isReplModeEligibleForSession()) {
-    throw new Error(
-      `This session was created in Code Mode and cannot be resumed with direct tools. Restart with ${CODE_MODE_ENV_VAR}=1 to resume it.`,
-    )
+    throw new Error(CODE_MODE_RESUME_GUIDANCE)
   }
 }
 
