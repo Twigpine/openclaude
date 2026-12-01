@@ -168,12 +168,17 @@ describe('runAgent provider routing', () => {
   })
 
   test.each([
-    ['direct Read', ['Read'], ['Read'], ['Read'], undefined],
-    ['wildcard', ['*'], ['Read'], ['REPL'], ['Read']],
-    ['empty parent grant', ['*'], [], ['REPL'], []],
-    ['narrower child grant', ['REPL', 'Write'], ['Read'], ['REPL'], []],
+    ['direct Read', ['Read'], ['Read'], ['Read'], undefined, true, false],
+    ['wildcard', ['*'], ['Read'], ['REPL'], ['Read'], true, false],
+    ['empty parent grant', ['*'], [], ['REPL'], [], true, false],
+    ['narrower child grant', ['REPL', 'Write'], ['Read'], ['REPL'], [], true, false],
+    ['direct Write outside the parent grant', ['Write'], ['Read'], [], undefined, true, false],
+    ['nested direct Read', ['Read'], ['Read'], ['Read'], undefined, false, false],
+    ['nested direct Write outside the parent grant', ['Write'], ['Read'], [], undefined, false, false],
+    ['nested direct Read denied by policy', ['Read'], ['Read'], [], undefined, false, true],
   ] as const)('resolves the foreground fork tool grant for %s', async (
     _name, childGrant, parentGrant, expectedTools, expectedPrimitives,
+    hasRefresh, denyRead,
   ) => {
     const { REPLTool } = await import('../REPLTool/REPLTool.js')
     const { getForkedCommandToolPool } = await import('./runAgent.js')
@@ -182,8 +187,18 @@ describe('runAgent provider routing', () => {
     const refreshTools = mock(() => ({ tools: [read, write] }))
     const parent = createToolUseContext('parent-model')
     parent.options.tools = [REPLTool]
-    parent.options.refreshTools = refreshTools
+    if (hasRefresh) parent.options.refreshTools = refreshTools
     parent.options.replPrimitiveToolNames = parentGrant
+    if (denyRead) {
+      const state = parent.getAppState()
+      parent.getAppState = () => ({
+        ...state,
+        toolPermissionContext: {
+          ...state.toolPermissionContext,
+          alwaysDenyRules: { session: ['Read'] },
+        },
+      })
+    }
     const agentDefinition = { ...createAgentDefinition(), tools: [...childGrant] }
     const runAgent = await importRunAgent()
     const stop = new Error('stop after capturing child context')
@@ -195,7 +210,7 @@ describe('runAgent provider routing', () => {
       canUseTool: async () => ({ behavior: 'allow' }),
       isAsync: false,
       querySource: 'agent:custom',
-      ...getForkedCommandToolPool(agentDefinition, parent.options),
+      ...getForkedCommandToolPool(agentDefinition, parent),
       onCacheSafeParams: params => {
         childOptions = params.toolUseContext.options
         throw stop
@@ -205,7 +220,7 @@ describe('runAgent provider routing', () => {
     await expect(iterator.next()).rejects.toBe(stop)
     expect(childOptions?.tools.map(tool => tool.name)).toEqual([...expectedTools])
     expect(childOptions?.replPrimitiveToolNames).toEqual(expectedPrimitives)
-    if (expectedTools[0] === 'Read') {
+    if (hasRefresh && expectedTools[0] !== 'REPL') {
       expect(refreshTools).toHaveBeenCalledWith({ forceDirectToolInventory: true })
     } else {
       expect(refreshTools).not.toHaveBeenCalled()

@@ -7,7 +7,7 @@ import { logForDebugging } from 'src/utils/debug.js'
 import { getProjectRoot } from '../../bootstrap/state.js'
 import { REPL_TOOL_NAME } from '../REPLTool/constants.js'
 import { getReplPrimitiveTools } from '../REPLTool/primitiveTools.js'
-import { getDefaultReplPrimitiveNames, resolveReplPrimitiveNames } from '../REPLTool/toolWrappers.js'
+import { buildReplToolInventory, getDefaultReplPrimitiveNames, resolveReplPrimitiveNames } from '../REPLTool/toolWrappers.js'
 import { getCommand, getSkillToolCommands, hasCommand } from '../../commands.js'
 import {
   DEFAULT_AGENT_PROMPT,
@@ -258,19 +258,33 @@ function isRecordableMessage(
 
 export function getForkedCommandToolPool(
   agentDefinition: AgentDefinition,
-  { tools, refreshTools, replPrimitiveToolNames, agentDefinitions }: ToolUseContext['options'],
+  context: ToolUseContext,
 ): { availableTools: Tools; availableReplPrimitiveToolNames?: readonly string[] } {
+  const { tools, refreshTools, replPrimitiveToolNames, agentDefinitions } = context.options
   const repl = tools.find(tool => tool.name === REPL_TOOL_NAME)
   if (!repl) return { availableTools: tools }
-  if (refreshTools && resolveAgentTools(agentDefinition, [repl]).resolvedTools.length === 0) {
-    // The wrapped pool omits direct primitives. Refresh through the parent's
-    // permission filters before applying the forked agent's own tool list.
-    return { availableTools: refreshTools({ forceDirectToolInventory: true }).tools }
+  const primitiveGrant =
+    replPrimitiveToolNames ?? getDefaultReplPrimitiveNames(tools, agentDefinitions.activeAgents)
+  if (resolveAgentTools(agentDefinition, [repl]).resolvedTools.length === 0) {
+    // Nested agents have no root refresh callback. Recover their hidden
+    // primitives from their own inventory and keep live refreshes within
+    // that same parent grant.
+    const directTools = refreshTools?.({ forceDirectToolInventory: true }).tools ??
+      uniqBy([...tools, ...buildReplToolInventory({
+        sessionTools: tools,
+        permissionContext: context.getAppState().toolPermissionContext,
+        allowedPrimitiveNames: primitiveGrant,
+      })], 'name')
+    const allowedNames = new Set([...tools.map(tool => tool.name), ...primitiveGrant])
+    return {
+      availableTools: directTools.filter(tool =>
+        tool.name !== REPL_TOOL_NAME && allowedNames.has(tool.name),
+      ),
+    }
   }
   return {
     availableTools: tools,
-    availableReplPrimitiveToolNames:
-      replPrimitiveToolNames ?? getDefaultReplPrimitiveNames(tools, agentDefinitions.activeAgents),
+    availableReplPrimitiveToolNames: primitiveGrant,
   }
 }
 
