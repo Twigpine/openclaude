@@ -1,38 +1,15 @@
 import { PassThrough } from 'node:stream'
 
-import { afterEach, beforeEach, expect, mock, test } from 'bun:test'
+import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 import React from 'react'
+import * as hooks from '../utils/hooks.js'
+import * as settings from '../utils/settings/settings.js'
 
-// Hook mock registered before the useCanUseTool import so the permission
-// context resolves the stub: yields a PermissionRequest allow when set.
 let hookDecision: { behavior: 'allow' } | undefined
 let beforeHookDecision: (() => void) | undefined
 let hookInput: unknown
-const realHooks = await import(
-  `../utils/hooks.js?interactiveSuppressionActual=${Date.now()}-${Math.random()}`
-)
-mock.module('../utils/hooks.js', () => ({
-  ...realHooks,
-  executePermissionRequestHooks: async function* (_name: string, _id: string, input: unknown) {
-    if (hookDecision) {
-      hookInput = input
-      await Promise.resolve()
-      beforeHookDecision?.()
-      yield { permissionRequestResult: hookDecision }
-    }
-  },
-}))
-
 let denyInsteadOfPrompting = false
-const realSettings = await import(
-  `../utils/settings/settings.js?interactiveSuppressionSettings=${Date.now()}-${Math.random()}`
-)
-mock.module('../utils/settings/settings.js', () => ({
-  ...realSettings,
-  getInitialSettings: () => ({
-    permissions: { denyInsteadOfPrompting },
-  }),
-}))
+let restoreSpies: (() => void) | undefined
 
 const { getSessionId, switchSession } = await import('../bootstrap/state.js')
 const { asSessionId } = await import('../types/ids.js')
@@ -138,9 +115,26 @@ beforeEach(async () => {
   canUseTool = undefined
   hookDecision = undefined
   hookInput = undefined
+  const permissionHooks = spyOn(hooks, 'executePermissionRequestHooks')
+    .mockImplementation(async function* (_name, _id, input) {
+      if (hookDecision) {
+        hookInput = input
+        await Promise.resolve()
+        beforeHookDecision?.()
+        yield { permissionRequestResult: hookDecision }
+      }
+    })
+  const initialSettings = spyOn(settings, 'getInitialSettings')
+    .mockImplementation(() => ({ permissions: { denyInsteadOfPrompting } }))
+  restoreSpies = () => {
+    initialSettings.mockRestore()
+    permissionHooks.mockRestore()
+  }
 })
 
 afterEach(() => {
+  restoreSpies?.()
+  restoreSpies = undefined
   releaseSharedMutationLock()
 })
 
