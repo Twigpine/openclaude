@@ -182,8 +182,6 @@ export async function* runPostToolUseHooks<Input extends AnyObject, Output>(
             toolOutput = parsedOutput.data as Output
           } else {
             // Schema-less tools have no local output contract to validate against.
-            // Keep accepting their replacements because current MCP tools are
-            // schema-less and legacy updatedMCPToolOutput hooks depend on that.
             toolOutput = replacement as Output
           }
           yield {

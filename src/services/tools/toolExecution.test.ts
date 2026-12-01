@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test'
-import type { ToolUseBlock } from '@anthropic-ai/sdk/resources/index.mjs'
+import type { ImageBlockParam, ToolUseBlock } from '@anthropic-ai/sdk/resources/index.mjs'
 import { readFile, rm } from 'fs/promises'
 import { z } from 'zod/v4'
 
@@ -17,6 +17,7 @@ import { AskUserQuestionTool } from '../../tools/AskUserQuestionTool/AskUserQues
 import { BASH_TOOL_NAME } from '../../tools/BashTool/toolName.js'
 import { FILE_EDIT_TOOL_NAME } from '../../tools/FileEditTool/constants.js'
 import { FILE_WRITE_TOOL_NAME } from '../../tools/FileWriteTool/constants.js'
+import { MCPTool } from '../../tools/MCPTool/MCPTool.js'
 import { NOTEBOOK_EDIT_TOOL_NAME } from '../../tools/NotebookEditTool/constants.js'
 import { REPL_TOOL_NAME } from '../../tools/REPLTool/constants.js'
 import { asAgentId } from '../../types/ids.js'
@@ -292,6 +293,39 @@ test('PostToolUse updatedToolOutput applies a schema-valid replacement', async (
   expect((toolResult as { toolUseResult?: unknown })?.toolUseResult).toEqual(replacement)
   expect(hookErrorContents(updates)).toEqual([])
 })
+
+test.each(['updatedToolOutput', 'updatedMCPToolOutput'])(
+  'PostToolUse %s preserves MCP image content in the mapped result',
+  async hookField => {
+    const tool = { ...MCPTool, name: 'mcp__fixture__image' }
+    const replacement = [
+      {
+        type: 'image',
+        source: {
+          type: 'base64',
+          media_type: 'image/png',
+          data: 'aW1hZ2U=',
+        },
+      },
+    ] satisfies ImageBlockParam[]
+    const context = createLifecycleToolUseContext(
+      [tool],
+      new CountingQueryLifecycleTracker(),
+      new AbortController(),
+      postToolOutputHookSession(tool.name, { [hookField]: replacement }),
+    )
+
+    const updates = await collectRunToolUse(tool, {}, context)
+    const result = updates.find(update => update.message.type === 'user')?.message
+    const content = result?.type === 'user' ? result.message.content : undefined
+    const toolResult = Array.isArray(content)
+      ? content.find(block => block.type === 'tool_result')
+      : undefined
+
+    expect(toolResult?.content).toEqual(replacement)
+    expect(hookErrorContents(updates)).toEqual([])
+  },
+)
 
 test('PostToolUse updatedToolOutput rejects a schema-invalid replacement', async () => {
   const tool = createSchemaValidatedHookOutputTool()

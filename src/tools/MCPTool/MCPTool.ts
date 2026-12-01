@@ -20,13 +20,14 @@ type InputSchema = ReturnType<typeof inputSchema>
 
 // MCP tools can return either a plain string or an array of content blocks
 // (text, images, etc.). The outputSchema must reflect both shapes so the model
-// knows rich content is possible.
+// knows rich content is possible. Keep provider-specific block fields when
+// validating post-tool hook replacements.
 export const outputSchema = lazySchema(() =>
   z.union([
     z.string().describe('MCP tool execution result as text'),
     z
       .array(
-        z.object({
+        z.looseObject({
           type: z.string(),
           text: z.string().optional(),
         }),
