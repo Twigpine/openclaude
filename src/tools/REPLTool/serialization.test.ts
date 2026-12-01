@@ -64,6 +64,13 @@ describe('serializeBridgeValue', () => {
     }
   })
 
+  test('accounts for ISO date strings in the aggregate string budget', () => {
+    const date = new Date('2026-01-02T00:00:00Z')
+    expect(serializeBridgeValue([date, 'text'], {
+      maxTotalStringLength: date.toISOString().length,
+    })).toEqual([date.toISOString(), ''])
+  })
+
   test('keeps truncation markers within the configured string length', () => {
     const output = serializeBridgeError(new Error('x'.repeat(100)), { maxStringLength: 30 })
     expect(output.message.length).toBeLessThanOrEqual(30)

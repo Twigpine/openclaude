@@ -25,7 +25,7 @@ import {
 } from '../../utils/envUtils.js'
 import {
   boundReplToolUseResultForPersistence,
-  REPL_OUTPUT_ARTIFACT_THRESHOLD_CHARS,
+  REPL_OUTPUT_ARTIFACT_THRESHOLD_BYTES,
 } from './outputPersistence.js'
 
 let tempConfigDir: string
@@ -144,6 +144,13 @@ describe('boundReplToolUseResultForPersistence', () => {
     expect(bounded).toBe(output)
   })
 
+  test('spills output that exceeds the UTF-8 byte limit despite fitting the character count', async () => {
+    const output = { status: 'completed', result: '界'.repeat(6_000) }
+    expect(JSON.stringify(output).length).toBeLessThan(REPL_OUTPUT_ARTIFACT_THRESHOLD_BYTES)
+    const bounded = await boundReplToolUseResultForPersistence(output, 'multibyte-repl-output')
+    expect(bounded).toMatchObject({ persistedOutputPath: expect.any(String) })
+  })
+
   test('spills large successful raw output and keeps a bounded shaped excerpt', async () => {
     const output = {
       status: 'completed',
@@ -158,7 +165,7 @@ describe('boundReplToolUseResultForPersistence', () => {
 
     expect(bounded).not.toBe(output)
     expect(bounded.status).toBe('completed')
-    expect(bounded.persistedOutputSize).toBeGreaterThan(REPL_OUTPUT_ARTIFACT_THRESHOLD_CHARS)
+    expect(bounded.persistedOutputSize).toBeGreaterThan(REPL_OUTPUT_ARTIFACT_THRESHOLD_BYTES)
     expect(bounded.persistedOutputPath).toBeString()
     expect(bounded.persistedOutputPreview).toBeString()
     expect(bounded.persistedOutputTruncatedFields).toEqual(
@@ -171,7 +178,7 @@ describe('boundReplToolUseResultForPersistence', () => {
     expect(String(bounded.stdout).length).toBeGreaterThan(3_900)
 
     const inlineSize = Buffer.byteLength(JSON.stringify(bounded), 'utf8')
-    expect(inlineSize).toBeLessThan(REPL_OUTPUT_ARTIFACT_THRESHOLD_CHARS)
+    expect(inlineSize).toBeLessThan(REPL_OUTPUT_ARTIFACT_THRESHOLD_BYTES)
 
     const artifact = await readFile(String(bounded.persistedOutputPath), 'utf8')
     expect(artifact).toContain('y'.repeat(1_000))
@@ -202,7 +209,7 @@ describe('boundReplToolUseResultForPersistence', () => {
     // JSON escaping roughly doubles these excerpts, so the per-field caps
     // alone cannot keep the serialized inline result under the threshold.
     expect(Buffer.byteLength(JSON.stringify(bounded), 'utf8')).toBeLessThan(
-      REPL_OUTPUT_ARTIFACT_THRESHOLD_CHARS,
+      REPL_OUTPUT_ARTIFACT_THRESHOLD_BYTES,
     )
 
     const artifact = await readFile(String(bounded.persistedOutputPath), 'utf8')
@@ -225,7 +232,7 @@ describe('boundReplToolUseResultForPersistence', () => {
     // The inline representation must leave the full 1,000-byte metadata and
     // artifact-preview reserve rather than depending on almost all of it.
     expect(Buffer.byteLength(JSON.stringify(bounded), 'utf8')).toBeLessThanOrEqual(
-      REPL_OUTPUT_ARTIFACT_THRESHOLD_CHARS - 1_000,
+      REPL_OUTPUT_ARTIFACT_THRESHOLD_BYTES - 1_000,
     )
   })
 
@@ -237,9 +244,9 @@ describe('boundReplToolUseResultForPersistence', () => {
     const toolUseResult = message.toolUseResult as Record<string, unknown>
 
     expect(toolUseResult.persistedOutputPath).toBeString()
-    expect(toolUseResult.persistedOutputSize).toBeGreaterThan(REPL_OUTPUT_ARTIFACT_THRESHOLD_CHARS)
+    expect(toolUseResult.persistedOutputSize).toBeGreaterThan(REPL_OUTPUT_ARTIFACT_THRESHOLD_BYTES)
     expect(Buffer.byteLength(JSON.stringify(toolUseResult), 'utf8')).toBeLessThan(
-      REPL_OUTPUT_ARTIFACT_THRESHOLD_CHARS,
+      REPL_OUTPUT_ARTIFACT_THRESHOLD_BYTES,
     )
     expect(String(toolUseResult.stdout)).toContain('truncated')
 

@@ -129,6 +129,7 @@ function createReplToolUseContext(options: {
   budget?: ReplAgentConcurrencyBudget
   replInnerExecution?: boolean
   abortController?: AbortController
+  isolation?: AgentDefinition['isolation']
 }): ToolUseContext {
   const appState = {
     toolPermissionContext: {
@@ -141,7 +142,7 @@ function createReplToolUseContext(options: {
     mcp: { clients: [], tools: [] as Array<{ name: string }> },
     todos: {},
   }
-  const activeAgents = [createAgentDefinition()]
+  const activeAgents = [{ ...createAgentDefinition(), isolation: options.isolation }]
   return {
     options: {
       commands: [],
@@ -231,6 +232,26 @@ test('direct fanout inside a REPL script is bounded at 8 concurrent agents', asy
   const results = await Promise.all(running)
   for (const result of results) {
     expect((result as { data: { status: string } }).data.status).toBe('completed')
+  }
+})
+
+test('a saturated REPL agent budget rejects before requesting worktree isolation', async () => {
+  const worktree = await import('../../utils/worktree.js')
+  const createAgentWorktree = mock(async () => { throw new Error('unexpected worktree setup') })
+  mock.module('../../utils/worktree.js', () => ({ ...worktree, createAgentWorktree }))
+  try {
+    const AgentTool = await importAgentTool()
+    const budget = getReplAgentConcurrencyBudget(createTracker())
+    for (let slot = 0; slot < budget.cap; slot += 1) budget.tryAcquire()
+
+    const rejection = await captureRejection(spawnAgent(
+      AgentTool,
+      createReplToolUseContext({ budget, isolation: 'worktree' }),
+    ))
+    expect(rejection.message).toMatch(/concurrency limit/)
+    expect(createAgentWorktree).not.toHaveBeenCalled()
+  } finally {
+    mock.module('../../utils/worktree.js', () => worktree)
   }
 })
 

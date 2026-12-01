@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react'
 import { useAppState } from 'src/state/AppState.js'
 import { getOriginalCwd } from '../../bootstrap/state.js'
 import { Box, Text } from '../../ink.js'
+import { sanitizeReplDisplayText } from '../../tools/REPLTool/displayText.js'
 import { shouldShowAlwaysAllowOptions } from '../../utils/permissions/permissionsLoader.js'
 import { truncateToLines } from '../../utils/stringUtils.js'
 import type { PermissionRequestProps } from './PermissionRequest.js'
@@ -26,11 +27,7 @@ export function formatReplPermissionPreview(code: string): {
   characterCount: number
   omittedCharacters: number
 } {
-  // Preserve source line boundaries and replace individual controls without
-  // interpreting sequences that can span printable source text.
-  const sanitized = code
-    .replace(/\r\n?/g, '\n')
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, '�')
+  const sanitized = sanitizeReplDisplayText(code)
   const lineCount = sanitized.length === 0 ? 0 : sanitized.split('\n').length
   if (sanitized.length <= PERMISSION_PREVIEW_BUDGET_CHARS) {
     return {

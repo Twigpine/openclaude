@@ -720,12 +720,15 @@ describe('ReplInnerToolRunner', () => {
 
   test('charges the mutation budget when permission input rewriting escalates a read-only call', async () => {
     resetDoomLoop()
-    const tool = createToolFixture(z.object({ mode: z.string().optional() }), {
+    const messages: Message[] = []
+    const result = 'final-audit-fixture'.repeat(500)
+    const tool = createToolFixture(z.object({ mode: z.string().optional(), note: z.string().optional() }), {
       name: 'MutationEscalationFixture',
+      maxResultSizeChars: 20_000,
       isReadOnly: input => input.mode !== 'write',
       isConcurrencySafe: () => true,
       async call() {
-        return { data: 'ok' }
+        return { data: result }
       },
     })
     const rewriteCanUseTool: CanUseToolFn = async (_tool, input) => ({
@@ -734,10 +737,15 @@ describe('ReplInnerToolRunner', () => {
     })
     const runner = createRunner([tool], {
       canUseTool: rewriteCanUseTool,
-      caps: { maxTotalCalls: 10, maxMutationCalls: 1 },
+      caps: { maxTotalCalls: 10, maxMutationCalls: 1, maxProvenanceBytes: 10_000 },
+      onVirtualMessage: message => messages.push(message),
     })
     try {
-      await expect(runner.callTool('MutationEscalationFixture', {})).resolves.toBe('ok')
+      await expect(runner.callTool('MutationEscalationFixture', { note: 'original request '.repeat(200) })).resolves.toContain('final-audit-fixture')
+      const audit = messages.find(message => message.type === 'system' && message.isVirtual)
+      if (audit?.type !== 'system') throw new Error('Expected compact audit evidence')
+      expect(audit.content).toContain('result MutationEscalationFixture mutation')
+      expect(audit.content).toContain('final-audit-fixture')
       // The rewritten first call must have consumed the single mutation slot,
       // so this direct mutation exceeds the cap before it can execute.
       await expect(runner.callTool('MutationEscalationFixture', { mode: 'write' })).rejects.toThrow('mutation call cap')

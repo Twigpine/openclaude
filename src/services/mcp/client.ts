@@ -152,6 +152,7 @@ import {
   isMcpTaskBackgroundingDisabled,
   clearMcpToolTaskSupport,
   isMcpToolTaskSupportUnknown,
+  declaredMcpToolTaskSupport,
   mcpServerAdvertisesTaskTools,
   mcpTaskSupportForTool,
   recordMcpToolTaskSupport,
@@ -4435,6 +4436,7 @@ export async function callMCPToolWithUrlElicitationRetry({
     signal: AbortSignal
     onProgress?: (data: MCPProgress) => void
     onServerTaskCreated?: (task: McpTask) => MCPToolCallResult
+    requireForeground?: boolean
   }) => Promise<MCPToolCallResult>
   /** Handler for URL elicitations when no hook handles them.
    * In print/SDK mode, delegates to structuredIO. In REPL, falls back to queue. */
@@ -4465,6 +4467,7 @@ export async function callMCPToolWithUrlElicitationRetry({
         meta,
         signal,
         onProgress,
+        ...(!allowServerTasks && { requireForeground: true }),
         onServerTaskCreated: allowServerTasks ? mcpTask => {
           onServerTaskStarted?.()
           const description = `${connectedClient.name}: ${tool}`
@@ -4659,6 +4662,7 @@ async function callMCPTool({
   signal,
   onProgress,
   onServerTaskCreated,
+  requireForeground = false,
 }: {
   client: ConnectedMCPServer
   tool: string
@@ -4666,6 +4670,7 @@ async function callMCPTool({
   meta?: Record<string, unknown>
   signal: AbortSignal
   onProgress?: (data: MCPProgress) => void
+  requireForeground?: boolean
   /**
    * Called when the server taskifies the call (CreateTaskResult instead of a
    * tool result). Returns the tool result the model should see immediately.
@@ -4780,8 +4785,14 @@ async function callMCPTool({
       // Discovery memos are keyed by connection (getDiscoveryCacheKey),
       // not by display name: a bare-name delete would miss the entry and
       // the failed run would pin the plain path (merge with upstream #2541).
-      if (canTrackServerTask && isMcpToolTaskSupportUnknown(connection)) {
+      if ((canTrackServerTask || requireForeground) && isMcpToolTaskSupportUnknown(connection, { requireForeground })) {
         fetchToolsForClient.cache.delete(getDiscoveryCacheKey(connection))
+        if (requireForeground) {
+          throw new Error(`Unable to confirm foreground support for MCP tool "${tool}"`)
+        }
+      }
+      if (requireForeground && declaredMcpToolTaskSupport(connection, tool) === 'required') {
+        throw new Error(`MCP tool "${tool}" requires a server task, which is unavailable inside a foreground REPL script`)
       }
       const taskSupport = canTrackServerTask
         ? mcpTaskSupportForTool(connection, tool)
@@ -4814,10 +4825,11 @@ async function callMCPTool({
     }
 
     const result = await Promise.race([
-      // Discovery only decides plain vs task-augmented, so skip it when the
-      // server cannot background anything or the env opt-out is set: a slow
-      // tools/list must not delay the plain call in those cases.
-      (canTrackServerTask && mcpServerAdvertisesTaskTools(connection)
+      // Direct calls only need discovery when background tasks are enabled.
+      // Foreground REPL calls need task metadata to rule out task-only tools
+      // even when the environment disables background tasks.
+      ((canTrackServerTask && mcpServerAdvertisesTaskTools(connection)) ||
+        (requireForeground && isMcpToolTaskSupportUnknown(connection, { requireForeground }))
         ? fetchToolsForClient(connection)
         : Promise.resolve([])
       ).then(dispatch),

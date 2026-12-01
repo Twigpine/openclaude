@@ -29,11 +29,12 @@ test('strips terminal control characters from rendered script output', () => {
 test('strips terminal control characters from compact result rendering', () => {
   const escape = String.fromCharCode(27)
   const rendered = renderToolResultMessage(
-    { status: 'completed', result: `safe${escape}[2J` },
+    { status: 'completed', result: `safe${escape}[2J\u0007\u0008\u0000` },
     [],
     { verbose: false },
   )
   expect(textOf(rendered)).not.toContain(escape)
+  expect(textOf(rendered)).toContain('safe�[2J���')
 })
 
 test('renders residual inner work as a visible warning', () => {
@@ -75,4 +76,10 @@ test('marks artifact-spilled output as expandable even without inline result tex
     status: 'completed',
     persistedOutputPath: '/tmp/session/tool-results/repl-output.txt',
   })).toBe(true)
+})
+
+test('renders an output persistence failure in compact mode and allows expansion', () => {
+  const output = { status: 'completed' as const, persistedOutputError: 'Disk unavailable' }
+  expect(textOf(renderToolResultMessage(output, [], { verbose: false }))).toContain('Disk unavailable')
+  expect(isResultTruncated(output)).toBe(true)
 })

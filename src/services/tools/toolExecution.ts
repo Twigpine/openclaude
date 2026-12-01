@@ -358,20 +358,9 @@ const SYSTEM_PROVENANCE_METADATA_KEYS = new Set([
   'preventContinuation',
 ])
 
-function redactPayloadValue(value: unknown, depth = 0): unknown {
-  if (value === null) return value
-  if (typeof value !== 'object') return REPL_HOOK_REDACTED_TEXT
-  if (depth >= 5) return REPL_HOOK_REDACTED_TEXT
-  if (Array.isArray(value)) {
-    const items = value.slice(0, 10).map(item => redactPayloadValue(item, depth + 1))
-    if (value.length > 10) items.push(`[${value.length - 10} redacted items omitted]`)
-    return items
-  }
-  return Object.fromEntries(
-    Object.entries(value as Record<string, unknown>)
-      .slice(0, 50)
-      .map(([key, entryValue]) => [key, redactPayloadValue(entryValue, depth + 1)]),
-  )
+function redactPayloadValue(value: unknown): unknown {
+  // Object keys can contain sensitive result data just like values.
+  return value === null ? null : REPL_HOOK_REDACTED_TEXT
 }
 
 function redactAttachmentProvenance(attachment: Record<string, unknown>): Record<string, unknown> {

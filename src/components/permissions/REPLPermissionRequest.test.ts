@@ -1,13 +1,16 @@
 import { PassThrough } from 'node:stream'
 import { stripVTControlCharacters as stripAnsi } from 'node:util'
 
-import { describe, expect, mock, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test'
 import React from 'react'
 
 import { createRoot } from '../../ink.js'
 import { AppStateProvider } from '../../state/AppState.js'
 import { getDefaultAppState } from '../../state/AppStateStore.js'
 import { REPLTool } from '../../tools/REPLTool/REPLTool.js'
+import { acquireSharedMutationLock, releaseSharedMutationLock } from '../../test/sharedMutationLock.js'
+import * as dangerousModePrompt from '../../utils/permissions/dangerousModePromptRuntime.js'
+import * as permissionsLoader from '../../utils/permissions/permissionsLoader.js'
 import type { ToolUseConfirm } from './PermissionRequest.js'
 import {
   formatReplPermissionPreview,
@@ -77,11 +80,15 @@ describe('formatReplPermissionPreview', () => {
   })
 
   test('renders all source line endings as visible newlines', () => {
-    const preview = formatReplPermissionPreview('\tfirst\rsecond\r\nthird\nfourth')
+    const preview = formatReplPermissionPreview('\tfirst\rsecond\r\nthird\u2028fourth\u2029fifth\nsixth')
 
-    expect(preview.text).toBe('\tfirst\nsecond\nthird\nfourth')
+    expect(preview.text).toBe('\tfirst\nsecond\nthird\nfourth\nfifth\nsixth')
     expect(preview.fullText).toBe(preview.text)
-    expect(preview.lineCount).toBe(4)
+    expect(preview.lineCount).toBe(6)
+  })
+
+  test('visibly replaces bidi controls without moving source text', () => {
+    expect(formatReplPermissionPreview('first\u202e second\u2069').fullText).toBe('first� second�')
   })
 
   test('fullText preserves the sanitized script including control character replacement', () => {
@@ -194,6 +201,7 @@ async function renderReplPermission(
   callbacks: {
     onDone?: () => void
     onReject?: () => void
+    fullAccessAvailable?: boolean
   } = {},
 ): Promise<{
   stdin: ReturnType<typeof createTestStreams>['stdin']
@@ -213,7 +221,7 @@ async function renderReplPermission(
     ...baseState,
     toolPermissionContext: {
       ...baseState.toolPermissionContext,
-      isBypassPermissionsModeAvailable: false,
+      isBypassPermissionsModeAvailable: callbacks.fullAccessAvailable ?? false,
     },
   }
 
@@ -248,16 +256,54 @@ async function renderReplPermission(
 }
 
 describe('REPLPermissionRequest', () => {
-  test('persistent approval option says it covers all future REPL scripts', async () => {
-    const toolUseConfirm = createToolUseConfirm()
+  let restoreAlwaysAllow: (() => void) | undefined
+  beforeEach(async () => {
+    await acquireSharedMutationLock('components/permissions/REPLPermissionRequest.test.ts')
+    const alwaysAllow = spyOn(permissionsLoader, 'shouldShowAlwaysAllowOptions').mockReturnValue(true)
+    restoreAlwaysAllow = () => alwaysAllow.mockRestore()
+  })
+  afterEach(() => {
+    restoreAlwaysAllow?.()
+    releaseSharedMutationLock()
+  })
+
+  test('persistent approval discloses and stores the blanket local rule', async () => {
+    const onAllow = mock(() => {})
+    const toolUseConfirm = createToolUseConfirm({ onAllow })
     const mounted = await renderReplPermission(toolUseConfirm)
 
     try {
       const flat = flattenOutput(mounted.getOutput())
 
       expect(flat).toContain('allfutureREPLscripts')
+      mounted.stdin.write('2')
+      await waitFor(() => onAllow.mock.calls.length > 0)
+      expect(toolUseConfirm.onAllow).toHaveBeenCalledWith(toolUseConfirm.input, [{
+        type: 'addRules',
+        rules: [{ toolName: 'REPL' }],
+        behavior: 'allow',
+        destination: 'localSettings',
+      }], undefined)
     } finally {
       mounted.cleanup()
+    }
+  })
+
+  test('full access changes the session permission mode', async () => {
+    const prompt = spyOn(dangerousModePrompt, 'getStartupDangerousPermissionPromptState')
+      .mockReturnValue({ shouldShow: false, mode: 'fullAccess' })
+    const onAllow = mock(() => {})
+    const toolUseConfirm = createToolUseConfirm({ onAllow })
+    const mounted = await renderReplPermission(toolUseConfirm, { fullAccessAvailable: true })
+    try {
+      mounted.stdin.write('3')
+      await waitFor(() => onAllow.mock.calls.length > 0)
+      expect(toolUseConfirm.onAllow).toHaveBeenCalledWith(toolUseConfirm.input, [{
+        type: 'setMode', mode: 'fullAccess', destination: 'session',
+      }], undefined)
+    } finally {
+      mounted.cleanup()
+      prompt.mockRestore()
     }
   })
 

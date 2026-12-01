@@ -67,6 +67,8 @@ describe('reorderMessagesInUI REPL hook attachments', () => {
     const messages = [
       toolUse('repl-tool-use', 'REPL'),
       hookAttachment('repl-tool-use', 'PreToolUse', 'outer pre'),
+      { ...toolUse('inner-tool-use', 'Read'), isVirtual: true },
+      { ...toolResult('inner-tool-use'), isVirtual: true },
       toolResult('repl-tool-use'),
       hookAttachment('repl-tool-use', 'PostToolUse', 'outer post'),
     ]
@@ -74,6 +76,8 @@ describe('reorderMessagesInUI REPL hook attachments', () => {
     expect(messageOrder(messages)).toEqual([
       'tool:repl-tool-use',
       'PreToolUse:outer pre',
+      'tool:inner-tool-use',
+      'result:inner-tool-use',
       'result:repl-tool-use',
       'PostToolUse:outer post',
     ])

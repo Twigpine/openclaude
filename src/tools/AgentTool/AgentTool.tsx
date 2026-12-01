@@ -2,7 +2,7 @@ import { feature } from 'bun:bundle';
 import { statSync } from 'fs';
 import { isAbsolute } from 'path';
 import * as React from 'react';
-import { buildTool, type ReplAgentConcurrencyBudget, type ToolDef, toolMatchesName } from 'src/Tool.js';
+import { buildTool, type ToolDef, toolMatchesName } from 'src/Tool.js';
 import type { Message as MessageType, NormalizedUserMessage } from 'src/types/message.js';
 import { getQuerySourceForAgent } from 'src/utils/promptCategory.js';
 import { z } from 'zod/v4';
@@ -756,6 +756,16 @@ export const AgentTool = buildTool({
       forceDirectToolInventory: toolUseContext.options.isNonInteractiveSession || toolUseContext.replInnerExecution === true,
     });
 
+    // Reserve the slot before creating isolation, and release it on setup or
+    // execution failure as well as normal completion.
+    const replAgentBudget = replInnerExecution
+      ? resolveReplAgentConcurrencyBudget(toolUseContext)
+      : undefined;
+    replAgentBudget?.tryAcquire();
+    using _replAgentSlot = replAgentBudget
+      ? { [Symbol.dispose]: () => replAgentBudget.release() }
+      : undefined;
+
     // Create a stable agent ID early so it can be used for worktree slug
     const earlyAgentId = createAgentId();
 
@@ -995,29 +1005,11 @@ export const AgentTool = buildTool({
         invocationEmitted: false
       };
 
-      // Foreground REPL scripts share a fail-fast concurrency budget across
-      // direct fanout and nested spawns. Nested agents bypass the inner tool
-      // runner's per-call Agent() caps, so acquisition must happen here,
-      // before the worker starts. The budget is pinned onto the worker's
-      // toolUseContext so createSubagentContext propagates it to nested
-      // spawns even if the prompt wait tracker is ever dropped.
-      let replAgentBudget: ReplAgentConcurrencyBudget | undefined;
-      if (replInnerExecution) {
-        try {
-          replAgentBudget = resolveReplAgentConcurrencyBudget(toolUseContext);
-          replAgentBudget?.tryAcquire();
-        } catch (error) {
-          // Acquisition happens after worktree setup, so a fail-fast rejection
-          // must still release the freshly created isolation worktree.
-          await cleanupWorktreeIfNeeded();
-          throw error;
-        }
-        if (replAgentBudget) {
-          runAgentParams.toolUseContext = {
-            ...toolUseContext,
-            replAgentConcurrencyBudget: replAgentBudget,
-          };
-        }
+      if (replAgentBudget) {
+        runAgentParams.toolUseContext = {
+          ...toolUseContext,
+          replAgentConcurrencyBudget: replAgentBudget,
+        };
       }
 
       // Wrap entire sync agent execution in context for analytics attribution
@@ -1512,11 +1504,8 @@ export const AgentTool = buildTool({
         };
       }));
       if (!replAgentBudget) return syncWorkerPromise;
-      const acquiredBudget = replAgentBudget;
-      // Inside a foreground REPL script the worker can never be backgrounded,
-      // so this promise settles exactly once on completion, failure, or abort.
-      // finally() releases the acquired slot exactly once in every outcome.
-      return syncWorkerPromise.finally(() => acquiredBudget.release());
+      // Keep the reservation until the foreground worker settles.
+      return await syncWorkerPromise;
     }
   },
   isReadOnly() {
