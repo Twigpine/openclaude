@@ -2951,8 +2951,24 @@ async function* executeHooks({
   for await (const result of all(hookPromises)) {
     outcomes[result.outcome]++
 
+    // undefined means absence; false, null, and empty outputs can replace
+    // the result. Prefer the generic replacement over the legacy MCP alias.
+    const outputReplacement = result.updatedToolOutput !== undefined
+      ? { updatedToolOutput: result.updatedToolOutput }
+      : result.updatedMCPToolOutput !== undefined
+        ? { updatedMCPToolOutput: result.updatedMCPToolOutput }
+        : undefined
+    if (outputReplacement) {
+      logForDebugging(
+        `Hook ${hookEvent} (${getHookDisplayText(result.hook)}) replaced tool output`,
+      )
+    }
+
     // Check for preventContinuation early
     if (result.preventContinuation) {
+      // The PostToolUse consumer stops reading after this signal. Publish the
+      // replacement from the same response before it makes that decision.
+      if (outputReplacement) yield outputReplacement
       logForDebugging(
         `Hook ${hookEvent} (${getHookDisplayText(result.hook)}) requested preventContinuation`,
       )
@@ -3014,27 +3030,8 @@ async function* executeHooks({
       }
     }
 
-    // Yield tool-output replacements if provided (from PostToolUse hooks).
-    // undefined is meaningful absence; null, false, and empty values are valid
-    // replacement outputs and must be preserved.
-    if (result.updatedToolOutput !== undefined) {
-      logForDebugging(
-        `Hook ${hookEvent} (${getHookDisplayText(result.hook)}) replaced tool output`,
-      )
-      yield {
-        updatedToolOutput: result.updatedToolOutput,
-      }
-    }
-    if (
-      result.updatedToolOutput === undefined &&
-      result.updatedMCPToolOutput !== undefined
-    ) {
-      logForDebugging(
-        `Hook ${hookEvent} (${getHookDisplayText(result.hook)}) replaced MCP tool output`,
-      )
-      yield {
-        updatedMCPToolOutput: result.updatedMCPToolOutput,
-      }
+    if (outputReplacement && !result.preventContinuation) {
+      yield outputReplacement
     }
 
     // Check for permission behavior with precedence: deny > ask > allow
