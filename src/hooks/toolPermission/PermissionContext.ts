@@ -291,19 +291,21 @@ function createPermissionContext(
       return true
     },
     cancelAndAbort(
-      feedback?: string,
+      rejection?: string | { reason: string },
       isAbort?: boolean,
       contentBlocks?: ContentBlockParam[],
       abortTrace?: { source: string; causalEventId?: string },
     ): PermissionDecision {
+      const feedback = typeof rejection === 'string' ? rejection : undefined
+      const reason = typeof rejection === 'string' ? rejection : rejection?.reason
       const sub = !!toolUseContext.agentId
-      const baseMessage = feedback
-        ? `${sub ? SUBAGENT_REJECT_MESSAGE_WITH_REASON_PREFIX : REJECT_MESSAGE_WITH_REASON_PREFIX}${feedback}`
+      const baseMessage = reason
+        ? `${sub ? SUBAGENT_REJECT_MESSAGE_WITH_REASON_PREFIX : REJECT_MESSAGE_WITH_REASON_PREFIX}${reason}`
         : sub
           ? SUBAGENT_REJECT_MESSAGE
           : REJECT_MESSAGE
       const message = sub ? baseMessage : withMemoryCorrectionHint(baseMessage)
-      if (isAbort || (!feedback && !contentBlocks?.length && !sub)) {
+      if (isAbort || (!reason && !contentBlocks?.length && !sub)) {
         logForDebugging(
           `Aborting: tool=${tool.name} isAbort=${isAbort} hasFeedback=${!!feedback} isSubagent=${sub}`,
         )
