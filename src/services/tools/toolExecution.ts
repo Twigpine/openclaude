@@ -1498,7 +1498,7 @@ export async function checkPermissionsAndCallTool(
   // hashes stable. Other hook modifications flow through unchanged.
   callInput = normalizeReplayToolInput(processedInput, callInput, backfilledClone)
   if (toolUseContext.replInnerExecution === true) {
-    validateReplForegroundOnlyInput(tool.name, callInput)
+    validateReplForegroundOnlyInput(tool, callInput)
   }
 
   // Activity tracking starts only after validation passes: a foreground

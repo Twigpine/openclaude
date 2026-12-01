@@ -326,10 +326,7 @@ import {
   getTotalInputTokens,
   getTotalOutputTokens,
 } from '../../bootstrap/state.js'
-import {
-  getFeatureValue_CACHED_MAY_BE_STALE,
-  getFeatureValue_CACHED_WITH_REFRESH,
-} from '../../services/analytics/growthbook.js'
+import { getFeatureValue_CACHED_WITH_REFRESH } from '../../services/analytics/growthbook.js'
 import {
   type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
   logEvent,
@@ -339,11 +336,7 @@ import {
   clearClassifierChecking,
   setClassifierChecking,
 } from '../classifierApprovals.js'
-import {
-  isEnvDefinedFalsy,
-  isEnvTruthy,
-  isInProtectedNamespace,
-} from '../envUtils.js'
+import { isInProtectedNamespace } from '../envUtils.js'
 import { executePermissionRequestHooks } from '../hooks.js'
 import { getInitialSettings } from '../settings/settings.js'
 import {
@@ -366,6 +359,7 @@ import {
 import {
   classifyYoloAction,
   formatActionForClassifier,
+  isJsonlTranscriptEnabled,
   MAX_CLASSIFIER_BLOCK_VALUE_CHARS,
 } from './yoloClassifier.js'
 
@@ -829,22 +823,6 @@ async function resolvePermissionRequestHooksForHeadlessAgent(
   return null
 }
 
-// Mirror of isJsonlTranscriptEnabled in yoloClassifier.ts. The oversized
-// script guard must measure the exact representation the classifier will
-// receive, so the mode check is duplicated here; keep the two in sync.
-function isClassifierJsonlTranscriptEnabled(): boolean {
-  if (process.env.USER_TYPE === 'ant') {
-    const env = process.env.CLAUDE_CODE_JSONL_TRANSCRIPT
-    if (isEnvTruthy(env)) return true
-    if (isEnvDefinedFalsy(env)) return false
-  }
-  const config = getFeatureValue_CACHED_MAY_BE_STALE(
-    'tengu_auto_mode_config',
-    {} as { jsonlTranscript?: boolean },
-  )
-  return config?.jsonlTranscript === true
-}
-
 // The classifier never receives input.code raw: toCompactBlock in
 // yoloClassifier.ts serializes the tool_use block first. JSONL mode
 // JSON-escapes the script inside a {"REPL":"..."} line, so escape-heavy
@@ -861,7 +839,7 @@ export function replClassifierAppliesForMode(
 }
 
 function measureReplClassifierRepresentation(code: string): number {
-  if (isClassifierJsonlTranscriptEnabled()) {
+  if (isJsonlTranscriptEnabled()) {
     return jsonStringify({ [REPL_TOOL_NAME]: code }).length + 1
   }
   return `${REPL_TOOL_NAME} ${code}\n`.length
@@ -915,26 +893,28 @@ async function hasPermissionsToUseToolWithModeHandling(
       appState.toolPermissionContext.mode,
       autoModeStateModule?.isAutoModeActive() ?? false,
     )
-    if (
+    const oversizedReplScript =
       replClassifierApplies &&
       tool.name === REPL_TOOL_NAME &&
       typeof input.code === 'string' &&
       measureReplClassifierRepresentation(input.code) > MAX_CLASSIFIER_BLOCK_VALUE_CHARS
-    ) {
+    let promptResult = result
+    if (oversizedReplScript) {
       logForDebugging(
         `Skipping auto mode classifier for ${tool.name}: REPL script exceeds the classifier input budget`,
       )
-      return suppressPromptIfConfigured(tool, {
+      promptResult = {
         ...result,
         message: `REPL scripts whose serialized classifier form exceeds ${MAX_CLASSIFIER_BLOCK_VALUE_CHARS.toLocaleString('en-US')} characters require manual approval because auto mode cannot classify the complete script.`,
-      })
+      }
     }
 
     // Apply auto mode: use AI classifier instead of prompting user
     // Check this BEFORE shouldAvoidPermissionPrompts so classifiers work in headless mode
     if (
       feature('TRANSCRIPT_CLASSIFIER') &&
-      replClassifierApplies
+      replClassifierApplies &&
+      !oversizedReplScript
     ) {
       // Non-classifier-approvable safetyCheck decisions stay immune to ALL
       // auto-approve paths: the acceptEdits fast-path, the safe-tool allowlist,
@@ -1346,7 +1326,7 @@ async function hasPermissionsToUseToolWithModeHandling(
         toolUseID,
         context,
         appState.toolPermissionContext.mode,
-        result.suggestions,
+        promptResult.suggestions,
       )
       if (hookDecision) {
         return hookDecision
@@ -1357,7 +1337,7 @@ async function hasPermissionsToUseToolWithModeHandling(
           type: 'asyncAgent',
           reason: 'Permission prompts are not available in this context',
         },
-        message: AUTO_REJECT_MESSAGE(tool.name),
+        message: oversizedReplScript ? promptResult.message : AUTO_REJECT_MESSAGE(tool.name),
       }
     }
 
@@ -1365,7 +1345,7 @@ async function hasPermissionsToUseToolWithModeHandling(
     // point would wait on a user prompt, so deny it instead. Runs last in the
     // ask block so dontAsk mode, auto-mode classification, and headless deny
     // keep their existing precedence.
-    return suppressPromptIfConfigured(tool, result)
+    return suppressPromptIfConfigured(tool, promptResult)
   }
 
   return result

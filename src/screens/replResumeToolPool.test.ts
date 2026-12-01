@@ -1,132 +1,75 @@
-/**
- * Regression tests for the tool pool used after an in-place resume changes
- * Code Mode.
- *
- * REPL.tsx cannot be imported in the test environment (feature() from
- * bun:bundle only compiles under the bundler), so the tests extract the real
- * computeTools declaration from the component source and evaluate it with
- * controlled dependencies. The merge stand-in preserves the behavior that
- * mattered for the bug: initial entries are included before freshly assembled
- * entries and are not filtered by conversation mode.
- */
-import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { z } from 'zod/v4'
+import { resolveInteractiveToolPool } from '../hooks/useMergedTools.js'
+import { getDefaultAppState } from '../state/AppStateStore.js'
+import {
+  acquireSharedMutationLock,
+  releaseSharedMutationLock,
+} from '../test/sharedMutationLock.js'
+import { createToolFixture } from '../test/toolFixtures.js'
+import { EXPLORE_AGENT } from '../tools/AgentTool/built-in/exploreAgent.js'
+import {
+  getReplModeConversationOverride,
+  isReplModeEligibleForSession,
+  setReplModeEnabledForSession,
+  setReplModeForConversation,
+} from '../tools/REPLTool/constants.js'
 
-const source = readFileSync(join(import.meta.dirname, 'REPL.tsx'), 'utf8')
+let previousEligibility: boolean
+let previousOverride: boolean | undefined
 
-function extractComputeTools(): string {
-  const start = source.indexOf('const computeTools = () => {')
-  expect(start).toBeGreaterThan(-1)
-  const end = source.indexOf('\n    };', start)
-  expect(end).toBeGreaterThan(start)
-  return source.slice(start, end + '\n    };'.length)
-}
+beforeEach(async () => {
+  await acquireSharedMutationLock('screens/replResumeToolPool.test.ts')
+  previousEligibility = isReplModeEligibleForSession()
+  previousOverride = getReplModeConversationOverride()
+  setReplModeEnabledForSession(true)
+})
 
-type FakeTool = { name: string }
-type FakePermissionContext = { mode: 'default' }
+afterEach(() => {
+  setReplModeEnabledForSession(previousEligibility)
+  setReplModeForConversation(previousOverride)
+  releaseSharedMutationLock()
+})
 
-function computePoolAfterResume(options: {
-  previousBuiltInNames: string[]
-  currentBuiltInNames: string[]
-}): {
-  names: string[]
-  permissionContext: FakePermissionContext
-  assembledPermissionContext: unknown
-  mergePermissionMode: unknown
-} {
-  const body = extractComputeTools()
-  const factory = new Function(
-    'store',
-    'assembleToolPool',
-    'mergeAndFilterTools',
-    'combinedInitialTools',
-    'initialTools',
-    'mainThreadAgentDefinition',
-    'resolveAgentTools',
-    `${body}\nreturn computeTools;`,
-  ) as (
-    store: unknown,
-    assembleToolPool: unknown,
-    mergeAndFilterTools: unknown,
-    combinedInitialTools: unknown,
-    initialTools: unknown,
-    mainThreadAgentDefinition: unknown,
-    resolveAgentTools: unknown,
-  ) => () => FakeTool[]
+const startupTool = createToolFixture(z.object({}), {
+  name: 'mcp__server__startup',
+  isMcp: true,
+})
 
-  const permissionContext: FakePermissionContext = { mode: 'default' }
-  const startupTools: FakeTool[] = [{ name: 'mcp__server__startup' }]
-  const previousCombinedTools: FakeTool[] = [
-    ...options.previousBuiltInNames.map(name => ({ name })),
-    ...startupTools,
-  ]
-  const currentBuiltIns: FakeTool[] = options.currentBuiltInNames.map(name => ({ name }))
-  let assembledPermissionContext: unknown
-  let mergePermissionMode: unknown
+describe('interactive tool pool after a Code Mode resume', () => {
+  test('rebuilds current built-ins in both directions and preserves startup extras', () => {
+    const context = getDefaultAppState().toolPermissionContext
+    const names = () => resolveInteractiveToolPool([startupTool], [], context).tools.map(tool => tool.name)
 
-  const computeTools = factory(
-    {
-      getState: () => ({
-        toolPermissionContext: permissionContext,
-        mcp: { tools: [] },
-      }),
-    },
-    (context: unknown, _mcpTools: unknown) => {
-      assembledPermissionContext = context
-      return [...currentBuiltIns]
-    },
-    (initial: FakeTool[], assembled: FakeTool[], mode: unknown) => {
-      mergePermissionMode = mode
-      const byName = new Map<string, FakeTool>()
-      for (const tool of [...initial, ...assembled]) {
-        if (!byName.has(tool.name)) byName.set(tool.name, tool)
-      }
-      return [...byName.values()]
-    },
-    previousCombinedTools,
-    startupTools,
-    undefined,
-    () => {
-      throw new Error('resolveAgentTools must not run without an agent definition')
-    },
-  )
+    setReplModeForConversation(false)
+    expect(names()).toContain('Read')
+    expect(names()).not.toContain('REPL')
 
-  const names = computeTools().map(tool => tool.name)
-  return {
-    names,
-    permissionContext,
-    assembledPermissionContext,
-    mergePermissionMode,
-  }
-}
+    setReplModeForConversation(true)
+    expect(names()).toContain('REPL')
+    expect(names()).toContain(startupTool.name)
+    expect(names()).not.toContain('Read')
 
-describe('computeTools after an in-place Code Mode resume', () => {
-  test('direct to Code Mode drops previous direct primitives without changing permission state', () => {
-    const result = computePoolAfterResume({
-      previousBuiltInNames: ['Read', 'Bash'],
-      currentBuiltInNames: ['REPL'],
-    })
-
-    expect(result.names).toContain('REPL')
-    expect(result.names).toContain('mcp__server__startup')
-    expect(result.names).not.toContain('Read')
-    expect(result.names).not.toContain('Bash')
-    expect(result.assembledPermissionContext).toBe(result.permissionContext)
-    expect(result.mergePermissionMode).toBe('default')
+    setReplModeForConversation(false)
+    expect(names()).toContain('Read')
+    expect(names()).toContain(startupTool.name)
+    expect(names()).not.toContain('REPL')
   })
 
-  test('Code Mode to direct drops the previous REPL tool without changing permission state', () => {
-    const result = computePoolAfterResume({
-      previousBuiltInNames: ['REPL'],
-      currentBuiltInNames: ['Read', 'Bash'],
-    })
+  test('keeps allowlisted primitives usable when the main-thread agent cannot invoke REPL', () => {
+    const context = getDefaultAppState().toolPermissionContext
+    const agent = { ...EXPLORE_AGENT, tools: ['Read', 'Bash', 'Edit'], disallowedTools: ['Bash'] }
+    const direct = resolveInteractiveToolPool([], [], {
+      ...context,
+      alwaysDenyRules: { session: ['Edit'] },
+    }, agent)
+    expect(direct.tools.map(tool => tool.name)).toEqual(['Read'])
 
-    expect(result.names).toContain('Read')
-    expect(result.names).toContain('Bash')
-    expect(result.names).toContain('mcp__server__startup')
-    expect(result.names).not.toContain('REPL')
-    expect(result.assembledPermissionContext).toBe(result.permissionContext)
-    expect(result.mergePermissionMode).toBe('default')
+    const wrapped = resolveInteractiveToolPool([], [], context, {
+      ...agent,
+      tools: ['*'],
+    })
+    expect(wrapped.tools.map(tool => tool.name)).toContain('REPL')
+    expect(wrapped.tools.map(tool => tool.name)).not.toContain('Read')
   })
 })

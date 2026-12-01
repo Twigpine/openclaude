@@ -281,7 +281,7 @@ function omitAttachmentPayloads(
 }
 
 function validateForegroundOnlyInput(tool: Tool, input: unknown): void {
-  validateReplForegroundOnlyInput(tool.name, input)
+  validateReplForegroundOnlyInput(tool, input)
 }
 
 function markInnerMessageVirtual(message: Message): Message {

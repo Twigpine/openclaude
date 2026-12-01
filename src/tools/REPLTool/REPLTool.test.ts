@@ -12,7 +12,7 @@ import { snapshotEnv } from '../../test/envSnapshot.js'
 import { createToolFixture } from '../../test/toolFixtures.js'
 import { getEmptyToolPermissionContext, type ToolUseContext } from '../../Tool.js'
 import { getAllBaseTools, getTools } from '../../tools.js'
-import { createAssistantMessage } from '../../utils/messages.js'
+import { createAssistantMessage, REJECT_MESSAGE_WITH_REASON_PREFIX } from '../../utils/messages.js'
 import { hasPermissionsToUseTool } from '../../utils/permissions/permissions.js'
 import { __test as replTestHooks, REPLTool } from './REPLTool.js'
 import { isReplModeEnabled, setReplModeEnabledForSession } from './constants.js'
@@ -297,9 +297,10 @@ describe('REPLTool', () => {
   })
 
   test('inner permission denial feedback remains catchable by the script', async () => {
-    const code = "try { await Bash({command: 'echo denied'}) } catch (error) { console.log('caught') } return 'survived'"
+    const code = "try { await Bash({command: 'echo denied'}) } catch (error) { console.log(error.message) } return 'survived'"
+    const feedback = 'use a read-only query instead'
     const denyWithFeedback: CanUseToolFn = async (tool, input) => tool.name === 'Bash'
-      ? { behavior: 'ask', message: 'No shell access', rejectFeedback: 'use a read-only query instead' }
+      ? { behavior: 'ask', message: REJECT_MESSAGE_WITH_REASON_PREFIX + feedback, rejectFeedback: feedback }
       : { behavior: 'allow', updatedInput: input }
 
     const result = await REPLTool.call(
@@ -311,7 +312,7 @@ describe('REPLTool', () => {
     )
     expect(result.data.status).toBe('completed')
     expect(result.data.result).toBe('survived')
-    expect(result.data.stdout).toContain('caught')
+    expect(result.data.stdout).toContain(feedback)
   })
 
   test('PostToolUse updatedToolOutput redacts the final REPL output before commit', async () => {
@@ -372,7 +373,7 @@ describe('REPLTool', () => {
     expect(JSON.stringify(toolResult)).not.toContain(code)
   })
 
-  test('PostToolUse output replacement redacts virtual hook attachment and system provenance', async () => {
+  test.each([false, true])('virtual hook provenance with PostToolUse output replacement enabled: %s', async redact => {
     const code = "await Bash({command: 'printf inner-tool-$((1))ecret'}); return 'done'"
     const innerHookJson = JSON.stringify({
       systemMessage: 'inner-system-secret',
@@ -409,17 +410,17 @@ describe('REPLTool', () => {
                   },
                 ],
               },
-              {
+              ...(redact ? [{
                 matcher: 'REPL',
                 hooks: [
                   {
                     hook: {
-                      type: 'command',
+                      type: 'command' as const,
                       command: `printf '%s' '${replacementJson}'`,
                     },
                   },
                 ],
-              },
+              }] : []),
             ],
           },
         },
@@ -442,10 +443,15 @@ describe('REPLTool', () => {
     }
 
     const serialized = JSON.stringify(updates.map(update => update.message).filter(message => message.type !== 'progress'))
-    expect(serialized).toContain('[inner tool output redacted by REPL PostToolUse hook]')
-    expect(serialized).not.toContain('inner-tool-1ecret')
-    expect(serialized).not.toContain('inner-additional-secret')
-    expect(serialized).not.toContain('inner-system-secret')
+    if (redact) {
+      expect(serialized).toContain('[inner tool output redacted by REPL PostToolUse hook]')
+      expect(serialized).not.toContain('inner-tool-1ecret')
+      expect(serialized).not.toContain('inner-additional-secret')
+      expect(serialized).not.toContain('inner-system-secret')
+    } else {
+      expect(serialized).toContain('inner-additional-secret')
+      expect(serialized).toContain('inner-system-secret')
+    }
   })
 
   test('forwards progress with the owning inner invocation id and original event id', async () => {
