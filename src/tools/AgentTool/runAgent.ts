@@ -256,6 +256,19 @@ function isRecordableMessage(
   )
 }
 
+export function getForkedCommandToolPool(
+  agentDefinition: AgentDefinition,
+  { tools, refreshTools }: Pick<ToolUseContext['options'], 'tools' | 'refreshTools'>,
+): Tools {
+  const repl = tools.find(tool => tool.name === REPL_TOOL_NAME)
+  if (repl && refreshTools && resolveAgentTools(agentDefinition, [repl]).resolvedTools.length === 0) {
+    // The wrapped pool omits direct primitives. Refresh through the parent's
+    // permission filters before applying the forked agent's own tool list.
+    return refreshTools({ forceDirectToolInventory: true }).tools
+  }
+  return tools
+}
+
 export async function* runAgent({
   agentDefinition,
   promptMessages,

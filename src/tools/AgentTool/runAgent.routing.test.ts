@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
 import type { ToolUseContext } from '../../Tool.js'
 import type { AppState } from '../../state/AppStateStore.js'
 import { snapshotEnv } from '../../test/envSnapshot.js'
+import { createToolFixture } from '../../test/toolFixtures.js'
 import { asSessionId } from '../../types/ids.js'
+import { z } from 'zod/v4'
 import { getSessionId, switchSession } from '../../bootstrap/state.js'
 import {
   acquireSharedMutationLock,
@@ -162,6 +164,42 @@ describe('runAgent provider routing', () => {
       })
     } finally {
       restoreEnv()
+    }
+  })
+
+  test.each(['Read', 'REPL'])('resolves the foreground fork tool grant for %s', async allowedTool => {
+    const { REPLTool } = await import('../REPLTool/REPLTool.js')
+    const { getForkedCommandToolPool } = await import('./runAgent.js')
+    const read = createToolFixture(z.object({}), { name: 'Read' })
+    const write = createToolFixture(z.object({}), { name: 'Write' })
+    const refreshTools = mock(() => ({ tools: [read, write] }))
+    const parent = createToolUseContext('parent-model')
+    parent.options.tools = [REPLTool]
+    parent.options.refreshTools = refreshTools
+    const agentDefinition = { ...createAgentDefinition(), tools: [allowedTool] }
+    const runAgent = await importRunAgent()
+    const stop = new Error('stop after capturing child context')
+    let toolNames: string[] | undefined
+    const iterator = runAgent({
+      agentDefinition,
+      promptMessages: [createUserMessage({ content: 'Inspect the selected tool pool' })],
+      toolUseContext: parent,
+      canUseTool: async () => ({ behavior: 'allow' }),
+      isAsync: false,
+      querySource: 'agent:custom',
+      availableTools: getForkedCommandToolPool(agentDefinition, parent.options),
+      onCacheSafeParams: params => {
+        toolNames = params.toolUseContext.options.tools.map(tool => tool.name)
+        throw stop
+      },
+    })
+
+    await expect(iterator.next()).rejects.toBe(stop)
+    expect(toolNames).toEqual([allowedTool])
+    if (allowedTool === 'Read') {
+      expect(refreshTools).toHaveBeenCalledWith({ forceDirectToolInventory: true })
+    } else {
+      expect(refreshTools).not.toHaveBeenCalled()
     }
   })
 

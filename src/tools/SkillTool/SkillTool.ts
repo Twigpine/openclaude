@@ -61,7 +61,7 @@ import { resolveSkillModelOverride } from '../../utils/model/model.js'
 import { isModelAllowed } from '../../utils/model/modelAllowlist.js'
 import { recordSkillUsage } from '../../utils/suggestions/skillUsageTracking.js'
 import { createAgentId } from '../../utils/uuid.js'
-import { runAgent } from '../AgentTool/runAgent.js'
+import { getForkedCommandToolPool, runAgent } from '../AgentTool/runAgent.js'
 import {
   getToolUseIDFromParentMessage,
   tagMessagesWithToolUseID,
@@ -234,7 +234,7 @@ async function executeForkedSkill(
       isAsync: false,
       querySource: 'agent:custom',
       model: command.model as ModelAlias | undefined,
-      availableTools: context.options.tools,
+      availableTools: getForkedCommandToolPool(agentDefinition, context.options),
       override: { agentId },
     })) {
       agentMessages.push(message)
