@@ -26,6 +26,7 @@ import {
 import {
   boundReplToolUseResultForPersistence,
   REPL_OUTPUT_ARTIFACT_THRESHOLD_BYTES,
+  REPL_OUTPUT_PERSISTED_FIELD_CHARS,
 } from './outputPersistence.js'
 
 let tempConfigDir: string
@@ -234,6 +235,24 @@ describe('boundReplToolUseResultForPersistence', () => {
     expect(Buffer.byteLength(JSON.stringify(bounded), 'utf8')).toBeLessThanOrEqual(
       REPL_OUTPUT_ARTIFACT_THRESHOLD_BYTES - 1_000,
     )
+  })
+
+  test('shrinks a structured result when its encoded size crowds the inline budget', async () => {
+    const output = {
+      status: 'completed',
+      result: { text: '界'.repeat(3_850) },
+      stdout: '\u0000'.repeat(4_000),
+      stderr: '\u0000'.repeat(4_000),
+    }
+    expect(JSON.stringify(output.result, null, 2).length).toBeLessThan(REPL_OUTPUT_PERSISTED_FIELD_CHARS)
+    const bounded = await boundReplToolUseResultForPersistence(output, 'structured-inline-byte-budget') as Record<string, unknown>
+
+    expect(Buffer.byteLength(JSON.stringify(bounded), 'utf8')).toBeLessThanOrEqual(
+      REPL_OUTPUT_ARTIFACT_THRESHOLD_BYTES - 1_000,
+    )
+    expect(bounded.persistedOutputTruncatedFields).toContain('result')
+    const artifact = JSON.parse(await readFile(String(bounded.persistedOutputPath), 'utf8'))
+    expect(artifact.result).toEqual(output.result)
   })
 
   test('canonical execution stores bounded raw output with the full artifact', async () => {
