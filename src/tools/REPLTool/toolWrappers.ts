@@ -1,4 +1,6 @@
 import type { Tool, ToolPermissionContext, Tools } from '../../Tool.js'
+import { getMainThreadAgentType } from '../../bootstrap/state.js'
+import { isEnvTruthy } from '../../utils/envUtils.js'
 import { filterToolsByDenyRules } from '../../tools.js'
 import { resolveAgentTools } from '../AgentTool/agentToolUtils.js'
 import type { AgentDefinition } from '../AgentTool/loadAgentsDir.js'
@@ -60,6 +62,19 @@ export function resolveReplPrimitiveNames(input: {
     ? resolveAgentTools(input.mainThreadAgent, tools, false, true).resolvedTools
     : tools
   ).map(tool => tool.name)
+}
+
+export function getDefaultReplPrimitiveNames(
+  sessionTools: Tools,
+  agents: readonly AgentDefinition[] = [],
+): readonly string[] {
+  const mainThreadAgentType = getMainThreadAgentType()
+  return resolveReplPrimitiveNames({
+    primitiveTools: getReplPrimitiveTools(),
+    sessionTools,
+    simpleMode: isEnvTruthy(process.env.CLAUDE_CODE_SIMPLE),
+    mainThreadAgent: agents.find(agent => agent.agentType === mainThreadAgentType),
+  })
 }
 
 export function buildReplToolInventory(input: {

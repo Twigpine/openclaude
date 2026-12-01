@@ -36,7 +36,7 @@ import { useTerminalNotification } from '../ink/useTerminalNotification.js';
 import { hasCursorUpViewportYankBug } from '../ink/terminal.js';
 import { createFileStateCacheWithSizeLimit, mergeFileStateCaches, READ_FILE_STATE_CACHE_SIZE, type FileStateCache } from '../utils/fileStateCache.js';
 import { registerPrunableCache } from '../utils/memoryPressure.js';
-import { updateLastInteractionTime, getLastInteractionTime, getOriginalCwd, getProjectRoot, getSessionId, getSessionProjectDir, switchSession, setCostStateForRestore, resetTurnHookDuration, resetTurnToolDuration, resetTurnClassifierDuration, setMainLoopModelOverride, setMainThreadAgentType } from '../bootstrap/state.js';
+import { updateLastInteractionTime, getLastInteractionTime, getMainLoopModelOverride, getMainThreadAgentType, getOriginalCwd, getProjectRoot, getSessionId, getSessionProjectDir, switchSession, setCostStateForRestore, resetTurnHookDuration, resetTurnToolDuration, resetTurnClassifierDuration, setMainLoopModelOverride, setMainThreadAgentType } from '../bootstrap/state.js';
 import { asSessionId, asAgentId } from '../types/ids.js';
 import { logForDebugging } from '../utils/debug.js';
 import { QueryGuard } from '../utils/QueryGuard.js';
@@ -196,7 +196,7 @@ import type { AgentColorName } from '../tools/AgentTool/agentColorManager.js';
 import { fileHistoryMakeSnapshot, type FileHistoryState, fileHistoryRewind, type FileHistorySnapshot, copyFileHistoryForResume, fileHistoryEnabled, fileHistoryHasAnyChanges } from '../utils/fileHistory.js';
 import { type AttributionState, incrementPromptCount } from '../utils/commitAttribution.js';
 import { recordAttributionSnapshot } from '../utils/sessionStorage.js';
-import { withCodeModeResumeActivation, computeStandaloneAgentContext, restoreAgentFromSession, restoreSessionStateFromLog, restoreWorktreeForResume, exitRestoredWorktree } from '../utils/sessionRestore.js';
+import { captureResumeWorkspace, withCodeModeResumeActivation, computeStandaloneAgentContext, restoreAgentFromSession, restoreSessionStateFromLog, restoreWorktreeForResume, exitRestoredWorktree } from '../utils/sessionRestore.js';
 import { notifySessionMetadataChanged } from '../utils/sessionState.js';
 import { isBgSession, updateSessionName, updateSessionActivity } from '../utils/concurrentSessions.js';
 import { isInProcessTeammateTask, type InProcessTeammateTaskState } from '../tasks/InProcessTeammateTask/types.js';
@@ -2055,21 +2055,31 @@ export function REPL({
     ...prev,
     fileHistory: fileHistoryState
   })));
+  const resumeInProgressRef = useRef(false);
   const resume = useCallback(async (sessionId: UUID, log: LogOption, entrypoint: ResumeEntrypoint) => {
+    if (resumeInProgressRef.current || queryGuard.activeContext) {
+      throw new Error('Wait for the current operation to finish before resuming.');
+    }
+    resumeInProgressRef.current = true;
+    // Slash commands usually own a dispatch reservation already. Hold an
+    // independent resume flag so cancellation cannot open a turn in transition.
+    const ownsReservation = queryGuard.reserve();
     const resumeStart = performance.now();
-    // Snapshot the current conversation identity before any resume work.
-    // switchSession and setMessages publish the resumed session in the middle
-    // of the fallible work below (worktree restore, dynamic compact-prompt
-    // imports), while withCodeModeResumeActivation rolls back only the
-    // conversation mode. The catch uses these snapshots to restore the prior
-    // session id and transcript, so session id, messages, and mode describe
-    // one conversation after any failed resume.
+    // Keep the outgoing session recoverable until the transition commits.
     const preResumeSessionId = getSessionId();
     const preResumeSessionProjectDir = getSessionProjectDir();
     const preResumeMessages = messagesRef.current;
     const preResumeMainThreadAgentDefinition = mainThreadAgentDefinitionRef.current;
-    const preResumeAgentState = store.getState().agent;
-    const preResumeStandaloneAgentContext = store.getState().standaloneAgentContext;
+    const {
+      agent: preResumeAgentState,
+      standaloneAgentContext: preResumeStandaloneAgentContext,
+      fileHistory: preResumeFileHistory,
+      attribution: preResumeAttribution,
+      todos: preResumeTodos
+    } = store.getState();
+    const preResumeAgentType = getMainThreadAgentType();
+    const preResumeModelOverride = getMainLoopModelOverride();
+    let restoreWorkspace: (() => void) | undefined;
     try {
       // Validate and activate the transcript's conversation mode around the
       // fallible resume work. The helper restores the prior mode override if
@@ -2135,6 +2145,24 @@ export function REPL({
 
         // Append hook messages to the conversation
         messages.push(...hookMessages);
+        // Prepare hydrated messages and optional compaction before changing
+        // session identity or working directories. Reconstruction is in memory.
+        const replacements = contentReplacementStateRef.current && entrypoint !== 'fork'
+          ? reconstructContentReplacementState(messages, log.contentReplacements ?? [])
+          : contentReplacementStateRef.current;
+        const hydratedMessages = replacements
+          ? applyToolResultReplacementsToMessages(messages, replacements.replacements)
+          : messages;
+        let compactPending: { tokenCount: number; model: string; messages: MessageType[] } | null = null;
+        if (feature('RESUME_COMPACT_PROMPT')) {
+          const { shouldPromptCompactOnResume } = await import('../services/compact/resumeCompactPrompt.js');
+          if (shouldPromptCompactOnResume(hydratedMessages, mainLoopModel, false)) {
+            const tokenCount = (await import('../utils/tokens.js')).tokenCountWithEstimation(hydratedMessages);
+            compactPending = { tokenCount, model: mainLoopModel, messages: hydratedMessages };
+          }
+        }
+        const { renameRecordingForSession } = await import('../utils/asciicast.js');
+
         // For forks, generate a new plan slug and copy the plan content so the
         // original and forked sessions don't clobber each other's plan files.
         // For regular resumes, reuse the original session's plan slug.
@@ -2142,12 +2170,6 @@ export function REPL({
           void copyPlanForFork(log, asSessionId(sessionId));
         } else {
           void copyPlanForResume(log, asSessionId(sessionId));
-        }
-
-        // Restore file history and attribution state from the resumed conversation
-        restoreSessionStateFromLog(log, setAppState);
-        if (log.fileHistorySnapshots) {
-          void copyFileHistoryForResume(log);
         }
 
         // Restore agent setting from the resumed conversation
@@ -2171,13 +2193,12 @@ export function REPL({
         void updateSessionName(log.agentName);
 
         // Restore read file state from the message history
-        restoreReadFileState(messages, log.projectPath ?? getOriginalCwd());
+        const resumedReadCwd = log.projectPath ?? getOriginalCwd();
 
         // Clear any active loading state (no queryId since we're not in a query)
         resetLoadingState();
         setAbortController(null);
         interruptionCorrectionTracker.handleSessionChange();
-        setConversationId(sessionId);
 
         // Get target session's costs BEFORE saving current session
         // (saveCurrentSessionCosts overwrites the config, so we need to read first)
@@ -2186,17 +2207,11 @@ export function REPL({
         // Save current session's costs before switching to avoid losing accumulated costs
         saveCurrentSessionCosts();
 
-        // Reset cost state for clean slate before restoring target session
-        resetCostState();
-
         // Switch session (id + project dir atomically). fullPath may point to
         // a different project (cross-worktree, /branch); null derives from
         // current originalCwd.
         switchSession(asSessionId(sessionId), log.fullPath ? dirname(log.fullPath) : null);
         // Rename asciicast recording to match the resumed session ID
-        const {
-          renameRecordingForSession
-        } = await import('../utils/asciicast.js');
         await renameRecordingForSession();
         await resetSessionFilePointer();
 
@@ -2224,6 +2239,7 @@ export function REPL({
         // in. Same fork skip as processResumedConversation for the adopt,
         // fork materializes its own file via recordTranscript on REPL mount.
         if (entrypoint !== 'fork') {
+          restoreWorkspace = captureResumeWorkspace();
           exitRestoredWorktree();
           restoreWorktreeForResume(log.worktreeSession);
           adoptResumedSessionFile();
@@ -2253,45 +2269,25 @@ export function REPL({
           saveMode(isCoordinatorMode() ? 'coordinator' : 'normal');
         }
 
+        restoreSessionStateFromLog(log, setAppState);
+        restoreReadFileState(messages, resumedReadCwd);
+        if (log.fileHistorySnapshots) {
+          void copyFileHistoryForResume(log);
+        }
+
         // Restore target session's costs from the data we read earlier
+        resetCostState();
         if (targetSessionCosts) {
           setCostStateForRestore(targetSessionCosts);
         }
 
-        // Reconstruct replacement state for the resumed session. Runs after
-        // setSessionId so any NEW replacements post-resume write to the
-        // resumed session's tool-results dir. Gated on ref.current: the
-        // initial mount already read the feature flag, so we don't re-read
-        // it here (mid-session flag flips stay unobservable in both
-        // directions).
-        //
-        // Skipped for in-session /branch: the existing ref is already correct
-        // (branch preserves tool_use_ids), so there's no need to reconstruct.
-        // createFork() does write content-replacement entries to the forked
-        // JSONL with the fork's sessionId, so `claude -r {forkId}` also works.
-        if (contentReplacementStateRef.current && entrypoint !== 'fork') {
-          contentReplacementStateRef.current = reconstructContentReplacementState(messages, log.contentReplacements ?? []);
-        }
-        const hydratedMessages = contentReplacementStateRef.current ? applyToolResultReplacementsToMessages(messages, contentReplacementStateRef.current.replacements) : messages;
-
-        // Reset messages to the provided initial messages
-        // Use a callback to ensure we're not dependent on stale state
+        // Publish the prepared conversation after the workspace switch.
+        contentReplacementStateRef.current = replacements;
         setMessages(() => hydratedMessages);
-
-        // Clear any active tool JSX
         setToolJSX(null);
-
-        // Clear input to ensure no residual state
         setInputValue('');
-
-        // Prompt to compact if the resumed session is large
-        if (feature('RESUME_COMPACT_PROMPT')) {
-          const { shouldPromptCompactOnResume } = await import('../services/compact/resumeCompactPrompt.js');
-          if (shouldPromptCompactOnResume(hydratedMessages, mainLoopModel, false)) {
-            const tokenCount = (await import('../utils/tokens.js')).tokenCountWithEstimation(hydratedMessages);
-            setResumeCompactPending({ tokenCount, model: mainLoopModel, messages: hydratedMessages });
-          }
-        }
+        setResumeCompactPending(compactPending);
+        setConversationId(sessionId);
 
         logEvent('tengu_session_resumed', {
           entrypoint: entrypoint as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
@@ -2306,7 +2302,14 @@ export function REPL({
       // published: without this the screen would hold the resumed session's
       // transcript while the mode (and any later direct-tool turns) belongs
       // to the prior conversation.
-      if (getSessionId() !== preResumeSessionId) {
+      try {
+        restoreWorkspace?.();
+      } catch (workspaceError) {
+        logError(workspaceError as Error);
+      }
+      setMainThreadAgentType(preResumeAgentType);
+      setMainLoopModelOverride(preResumeModelOverride);
+      if (getSessionId() !== preResumeSessionId || getSessionProjectDir() !== preResumeSessionProjectDir) {
         switchSession(preResumeSessionId, preResumeSessionProjectDir);
         // The forward flow reset the transcript file pointer and may have
         // adopted the target session's file before the failure. Reset again
@@ -2328,7 +2331,10 @@ export function REPL({
       setAppState(prev => ({
         ...prev,
         agent: preResumeAgentState,
-        standaloneAgentContext: preResumeStandaloneAgentContext
+        standaloneAgentContext: preResumeStandaloneAgentContext,
+        fileHistory: preResumeFileHistory,
+        attribution: preResumeAttribution,
+        todos: preResumeTodos
       }));
       // Restore unconditionally: React may not have rendered the forward
       // setMessages yet, so messagesRef can still hold the prior array while
@@ -2340,8 +2346,11 @@ export function REPL({
         success: false
       });
       throw error;
+    } finally {
+      resumeInProgressRef.current = false;
+      if (ownsReservation) queryGuard.cancelReservation();
     }
-  }, [resetLoadingState, resetAutoCompactTracking, setAppState]);
+  }, [resetLoadingState, resetAutoCompactTracking, setAppState, queryGuard]);
 
   // Lazy init: useRef(createX()) would call createX on every render and
   // discard the result. LRUCache construction inside FileStateCache is
@@ -2521,6 +2530,7 @@ export function REPL({
     cancelSource: CancelRequestSource | 'programmatic' = 'programmatic',
     causalEventId?: string,
   ) {
+    if (resumeInProgressRef.current) return;
     if (focusedInputDialog === 'elicitation') {
       // Elicitation dialog handles its own Escape, and closing it shouldn't affect any loading state.
       return;
@@ -3520,7 +3530,7 @@ export function REPL({
     // Returns null if already running — no separate check-then-set.
     const lifecycleTracker = queryLifecycleTrackerRef.current;
     const querySource = getQuerySourceForREPL();
-    if (backgroundHandoffPreparing) {
+    if (backgroundHandoffPreparing || resumeInProgressRef.current) {
       logEvent('tengu_concurrent_onquery_detected', {});
       newMessages.filter((m): m is UserMessage => m.type === 'user' && !m.isMeta).map(_ => getContentText(_.message.content)).filter(_ => _ !== null).forEach((msg, i) => {
         enqueue(buildConcurrentRequeuedPrompt(msg, isInterruptionCorrectionEligible));
@@ -3968,6 +3978,7 @@ export function REPL({
     allowInterruptionCorrection?: boolean;
     inputModeOverride?: PromptInputMode;
   }) => {
+    if (resumeInProgressRef.current) return;
     const effectiveInputMode = options?.inputModeOverride ?? inputMode;
     // Re-pin scroll to bottom on submit so the user always sees the new
     // exchange (matches OpenCode's auto-scroll behavior).

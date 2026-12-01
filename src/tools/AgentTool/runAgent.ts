@@ -2,8 +2,12 @@ import { feature } from 'bun:bundle'
 import type { UUID } from 'crypto'
 import { randomUUID } from 'crypto'
 import uniqBy from 'lodash-es/uniqBy.js'
+import { isEnvTruthy } from '../../utils/envUtils.js'
 import { logForDebugging } from 'src/utils/debug.js'
 import { getProjectRoot } from '../../bootstrap/state.js'
+import { REPL_TOOL_NAME } from '../REPLTool/constants.js'
+import { getReplPrimitiveTools } from '../REPLTool/primitiveTools.js'
+import { getDefaultReplPrimitiveNames, resolveReplPrimitiveNames } from '../REPLTool/toolWrappers.js'
 import { getCommand, getSkillToolCommands, hasCommand } from '../../commands.js'
 import {
   DEFAULT_AGENT_PROMPT,
@@ -787,6 +791,17 @@ export async function* runAgent({
     permissionSessionId: toolUseContext.options.permissionSessionId,
     appendSystemPrompt: toolUseContext.options.appendSystemPrompt,
     tools: allTools,
+    ...(allTools.some(tool => tool.name === REPL_TOOL_NAME) && {
+      replPrimitiveToolNames: useExactTools
+        ? toolUseContext.options.replPrimitiveToolNames ??
+          getDefaultReplPrimitiveNames(allTools, toolUseContext.options.agentDefinitions.activeAgents)
+        : resolveReplPrimitiveNames({
+            primitiveTools: getReplPrimitiveTools(),
+            sessionTools: allTools,
+            simpleMode: isEnvTruthy(process.env.CLAUDE_CODE_SIMPLE),
+            mainThreadAgent: agentDefinition,
+          }),
+    }),
     commands: [],
     debug: toolUseContext.options.debug,
     verbose: toolUseContext.options.verbose,

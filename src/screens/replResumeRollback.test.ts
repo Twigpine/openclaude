@@ -2,8 +2,7 @@
  * Regression tests for resume transactional consistency in REPL.tsx.
  *
  * CodeRabbit finding on PR #2573: in the resume flow, switchSession and
- * setMessages publish the resumed session before later fallible work (worktree
- * restore, dynamic compact-prompt import). withCodeModeResumeActivation rolls
+ * session-specific state can be published before a later step throws. withCodeModeResumeActivation rolls
  * back only the conversation mode on failure, so a failure after publication
  * left the target session id and transcript installed under the prior mode.
  * Session id, messages, and mode must describe one conversation after any
@@ -31,7 +30,7 @@ const source = readFileSync(join(import.meta.dirname, 'REPL.tsx'), 'utf8')
 function getResumeBody(): string {
   const start = source.indexOf('const resume = useCallback(async (sessionId: UUID')
   expect(start).toBeGreaterThan(-1)
-  const end = source.indexOf('}, [resetLoadingState, resetAutoCompactTracking, setAppState])', start)
+  const end = source.indexOf('}, [resetLoadingState, resetAutoCompactTracking, setAppState, queryGuard])', start)
   expect(end).toBeGreaterThan(start)
   return source.slice(start, end)
 }
@@ -121,6 +120,17 @@ describe('REPL resume rollback wiring', () => {
     expect(rollbackIndex).toBeGreaterThan(-1)
     expect(throwIndex).toBeGreaterThan(-1)
     expect(rollbackIndex).toBeLessThan(throwIndex)
+  })
+
+  test('prepares compaction before entering the workspace and restores reported state before releasing resume', () => {
+    const body = getResumeBody()
+    expect(body.indexOf("await import('../services/compact/resumeCompactPrompt.js')")).toBeLessThan(body.indexOf('exitRestoredWorktree()'))
+    expect(body.indexOf('resumeInProgressRef.current = true')).toBeLessThan(body.indexOf('await withCodeModeResumeActivation'))
+    const catchBody = getResumeCatchBody()
+    expect(catchBody).toContain('restoreWorkspace?.()')
+    expect(catchBody).toContain('setMainLoopModelOverride(preResumeModelOverride)')
+    expect(catchBody).toContain('fileHistory: preResumeFileHistory')
+    expect(catchBody.indexOf('setMessages(() => preResumeMessages)')).toBeLessThan(catchBody.indexOf('resumeInProgressRef.current = false'))
   })
 
   test('keeps the mode rollback inside withCodeModeResumeActivation', () => {

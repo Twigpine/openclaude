@@ -1,6 +1,4 @@
 import type { Tool, ToolPermissionContext, Tools } from "../../Tool.js"
-import { getMainThreadAgentType } from "../../bootstrap/state.js"
-import { isEnvTruthy } from "../../utils/envUtils.js"
 import { filterDeniedAgents } from "../../utils/permissions/permissions.js"
 import { zodToJsonSchema } from "../../utils/zodToJsonSchema.js"
 import { AGENT_TOOL_NAME } from "../AgentTool/constants.js"
@@ -15,7 +13,7 @@ import { getReplErgonomicAlias } from "./constants.js"
 import { isLegalGuestIdentifier } from "./guestIdentifiers.js"
 import { DEFAULT_REPL_RESOURCE_CAPS } from "./innerToolRunner.js"
 import { getReplPrimitiveTools } from "./primitiveTools.js"
-import { buildReplToolInventory, REPL_EXCLUDED_TOOLS, resolveReplPrimitiveNames } from "./toolWrappers.js"
+import { buildReplToolInventory, REPL_EXCLUDED_TOOLS, getDefaultReplPrimitiveNames } from "./toolWrappers.js"
 
 const NEWLINE = String.fromCharCode(10)
 const INPUT_CONTRACT_BUDGET_CHARS = 14_000
@@ -96,8 +94,8 @@ function compactEnum(values: unknown, profile: SchemaProfile): { values?: unknow
 function compactJsonSchema(
   input: unknown,
   profile: SchemaProfile,
-  depth = 0,
-  state: { nodes: number } = { nodes: 0 },
+  depth: number,
+  state: { nodes: number; references: Array<{ node: JsonObject; ref: string }> },
 ): unknown {
   if (typeof input === "boolean") return input
   if (!isRecord(input)) return { type: "unknown" }
@@ -121,7 +119,10 @@ function compactJsonSchema(
     if (["string", "number", "boolean"].includes(typeof value)) out[key] = value
   }
 
-  if (typeof input.$ref === "string") out.$ref = input.$ref
+  if (typeof input.$ref === "string") {
+    out.$ref = input.$ref
+    state.references.push({ node: out, ref: input.$ref })
+  }
 
   if (depth > profile.maxDepth) {
     out.truncated = true
@@ -199,6 +200,31 @@ function compactJsonSchema(
 
   return out
 }
+// Compression may drop definitions, tuple items, or whole optional properties.
+// Only advertise a local reference if its target survived compression.
+function hasLocalSchemaReference(root: unknown, ref: string): boolean {
+  if (ref === "#") return true
+  if (!ref.startsWith("#/")) return false
+  let pointer: string
+  try {
+    pointer = decodeURIComponent(ref.slice(2))
+  } catch {
+    return false
+  }
+  let target = root
+  for (const segment of pointer.split("/")) {
+    const key = segment.replaceAll("~1", "/").replaceAll("~0", "~")
+    if (isRecord(target) && Object.hasOwn(target, key)) {
+      target = target[key]
+    } else if (Array.isArray(target) && /^(0|[1-9][0-9]*)$/.test(key)) {
+      target = target[Number(key)]
+    } else {
+      return false
+    }
+  }
+  return isRecord(target) || typeof target === "boolean"
+}
+
 type ContractToolEntry = {
   name: string
   alias?: string
@@ -279,7 +305,15 @@ function renderContractObject(input: {
     } else if (!entry.primitive && input.primitiveOnlySchemas) {
       budgetOmittedInputSchemas += 1
     } else {
-      inputSchemas[entry.name] = compactJsonSchema(entry.schema.value, input.profile)
+      const references: Array<{ node: JsonObject; ref: string }> = []
+      const compacted = compactJsonSchema(entry.schema.value, input.profile, 0, { nodes: 0, references })
+      for (const { node, ref } of references) {
+        if (!hasLocalSchemaReference(compacted, ref)) {
+          delete node.$ref
+          node.refOmitted = true
+        }
+      }
+      inputSchemas[entry.name] = compacted
     }
   }
 
@@ -437,12 +471,7 @@ export async function getReplToolPrompt(options: ReplToolPromptOptions): Promise
   const primitiveTools = getReplPrimitiveTools()
   const primitiveNames = primitiveTools.map(tool => tool.name)
   const allowedPrimitiveNames = options.replPrimitiveToolNames ??
-    resolveReplPrimitiveNames({
-      primitiveTools,
-      sessionTools: options.tools,
-      simpleMode: isEnvTruthy(process.env.CLAUDE_CODE_SIMPLE),
-      mainThreadAgent: options.agents.find(agent => agent.agentType === getMainThreadAgentType()),
-    })
+    getDefaultReplPrimitiveNames(options.tools, options.agents)
   const inventory = buildReplToolInventory({
     sessionTools: options.tools,
     permissionContext,

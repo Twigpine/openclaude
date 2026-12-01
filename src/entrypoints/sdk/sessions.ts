@@ -108,8 +108,7 @@ async function scanPreBoundaryCodeMode(
     let lineStart = 0
     let newline = buf.indexOf(NEWLINE)
     while (newline !== -1) {
-      const markerIndex = buf.indexOf(CODE_MODE_MARKER, lineStart)
-      if (markerIndex !== -1 && markerIndex < newline) {
+      if (buf.subarray(lineStart, newline).includes(CODE_MODE_MARKER)) {
         const parsed = parseCodeModeLine(
           buf.toString('utf8', lineStart, newline),
           sessionId,
@@ -153,6 +152,10 @@ export async function enforceSdkCodeModeTranscriptCompatibility(input: {
     )
   }
 
+  rejectSdkCodeModeTranscript(codeMode)
+}
+
+function rejectSdkCodeModeTranscript(codeMode: boolean | undefined): void {
   if (codeMode === true) {
     throw new CodeModeTranscriptCompatibilityError()
   }
@@ -505,6 +508,22 @@ export async function forkSession(
   sessionId: string,
   options?: ForkSessionOptions,
 ): Promise<ForkSessionResult> {
+  return forkSessionImpl(sessionId, options, false)
+}
+
+/** Fork for immediate SDK execution, validating the source before publishing the fork. */
+export async function forkSessionForQuery(
+  sessionId: string,
+  options: ForkSessionOptions,
+): Promise<ForkSessionResult> {
+  return forkSessionImpl(sessionId, options, true)
+}
+
+async function forkSessionImpl(
+  sessionId: string,
+  options: ForkSessionOptions | undefined,
+  requireDirectTools: boolean,
+): Promise<ForkSessionResult> {
   assertValidSessionId(sessionId)
   const resolved = await resolveSessionFilePath(sessionId, options?.dir)
   if (!resolved) {
@@ -516,6 +535,9 @@ export async function forkSession(
   if (entries.length === 0) {
     throw new Error(`Session is empty: ${sessionId}`)
   }
+
+  const codeMode = codeModeFromEntries(entries, sessionId)
+  if (requireDirectTools) rejectSdkCodeModeTranscript(codeMode)
 
   // Generate new session ID and UUID remapping
   const forkSessionId = randomUUID()
@@ -533,7 +555,7 @@ export async function forkSession(
   const metadataEntries: JsonlEntry[] = []
   let hitUpTo = false
   for (const entry of entries) {
-    if (entry.isSidechain) continue
+    if (entry.isSidechain || entry.type === 'code-mode') continue
 
     if (!entry.uuid) {
       // Metadata entries without uuid (custom-title, tag, etc.)
@@ -571,6 +593,10 @@ export async function forkSession(
 
   // Build forked entries — metadata first, then conversational
   const lines: string[] = []
+  // Code Mode describes the source session as a whole, including truncated forks.
+  if (codeMode !== undefined) {
+    lines.push(JSON.stringify({ type: 'code-mode', sessionId: forkSessionId, codeMode }))
+  }
 
   // Metadata entries: copy with new sessionId, no UUID remapping
   for (const entry of metadataEntries) {

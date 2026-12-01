@@ -552,6 +552,7 @@ Primitive tools are exposed under their exact names, such as `Read`, `Edit`, `Ba
 A typical orchestration can search, edit, and test in one model turn:
 
 ```js
+await Read({ file_path: 'src/example.ts' })
 await Edit({
   file_path: 'src/example.ts',
   old_string: 'const enabled = false',

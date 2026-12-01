@@ -10,7 +10,7 @@ import { ReplInnerToolRunner } from './innerToolRunner.js'
 import { getReplToolDescription, getReplToolPrompt } from './prompt.js'
 import { executeQuickJSScript, PromptWaitTracker } from './quickjsRuntime.js'
 import { serializeBridgeError } from './serialization.js'
-import { buildReplToolInventory } from './toolWrappers.js'
+import { buildReplToolInventory, getDefaultReplPrimitiveNames } from './toolWrappers.js'
 import { isResultTruncated, renderToolResultMessage, renderToolUseMessage, renderToolUseProgressMessage } from './UI.js'
 
 const REPL_TIMEOUT_MS = 10 * 60 * 1000
@@ -142,7 +142,11 @@ export const REPLTool = buildTool({
     const inventory = buildReplToolInventory({
       sessionTools: context.options.tools,
       permissionContext,
-      allowedPrimitiveNames: context.options.replPrimitiveToolNames,
+      allowedPrimitiveNames: context.options.replPrimitiveToolNames ??
+        getDefaultReplPrimitiveNames(
+          context.options.tools,
+          context.options.agentDefinitions.activeAgents,
+        ),
     })
     const scriptController = new AbortController()
     const abortFromOuter = () => scriptController.abort(context.abortController.signal.reason)

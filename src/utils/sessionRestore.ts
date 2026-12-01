@@ -2,8 +2,12 @@ import { feature } from 'bun:bundle'
 import type { UUID } from 'crypto'
 import { dirname } from 'path'
 import {
+  getCwdState,
   getMainLoopModelOverride,
+  getOriginalCwd,
+  getProjectRoot,
   getSessionId,
+  setCwdState,
   setMainLoopModelOverride,
   setMainThreadAgentType,
   setOriginalCwd,
@@ -344,6 +348,32 @@ export function createForkSessionInfoMessage(
   )
 }
 
+function clearWorktreeResumeCaches(): void {
+  clearMemoryFileCaches()
+  clearSystemPromptSections()
+  getPlansDirectory.cache.clear?.()
+}
+
+/** Snapshot the actual workspace as well as the logical roots used by tools. */
+export function captureResumeWorkspace(): () => void {
+  const processCwd = process.cwd()
+  const cwd = getCwdState()
+  const originalCwd = getOriginalCwd()
+  const projectRoot = getProjectRoot()
+  const worktree = getCurrentWorktreeSession()
+
+  return () => {
+    process.chdir(processCwd)
+    const rootChanged = getProjectRoot() !== projectRoot
+    setCwdState(cwd)
+    setOriginalCwd(originalCwd)
+    setProjectRoot(projectRoot)
+    restoreWorktreeSession(worktree)
+    if (rootChanged) hooksConfigSnapshot.updateHooksConfigSnapshot()
+    clearWorktreeResumeCaches()
+  }
+}
+
 /**
  * Restore the worktree working directory on resume. The transcript records
  * the last worktree enter/exit; if the session crashed while inside a
@@ -396,9 +426,7 @@ export function restoreWorktreeForResume(
   // The /resume slash command calls this mid-session after caches have been
   // populated against the old cwd. Cheap no-ops for the CLI-flag path
   // (caches aren't populated yet there).
-  clearMemoryFileCaches()
-  clearSystemPromptSections()
-  getPlansDirectory.cache.clear?.()
+  clearWorktreeResumeCaches()
 }
 
 /**
@@ -420,9 +448,7 @@ export function exitRestoredWorktree(): void {
   restoreWorktreeSession(null)
   // Worktree state changed, so cached prompt sections that reference it are
   // stale whether or not chdir succeeds below.
-  clearMemoryFileCaches()
-  clearSystemPromptSections()
-  getPlansDirectory.cache.clear?.()
+  clearWorktreeResumeCaches()
 
   try {
     process.chdir(current.originalCwd)
