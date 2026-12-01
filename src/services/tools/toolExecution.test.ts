@@ -209,8 +209,10 @@ test('PostToolUse updatedToolOutput replaces non-MCP output before commit', asyn
 function postToolOutputHookSession(
   toolName: string,
   hookSpecificOutput: Record<string, unknown>,
+  continueExecution = true,
 ) {
   const hookOutputJson = JSON.stringify({
+    ...(!continueExecution && { continue: false, stopReason: 'Stopped after replacing tool output' }),
     hookSpecificOutput: {
       hookEventName: 'PostToolUse',
       ...hookSpecificOutput,
@@ -295,7 +297,7 @@ test('PostToolUse updatedToolOutput applies a schema-valid replacement', async (
 })
 
 test.each(['updatedToolOutput', 'updatedMCPToolOutput'])(
-  'PostToolUse %s preserves MCP image content in the mapped result',
+  'PostToolUse %s preserves MCP image content when stopping continuation',
   async hookField => {
     const tool = { ...MCPTool, name: 'mcp__fixture__image' }
     const replacement = [
@@ -312,7 +314,7 @@ test.each(['updatedToolOutput', 'updatedMCPToolOutput'])(
       [tool],
       new CountingQueryLifecycleTracker(),
       new AbortController(),
-      postToolOutputHookSession(tool.name, { [hookField]: replacement }),
+      postToolOutputHookSession(tool.name, { [hookField]: replacement }, false),
     )
 
     const updates = await collectRunToolUse(tool, {}, context)
@@ -1177,7 +1179,7 @@ describe('REPL foreground validation session activity balance', () => {
 })
 
 describe('REPL PostToolUse provenance redaction', () => {
-  test('redacts the entire inner tool result payload and keeps the content block type', async () => {
+  test.each([true, false])('redacts inner results and preserves block types when continue is %s', async continueExecution => {
     const innerMessage = {
       type: 'user',
       isVirtual: true,
@@ -1204,7 +1206,7 @@ describe('REPL PostToolUse provenance redaction', () => {
       [tool],
       new CountingQueryLifecycleTracker(),
       new AbortController(),
-      postToolOutputHookSession(tool.name, { updatedToolOutput: 'redacted-repl-output' }),
+      postToolOutputHookSession(tool.name, { updatedToolOutput: 'redacted-repl-output' }, continueExecution),
     )
 
     const updates = await collectRunToolUse(tool, { value: 'x' }, context)
@@ -1226,11 +1228,17 @@ describe('REPL PostToolUse provenance redaction', () => {
     expect(JSON.stringify(redacted)).not.toContain('13371337')
     expect(JSON.stringify(redacted)).not.toContain('inner-secret-note')
     expect(JSON.stringify(redacted)).not.toContain('inner-secret-text')
+    expect(JSON.stringify(updates)).not.toContain('repl-inner-output')
+    expect(updates.some(({ message }) =>
+      message.type === 'attachment' &&
+      message.attachment.type === 'hook_stopped_continuation' &&
+      message.attachment.message === 'Stopped after replacing tool output',
+    )).toBe(!continueExecution)
   })
 })
 
 describe('tool result artifact persistence around PostToolUse hooks', () => {
-  test('hook replacement does not leave the pre-hook payload in the artifact store', async () => {
+  test.each([true, false])('keeps pre-hook output out of the artifact store when continue is %s', async continueExecution => {
     const toolUseId = 'toolu_persist_hook_replace'
     const artifactPath = getToolResultPath(toolUseId, false)
     await rm(artifactPath, { force: true })
@@ -1245,7 +1253,7 @@ describe('tool result artifact persistence around PostToolUse hooks', () => {
       [tool],
       new CountingQueryLifecycleTracker(),
       new AbortController(),
-      postToolOutputHookSession(tool.name, { updatedToolOutput: 'redacted-final-output' }),
+      postToolOutputHookSession(tool.name, { updatedToolOutput: 'redacted-final-output' }, continueExecution),
     )
 
     try {
