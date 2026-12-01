@@ -235,6 +235,13 @@ function isMcpSessionLoss(error: Error, config: ConnectedMCPServer['config']): b
     ('code' in error && error.code === -32000 && error.message.includes('Connection closed'))
 }
 
+function isMcpUnauthorizedError(error: Error): boolean {
+  return (
+    error instanceof UnauthorizedError ||
+    ('code' in error && error.code === 401)
+  )
+}
+
 /**
  * Default timeout for MCP tool calls (5 minutes — reasonable for most tools).
  * Use MCP_TOOL_TIMEOUT env var to override per-server.
@@ -2994,10 +3001,10 @@ export function mcpToolInputToAutoClassifierInput(
     : toolName
 }
 
-// Discovery normally returns an empty inventory on failure. Retain a session
-// loss by client generation so foreground tool calls can recover without
+// Discovery normally returns an empty inventory on failure. Retain auth and
+// session errors by client generation so foreground calls can recover without
 // dispatching a plain call whose task contract is still unknown.
-const toolsDiscoverySessionLoss = new WeakMap<Client, Error>()
+const toolsDiscoveryRecoverableErrors = new WeakMap<Client, Error>()
 
 export const fetchToolsForClient = memoizeWithLRU(
   async (
@@ -3005,7 +3012,7 @@ export const fetchToolsForClient = memoizeWithLRU(
     options?: { signal?: AbortSignal },
   ): Promise<Tool[]> => {
     if (client.type !== 'connected') return []
-    toolsDiscoverySessionLoss.delete(client.client)
+    toolsDiscoveryRecoverableErrors.delete(client.client)
 
     try {
       if (!client.capabilities?.tools) {
@@ -3440,8 +3447,11 @@ export const fetchToolsForClient = memoizeWithLRU(
         return []
       }
       logMCPError(client.name, `Failed to fetch tools: ${errorMessage(error)}`)
-      if (error instanceof Error && isMcpSessionLoss(error, client.config)) {
-        toolsDiscoverySessionLoss.set(client.client, error)
+      if (
+        error instanceof Error &&
+        (isMcpUnauthorizedError(error) || isMcpSessionLoss(error, client.config))
+      ) {
+        toolsDiscoveryRecoverableErrors.set(client.client, error)
       }
       // Discovery did not record support for this connection. Support is
       // keyed by the connection's SDK client, so this only ever clears this
@@ -4808,7 +4818,7 @@ async function callMCPTool({
       if ((canTrackServerTask || requireForeground) && isMcpToolTaskSupportUnknown(connection, { requireForeground })) {
         fetchToolsForClient.cache.delete(getDiscoveryCacheKey(connection))
         if (requireForeground) {
-          throw toolsDiscoverySessionLoss.get(client) ??
+          throw toolsDiscoveryRecoverableErrors.get(client) ??
             new Error(`Unable to confirm foreground support for MCP tool "${tool}"`)
         }
       }
@@ -4957,8 +4967,7 @@ async function callMCPTool({
     // Check for 401 errors indicating expired/invalid OAuth tokens
     // The MCP SDK's StreamableHTTPError has a `code` property with the HTTP status
     if (e instanceof Error) {
-      const errorCode = 'code' in e ? (e.code as number | undefined) : undefined
-      if (errorCode === 401 || e instanceof UnauthorizedError) {
+      if (isMcpUnauthorizedError(e)) {
         logMCPDebug(
           name,
           `Tool call returned 401 Unauthorized - token may have expired`,
