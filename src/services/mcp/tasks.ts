@@ -338,6 +338,16 @@ async function pollMcpServerTask(
 
     delay = pollDelayWithinTtl(clampPollInterval(status.pollInterval), status)
     const replyAtMs = parseTimeMs(status.lastUpdatedAt)
+    // Mirror the notification guard: an undated input_required reply cannot be
+    // ordered against an observation already applied, so keep polling instead
+    // of failing a task that has since progressed.
+    if (
+      status.status === 'input_required' &&
+      replyAtMs === undefined &&
+      entry.observationSeq > 0
+    ) {
+      continue
+    }
     const strictlyNewer =
       replyAtMs !== undefined && replyAtMs > entry.lastUpdatedAtMs
     // A push during the request only makes an equal/older reply ambiguous;

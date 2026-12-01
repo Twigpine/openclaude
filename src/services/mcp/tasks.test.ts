@@ -1675,6 +1675,81 @@ test('a late input_required push without lastUpdatedAt does not fail a resumed t
   _resetMcpServerTasksForTest()
 })
 
+test('a stale timestamp-less input_required poll reply does not fail a resumed task', async () => {
+  _resetMcpServerTasksForTest()
+  _resetTaskOutputDirForTest()
+  clearCommandQueue()
+  const state = makeState()
+  const { client, calls } = makeClient({
+    getTask: async id =>
+      makeMcpTask({
+        taskId: id,
+        status: 'input_required',
+        statusMessage: 'Old input request',
+        lastUpdatedAt: undefined,
+      }),
+  })
+  const taskId = trackMcpServerTask({
+    connection: makeConnection(client, { capabilities: TASK_CAPS }),
+    task: makeMcpTask({ pollInterval: 1000 }),
+    toolName: 't',
+    description: 'srv: t',
+    setAppState: state.set,
+  })
+
+  // A newer timestamped observation lands before the undated poll reply.
+  handleMcpTaskStatusNotification('srv', {
+    ...makeMcpTask({
+      status: 'working',
+      statusMessage: 'Resumed',
+      lastUpdatedAt: '2026-01-01T00:00:03Z',
+    }),
+  }, client)
+  await waitFor(() => calls.getTask.length > 0, 2500)
+  await new Promise(resolve => setTimeout(resolve, 100))
+
+  const task = taskFrom(state, taskId)
+  assert.equal(task.status, 'running')
+  assert.equal(task.statusMessage, 'Resumed')
+  assert.deepEqual(calls.getTaskResult, [])
+  assert.equal(getCommandQueue().filter(c => c.mode === 'task-notification').length, 0)
+  clearCommandQueue()
+  _resetMcpServerTasksForTest()
+})
+
+test('a timestamp-less input_required poll reply still fails an unobserved task', async () => {
+  _resetMcpServerTasksForTest()
+  _resetTaskOutputDirForTest()
+  clearCommandQueue()
+  const state = makeState()
+  const { client, calls } = makeClient({
+    getTask: async id =>
+      makeMcpTask({
+        taskId: id,
+        status: 'input_required',
+        statusMessage: 'Need approval',
+        lastUpdatedAt: undefined,
+      }),
+  })
+  const taskId = trackMcpServerTask({
+    connection: makeConnection(client, { capabilities: TASK_CAPS }),
+    task: makeMcpTask({ pollInterval: 1000 }),
+    toolName: 't',
+    description: 'srv: t',
+    setAppState: state.set,
+  })
+
+  await waitFor(() => taskFrom(state, taskId).status !== 'running', 5000)
+
+  const task = taskFrom(state, taskId)
+  assert.equal(task.status, 'failed')
+  assert.match(task.statusMessage ?? '', /Need approval/)
+  assert.deepEqual(calls.getTaskResult, [])
+  assert.ok(calls.getTask.length >= 1)
+  clearCommandQueue()
+  _resetMcpServerTasksForTest()
+})
+
 test('a timestamp-less input_required push still fails an unobserved task', async () => {
   _resetMcpServerTasksForTest()
   _resetTaskOutputDirForTest()
