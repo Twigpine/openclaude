@@ -4,7 +4,7 @@ import { getGlobalConfig } from './config.js'
 import { reapplyRememberedEnvFileValues } from './envFile.js'
 import { isEnvTruthy } from './envUtils.js'
 import {
-  CODE_MODE_ENV_VAR,
+  isCodeModeEnvKey,
   isProviderManagedEnvVar,
   SAFE_ENV_VARS,
 } from './managedEnvConstants.js'
@@ -104,10 +104,6 @@ function filterSettingsEnv(
  * just this key from user -> flag -> policy order. Project and local values are
  * ignored in both directions: they can neither enable nor disable the mode.
  */
-function isCodeModeEnvKey(key: string): boolean {
-  return key.toUpperCase() === CODE_MODE_ENV_VAR
-}
-
 function withoutProjectScopedCodeModeEnv(
   env: Record<string, string> | undefined,
 ): Record<string, string> {

@@ -67,13 +67,21 @@ describe('formatReplPermissionPreview', () => {
     expect(preview.fullText).toBe(preview.text)
   })
 
-  test('strips terminal control sequences and unsafe control characters', () => {
-    const preview = formatReplPermissionPreview('\u001b[31mred\u001b[0m\u0007 plain')
+  test('replaces terminal controls without dropping printable characters', () => {
+    const code = '\u001b[31mred\u001b[0m\u0007 plain\u0085'
+    const preview = formatReplPermissionPreview(code)
 
-    expect(preview.text).toContain('red')
-    expect(preview.text).toContain(' plain')
-    expect(preview.text).not.toContain('\u001b')
-    expect(preview.text).not.toContain('\u0007')
+    expect(preview.text).toBe('�[31mred�[0m� plain�')
+    expect(preview.fullText).toBe(preview.text)
+    expect(preview.characterCount).toBe(code.length)
+  })
+
+  test('renders all source line endings as visible newlines', () => {
+    const preview = formatReplPermissionPreview('\tfirst\rsecond\r\nthird\nfourth')
+
+    expect(preview.text).toBe('\tfirst\nsecond\nthird\nfourth')
+    expect(preview.fullText).toBe(preview.text)
+    expect(preview.lineCount).toBe(4)
   })
 
   test('fullText preserves the sanitized script including control character replacement', () => {

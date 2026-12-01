@@ -32,12 +32,17 @@ afterEach(() => {
   }
 })
 
-function resolveCli(originalProcessEnv: Record<string, string | undefined> = {}, userSettingsEnv: Record<string, string | undefined> = {}): boolean {
+function resolveCli(
+  originalProcessEnv: Record<string, string | undefined> = {},
+  userSettingsEnv: Record<string, string | undefined> = {},
+  platform?: NodeJS.Platform,
+): boolean {
   return resolveCodeModeEnablement({
     originalProcessEnv,
     userSettingsEnv,
     isInteractive: true,
     entrypoint: 'cli',
+    platform,
   })
 }
 
@@ -60,6 +65,23 @@ describe('Code Mode source-aware enablement', () => {
 
   test('trusted user settings env truthy activates the interactive CLI', () => {
     expect(resolveCli({}, { [CODE_MODE_ENV_VAR]: '1' })).toBe(true)
+  })
+
+  test('Windows user settings match the Code Mode key case-insensitively', () => {
+    const lowercaseKey = CODE_MODE_ENV_VAR.toLowerCase()
+
+    expect(resolveCli({}, { [lowercaseKey]: '1' }, 'win32')).toBe(true)
+    expect(resolveCli(
+      { [CODE_MODE_ENV_VAR]: '1' },
+      { [CODE_MODE_ENV_VAR]: '1', [lowercaseKey]: '0' },
+      'win32',
+    )).toBe(false)
+    expect(resolveCli(
+      {},
+      { [lowercaseKey]: '0', [CODE_MODE_ENV_VAR]: '1' },
+      'win32',
+    )).toBe(true)
+    expect(resolveCli({}, { [lowercaseKey]: '1' }, 'linux')).toBe(false)
   })
 
   test('explicit falsy in either accepted source wins over truthy elsewhere', () => {

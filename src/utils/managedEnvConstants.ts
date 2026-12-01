@@ -1,5 +1,9 @@
 export const CODE_MODE_ENV_VAR = 'CLAUDE_CODE_EXPERIMENTAL_CODE_MODE'
 
+export function isCodeModeEnvKey(key: string): boolean {
+  return key.toUpperCase() === CODE_MODE_ENV_VAR
+}
+
 /**
  * Snapshot of the process environment before any settings-sourced env is
  * applied. managedEnv.ts imports this module before every settings merge, so
