@@ -182,7 +182,7 @@ function omitAttachmentObjectEntries(
   depth: number,
   isAttachment: boolean,
 ): Record<string, unknown> {
-  const out: Record<string, unknown> = {}
+  const out: Record<string, unknown> = Object.create(null)
   let hasOmittedProperties = false
   let copiedProperties = 0
   for (const key in input) {
@@ -220,7 +220,7 @@ function omitAttachmentFilePayloads(
   if (state.seen.has(file)) return '[Circular]'
   if (depth >= OMIT_ATTACHMENT_MAX_DEPTH) return '[MaxDepth]'
   state.seen.add(file)
-  const out: Record<string, unknown> = {}
+  const out: Record<string, unknown> = Object.create(null)
   let hasOmittedProperties = false
   let copiedProperties = 0
   for (const key in file) {
@@ -334,7 +334,7 @@ function capProvenanceValue(
     }
     return items
   }
-  const out: Record<string, unknown> = {}
+  const out: Record<string, unknown> = Object.create(null)
   let hasOmittedProperties = false
   let copiedProperties = 0
   for (const key in value as Record<string, unknown>) {
@@ -643,7 +643,7 @@ export class ReplInnerToolRunner {
         await this.reconcileFinalInputClassification(tool, originalInput, finalInput, laneState)
       }
       if (decision.behavior === 'ask' && !decision.rejectFeedback) {
-        const error = new Error(`Permission for ${tool.name} was denied without feedback; terminating REPL script`)
+        const error = new Error(`Permission for ${tool.name} was denied without text feedback; terminating REPL script`)
         this.terminalError ??= error
         queueMicrotask(() => this.options.onTerminalFailure?.(error))
       }
@@ -959,6 +959,7 @@ export class ReplInnerToolRunner {
         ) => {
           validateForegroundOnlyInput(target, finalInput)
           await runner.reconcileFinalInputClassification(target, input, finalInput, laneState)
+          runner.mutationByUseId.set(toolUse.id, runner.isMutationToolUse(target.name, finalInput))
           return originalCall(
             finalInput as never,
             context,

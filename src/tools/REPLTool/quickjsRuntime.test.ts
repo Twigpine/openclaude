@@ -29,6 +29,25 @@ describe('executeQuickJSScript', () => {
     expect(object.result).toEqual({ ok: true, items: [1, 2] })
   }, TEST_TIMEOUT)
 
+  test('preserves shared siblings and marks only ancestor cycles', async () => {
+    const result = await executeQuickJSScript({
+      code: 'const child = { value: 7 }; child.self = child; return { first: child, second: child }',
+    })
+    const child = { value: 7, self: '[Circular]' }
+    expect(result.status).toBe('completed')
+    expect(result.result).toEqual({ first: child, second: child })
+  }, TEST_TIMEOUT)
+
+  test('round-trips an own data field named __proto__ from a host result', async () => {
+    const data = Object.fromEntries([['__proto__', 'fixture value']])
+    const result = await executeQuickJSScript({
+      code: 'return await readFixture()',
+      hostFunctions: { readFixture: () => data },
+    })
+    expect(result.status).toBe('completed')
+    expect(Object.getOwnPropertyDescriptor(result.result, '__proto__')?.value).toBe('fixture value')
+  }, TEST_TIMEOUT)
+
   test('bounds large object keys in completion results', async () => {
     const result = await executeQuickJSScript({
       code: "const key = 'k'.repeat(20000); const value = {}; value[key] = 'result'; return value",
@@ -428,6 +447,16 @@ describe('executeQuickJSScript', () => {
     expect(result.error?.message).toBe('Script execution timed out')
   }, TEST_TIMEOUT)
 
+  test('reports cancellation received at the completion boundary', async () => {
+    const controller = new AbortController()
+    const result = await executeQuickJSScript({
+      code: 'return { value: 7 }',
+      abortSignal: controller.signal,
+      onScriptCompletion: () => controller.abort(),
+    })
+    expect(result.status).toBe('aborted')
+  }, TEST_TIMEOUT)
+
   test('preserves completion when projection finishes within the deadline', async () => {
     const result = await executeQuickJSScript({
       code: [
@@ -538,7 +567,7 @@ describe('executeQuickJSScript', () => {
     let called = false
     const result = await executeQuickJSScript({
       code: "try { await capture({ text: 'é'.repeat(6) }); return 'accepted' } catch (error) { return error.message }",
-      maxInputBytesPerCall: 15,
+      maxInputBytesPerCall: 20,
       hostFunctions: {
         capture: () => {
           called = true

@@ -1143,7 +1143,7 @@ describe('REPL foreground validation session activity balance', () => {
 })
 
 describe('REPL PostToolUse provenance redaction', () => {
-  test('redacts non-null primitives in inner toolUseResult and content blocks', async () => {
+  test('redacts the entire inner tool result payload and keeps the content block type', async () => {
     const innerMessage = {
       type: 'user',
       isVirtual: true,
@@ -1179,17 +1179,13 @@ describe('REPL PostToolUse provenance redaction', () => {
       .find(message => (message as { isVirtual?: boolean }).isVirtual === true) as
       | {
           message?: { content?: unknown }
-          toolUseResult?: Record<string, unknown>
+          toolUseResult?: unknown
         }
       | undefined
 
     const REDACTED = '[inner tool output redacted by REPL PostToolUse hook]'
     expect(redacted).toBeDefined()
-    const toolUseResult = redacted?.toolUseResult as Record<string, unknown>
-    expect(toolUseResult.tokenCount).toBe(REDACTED)
-    expect(toolUseResult.successFlag).toBe(REDACTED)
-    expect(toolUseResult.missingValue).toBeNull()
-    expect((toolUseResult.nested as Record<string, unknown>).secretNote).toBe(REDACTED)
+    expect(redacted?.toolUseResult).toBe(REDACTED)
     const content = redacted?.message?.content as Array<Record<string, unknown>>
     expect(content[0]?.type).toBe('text')
     expect(content[0]?.text).toBe(REDACTED)

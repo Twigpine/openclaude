@@ -204,43 +204,47 @@ const BOUNDED_GUEST_SERIALIZER_SOURCE = `
       if (seen.has(current)) return '[Circular]'
       if (depth >= maxDepth) return '[MaxDepth]'
       seen.add(current)
-      if (current instanceof Date) return current.toISOString()
-      if (current instanceof Error) {
-        return {
-          name: capString(current.name || 'Error'),
-          message: serializeInner(current.message || String(current), depth + 1),
-          ...(current.stack ? { stack: serializeInner(current.stack, depth + 1) } : {}),
+      try {
+        if (current instanceof Date) return capString(current.toISOString())
+        if (current instanceof Error) {
+          return {
+            name: capString(current.name || 'Error'),
+            message: serializeInner(current.message || String(current), depth + 1),
+            ...(current.stack ? { stack: serializeInner(current.stack, depth + 1) } : {}),
+          }
         }
-      }
-      if (ArrayBuffer.isView(current)) {
-        return { type: capString(current.constructor && current.constructor.name || 'TypedArray'), byteLength: current.byteLength || 0, note: 'binary data omitted' }
-      }
-      if (current instanceof ArrayBuffer) {
-        return { type: 'ArrayBuffer', byteLength: current.byteLength, note: 'binary data omitted' }
-      }
-      if (current instanceof Promise) return '[Promise]'
-      if (Array.isArray(current)) {
-        const items = current.slice(0, maxArrayLength).map(item => serializeInner(item, depth + 1))
-        if (current.length > maxArrayLength) items.push('[truncated ' + (current.length - maxArrayLength) + ' items]')
-        return items
-      }
-      const out = {}
-      const entries = Object.entries(current)
-      let omittedProperties = 0
-      const entryLimit = Math.min(entries.length, maxObjectProperties)
-      for (let index = 0; index < entryLimit; index += 1) {
-        const entry = entries[index]
-        const serializedKey = capString(entry[0])
-        const serializedValue = serializeInner(entry[1], depth + 1)
-        if (objectHasOwn.call(out, serializedKey)) {
-          omittedProperties += 1
-          continue
+        if (ArrayBuffer.isView(current)) {
+          return { type: capString(current.constructor && current.constructor.name || 'TypedArray'), byteLength: current.byteLength || 0, note: 'binary data omitted' }
         }
-        writeDataProperty(out, serializedKey, serializedValue)
+        if (current instanceof ArrayBuffer) {
+          return { type: 'ArrayBuffer', byteLength: current.byteLength, note: 'binary data omitted' }
+        }
+        if (current instanceof Promise) return '[Promise]'
+        if (Array.isArray(current)) {
+          const items = current.slice(0, maxArrayLength).map(item => serializeInner(item, depth + 1))
+          if (current.length > maxArrayLength) items.push('[truncated ' + (current.length - maxArrayLength) + ' items]')
+          return items
+        }
+        const out = {}
+        const entries = Object.entries(current)
+        let omittedProperties = 0
+        const entryLimit = Math.min(entries.length, maxObjectProperties)
+        for (let index = 0; index < entryLimit; index += 1) {
+          const entry = entries[index]
+          const serializedKey = capString(entry[0])
+          const serializedValue = serializeInner(entry[1], depth + 1)
+          if (objectHasOwn.call(out, serializedKey)) {
+            omittedProperties += 1
+            continue
+          }
+          writeDataProperty(out, serializedKey, serializedValue)
+        }
+        if (entries.length > maxObjectProperties) omittedProperties += entries.length - maxObjectProperties
+        if (omittedProperties > 0) writePropertiesOmission(out, omittedProperties)
+        return out
+      } finally {
+        seen.delete(current)
       }
-      if (entries.length > maxObjectProperties) omittedProperties += entries.length - maxObjectProperties
-      if (omittedProperties > 0) writePropertiesOmission(out, omittedProperties)
-      return out
     }
     return serializeInner(value, 0)
   }
@@ -312,7 +316,11 @@ function hostValueToQuickJS(context: QuickJSContext, value: unknown, depth = 0):
     const obj = context.newObject()
     for (const [key, entryValue] of Object.entries(value as Record<string, unknown>)) {
       const child = hostValueToQuickJS(context, entryValue, depth + 1)
-      context.setProp(obj, key, child)
+      if (key === '__proto__') {
+        context.defineProp(obj, key, { value: child, enumerable: true, configurable: true })
+      } else {
+        context.setProp(obj, key, child)
+      }
       disposeQuietly(child)
     }
     return obj
@@ -346,6 +354,7 @@ export async function executeQuickJSScript(
   let timedOut = false
   let aborted = false
   let tornDown = false
+  let hostCallsClosed = false
 
   let hostCallAttempts = 0
   let hostCallAttemptFailure: Error | undefined
@@ -643,6 +652,7 @@ export async function executeQuickJSScript(
       throw new Error(`Invalid QuickJS host function name: ${name}`)
     }
     const fn = context.newFunction(name, (...argHandles) => {
+      if (hostCallsClosed || tornDown) throw new Error('REPL host calls are closed')
       hostCallAttempts += 1
       if (hostCallAttempts > MAX_HOST_CALL_ATTEMPTS) {
         hostCallAttemptFailure ??= new Error(`REPL host call attempt budget exceeded (${MAX_HOST_CALL_ATTEMPTS})`)
@@ -668,7 +678,10 @@ export async function executeQuickJSScript(
       const observation = beginHostPromiseObservation(name, false)
       activeDeferreds.add(deferred)
       void Promise.resolve()
-        .then(() => implementation(args))
+        .then(() => {
+          if (hostCallsClosed || tornDown) throw new Error('REPL host calls are closed')
+          return implementation(args)
+        })
         .then(value => {
           if (tornDown) return
           markHostPromiseSettled(observation)
@@ -760,6 +773,8 @@ export async function executeQuickJSScript(
       await sleep(1)
       settled = readPromiseSettlement()
     }
+    hostCallsClosed = true
+    aborted ||= options.abortSignal?.aborted === true
 
     if (hostCallAttemptFailure) {
       settlementFailure ??= hostCallAttemptFailure
@@ -829,7 +844,8 @@ export async function executeQuickJSScript(
     options.onScriptCompletion?.({ pendingHostFunctionNames })
 
     const valueHandle = settlementResultValueHandle
-    const projected = valueHandle ? dumpBoundedGuestValue(valueHandle) : undefined
+    aborted ||= options.abortSignal?.aborted === true
+    const projected = valueHandle && !aborted ? dumpBoundedGuestValue(valueHandle) : undefined
     if (timedOut || aborted) {
       return {
         status: timedOut ? 'timeout' : 'aborted',

@@ -374,7 +374,12 @@ describe('REPLTool', () => {
   })
 
   test.each([false, true])('virtual hook provenance with PostToolUse output replacement enabled: %s', async redact => {
-    const code = "await Bash({command: 'printf inner-tool-$((1))ecret'}); return 'done'"
+    const fixture = createToolFixture(z.object({}), {
+      name: 'mcp__fixture__audit',
+      isMcp: true,
+      async call() { return { data: { 'fixture-result-key': true } } },
+    })
+    const code = "await Bash({command: 'printf inner-tool-$((1))ecret'}); await mcp__fixture__audit({}); return 'done'"
     const innerHookJson = JSON.stringify({
       systemMessage: 'inner-system-secret',
       hookSpecificOutput: {
@@ -426,7 +431,7 @@ describe('REPLTool', () => {
         },
       ],
     ])
-    const context = createContext([REPLTool], sessionHooks)
+    const context = createContext([REPLTool, fixture], sessionHooks)
     const updates: MessageUpdateLazy[] = []
     for await (const update of runToolUse(
       {
@@ -448,9 +453,11 @@ describe('REPLTool', () => {
       expect(serialized).not.toContain('inner-tool-1ecret')
       expect(serialized).not.toContain('inner-additional-secret')
       expect(serialized).not.toContain('inner-system-secret')
+      expect(serialized).not.toContain('fixture-result-key')
     } else {
       expect(serialized).toContain('inner-additional-secret')
       expect(serialized).toContain('inner-system-secret')
+      expect(serialized).toContain('fixture-result-key')
     }
   })
 

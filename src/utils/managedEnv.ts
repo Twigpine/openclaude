@@ -98,11 +98,10 @@ function filterSettingsEnv(
 }
 
 /**
- * Remove project/local-settings control of Code Mode from the merged settings
- * env while preserving the normal cascade among non-project sources. The
- * merged object alone cannot say which source supplied the key, so reconstruct
- * just this key from user -> flag -> policy order. Project and local values are
- * ignored in both directions: they can neither enable nor disable the mode.
+ * Keep project/local settings from injecting the Code Mode key into the
+ * process environment while preserving the user, flag, and policy cascade.
+ * Interactive activation separately uses the original process snapshot and
+ * trusted user settings.
  */
 function withoutProjectScopedCodeModeEnv(
   env: Record<string, string> | undefined,

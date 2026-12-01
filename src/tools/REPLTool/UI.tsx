@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { stripVTControlCharacters } from 'node:util'
+import { sanitizeReplDisplayText as terminalText } from './displayText.js'
 import { MessageResponse } from '../../components/MessageResponse.js'
 import { ShellProgressMessage } from '../../components/shell/ShellProgressMessage.js'
 import { Box, Text } from '../../ink.js'
@@ -39,10 +39,6 @@ type ReplOutputLike = {
 
 function lineCount(code: string): number {
   return code.length === 0 ? 0 : code.split('\n').length
-}
-
-function terminalText(text: string): string {
-  return stripVTControlCharacters(text)
 }
 
 function compactValue(value: unknown): string {
@@ -124,7 +120,7 @@ function renderSingleReplProgress(
   }
   if (data.type === 'mcp_progress') {
     const progressMessage = typeof data.progressMessage === 'string'
-      ? stripVTControlCharacters(data.progressMessage)
+      ? terminalText(data.progressMessage)
       : undefined
     const progress = typeof data.progress === 'number' ? data.progress : undefined
     const total = typeof data.total === 'number' ? data.total : undefined
@@ -194,6 +190,7 @@ export function renderToolResultMessage(
     const result = compactValue(output.result)
     if (result) parts.push(result)
     if (output.error) parts.push(`${terminalText(output.error.name)}: ${terminalText(output.error.message)}`)
+    if (output.persistedOutputError) parts.push(`persisted output error: ${terminalText(output.persistedOutputError)}`)
     if (output.residualInnerWork?.active) parts.push('inner work may still be running')
     return <MessageResponse height={1}>
       <Text dimColor>{parts.join(' · ')}</Text>
@@ -243,6 +240,7 @@ export function isResultTruncated(output: ReplOutputLike): boolean {
   return Boolean(
     output.code?.includes('\n') ||
     output.persistedOutputPath !== undefined ||
+    output.persistedOutputError !== undefined ||
     output.result !== undefined ||
     output.error ||
     output.residualInnerWork?.active ||

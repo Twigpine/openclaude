@@ -125,7 +125,7 @@ export function serializeBridgeValue(
       const fn = current as { name?: string }
       return capString(`[function${fn.name ? ` ${fn.name}` : ''}]`)
     }
-    if (current instanceof Date) return current.toISOString()
+    if (current instanceof Date) return capString(current.toISOString())
     if (current instanceof Error) return serializeErrorValue(current)
     if (ArrayBuffer.isView(current)) {
       const view = current as { constructor?: { name?: string }; byteLength?: number }

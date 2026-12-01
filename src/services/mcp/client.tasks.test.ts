@@ -157,6 +157,35 @@ describe('MCP server tasks', () => {
     reset()
   })
 
+  test.each([false, true])('rejects a task-required tool in a foreground REPL with task opt-out: %s', async optedOut => {
+    reset()
+    try {
+      if (optedOut) process.env[OPT_OUT] = '1'
+      const state = makeState()
+      const request = vi.fn(async (req: { method: string }) => {
+        expect(req.method).toBe('tools/list')
+        return {
+          tools: [{ ...SLOW_TOOL_LIST, execution: { taskSupport: 'required' } }],
+        }
+      })
+      const callTool = vi.fn(async () => ({ content: [] }))
+      const connection = makeConnection({ request, callTool })
+      await expect(callMCPToolWithUrlElicitationRetry({
+        client: connection,
+        clientConnection: connection,
+        tool: 'slow-tool',
+        args: {},
+        signal: new AbortController().signal,
+        setAppState: state.set,
+        allowServerTasks: false,
+      })).rejects.toThrow('requires a server task')
+      expect(request).toHaveBeenCalledTimes(1)
+      expect(callTool).not.toHaveBeenCalled()
+    } finally {
+      reset()
+    }
+  })
+
   test('non-task tool still takes the plain tools/call path', async () => {
     reset()
     const state = makeState()

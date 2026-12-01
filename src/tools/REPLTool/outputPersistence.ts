@@ -12,7 +12,7 @@ import { serializeBridgeValue } from './serialization.js'
  * in toolUseResult and spill the complete serialized output to the existing
  * per-session tool-results artifact store.
  */
-export const REPL_OUTPUT_ARTIFACT_THRESHOLD_CHARS = 16_000
+export const REPL_OUTPUT_ARTIFACT_THRESHOLD_BYTES = 16_000
 export const REPL_OUTPUT_PERSISTED_FIELD_CHARS = 4_000
 const REPL_OUTPUT_PERSISTED_CODE_CHARS = 1_000
 const REPL_OUTPUT_ARTIFACT_ID_SUFFIX = '-repl-output'
@@ -191,7 +191,7 @@ function shrinkExcerpt(value: string, maxChars: number): string {
  * excerpts until the total fits under the artifact threshold with headroom.
  */
 function enforceInlineSizeBudget(bounded: Record<string, unknown>): void {
-  const budget = REPL_OUTPUT_ARTIFACT_THRESHOLD_CHARS - REPL_OUTPUT_INLINE_OVERHEAD_RESERVE_CHARS
+  const budget = REPL_OUTPUT_ARTIFACT_THRESHOLD_BYTES - REPL_OUTPUT_INLINE_OVERHEAD_RESERVE_CHARS
   for (let attempt = 0; attempt < 32; attempt++) {
     const excess = serializedInlineBytes(bounded) - budget
     if (excess <= 0) return
@@ -221,13 +221,13 @@ export async function boundReplToolUseResultForPersistence(
 ): Promise<unknown> {
   if (!isRecord(output)) return output
   const serialized = serializeOutputForArtifact(output)
-  if (serialized.length <= REPL_OUTPUT_ARTIFACT_THRESHOLD_CHARS) return output
+  const originalSizeBytes = Buffer.byteLength(serialized, 'utf8')
+  if (originalSizeBytes <= REPL_OUTPUT_ARTIFACT_THRESHOLD_BYTES) return output
 
   const persisted = await persistToolResult(
     serialized,
     `${toolUseID}${REPL_OUTPUT_ARTIFACT_ID_SUFFIX}`,
   )
-  const originalSizeBytes = Buffer.byteLength(serialized, 'utf8')
   const truncatedFields: string[] = []
   const bounded: Record<string, unknown> = {}
 
