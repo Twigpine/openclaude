@@ -574,7 +574,7 @@ Audit provenance is bounded in aggregate as well as per message. One script has 
 
 Large structured script output is also bounded before it enters live session state or the JSONL transcript. When the raw structured output exceeds 16,000 characters, the complete serialized output is written to the existing session `tool-results` artifact store. The inline structured result keeps status, duration, tool usage, error metadata, bounded excerpts, and the artifact path, size, and preview. `PostToolUse` replacement runs before this artifact spill, so a hook redaction cannot accidentally persist the pre-redaction output.
 
-Resume is mode-aware. To resume a Code Mode session, open it in the interactive CLI with Code Mode enabled. A session created with direct tools keeps the direct-tool contract even if the variable is enabled later. This prevents either kind of transcript from changing tool contracts in the middle of its history.
+To resume a Code Mode session, enable Code Mode as shown above, then run `openclaude --resume` in an interactive terminal and select the session. If you know its ID, run `openclaude --resume <session-id>`. Clear any explicit Code Mode opt-out in your environment or user settings first. SDK resume rejects Code Mode sessions and points to this CLI workflow. A session created with direct tools keeps its original tool contract when resumed.
 
 ## Environment Variables
 
