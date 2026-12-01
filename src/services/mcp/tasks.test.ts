@@ -1637,6 +1637,78 @@ test('a strictly newer input_required poll reply is applied after a working push
   _resetMcpServerTasksForTest()
 })
 
+test('a late input_required push without lastUpdatedAt does not fail a resumed task', async () => {
+  _resetMcpServerTasksForTest()
+  _resetTaskOutputDirForTest()
+  clearCommandQueue()
+  const state = makeState()
+  const { client } = makeClient({})
+  const taskId = trackMcpServerTask({
+    connection: makeConnection(client, { capabilities: TASK_CAPS }),
+    task: makeMcpTask({ pollInterval: 60000 }),
+    toolName: 't',
+    description: 'srv: t',
+    setAppState: state.set,
+  })
+
+  handleMcpTaskStatusNotification('srv', {
+    ...makeMcpTask({
+      status: 'working',
+      statusMessage: 'Resumed',
+      lastUpdatedAt: '2026-01-01T00:00:03Z',
+    }),
+  }, client)
+  // This late copy has no timestamp to order it after the push above.
+  handleMcpTaskStatusNotification('srv', {
+    ...makeMcpTask({
+      status: 'input_required',
+      statusMessage: 'Old input request',
+      lastUpdatedAt: undefined,
+    }),
+  }, client)
+
+  const task = taskFrom(state, taskId)
+  assert.equal(task.status, 'running')
+  assert.equal(task.statusMessage, 'Resumed')
+  assert.equal(getCommandQueue().filter(c => c.mode === 'task-notification').length, 0)
+  clearCommandQueue()
+  _resetMcpServerTasksForTest()
+})
+
+test('a timestamp-less input_required push still fails an unobserved task', async () => {
+  _resetMcpServerTasksForTest()
+  _resetTaskOutputDirForTest()
+  clearCommandQueue()
+  const state = makeState()
+  const { client } = makeClient({})
+  const taskId = trackMcpServerTask({
+    connection: makeConnection(client, { capabilities: TASK_CAPS }),
+    task: makeMcpTask({ pollInterval: 60000 }),
+    toolName: 't',
+    description: 'srv: t',
+    setAppState: state.set,
+  })
+
+  handleMcpTaskStatusNotification('srv', {
+    ...makeMcpTask({
+      status: 'input_required',
+      statusMessage: 'Need approval',
+      lastUpdatedAt: undefined,
+    }),
+  }, client)
+  await waitFor(() => taskFrom(state, taskId).status !== 'running')
+
+  const task = taskFrom(state, taskId)
+  assert.equal(task.status, 'failed')
+  assert.match(task.statusMessage ?? '', /Need approval/)
+  assert.equal(
+    getCommandQueue().filter(c => c.mode === 'task-notification').length,
+    1,
+  )
+  clearCommandQueue()
+  _resetMcpServerTasksForTest()
+})
+
 test('a current input_required push fails the task at the last applied timestamp', async () => {
   _resetMcpServerTasksForTest()
   _resetTaskOutputDirForTest()

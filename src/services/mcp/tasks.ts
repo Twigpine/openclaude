@@ -566,6 +566,18 @@ export function handleMcpTaskStatusNotification(
   const entry = trackedByLocalId.get(localTaskId)
   if (!entry || entry.serverName !== serverName || entry.finalized) return
 
+  // Without a usable timestamp an input_required push cannot be ordered
+  // against an observation already applied. Treat a late copy as stale rather
+  // than failing a task that has since progressed; the first input_required
+  // still fails a task that has seen no other observation.
+  if (
+    params.status === 'input_required' &&
+    parseTimeMs(params.lastUpdatedAt) === undefined &&
+    entry.observationSeq > 0
+  ) {
+    return
+  }
+
   const observed = applyMcpTaskStatusMessage(
     localTaskId,
     params.statusMessage,
