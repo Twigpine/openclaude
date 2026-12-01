@@ -93,9 +93,10 @@ export function clearMcpToolTaskSupport(connection: ConnectedMCPServer): void {
 export function mcpServerAdvertisesTaskTools(
   connection: ConnectedMCPServer,
 ): boolean {
-  if (isMcpTaskBackgroundingDisabled()) {
-    return false
-  }
+  return !isMcpTaskBackgroundingDisabled() && mcpServerHasToolTaskCapability(connection)
+}
+
+function mcpServerHasToolTaskCapability(connection: ConnectedMCPServer): boolean {
   const serverTasks = connection.capabilities?.tasks as
     | { requests?: { tools?: { call?: unknown } } }
     | undefined
@@ -109,9 +110,12 @@ export function mcpServerAdvertisesTaskTools(
  */
 export function isMcpToolTaskSupportUnknown(
   connection: ConnectedMCPServer,
+  { requireForeground = false }: { requireForeground?: boolean } = {},
 ): boolean {
   return (
-    mcpServerAdvertisesTaskTools(connection) &&
+    (requireForeground
+      ? mcpServerHasToolTaskCapability(connection)
+      : mcpServerAdvertisesTaskTools(connection)) &&
     !taskSupportByClient.has(connection.client)
   )
 }
@@ -129,6 +133,13 @@ export function mcpTaskSupportForTool(
   if (!mcpServerAdvertisesTaskTools(connection)) {
     return undefined
   }
+  return declaredMcpToolTaskSupport(connection, toolName)
+}
+
+export function declaredMcpToolTaskSupport(
+  connection: ConnectedMCPServer,
+  toolName: string,
+): McpToolTaskSupport | undefined {
   return taskSupportByClient.get(connection.client)?.get(toolName)
 }
 

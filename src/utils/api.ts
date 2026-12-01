@@ -33,6 +33,7 @@ import type { Tool, ToolPermissionContext, Tools } from '../Tool.js'
 import { AGENT_TOOL_NAME } from '../tools/AgentTool/constants.js'
 import type { AgentDefinition } from '../tools/AgentTool/loadAgentsDir.js'
 import { EXIT_PLAN_MODE_V2_TOOL_NAME } from '../tools/ExitPlanModeTool/constants.js'
+import { REPL_TOOL_NAME } from '../tools/REPLTool/constants.js'
 import { TASK_OUTPUT_TOOL_NAME } from '../tools/TaskOutputTool/constants.js'
 import type { Message } from '../types/message.js'
 import { isAgentSwarmsEnabled } from './agentSwarmsEnabled.js'
@@ -183,6 +184,7 @@ export async function toolToAPISchema(
     tools: Tools
     agents: AgentDefinition[]
     allowedAgentTypes?: string[]
+    replPrimitiveToolNames?: readonly string[]
     model?: string
     /** When true, mark this tool with defer_loading for tool search */
     deferLoading?: boolean
@@ -204,6 +206,14 @@ export async function toolToAPISchema(
   // call — name-only keying returned a stale schema (5.4% → 51% err rate, see
   // PR#25424). MCP tools also set inputJSONSchema but each has a stable schema,
   // so including it preserves their GB-flip cache stability.
+  const hasDynamicPrompt = tool.name === REPL_TOOL_NAME
+  const promptOptions = {
+    getToolPermissionContext: options.getToolPermissionContext,
+    tools: options.tools,
+    agents: options.agents,
+    allowedAgentTypes: options.allowedAgentTypes,
+    replPrimitiveToolNames: options.replPrimitiveToolNames,
+  }
   const cacheKey =
     'inputJSONSchema' in tool && tool.inputJSONSchema
       ? `${tool.name}:${jsonStringify(tool.inputJSONSchema)}`
@@ -228,12 +238,7 @@ export async function toolToAPISchema(
 
     base = {
       name: tool.name,
-      description: await tool.prompt({
-        getToolPermissionContext: options.getToolPermissionContext,
-        tools: options.tools,
-        agents: options.agents,
-        allowedAgentTypes: options.allowedAgentTypes,
-      }),
+      description: hasDynamicPrompt ? undefined : await tool.prompt(promptOptions),
       input_schema,
     }
 
@@ -274,7 +279,8 @@ export async function toolToAPISchema(
   // BetaTool.cache_control's `| null` clashing with our narrower type.
   const schema: BetaToolWithExtras = {
     name: base.name,
-    description: base.description,
+    // REPL's description is the callable inventory for this request.
+    description: hasDynamicPrompt ? await tool.prompt(promptOptions) : base.description,
     input_schema: base.input_schema,
     ...(base.strict && { strict: true }),
     ...(base.eager_input_streaming && { eager_input_streaming: true }),

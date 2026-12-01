@@ -25,6 +25,7 @@ mock.module('../utils/config.js', () => ({ ...realConfigModule }))
 
 const { getGlobalConfig, saveGlobalConfig } = realConfigModule
 const {
+  autoCompactIfNeeded,
   getAutoCompactThreshold,
   MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES,
 } = (await import(
@@ -39,6 +40,9 @@ const SAVED_ENV = {
     process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE,
   DISABLE_AUTO_COMPACT: process.env.DISABLE_AUTO_COMPACT,
   DISABLE_COMPACT: process.env.DISABLE_COMPACT,
+  CLAUDE_CODE_USE_OPENAI: process.env.CLAUDE_CODE_USE_OPENAI,
+  CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE:
+    process.env.CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE,
   OPENCLAUDE_MAX_ACTIVE_MESSAGES: process.env.OPENCLAUDE_MAX_ACTIVE_MESSAGES,
   OPENCLAUDE_MAX_ACTIVE_MESSAGES_HARD_CAP:
     process.env.OPENCLAUDE_MAX_ACTIVE_MESSAGES_HARD_CAP,
@@ -124,6 +128,22 @@ function manySmallMessages(count: number): Message[] {
   return Array.from({ length: count }, (_, index) => userMessage(`small-${index}`))
 }
 
+function virtualUserMessage(content: string): Message {
+  return { ...userMessage(content), isVirtual: true }
+}
+
+function manySmallMessagesWithVirtualTail(
+  nonVirtualCount: number,
+  virtualCount: number,
+): Message[] {
+  return [
+    ...manySmallMessages(nonVirtualCount),
+    ...Array.from({ length: virtualCount }, (_, index) =>
+      virtualUserMessage(`virtual-${index}`),
+    ),
+  ]
+}
+
 function compactedResult() {
   return {
     wasCompacted: true,
@@ -170,6 +190,52 @@ function toolUseContext() {
     }),
     setInProgressToolUseIDs: () => {},
   } as never
+}
+
+function unknownModelToolUseContext() {
+  const base = toolUseContext() as {
+    options: { mainLoopModel: string }
+    [key: string]: unknown
+  }
+  return {
+    ...base,
+    options: { ...base.options, mainLoopModel: 'glm-5.3' },
+  } as never
+}
+
+function assistantMessageWithUsage(tokens: number): Message {
+  return {
+    type: 'assistant',
+    message: {
+      id: 'msg-with-usage',
+      role: 'assistant',
+      model: 'test-model',
+      content: [{ type: 'text', text: 'ok' }],
+      usage: {
+        input_tokens: tokens,
+        output_tokens: 0,
+        cache_creation_input_tokens: 0,
+        cache_read_input_tokens: 0,
+      },
+    },
+    uuid: `assistant-usage-${tokens}` as Message['uuid'],
+    timestamp: new Date().toISOString(),
+  } as unknown as Message
+}
+
+function assistantTextMessage(): Message {
+  return {
+    type: 'assistant',
+    message: {
+      id: 'msg-text',
+      role: 'assistant',
+      model: 'test-model',
+      content: [{ type: 'text', text: 'done' }],
+      usage: { input_tokens: 10, output_tokens: 1 },
+    },
+    uuid: 'assistant-text' as Message['uuid'],
+    timestamp: new Date().toISOString(),
+  } as unknown as Message
 }
 
 function assistantToolUseMessage(): Message {
@@ -366,6 +432,7 @@ test('default active-message hard cap forces compaction', async () => {
   expect(terminal.reason).toBe('max_turns')
   expect(callModel).toHaveBeenCalledTimes(1)
   expect(seenTracking[0]?.forceReason).toBe('message-count')
+  expect(seenTracking[0]?.hardCapForced).toBe(true)
 })
 
 test('unset message threshold forces compaction at the 200-message default', async () => {
@@ -375,6 +442,7 @@ test('unset message threshold forces compaction at the 200-message default', asy
   expect(terminal.reason).toBe('max_turns')
   expect(callModel).toHaveBeenCalledTimes(1)
   expect(seenTracking[0]?.forceReason).toBe('message-count')
+  expect(seenTracking[0]?.hardCapForced).toBe(false)
 })
 
 test('invalid legacy message threshold keeps the 200-message default', async () => {
@@ -587,6 +655,288 @@ test('active-message hard cap blocks when forced compaction fails', async () => 
   const text = apiError!.message.content[0].text
   expect(text).toContain('active-message safety limit')
   expect(text).toContain('stopped before sending another oversized request')
+})
+
+test('deferred low-usage message-count compaction does not block at its threshold', async () => {
+  const callModel = mock(async function* () {
+    yield assistantToolUseMessage()
+  })
+  const deps: QueryDeps = {
+    callModel: callModel as QueryDeps['callModel'],
+    microcompact: mock(async (input: Message[]) => ({
+      messages: input,
+    })) as QueryDeps['microcompact'],
+    autocompact: mock(async () => ({
+      wasCompacted: false,
+      messageCountCompactionDeferred: true,
+    })) as QueryDeps['autocompact'],
+    uuid: () => 'test-uuid',
+  }
+
+  const { query } = await loadQuery()
+  const { terminal } = await drain(
+    query({
+      messages: manySmallMessages(201),
+      systemPrompt: asSystemPrompt([]),
+      userContext: {},
+      systemContext: {},
+      canUseTool,
+      toolUseContext: toolUseContext(),
+      querySource: 'repl_main_thread',
+      maxTurns: 1,
+      deps,
+    }),
+  )
+
+  expect(callModel).toHaveBeenCalledTimes(1)
+  expect(terminal.reason).toBe('max_turns')
+})
+
+test('active-message threshold still blocks when compaction fails to reduce it', async () => {
+  saveGlobalConfig(current => ({
+    ...current,
+    maxMessagesCompactionThreshold: '100',
+  }))
+  const callModel = mock(async function* () {
+    yield assistantToolUseMessage()
+  })
+  const deps: QueryDeps = {
+    callModel: callModel as QueryDeps['callModel'],
+    microcompact: mock(async (input: Message[]) => ({
+      messages: input,
+    })) as QueryDeps['microcompact'],
+    autocompact: mock(async () => ({
+      wasCompacted: false,
+      consecutiveFailures: 1,
+    })) as QueryDeps['autocompact'],
+    uuid: () => 'test-uuid',
+  }
+
+  const { query } = await loadQuery()
+  const { terminal } = await drain(
+    query({
+      messages: manySmallMessages(101),
+      systemPrompt: asSystemPrompt([]),
+      userContext: {},
+      systemContext: {},
+      canUseTool,
+      toolUseContext: toolUseContext(),
+      querySource: 'repl_main_thread',
+      maxTurns: 1,
+      deps,
+    }),
+  )
+
+  expect(callModel).not.toHaveBeenCalled()
+  expect(terminal.reason).toBe('blocking_limit')
+})
+
+test('unknown capacity does not apply the guessed local blocking limit', async () => {
+  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  delete process.env.CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE
+  const callModel = mock(async function* () {
+    yield assistantToolUseMessage()
+  })
+  const deps: QueryDeps = {
+    callModel: callModel as QueryDeps['callModel'],
+    microcompact: mock(async (input: Message[]) => ({
+      messages: input,
+    })) as QueryDeps['microcompact'],
+    autocompact: mock(async () => ({
+      wasCompacted: false,
+    })) as QueryDeps['autocompact'],
+    uuid: () => 'test-uuid',
+  }
+
+  const { query } = await loadQuery()
+  const { terminal } = await drain(
+    query({
+      messages: [assistantMessageWithUsage(200_000)],
+      systemPrompt: asSystemPrompt([]),
+      userContext: {},
+      systemContext: {},
+      canUseTool,
+      toolUseContext: unknownModelToolUseContext(),
+      querySource: 'repl_main_thread',
+      maxTurns: 1,
+      deps,
+    }),
+  )
+
+  expect(callModel).toHaveBeenCalledTimes(1)
+  expect(terminal.reason).toBe('max_turns')
+})
+
+test('unknown capacity does not block on fallback thresholds after overflow failures', async () => {
+  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  delete process.env.CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE
+  const callModel = mock(async function* () {
+    yield assistantToolUseMessage()
+  })
+  const deps: QueryDeps = {
+    callModel: callModel as QueryDeps['callModel'],
+    microcompact: mock(async (input: Message[]) => ({
+      messages: input,
+    })) as QueryDeps['microcompact'],
+    autocompact: autoCompactIfNeeded,
+    uuid: () => 'test-uuid',
+  }
+
+  const nextRetryAtMs = Date.now() + 60_000
+  let updatedTracking: AutoCompactTrackingState | undefined
+  const { query } = await loadQuery()
+  const { terminal } = await drain(
+    query({
+      messages: [assistantMessageWithUsage(200_000)],
+      systemPrompt: asSystemPrompt([]),
+      userContext: {},
+      systemContext: {},
+      canUseTool,
+      toolUseContext: unknownModelToolUseContext(),
+      querySource: 'repl_main_thread',
+      maxTurns: 1,
+      deps,
+      autoCompactTracking: {
+        compacted: false,
+        turnCounter: 0,
+        turnId: 'turn',
+        consecutiveFailures: MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES,
+        nextRetryAtMs,
+      },
+      onAutoCompactTrackingChange: tracking => {
+        updatedTracking = tracking
+      },
+    }),
+  )
+
+  expect(callModel).toHaveBeenCalledTimes(1)
+  expect(terminal.reason).toBe('max_turns')
+  expect(updatedTracking?.consecutiveFailures).toBe(
+    MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES,
+  )
+  expect(updatedTracking?.nextRetryAtMs).toBe(nextRetryAtMs)
+})
+
+test('post-compaction message-count interval deferral lets the provider decide', async () => {
+  const callModel = mock(async function* () {
+    yield assistantToolUseMessage()
+  })
+  const deps: QueryDeps = {
+    callModel: callModel as QueryDeps['callModel'],
+    microcompact: mock(async (input: Message[]) => ({
+      messages: input,
+    })) as QueryDeps['microcompact'],
+    autocompact: autoCompactIfNeeded,
+    uuid: () => 'test-uuid',
+  }
+
+  const { query } = await loadQuery()
+  const { terminal } = await drain(
+    query({
+      messages: manySmallMessages(201),
+      systemPrompt: asSystemPrompt([]),
+      userContext: {},
+      systemContext: {},
+      canUseTool,
+      toolUseContext: toolUseContext(),
+      querySource: 'repl_main_thread',
+      maxTurns: 1,
+      deps,
+      autoCompactTracking: {
+        compacted: true,
+        turnCounter: 1,
+        turnId: 'recent-compact',
+      },
+    }),
+  )
+
+  expect(callModel).toHaveBeenCalledTimes(1)
+  expect(terminal.reason).toBe('max_turns')
+})
+
+test('explicit blocking-limit override still applies with unknown capacity', async () => {
+  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE = '100'
+  const callModel = mock(async function* () {
+    yield assistantToolUseMessage()
+  })
+  const deps: QueryDeps = {
+    callModel: callModel as QueryDeps['callModel'],
+    microcompact: mock(async (input: Message[]) => ({
+      messages: input,
+    })) as QueryDeps['microcompact'],
+    autocompact: mock(async () => ({
+      wasCompacted: false,
+    })) as QueryDeps['autocompact'],
+    uuid: () => 'test-uuid',
+  }
+
+  const { query } = await loadQuery()
+  const { terminal } = await drain(
+    query({
+      messages: [assistantMessageWithUsage(200_000)],
+      systemPrompt: asSystemPrompt([]),
+      userContext: {},
+      systemContext: {},
+      canUseTool,
+      toolUseContext: unknownModelToolUseContext(),
+      querySource: 'repl_main_thread',
+      maxTurns: 1,
+      deps,
+    }),
+  )
+
+  expect(callModel).not.toHaveBeenCalled()
+  expect(terminal.reason).toBe('blocking_limit')
+})
+
+test('message-count check preserves a provider-overflow force reason', async () => {
+  const seenTracking: Array<AutoCompactTrackingState | undefined> = []
+  const callModel = mock(async function* () {
+    yield assistantToolUseMessage()
+  })
+  const deps: QueryDeps = {
+    callModel: callModel as QueryDeps['callModel'],
+    microcompact: mock(async (input: Message[]) => ({
+      messages: input,
+    })) as QueryDeps['microcompact'],
+    autocompact: mock(
+      async (
+        _messages: AutocompactArgs[0],
+        _toolUseContext: AutocompactArgs[1],
+        _params: AutocompactArgs[2],
+        _querySource: AutocompactArgs[3],
+        tracking: AutocompactArgs[4],
+      ) => {
+        seenTracking.push(tracking)
+        return { wasCompacted: false }
+      },
+    ) as QueryDeps['autocompact'],
+    uuid: () => 'test-uuid',
+  }
+
+  const { query } = await loadQuery()
+  await drain(
+    query({
+      messages: manySmallMessages(201),
+      systemPrompt: asSystemPrompt([]),
+      userContext: {},
+      systemContext: {},
+      canUseTool,
+      toolUseContext: toolUseContext(),
+      querySource: 'repl_main_thread',
+      maxTurns: 1,
+      deps,
+      autoCompactTracking: {
+        compacted: true,
+        turnCounter: 0,
+        turnId: 'turn',
+        forceReason: 'context-overflow',
+      },
+    }),
+  )
+
+  expect(seenTracking[0]?.forceReason).toBe('context-overflow')
 })
 
 test('auto-compact failure emits a visible warning before retrying later', async () => {
@@ -825,6 +1175,53 @@ test('auto-compact cooldown tracking is carried into the next query call', async
   )
 })
 
+test('text-only completion advances the post-compaction turn counter', async () => {
+  const initialTracking: AutoCompactTrackingState = {
+    compacted: true,
+    turnId: 'compact-turn',
+    turnCounter: 0,
+    consecutiveFailures: 0,
+  }
+  const trackingUpdates: AutoCompactTrackingState[] = []
+  const deps: QueryDeps = {
+    callModel: mock(async function* () {
+      yield assistantTextMessage()
+    }) as QueryDeps['callModel'],
+    microcompact: mock(async (input: Message[]) => ({
+      messages: input,
+    })) as QueryDeps['microcompact'],
+    autocompact: mock(async () => ({
+      wasCompacted: false,
+    })) as QueryDeps['autocompact'],
+    uuid: () => 'test-uuid',
+  }
+
+  const { query } = await loadQuery()
+  const { terminal } = await drain(
+    query({
+      messages: [userMessage('hello')],
+      systemPrompt: asSystemPrompt([]),
+      userContext: {},
+      systemContext: {},
+      canUseTool,
+      toolUseContext: toolUseContext(),
+      querySource: 'repl_main_thread',
+      deps,
+      autoCompactTracking: initialTracking,
+      onAutoCompactTrackingChange: tracking => {
+        if (tracking) {
+          trackingUpdates.push(tracking)
+        }
+      },
+    }),
+  )
+
+  expect(terminal.reason).toBe('completed')
+  expect(trackingUpdates).toHaveLength(1)
+  expect(trackingUpdates[0]?.turnCounter).toBe(1)
+  expect(initialTracking.turnCounter).toBe(0)
+})
+
 test('post-compact turn tracking callback publishes a fresh object', async () => {
   const initialTracking: AutoCompactTrackingState = {
     compacted: true,
@@ -982,4 +1379,151 @@ test('breaker metadata tracking callback publishes a fresh object', async () => 
   expect(initialTracking.consecutiveFailures).toBe(2)
   expect(initialTracking.nextRetryAtMs).toBe(10_000)
   expect(initialTracking.lastFailureAtMs).toBe(5_000)
+})
+test('virtual messages do not count toward the active-message hard cap', async () => {
+  // With auto-compact disabled and no message-count override, the hard cap is
+  // the only enforcement path. 1000 nonvirtual rows sit exactly at the default
+  // cap; virtual padding must not push the count over it.
+  process.env.DISABLE_AUTO_COMPACT = '1'
+  const messages = manySmallMessagesWithVirtualTail(1000, 5)
+  const callModel = mock(async function* () {
+    yield assistantToolUseMessage()
+  })
+  const deps: QueryDeps = {
+    callModel: callModel as QueryDeps['callModel'],
+    microcompact: mock(async (input: Message[]) => ({
+      messages: input,
+    })) as QueryDeps['microcompact'],
+    autocompact: mock(async () => ({
+      wasCompacted: false,
+    })) as QueryDeps['autocompact'],
+    uuid: () => 'test-uuid',
+  }
+
+  const { query } = await loadQuery()
+  const { yielded, terminal } = await drain(
+    query({
+      messages,
+      systemPrompt: asSystemPrompt([]),
+      userContext: {},
+      systemContext: {},
+      canUseTool,
+      toolUseContext: toolUseContext(),
+      querySource: 'repl_main_thread',
+      maxTurns: 1,
+      deps,
+    }),
+  )
+
+  expect(callModel).toHaveBeenCalledTimes(1)
+  expect(terminal.reason).toBe('max_turns')
+  expect(
+    yielded.some(
+      message =>
+        (message as { isApiErrorMessage?: boolean }).isApiErrorMessage === true,
+    ),
+  ).toBe(false)
+})
+
+test('virtual messages do not count toward the breaker safety message limit', async () => {
+  // Explicit 100-message threshold with the hard cap moved out of the way.
+  // 100 nonvirtual rows sit exactly at the threshold; virtual padding must not
+  // trip the circuit-breaker safety limit.
+  saveGlobalConfig(current => ({
+    ...current,
+    maxMessagesCompactionThreshold: '100',
+  }))
+  process.env.OPENCLAUDE_MAX_ACTIVE_MESSAGES_HARD_CAP = '5000'
+  const messages = manySmallMessagesWithVirtualTail(100, 5)
+  const nextRetryAtMs = Date.now() + 60_000
+  const callModel = mock(async function* () {
+    yield assistantToolUseMessage()
+  })
+  const deps: QueryDeps = {
+    callModel: callModel as QueryDeps['callModel'],
+    microcompact: mock(async (input: Message[]) => ({
+      messages: input,
+    })) as QueryDeps['microcompact'],
+    autocompact: mock(async () => ({
+      wasCompacted: false,
+      consecutiveFailures: MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES,
+      nextRetryAtMs,
+      circuitBreakerActive: true,
+      circuitBreakerTripped: false,
+    })) as QueryDeps['autocompact'],
+    uuid: () => 'test-uuid',
+  }
+
+  const { query } = await loadQuery()
+  const { yielded, terminal } = await drain(
+    query({
+      messages,
+      systemPrompt: asSystemPrompt([]),
+      userContext: {},
+      systemContext: {},
+      canUseTool,
+      toolUseContext: toolUseContext(),
+      querySource: 'repl_main_thread',
+      maxTurns: 1,
+      deps,
+    }),
+  )
+
+  expect(callModel).toHaveBeenCalledTimes(1)
+  expect(terminal.reason).toBe('max_turns')
+  expect(
+    yielded.some(
+      message =>
+        (message as { isApiErrorMessage?: boolean }).isApiErrorMessage === true,
+    ),
+  ).toBe(false)
+})
+
+test('virtual messages do not count toward the final active-message blocking limit', async () => {
+  // Same 100-message threshold without breaker failures, so only the final
+  // blocking check can stop the query. 100 nonvirtual rows sit exactly at the
+  // threshold; virtual padding must not trigger the blocking limit.
+  saveGlobalConfig(current => ({
+    ...current,
+    maxMessagesCompactionThreshold: '100',
+  }))
+  process.env.OPENCLAUDE_MAX_ACTIVE_MESSAGES_HARD_CAP = '5000'
+  const messages = manySmallMessagesWithVirtualTail(100, 5)
+  const callModel = mock(async function* () {
+    yield assistantToolUseMessage()
+  })
+  const deps: QueryDeps = {
+    callModel: callModel as QueryDeps['callModel'],
+    microcompact: mock(async (input: Message[]) => ({
+      messages: input,
+    })) as QueryDeps['microcompact'],
+    autocompact: mock(async () => ({
+      wasCompacted: false,
+    })) as QueryDeps['autocompact'],
+    uuid: () => 'test-uuid',
+  }
+
+  const { query } = await loadQuery()
+  const { yielded, terminal } = await drain(
+    query({
+      messages,
+      systemPrompt: asSystemPrompt([]),
+      userContext: {},
+      systemContext: {},
+      canUseTool,
+      toolUseContext: toolUseContext(),
+      querySource: 'repl_main_thread',
+      maxTurns: 1,
+      deps,
+    }),
+  )
+
+  expect(callModel).toHaveBeenCalledTimes(1)
+  expect(terminal.reason).toBe('max_turns')
+  expect(
+    yielded.some(
+      message =>
+        (message as { isApiErrorMessage?: boolean }).isApiErrorMessage === true,
+    ),
+  ).toBe(false)
 })

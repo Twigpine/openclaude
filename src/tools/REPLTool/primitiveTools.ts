@@ -7,8 +7,10 @@ import { FileWriteTool } from '../FileWriteTool/FileWriteTool.js'
 import { GlobTool } from '../GlobTool/GlobTool.js'
 import { GrepTool } from '../GrepTool/GrepTool.js'
 import { NotebookEditTool } from '../NotebookEditTool/NotebookEditTool.js'
+import { isPowerShellToolEnabled } from '../../utils/shell/shellToolUtils.js'
 
-let _primitiveTools: readonly Tool[] | undefined
+let primitiveTools: readonly Tool[] | undefined
+let primitivesWithPowerShell: readonly Tool[] | undefined
 
 /**
  * Primitive tools hidden from direct model use when REPL mode is on
@@ -26,7 +28,7 @@ let _primitiveTools: readonly Tool[] | undefined
  * excludes Glob/Grep when hasEmbeddedSearchTools() is true.
  */
 export function getReplPrimitiveTools(): readonly Tool[] {
-  return (_primitiveTools ??= [
+  primitiveTools ??= [
     FileReadTool,
     FileWriteTool,
     FileEditTool,
@@ -35,5 +37,13 @@ export function getReplPrimitiveTools(): readonly Tool[] {
     BashTool,
     NotebookEditTool,
     AgentTool,
-  ])
+  ]
+  if (!isPowerShellToolEnabled()) return primitiveTools
+
+  if (!primitivesWithPowerShell) {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { PowerShellTool } = require('../PowerShellTool/PowerShellTool.js') as typeof import('../PowerShellTool/PowerShellTool.js')
+    primitivesWithPowerShell = [...primitiveTools, PowerShellTool]
+  }
+  return primitivesWithPowerShell
 }

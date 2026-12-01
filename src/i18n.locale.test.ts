@@ -3,7 +3,12 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { formatDescriptionWithSource } from './commands.js'
 import onboardGithub from './commands/onboard-github/index.js'
 import usage from './commands/usage/index.js'
-import { getOpenClaudeCommandDescriptionKey } from './i18n/index.js'
+import {
+  getOpenClaudeCommandDescriptionKey,
+  localize,
+} from './i18n/index.js'
+import { en } from './i18n/languages/en.js'
+import { tr } from './i18n/languages/tr.js'
 import { detectLocale } from './i18n/locale.js'
 import { snapshotEnv } from './test/envSnapshot.js'
 import {
@@ -59,6 +64,17 @@ describe('detectLocale – settings', () => {
     expect(detectLocale()).toBe('vi')
   })
 
+  test.each([
+    ['tr', 'tr'],
+    ['tr-TR', 'tr'],
+    ['Turkish', 'tr'],
+    ['Türkçe', 'tr'],
+    ['turkce', 'tr'],
+  ] as const)('returns tr for settings.language %s', (language, expected) => {
+    setSessionSettingsCache({ settings: { language }, errors: [] })
+    expect(detectLocale()).toBe(expected)
+  })
+
   test('does NOT match zh_CN to zh-HK', () => {
     setSessionSettingsCache({
       settings: { language: 'zh_CN' },
@@ -109,6 +125,16 @@ describe('detectLocale – environment variables', () => {
     expect(detectLocale()).toBe('en')
   })
 
+  test.each([
+    'LC_ALL',
+    'LC_MESSAGES',
+    'LANG',
+  ] as const)('%s=tr_TR.UTF-8 → tr', variable => {
+    clearAll()
+    process.env[variable] = 'tr_TR.UTF-8'
+    expect(detectLocale()).toBe('tr')
+  })
+
   test('LC_ALL=zh_CN.UTF-8 does NOT match zh-HK', () => {
     clearAll()
     process.env.LC_ALL = 'zh_CN.UTF-8'
@@ -155,6 +181,12 @@ describe('detectLocale – environment variables', () => {
     expect(detectLocale()).toBe(expected)
   })
 
+  test('an unsupported settings value falls through to a Turkish env locale', () => {
+    setSessionSettingsCache({ settings: { language: 'klingon' }, errors: [] })
+    process.env.LANG = 'tr_TR.UTF-8'
+    expect(detectLocale()).toBe('tr')
+  })
+
   test('falls back to en when no env vars are set', () => {
     clearAll()
     expect(detectLocale()).toBe('en')
@@ -178,6 +210,45 @@ describe('zh-HK command descriptions', () => {
     expect(formatDescriptionWithSource(localizedCommand)).toBe(expected)
 
     // The same real command must retain its canonical description in English.
+    setSessionSettingsCache({ settings: { language: 'en' }, errors: [] })
+    expect(formatDescriptionWithSource(localizedCommand)).toBe(command.description)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Turkish dictionary
+// ---------------------------------------------------------------------------
+
+describe('Turkish localization', () => {
+  test('translates every English key with a non-empty value', () => {
+    expect(Object.keys(tr).sort()).toEqual(Object.keys(en).sort())
+    for (const value of Object.values(tr)) {
+      expect(value.trim().length).toBeGreaterThan(0)
+    }
+  })
+
+  test('localize() resolves skill descriptions from the Turkish dictionary', () => {
+    setSessionSettingsCache({ settings: { language: 'tr' }, errors: [] })
+    expect(localize('skills.batch.description', 'fallback')).toBe(
+      tr['skills.batch.description'],
+    )
+  })
+
+  test.each([
+    [usage.name, usage, 'Bu makinedeki token kullanımını ve plan sınırlarını göster'],
+    [
+      onboardGithub.name,
+      onboardGithub,
+      'GitHub Copilot için etkileşimli kurulum: OAuth cihaz girişi güvenli depolamada saklanır',
+    ],
+  ] as const)('preserves the purpose of /%s', (_name, command, expected) => {
+    setSessionSettingsCache({ settings: { language: 'tr' }, errors: [] })
+    const localizationKey = getOpenClaudeCommandDescriptionKey(command.name)
+    expect(localizationKey).toBeDefined()
+
+    const localizedCommand = { ...command, localizationKey }
+    expect(formatDescriptionWithSource(localizedCommand)).toBe(expected)
+
     setSessionSettingsCache({ settings: { language: 'en' }, errors: [] })
     expect(formatDescriptionWithSource(localizedCommand)).toBe(command.description)
   })

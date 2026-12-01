@@ -12,6 +12,12 @@ import {
   resetSettingsCache,
 } from '../../utils/settings/settingsCache.js'
 import type { SettingsJson } from '../../utils/settings/types.js'
+import {
+  getReplModeConversationOverride,
+  isReplModeEligibleForSession,
+  setReplModeEnabledForSession,
+  setReplModeForConversation,
+} from '../REPLTool/constants.js'
 import type { AgentDefinition } from './loadAgentsDir.js'
 
 type PromptsModule = typeof import('../../constants/prompts.js')
@@ -153,6 +159,102 @@ test('agent invocation leaving plan mode during MCP wait stays synchronous', asy
   )
 
   expect(result.data.status).toBe('completed')
+})
+
+
+test('REPL inner execution rejects agents that require background execution', async () => {
+  const { AgentTool, getRunAgentParams } = await importAgentToolWithRoutingMocks()
+  const backgroundAgent = {
+    ...createAgentDefinition(),
+    background: true,
+  }
+
+  await expect(AgentTool.call(
+    {
+      description: 'Inspect implementation',
+      prompt: 'Find the bug',
+    },
+    createToolUseContext('parent-model', [backgroundAgent], 'default', undefined, true),
+    mock(async () => ({ behavior: 'allow' })) as never,
+    { requestId: 'req-repl-inner' } as never,
+  )).rejects.toThrow('requires background execution')
+
+  expect(getRunAgentParams()).toBeUndefined()
+})
+
+test('REPL inner execution keeps ordinary agents synchronous', async () => {
+  const { AgentTool, getRunAgentParams } = await importAgentToolWithRoutingMocks()
+
+  const result = await AgentTool.call(
+    {
+      description: 'Inspect implementation',
+      prompt: 'Find the bug',
+    },
+    createToolUseContext('parent-model', [createAgentDefinition()], 'default', undefined, true),
+    mock(async () => ({ behavior: 'allow' })) as never,
+    { requestId: 'req-repl-sync' } as never,
+  )
+
+  expect(result.data.status).toBe('completed')
+  expect(getRunAgentParams()).toBeDefined()
+})
+
+test('a background agent in Code Mode receives the direct worker inventory', async () => {
+  const { AgentTool, getRunAgentParams } = await importAgentToolWithRoutingMocks()
+  const priorEligibility = isReplModeEligibleForSession()
+  const priorOverride = getReplModeConversationOverride()
+  setReplModeEnabledForSession(true)
+  try {
+    const result = await AgentTool.call(
+      {
+        description: 'Inspect implementation',
+        prompt: 'Find the relevant source',
+        subagent_type: 'general-purpose',
+        run_in_background: true,
+      },
+      createToolUseContext('parent-model', [createAgentDefinition()], 'dontAsk'),
+      mock(async () => ({ behavior: 'allow' })) as never,
+      { requestId: 'req-background' } as never,
+    )
+    expect(result.data.status).toBe('async_launched')
+    const names = getRunAgentParams()?.availableTools.map(tool => tool.name)
+    expect(names).toContain('Read')
+    expect(names).not.toContain('REPL')
+  } finally {
+    setReplModeEnabledForSession(priorEligibility)
+    setReplModeForConversation(priorOverride)
+  }
+})
+
+test('a synchronous Code Mode worker without REPL keeps its allowed direct tool', async () => {
+  const { AgentTool, getRunAgentParams } = await importAgentToolWithRoutingMocks()
+  const { resolveAgentTools } = await import('./agentToolUtils.js')
+  const priorEligibility = isReplModeEligibleForSession()
+  const priorOverride = getReplModeConversationOverride()
+  setReplModeEnabledForSession(true)
+  try {
+    const agent = { ...createAgentDefinition(), tools: ['Read'] }
+    const result = await AgentTool.call(
+      {
+        description: 'Inspect implementation',
+        prompt: 'Find the relevant source',
+        subagent_type: 'general-purpose',
+      },
+      createToolUseContext('parent-model', [agent]),
+      mock(async () => ({ behavior: 'allow' })) as never,
+      { requestId: 'req-restricted-sync' } as never,
+    )
+    expect(result.data.status).toBe('completed')
+    const params = getRunAgentParams()
+    expect(params).toBeDefined()
+    if (!params) throw new Error('Expected worker invocation')
+    expect(
+      resolveAgentTools(agent, params.availableTools).resolvedTools.map(tool => tool.name),
+    ).toEqual(['Read'])
+  } finally {
+    setReplModeEnabledForSession(priorEligibility)
+    setReplModeForConversation(priorOverride)
+  }
 })
 
 test('sync agents forward long-running tool progress to the parent tool call', async () => {
@@ -323,6 +425,7 @@ function createToolUseContext(
   activeAgents: AgentDefinition[],
   mode = 'default',
   modeAfterMcpWait?: string,
+  replInnerExecution = false,
 ): ToolUseContext {
   const appState = {
     toolPermissionContext: {
@@ -359,6 +462,7 @@ function createToolUseContext(
       },
     },
     abortController: new AbortController(),
+    replInnerExecution,
     readFileState: createFileStateCacheWithSizeLimit(
       READ_FILE_STATE_CACHE_SIZE,
     ),
