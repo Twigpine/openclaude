@@ -13,9 +13,10 @@
  */
 
 import { randomUUID, type UUID } from 'crypto'
-import { existsSync } from 'fs'
+import { createReadStream, existsSync } from 'fs'
 import { appendFile, mkdir, unlink, writeFile } from 'fs/promises'
 import { dirname, join } from 'path'
+import { CODE_MODE_RESUME_GUIDANCE } from '../../tools/REPLTool/constants.js'
 import {
   listSessionsImpl,
   parseSessionInfoFromLite,
@@ -44,6 +45,121 @@ import {
   type ForkSessionResult,
   type SessionMessage,
 } from './shared.js'
+
+// ============================================================================
+// Internal: Code Mode transcript boundary enforcement
+// ============================================================================
+
+export class CodeModeTranscriptCompatibilityError extends Error {
+  constructor() {
+    super(CODE_MODE_RESUME_GUIDANCE)
+    this.name = 'CodeModeTranscriptCompatibilityError'
+  }
+}
+
+function codeModeFromEntries(
+  entries: JsonlEntry[],
+  sessionId: string,
+): boolean | undefined {
+  let codeMode: boolean | undefined
+  for (const entry of entries) {
+    if (entry.type !== 'code-mode' || entry.sessionId !== sessionId) continue
+    if (typeof entry.codeMode === 'boolean') codeMode = entry.codeMode
+  }
+  return codeMode
+}
+
+const CODE_MODE_MARKER = Buffer.from('"type":"code-mode"')
+const NEWLINE = 0x0a
+const MAX_METADATA_CARRY_BYTES = 64 * 1024
+
+function parseCodeModeLine(line: string, sessionId: string): boolean | undefined {
+  if (!line.includes('"type":"code-mode"')) return undefined
+  try {
+    const entry = JSON.parse(line) as JsonlEntry
+    if (entry.type !== 'code-mode' || entry.sessionId !== sessionId) {
+      return undefined
+    }
+    return typeof entry.codeMode === 'boolean' ? entry.codeMode : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Scan the bytes before a compact boundary for code-mode metadata. This is
+ * the SDK-local equivalent of sessionStorage's metadata scan. It stays small
+ * because importing the interactive resume module here would pull in UI and
+ * hook modules that cycle back through SDK types.
+ */
+async function scanPreBoundaryCodeMode(
+  filePath: string,
+  endOffset: number,
+  sessionId: string,
+): Promise<boolean | undefined> {
+  if (endOffset <= 0) return undefined
+
+  let codeMode: boolean | undefined
+  let carry: Buffer<ArrayBufferLike> = Buffer.alloc(0)
+  const stream = createReadStream(filePath, { end: endOffset - 1 })
+  for await (const chunk of stream) {
+    const chunkBuf = chunk as Buffer
+    const buf = carry.length > 0 ? Buffer.concat([carry, chunkBuf]) : chunkBuf
+    let lineStart = 0
+    let newline = buf.indexOf(NEWLINE)
+    while (newline !== -1) {
+      if (buf.subarray(lineStart, newline).includes(CODE_MODE_MARKER)) {
+        const parsed = parseCodeModeLine(
+          buf.toString('utf8', lineStart, newline),
+          sessionId,
+        )
+        if (parsed !== undefined) codeMode = parsed
+      }
+      lineStart = newline + 1
+      newline = buf.indexOf(NEWLINE, lineStart)
+    }
+    carry = buf.subarray(lineStart)
+    // Metadata entries are small. A larger carry is message content, and its
+    // continuation cannot parse as a complete metadata line anyway.
+    if (carry.length > MAX_METADATA_CARRY_BYTES) carry = Buffer.alloc(0)
+  }
+
+  if (carry.length > 0) {
+    const parsed = parseCodeModeLine(carry.toString('utf8'), sessionId)
+    if (parsed !== undefined) codeMode = parsed
+  }
+  return codeMode
+}
+
+/**
+ * Reject interactive Code Mode transcripts before messages enter a direct-tool
+ * SDK engine. A post-boundary marker is newer than anything before the last
+ * compact boundary, so only scan pre-boundary bytes when no marker survives in
+ * the parsed entries.
+ */
+export async function enforceSdkCodeModeTranscriptCompatibility(input: {
+  filePath: string
+  entries: JsonlEntry[]
+  sessionId: string
+  preBoundaryEndOffset?: number
+}): Promise<void> {
+  let codeMode = codeModeFromEntries(input.entries, input.sessionId)
+  if (codeMode === undefined && input.preBoundaryEndOffset) {
+    codeMode = await scanPreBoundaryCodeMode(
+      input.filePath,
+      input.preBoundaryEndOffset,
+      input.sessionId,
+    )
+  }
+
+  rejectSdkCodeModeTranscript(codeMode)
+}
+
+function rejectSdkCodeModeTranscript(codeMode: boolean | undefined): void {
+  if (codeMode === true) {
+    throw new CodeModeTranscriptCompatibilityError()
+  }
+}
 
 // ============================================================================
 // Internal: SessionInfo → SDKSessionInfo mapping
@@ -145,6 +261,9 @@ function entryToSessionMessage(entry: JsonlEntry): SessionMessage {
     timestamp: entry.timestamp,
     uuid: entry.uuid,
     parentUuid: entry.parentUuid,
+    ...(typeof entry.isVirtual === 'boolean'
+      ? { isVirtual: entry.isVirtual }
+      : {}),
   }
 }
 
@@ -389,6 +508,22 @@ export async function forkSession(
   sessionId: string,
   options?: ForkSessionOptions,
 ): Promise<ForkSessionResult> {
+  return forkSessionImpl(sessionId, options, false)
+}
+
+/** Fork for immediate SDK execution, validating the source before publishing the fork. */
+export async function forkSessionForQuery(
+  sessionId: string,
+  options: ForkSessionOptions,
+): Promise<ForkSessionResult> {
+  return forkSessionImpl(sessionId, options, true)
+}
+
+async function forkSessionImpl(
+  sessionId: string,
+  options: ForkSessionOptions | undefined,
+  requireDirectTools: boolean,
+): Promise<ForkSessionResult> {
   assertValidSessionId(sessionId)
   const resolved = await resolveSessionFilePath(sessionId, options?.dir)
   if (!resolved) {
@@ -400,6 +535,9 @@ export async function forkSession(
   if (entries.length === 0) {
     throw new Error(`Session is empty: ${sessionId}`)
   }
+
+  const codeMode = codeModeFromEntries(entries, sessionId)
+  if (requireDirectTools) rejectSdkCodeModeTranscript(codeMode)
 
   // Generate new session ID and UUID remapping
   const forkSessionId = randomUUID()
@@ -417,7 +555,7 @@ export async function forkSession(
   const metadataEntries: JsonlEntry[] = []
   let hitUpTo = false
   for (const entry of entries) {
-    if (entry.isSidechain) continue
+    if (entry.isSidechain || entry.type === 'code-mode') continue
 
     if (!entry.uuid) {
       // Metadata entries without uuid (custom-title, tag, etc.)
@@ -455,6 +593,10 @@ export async function forkSession(
 
   // Build forked entries — metadata first, then conversational
   const lines: string[] = []
+  // Code Mode describes the source session as a whole, including truncated forks.
+  if (codeMode !== undefined) {
+    lines.push(JSON.stringify({ type: 'code-mode', sessionId: forkSessionId, codeMode }))
+  }
 
   // Metadata entries: copy with new sessionId, no UUID remapping
   for (const entry of metadataEntries) {

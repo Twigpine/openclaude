@@ -1,5 +1,14 @@
+import { feature } from 'bun:bundle'
 import { describe, expect, test, vi } from 'vitest'
+import { z } from 'zod/v4'
+import type { ToolUseContext } from '../../../Tool.js'
 import { getSessionId, switchSession } from '../../../bootstrap/state.js'
+import * as channelNotification from '../../../services/mcp/channelNotification.js'
+import {
+  channelPermissionRequestId,
+  createChannelPermissionCallbacks,
+} from '../../../services/mcp/channelPermissions.js'
+import { createToolFixture } from '../../../test/toolFixtures.js'
 import { asSessionId } from '../../../types/ids.js'
 import {
   __getInterruptionTraceSnapshotForTests,
@@ -7,6 +16,8 @@ import {
   __waitForInterruptionTraceFlushForTests,
   requestAbort,
 } from '../../../utils/interruptionTrace.js'
+import { createAssistantMessage } from '../../../utils/messages.js'
+import { createPermissionContext } from '../PermissionContext.js'
 import {
   handleInteractivePermission,
   type InteractivePermissionParams,
@@ -113,6 +124,61 @@ function setup(opts?: {
 }
 
 describe('handleInteractivePermission watchdog suspension', () => {
+  if (feature('KAIROS_CHANNELS')) {
+    test('a binary channel denial retains its explanation without claiming typed feedback', () => {
+      const gate = vi.spyOn(channelNotification, 'gateChannelServer')
+        .mockReturnValue({ action: 'register' })
+      try {
+        const channelCallbacks = createChannelPermissionCallbacks()
+        const name = 'fixture-channel'
+        const abortController = new AbortController()
+        const ctx = createPermissionContext(
+          createToolFixture(z.object({}), { name: 'Read' }),
+          {},
+          {
+            options: {},
+            abortController,
+            getAppState: () => ({
+              mcp: {
+                clients: [{
+                  type: 'connected',
+                  name,
+                  config: {},
+                  capabilities: { experimental: { 'claude/channel/permission': {} } },
+                  client: { notification: async () => {} },
+                }],
+              },
+            }),
+          } as unknown as ToolUseContext,
+          createAssistantMessage({ content: 'Read a file' }),
+          'channel-tool-use',
+          () => {},
+        )
+        const resolve = vi.fn()
+        handleInteractivePermission({
+          ctx,
+          description: 'Read a file',
+          result: { behavior: 'ask', message: 'Allow reading?' },
+          awaitAutomatedChecksBeforeDialog: true,
+          channelCallbacks,
+        }, resolve)
+
+        expect(
+          channelCallbacks.resolve(channelPermissionRequestId(ctx.toolUseID), 'deny', name),
+        ).toBe(true)
+        const decision = resolve.mock.calls[0]?.[0]
+        expect(decision).toMatchObject({
+          behavior: 'ask',
+          message: expect.stringContaining(`Denied via channel ${name}`),
+        })
+        expect(decision?.rejectFeedback).toBeUndefined()
+        expect(abortController.signal.aborted).toBe(false)
+      } finally {
+        gate.mockRestore()
+      }
+    })
+  }
+
   test('tags the queued prompt with its originating session', () => {
     const { getQueueItem } = setup({ permissionSessionId: 'session-a' })
     expect(getQueueItem().permissionSessionId).toBe('session-a')

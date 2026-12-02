@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, mock, test } from 'bun:test'
+import { feature } from 'bun:bundle'
 import { mkdtemp, rm, symlink, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -18,12 +19,14 @@ import { ExitPlanModeV2Tool } from '../../tools/ExitPlanModeTool/ExitPlanModeV2T
 import { FILE_EDIT_TOOL_NAME } from '../../tools/FileEditTool/constants.js'
 import { FILE_WRITE_TOOL_NAME } from '../../tools/FileWriteTool/constants.js'
 import { PowerShellTool } from '../../tools/PowerShellTool/PowerShellTool.js'
+import { REPLTool } from '../../tools/REPLTool/REPLTool.js'
 import { getPlatform } from '../platform.js'
+import { isAutoModeActive, setAutoModeActive } from './autoModeState.js'
 import {
   getActiveSessionPlanFilePath,
   getScratchpadDir,
 } from './filesystem.js'
-import { hasPermissionsToUseTool } from './permissions.js'
+import { hasPermissionsToUseTool, replClassifierAppliesForMode } from './permissions.js'
 
 const emptyInputSchema = z.object({})
 const assistantMessage = {} as Parameters<typeof hasPermissionsToUseTool>[3]
@@ -272,7 +275,120 @@ function mcpTool(name: string, readOnlyHint?: boolean) {
   })
 }
 
+describe('auto mode REPL classifier bounds', () => {
+  test('requires manual approval when the script exceeds the classifier input budget', async () => {
+    const result = await hasPermissionsToUseTool(
+      REPLTool,
+      { code: `return ${'x'.repeat(32_001)}` },
+      contextFor('auto'),
+      assistantMessage,
+      'repl-tool-use-id',
+    )
+
+    expect(result.behavior).toBe('ask')
+    if (result.behavior !== 'ask') {
+      throw new Error(`Expected ask decision, received ${result.behavior}`)
+    }
+    expect(result.message).toContain('require manual approval')
+    expect(result.message).toContain('32,000')
+  })
+
+  test('applies the REPL classifier budget in every mode that can enter classification', () => {
+    expect(replClassifierAppliesForMode('auto', false)).toBe(true)
+    expect(replClassifierAppliesForMode('plan', true)).toBe(true)
+    expect(replClassifierAppliesForMode('plan', false)).toBe(false)
+    expect(replClassifierAppliesForMode('default', true)).toBe(false)
+  })
+
+  test('denies oversized scripts in headless contexts without a permission hook', async () => {
+    const result = await hasPermissionsToUseTool(
+      REPLTool,
+      { code: 'x'.repeat(32_001) },
+      contextFor('auto', { shouldAvoidPermissionPrompts: true }),
+      assistantMessage,
+      'repl-tool-use-id',
+    )
+
+    expect(result).toMatchObject({
+      behavior: 'deny',
+      decisionReason: { type: 'asyncAgent' },
+      message: expect.stringContaining('require manual approval'),
+    })
+  })
+
+  test.each([
+    ['legacy', '0', 'x'.repeat(31_996)],
+    ['JSONL', '1', '\t'.repeat(20_000)],
+  ])('measures the serialized %s representation rather than the raw script length', async (_format, jsonl, code) => {
+    const originalUserType = process.env.USER_TYPE
+    const originalJsonl = process.env.CLAUDE_CODE_JSONL_TRANSCRIPT
+    process.env.USER_TYPE = 'ant'
+    process.env.CLAUDE_CODE_JSONL_TRANSCRIPT = jsonl
+    try {
+      // The legacy prefix or JSONL escaping puts the serialized input over
+      // budget even though the raw code fits.
+      const result = await hasPermissionsToUseTool(
+        REPLTool,
+        { code },
+        contextFor('auto'),
+        assistantMessage,
+        'repl-tool-use-id',
+      )
+
+      expect(result.behavior).toBe('ask')
+      if (result.behavior !== 'ask') {
+        throw new Error(`Expected ask decision, received ${result.behavior}`)
+      }
+      expect(result.message).toContain('require manual approval')
+    } finally {
+      if (originalUserType === undefined) {
+        delete process.env.USER_TYPE
+      } else {
+        process.env.USER_TYPE = originalUserType
+      }
+      if (originalJsonl === undefined) {
+        delete process.env.CLAUDE_CODE_JSONL_TRANSCRIPT
+      } else {
+        process.env.CLAUDE_CODE_JSONL_TRANSCRIPT = originalJsonl
+      }
+    }
+  })
+})
+
 describe('plan mode mechanical read-only policy', () => {
+  if (feature('TRANSCRIPT_CLASSIFIER')) {
+    test('budgets oversized plan-mode scripts when they reach classifier approval', async () => {
+      const prior = isAutoModeActive()
+      setAutoModeActive(true)
+      try {
+        const input = { code: 'x'.repeat(32_001) }
+        const check = (overrides?: Partial<ToolPermissionContext>) =>
+          hasPermissionsToUseTool(REPLTool, input, contextFor('plan', overrides), assistantMessage, 'repl-tool-use-id')
+        expect((await check()).behavior).toBe('allow')
+        expect(await check({ alwaysAskRules: { session: ['REPL'] } })).toMatchObject({
+          behavior: 'ask',
+          decisionReason: { type: 'rule' },
+          message: expect.stringContaining('require manual approval'),
+        })
+      } finally {
+        setAutoModeActive(prior)
+      }
+    })
+  }
+
+  test('lets REPL orchestration continue while inner mutations remain guarded', async () => {
+    const result = await hasPermissionsToUseTool(
+      REPLTool,
+      { code: 'return 1' },
+      contextFor('plan'),
+      assistantMessage,
+      'tool-use-id',
+    )
+
+    expect(result.behavior).toBe('allow')
+    expect(result.decisionReason).toBeUndefined()
+  })
+
   test.each([
     [fileEditTool, { file_path: 'src/index.ts', old_string: 'a', new_string: 'b' }],
     [fileWriteTool, { file_path: 'src/new.ts', content: 'new' }],

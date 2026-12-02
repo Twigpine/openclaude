@@ -102,7 +102,7 @@ exports[`schema compatibility preserves generated and advertised JSON schemas fo
     "advertised": "8d7d5e23b454edcf308cf2d220347c39de4360c4d4a55c58f355d0009ad01da3",
     "id": "8d2bfcc82de8581913683c3f1be0ddd062897f2a432f2dfc6797c92f1ed77d60",
     "input": "8d7d5e23b454edcf308cf2d220347c39de4360c4d4a55c58f355d0009ad01da3",
-    "output": "e6c8312ea9d2622a776ccc2f891c8d844dad76839c9be627bb753135cf2ebf6f",
+    "output": "642488009204580d91c5bc4d2324eb82f218ec0d204331370e1f82b55640e6e3",
   },
   {
     "advertised": "df250eb67ec8e567aa29535c5e53da579c592a553355cc0adb63a9782f939b83",
@@ -127,6 +127,12 @@ exports[`schema compatibility preserves generated and advertised JSON schemas fo
     "id": "c6277ab141dc080d2b4f391c3e93ffe709b919fad3d2a6f86817db86dca3a8cd",
     "input": "09206d3aeff46e21148fc6b0472c77b240480d3f0ab19ecbe1bffa3e5a048ed2",
     "output": "6f5c83fd72140fe13917468022b340f565a5b163ecd1005798935d62aeff3107",
+  },
+  {
+    "advertised": "19973bac38669dbe3a0778660cb965efbc5ded19f6eae60d9cacececdfce2802",
+    "id": "cb23485ebede62b35cd6196fe4268c34460379e1ac64847ee35ac3d0b1c427aa",
+    "input": "19973bac38669dbe3a0778660cb965efbc5ded19f6eae60d9cacececdfce2802",
+    "output": "40818d58c1ccb9522b8474e30e8a5158890d003999af1ef7f34d43a0282ebabf",
   },
   {
     "advertised": "1fc3ed2694b6385febea1cfefefbbf81d186cd3d3e6349bddc5704a7ada032b2",

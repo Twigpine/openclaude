@@ -152,6 +152,7 @@ import {
   isMcpTaskBackgroundingDisabled,
   clearMcpToolTaskSupport,
   isMcpToolTaskSupportUnknown,
+  declaredMcpToolTaskSupport,
   mcpServerAdvertisesTaskTools,
   mcpTaskSupportForTool,
   recordMcpToolTaskSupport,
@@ -224,6 +225,20 @@ export function isMcpSessionExpiredError(error: Error): boolean {
   return (
     error.message.includes('"code":-32001') ||
     error.message.includes('"code": -32001')
+  )
+}
+
+function isMcpSessionLoss(error: Error, config: ConnectedMCPServer['config']): boolean {
+  if (isMcpSessionExpiredError(error)) return true
+  if (config.type !== 'http' && config.type !== 'claudeai-proxy') return false
+  return error.message === 'Not connected' ||
+    ('code' in error && error.code === -32000 && error.message.includes('Connection closed'))
+}
+
+function isMcpUnauthorizedError(error: Error): boolean {
+  return (
+    error instanceof UnauthorizedError ||
+    ('code' in error && error.code === 401)
   )
 }
 
@@ -2986,12 +3001,18 @@ export function mcpToolInputToAutoClassifierInput(
     : toolName
 }
 
+// Discovery normally returns an empty inventory on failure. Retain auth and
+// session errors by client generation so foreground calls can recover without
+// dispatching a plain call whose task contract is still unknown.
+const toolsDiscoveryRecoverableErrors = new WeakMap<Client, Error>()
+
 export const fetchToolsForClient = memoizeWithLRU(
   async (
     client: MCPServerConnection,
     options?: { signal?: AbortSignal },
   ): Promise<Tool[]> => {
     if (client.type !== 'connected') return []
+    toolsDiscoveryRecoverableErrors.delete(client.client)
 
     try {
       if (!client.capabilities?.tools) {
@@ -3022,7 +3043,11 @@ export const fetchToolsForClient = memoizeWithLRU(
               // A cancelled request is not a failure to retry: the
               // attempt is over, and the next request would abort again
               // at once after waiting out the backoff.
-              if (options?.signal?.aborted || isAbortError(err)) {
+              if (
+                options?.signal?.aborted ||
+                isAbortError(err) ||
+                (err instanceof Error && isMcpSessionLoss(err, client.config))
+              ) {
                 break
               }
               if (attempt < 2) {
@@ -3281,9 +3306,12 @@ export const fetchToolsForClient = memoizeWithLRU(
                         }
                         : undefined,
                     handleElicitation: context.handleElicitation,
-                    onServerTaskStarted: () => {
-                      taskified = true
-                    },
+                    allowServerTasks: context.replInnerExecution !== true,
+                    onServerTaskStarted: context.replInnerExecution
+                      ? undefined
+                      : () => {
+                        taskified = true
+                      },
                   })
 
                   stopActivityHeartbeat()
@@ -3419,6 +3447,12 @@ export const fetchToolsForClient = memoizeWithLRU(
         return []
       }
       logMCPError(client.name, `Failed to fetch tools: ${errorMessage(error)}`)
+      if (
+        error instanceof Error &&
+        (isMcpUnauthorizedError(error) || isMcpSessionLoss(error, client.config))
+      ) {
+        toolsDiscoveryRecoverableErrors.set(client.client, error)
+      }
       // Discovery did not record support for this connection. Support is
       // keyed by the connection's SDK client, so this only ever clears this
       // connection's own entry.
@@ -4407,6 +4441,7 @@ export async function callMCPToolWithUrlElicitationRetry({
   callToolFn = callMCPTool,
   handleElicitation,
   onUrlElicitationRequired,
+  allowServerTasks = true,
   onServerTaskStarted,
 }: {
   client: ConnectedMCPServer
@@ -4431,6 +4466,7 @@ export async function callMCPToolWithUrlElicitationRetry({
     signal: AbortSignal
     onProgress?: (data: MCPProgress) => void
     onServerTaskCreated?: (task: McpTask) => MCPToolCallResult
+    requireForeground?: boolean
   }) => Promise<MCPToolCallResult>
   /** Handler for URL elicitations when no hook handles them.
    * In print/SDK mode, delegates to structuredIO. In REPL, falls back to queue. */
@@ -4441,6 +4477,8 @@ export async function callMCPToolWithUrlElicitationRetry({
   ) => Promise<ElicitResult>
   /** Called after validating a URL-elicitation error, before awaiting handling. */
   onUrlElicitationRequired?: () => void
+  /** False for executions whose foreground contract cannot own detached server work. */
+  allowServerTasks?: boolean
   /** Called when the server accepted taskification and the call returned a background handle. */
   onServerTaskStarted?: () => void
 }): Promise<MCPToolCallResult> {
@@ -4459,7 +4497,8 @@ export async function callMCPToolWithUrlElicitationRetry({
         meta,
         signal,
         onProgress,
-        onServerTaskCreated: mcpTask => {
+        ...(!allowServerTasks && { requireForeground: true }),
+        onServerTaskCreated: allowServerTasks ? mcpTask => {
           onServerTaskStarted?.()
           const description = `${connectedClient.name}: ${tool}`
           const taskId = trackMcpServerTask({
@@ -4474,7 +4513,7 @@ export async function callMCPToolWithUrlElicitationRetry({
           return {
             content: `MCP server "${connectedClient.name}" started "${tool}" as background task ${taskId}. The task runs on the server; you will be notified when it completes. Do not retry or poll for the result.`,
           }
-        },
+        } : undefined,
       })
     } catch (error) {
       // The MCP SDK's Protocol creates plain McpError (not UrlElicitationRequiredError)
@@ -4653,6 +4692,7 @@ async function callMCPTool({
   signal,
   onProgress,
   onServerTaskCreated,
+  requireForeground = false,
 }: {
   client: ConnectedMCPServer
   tool: string
@@ -4660,6 +4700,7 @@ async function callMCPTool({
   meta?: Record<string, unknown>
   signal: AbortSignal
   onProgress?: (data: MCPProgress) => void
+  requireForeground?: boolean
   /**
    * Called when the server taskifies the call (CreateTaskResult instead of a
    * tool result). Returns the tool result the model should see immediately.
@@ -4774,8 +4815,15 @@ async function callMCPTool({
       // Discovery memos are keyed by connection (getDiscoveryCacheKey),
       // not by display name: a bare-name delete would miss the entry and
       // the failed run would pin the plain path (merge with upstream #2541).
-      if (canTrackServerTask && isMcpToolTaskSupportUnknown(connection)) {
+      if ((canTrackServerTask || requireForeground) && isMcpToolTaskSupportUnknown(connection, { requireForeground })) {
         fetchToolsForClient.cache.delete(getDiscoveryCacheKey(connection))
+        if (requireForeground) {
+          throw toolsDiscoveryRecoverableErrors.get(client) ??
+            new Error(`Unable to confirm foreground support for MCP tool "${tool}"`)
+        }
+      }
+      if (requireForeground && declaredMcpToolTaskSupport(connection, tool) === 'required') {
+        throw new Error(`MCP tool "${tool}" requires a server task, which is unavailable inside a foreground REPL script`)
       }
       const taskSupport = canTrackServerTask
         ? mcpTaskSupportForTool(connection, tool)
@@ -4808,10 +4856,11 @@ async function callMCPTool({
     }
 
     const result = await Promise.race([
-      // Discovery only decides plain vs task-augmented, so skip it when the
-      // server cannot background anything or the env opt-out is set: a slow
-      // tools/list must not delay the plain call in those cases.
-      (canTrackServerTask && mcpServerAdvertisesTaskTools(connection)
+      // Direct calls only need discovery when background tasks are enabled.
+      // Foreground REPL calls need task metadata to rule out task-only tools
+      // even when the environment disables background tasks.
+      ((canTrackServerTask && mcpServerAdvertisesTaskTools(connection)) ||
+        (requireForeground && isMcpToolTaskSupportUnknown(connection, { requireForeground }))
         ? fetchToolsForClient(connection)
         : Promise.resolve([])
       ).then(dispatch),
@@ -4918,8 +4967,7 @@ async function callMCPTool({
     // Check for 401 errors indicating expired/invalid OAuth tokens
     // The MCP SDK's StreamableHTTPError has a `code` property with the HTTP status
     if (e instanceof Error) {
-      const errorCode = 'code' in e ? (e.code as number | undefined) : undefined
-      if (errorCode === 401 || e instanceof UnauthorizedError) {
+      if (isMcpUnauthorizedError(e)) {
         logMCPDebug(
           name,
           `Tool call returned 401 Unauthorized - token may have expired`,
@@ -4944,22 +4992,10 @@ async function callMCPTool({
       // requests already running on it. When the cache already holds a
       // different generation, the clear leaves it intact and the retry
       // uses it (CodeRabbit #2493 review 5961865068).
-      const isSessionExpired = isMcpSessionExpiredError(e)
-      const isConnectionClosedOnHttp =
-        'code' in e &&
-        (e as Error & { code?: number }).code === -32000 &&
-        e.message.includes('Connection closed') &&
-        (config.type === 'http' || config.type === 'claudeai-proxy')
-      // Dispatch-time discovery swallows its own session-loss error and
-      // returns []; the closed SDK client then rejects the call itself with
-      // a plain "Not connected" that has no code to match above.
-      const isNotConnectedOnHttp =
-        e.message === 'Not connected' &&
-        (config.type === 'http' || config.type === 'claudeai-proxy')
-      if (isSessionExpired || isConnectionClosedOnHttp || isNotConnectedOnHttp) {
+      if (isMcpSessionLoss(e, config)) {
         logMCPDebug(
           name,
-          `MCP session expired during tool call (${isSessionExpired ? '404/-32001' : 'connection closed'}), clearing connection cache for re-initialization`,
+          'MCP session lost during tool call, clearing connection cache for re-initialization',
         )
         logEvent('tengu_mcp_session_expired', {})
         await clearServerCache(name, config, undefined, {

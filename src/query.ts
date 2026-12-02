@@ -10,6 +10,7 @@ import { isMainThreadGoalSource } from './services/goal/controller.js'
 import {
   calculateTokenWarningState,
   getAutoCompactThreshold,
+  hasUnknownContextWindow,
   isAutoCompactEnabled,
   MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES,
   type AutoCompactTrackingState,
@@ -940,6 +941,26 @@ async function* queryLoop(
     }
 
     let tracking = autoCompactTracking
+
+    // A completed query turn is the counting unit for the post-compaction
+    // interval. Text-only completions and tool-using completions must both
+    // advance it, otherwise the interval can never expire without tool calls.
+    function recordPostAutocompactTurn(): void {
+      if (!tracking?.compacted) return
+      tracking = {
+        ...tracking,
+        turnCounter: tracking.turnCounter + 1,
+      }
+      updateAutoCompactTracking(tracking)
+      logEvent('tengu_post_autocompact_turn', {
+        turnId:
+          tracking.turnId as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
+        turnCounter: tracking.turnCounter,
+        queryChainId: queryChainIdForAnalytics,
+        queryDepth: queryTracking.depth,
+      })
+    }
+
     const configuredMaxMessagesCompactionThreshold =
       getGlobalConfig().maxMessagesCompactionThreshold
 
@@ -1063,18 +1084,28 @@ async function* queryLoop(
       ? messageCountCompactionLimit.activeMessageLimit
       : 0
     if (canForceCompact) {
+      const nonVirtualMessageCount = messagesForQuery.filter(
+        message => message.isVirtual !== true,
+      ).length
+      const messageCountTrigger = getMessageCountCompactionTrigger(
+        messageCountCompactionLimit,
+        isAutoCompactEnabled(),
+      )
       if (
-        isAboveMaxActiveMessagesLimit(
-          messagesForQuery.length,
-          getMessageCountCompactionTrigger(
-            messageCountCompactionLimit,
-            isAutoCompactEnabled(),
-          ),
-        )
+        isAboveMaxActiveMessagesLimit(nonVirtualMessageCount, messageCountTrigger)
       ) {
+        // The built-in hard cap is a safety net for token-light histories.
+        // Keep it outside the configurable threshold's token-pressure gate.
+        const hardCap = getMaxActiveMessagesHardCap()
         tracking = {
           ...(tracking ?? { compacted: false, turnId: '', turnCounter: 0 }),
-          forceReason: 'message-count',
+          // A provider-confirmed overflow retry keeps its exemption from the
+          // post-compaction interval and unknown-capacity gates.
+          forceReason:
+            tracking?.forceReason === 'context-overflow'
+              ? 'context-overflow'
+              : 'message-count',
+          hardCapForced: hardCap > 0 && nonVirtualMessageCount > hardCap,
         }
       }
       if (consumeCompactionRequest()) {
@@ -1093,6 +1124,7 @@ async function* queryLoop(
       lastFailureAtMs,
       circuitBreakerActive,
       circuitBreakerTripped,
+      messageCountCompactionDeferred,
     } = await deps.autocompact(
       messagesForQuery,
       toolUseContext,
@@ -1403,7 +1435,22 @@ async function* queryLoop(
         tokenCountWithEstimation(messagesForQuery) - snipTokensFreed,
         toolUseContext.options.mainLoopModel,
       )
-      if (isAtBlockingLimit) {
+      // With an unknown capacity the local limit is derived from a guessed
+      // window. Do not stop the request on it — let the provider decide whether
+      // the real window can hold it (#2303). An explicit user override is
+      // authoritative even when the capacity is unknown.
+      const blockingLimitOverride =
+        process.env.CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE
+      const parsedBlockingLimitOverride = blockingLimitOverride
+        ? parseInt(blockingLimitOverride, 10)
+        : NaN
+      const hasExplicitBlockingLimitOverride =
+        !isNaN(parsedBlockingLimitOverride) && parsedBlockingLimitOverride > 0
+      if (
+        isAtBlockingLimit &&
+        (hasExplicitBlockingLimitOverride ||
+          !hasUnknownContextWindow(toolUseContext.options.mainLoopModel))
+      ) {
         yield createAssistantAPIErrorMessage({
           content: PROMPT_TOO_LONG_ERROR_MESSAGE,
           error: 'invalid_request',
@@ -1430,13 +1477,20 @@ async function* queryLoop(
     // cooling down or otherwise exhausted and context or message count is still
     // over the safety threshold, block immediately with a clear message instead
     // of burning an oversized API call.
+    // Virtual rows are excluded from API/compaction/token accounting, so they
+    // must not count toward active-message limits either. Matches the forcing
+    // check near the top of this loop iteration.
+    const nonVirtualMessageCount = messagesForQuery.filter(
+      message => message.isVirtual !== true,
+    ).length
     const isAboveActiveMessageHardCap = isAboveMaxActiveMessagesLimit(
-      messagesForQuery.length,
+      nonVirtualMessageCount,
       getMaxActiveMessagesHardCap(),
     )
     const shouldEnforceActiveMessageLimit =
-      (!collapseOwnsIt && isAutoCompactEnabled()) ||
-      hasActiveMessageLimitOverride ||
+      (((!collapseOwnsIt && isAutoCompactEnabled()) ||
+        hasActiveMessageLimitOverride) &&
+        !messageCountCompactionDeferred) ||
       isAboveActiveMessageHardCap
     if (
       tracking?.consecutiveFailures !== undefined &&
@@ -1448,18 +1502,20 @@ async function* queryLoop(
     ) {
       const model = toolUseContext.options.mainLoopModel
       const tokenUsage = tokenCountWithEstimation(messagesForQuery) - snipTokensFreed
-      const { isAboveAutoCompactThreshold } = calculateTokenWarningState(
-        tokenUsage,
-        model,
-      )
+      const unknownCapacity = hasUnknownContextWindow(model)
+      const isAboveAutoCompactThreshold = unknownCapacity
+        ? false
+        : calculateTokenWarningState(tokenUsage, model)
+            .isAboveAutoCompactThreshold
       const isAboveActiveMessageSafetyLimit =
         isAboveMaxActiveMessagesLimit(
-          messagesForQuery.length,
+          nonVirtualMessageCount,
           activeMessageLimit,
         ) && shouldEnforceActiveMessageLimit
       const isAboveBreakerThreshold =
         isAboveAutoCompactThreshold ||
-        ((circuitBreakerActive === true || circuitBreakerTripped === true) &&
+        (!unknownCapacity &&
+          (circuitBreakerActive === true || circuitBreakerTripped === true) &&
           tokenUsage >= getAutoCompactThreshold(model)) ||
         isAboveActiveMessageSafetyLimit
       if (isAboveBreakerThreshold) {
@@ -1486,7 +1542,7 @@ async function* queryLoop(
     if (
       shouldEnforceActiveMessageLimit &&
       isAboveMaxActiveMessagesLimit(
-        messagesForQuery.length,
+        nonVirtualMessageCount,
         activeMessageLimit,
       )
     ) {
@@ -1593,6 +1649,7 @@ async function* queryLoop(
               agents: toolUseContext.options.agentDefinitions.activeAgents,
               allowedAgentTypes:
                 toolUseContext.options.agentDefinitions.allowedAgentTypes,
+              replPrimitiveToolNames: toolUseContext.options.replPrimitiveToolNames,
               hasAppendSystemPrompt:
                 !!toolUseContext.options.appendSystemPrompt,
               maxOutputTokensOverride: effectiveMaxOutputTokensOverride,
@@ -2731,6 +2788,7 @@ async function* queryLoop(
         }
       }
 
+      recordPostAutocompactTurn()
       return { reason: 'completed' }
     }
 
@@ -3030,21 +3088,7 @@ async function* queryLoop(
         .catch(() => null)
     }
 
-    if (tracking?.compacted) {
-      tracking = {
-        ...tracking,
-        turnCounter: tracking.turnCounter + 1,
-      }
-      updateAutoCompactTracking(tracking)
-      logEvent('tengu_post_autocompact_turn', {
-        turnId:
-          tracking.turnId as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-        turnCounter: tracking.turnCounter,
-
-        queryChainId: queryChainIdForAnalytics,
-        queryDepth: queryTracking.depth,
-      })
-    }
+    recordPostAutocompactTurn()
 
     // Be careful to do this after tool calls are done, because the API
     // will error if we interleave tool_result messages with regular user messages.
@@ -3172,8 +3216,12 @@ async function* queryLoop(
 
     // Refresh tools between turns so newly-connected MCP servers become available
     if (updatedToolUseContext.options.refreshTools) {
-      const refreshedTools = updatedToolUseContext.options.refreshTools()
-      if (refreshedTools !== updatedToolUseContext.options.tools) {
+      const { tools, replPrimitiveToolNames } =
+        updatedToolUseContext.options.refreshTools()
+      if (
+        tools !== updatedToolUseContext.options.tools ||
+        replPrimitiveToolNames !== updatedToolUseContext.options.replPrimitiveToolNames
+      ) {
         // A provider can also switch during the tool. Preserve that transition
         // before cloning options, while the old ownership proof is still valid.
         updatedToolUseContext = refreshAmbientQueryModelSelection(updatedToolUseContext)
@@ -3182,7 +3230,8 @@ async function* queryLoop(
           ...updatedToolUseContext,
           options: {
             ...updatedToolUseContext.options,
-            tools: refreshedTools,
+            tools,
+            replPrimitiveToolNames,
           },
         }
         // Keep earlier sampled/retained contexts valid too. Moving a shared

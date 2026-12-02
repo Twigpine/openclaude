@@ -8,6 +8,7 @@ import { getGlobalConfig } from '../../utils/config.js'
 import {
   getContextWindowForModel,
   getSessionContextWindowOverride,
+  resolveContextWindowForModel,
 } from '../../utils/context.js'
 import { logForDebugging } from '../../utils/debug.js'
 import { isEnvTruthy } from '../../utils/envUtils.js'
@@ -102,6 +103,10 @@ export type AutoCompactTrackingState = {
   // provider-overflow recovery also bypass user-disable; process-memory
   // pressure respects that setting.
   forceReason?: 'memory-pressure' | 'message-count' | 'context-overflow'
+  // Set when the built-in active-message hard cap (not the configurable
+  // message-count threshold) forced compaction. The hard cap is a safety net
+  // and stays outside the token-pressure gate.
+  hardCapForced?: boolean
 }
 
 // Threshold buffer: auto-compact fires when token usage reaches this far below
@@ -123,6 +128,19 @@ export const ERROR_THRESHOLD_BUFFER_TOKENS = 20_000
 export const MANUAL_COMPACT_BUFFER_TOKENS = 3_000
 
 export const AUTOCOMPACT_FAILURE_COOLDOWN_MS = 5 * 60 * 1000
+
+// The message-count safety net exists to bound per-turn latency growth in
+// long sessions, but it must not summarize a conversation that is barely
+// using its context (#2303). Require meaningful token pressure before an
+// over-limit message count can force a compaction.
+export const MESSAGE_COUNT_COMPACTION_MIN_TOKEN_RATIO = 0.5
+
+// Minimum completed turns between proactive auto-compactions. Without this,
+// a compaction that keeps only a small tail can re-cross the trigger within
+// a couple of turns and repeatedly replace the conversation (#2303).
+// Provider-confirmed context-overflow recovery is exempt: it is a real
+// error condition and must not be deferred.
+export const MIN_TURNS_BETWEEN_AUTOCOMPACTS = 2
 
 // Minimum cooldown override allowed via OPENCLAUDE_AUTOCOMPACT_FAILURE_COOLDOWN_MS.
 // Values below this floor are rejected (function falls back to the default) so
@@ -314,6 +332,15 @@ export function isAutoCompactEnabled(): boolean {
   return userConfig.autoCompactEnabled
 }
 
+/**
+ * True when the model's capacity could not be resolved and budgeting fell
+ * back to a guessed window. Proactive compaction must not run against a
+ * guessed capacity (#2303); only provider-confirmed overflow is allowed.
+ */
+export function hasUnknownContextWindow(model: string): boolean {
+  return resolveContextWindowForModel(model, getSdkBetas()).source === 'fallback'
+}
+
 export async function shouldAutoCompact(
   messages: Message[],
   model: string,
@@ -326,6 +353,8 @@ export async function shouldAutoCompact(
   // context-collapse guards. Only message-count and provider-overflow also
   // bypass a user-disabled auto-compact setting.
   forceReason?: AutoCompactTrackingState['forceReason'],
+  // The hard-cap safety net is exempt from the message-count token gate.
+  hardCapForced = false,
 ): Promise<boolean> {
   // Recursion guards. session_memory and compact are forked agents that
   // would deadlock.
@@ -400,16 +429,40 @@ export async function shouldAutoCompact(
     }
   }
 
+  const tokenCount = tokenCountWithEstimation(messages) - snipTokensFreed
+  const threshold = getAutoCompactThreshold(model)
+  const effectiveWindow = getEffectiveContextWindowSize(model)
+
+  // Fail closed on unknown capacity (#2303). A fallback window is a guess,
+  // so token-pressure decisions cannot be trusted against it. Only a
+  // provider-confirmed context-overflow is a real signal in that case.
+  if (hasUnknownContextWindow(model) && forceReason !== 'context-overflow') {
+    logForDebugging(
+      'autocompact: skipped — unknown context window capacity',
+      { level: 'warn' },
+    )
+    return false
+  }
+
   if (forceReason) {
+    // The message-count safety net must not summarize a conversation that is
+    // barely using its context (#2303). Keep the guard proportional to the
+    // model's own threshold so it works across all providers.
+    if (
+      forceReason === 'message-count' &&
+      !hardCapForced &&
+      tokenCount < threshold * MESSAGE_COUNT_COMPACTION_MIN_TOKEN_RATIO
+    ) {
+      logForDebugging(
+        `autocompact: message-count trigger deferred — tokens=${tokenCount} below guard=${Math.floor(threshold * MESSAGE_COUNT_COMPACTION_MIN_TOKEN_RATIO)}`,
+      )
+      return false
+    }
     logForDebugging(
       `autocompact: skipping token threshold check (forced by ${forceReason})`,
     )
     return true
   }
-
-  const tokenCount = tokenCountWithEstimation(messages) - snipTokensFreed
-  const threshold = getAutoCompactThreshold(model)
-  const effectiveWindow = getEffectiveContextWindowSize(model)
 
   logForDebugging(
     `autocompact: tokens=${tokenCount} threshold=${threshold} effectiveWindow=${effectiveWindow}${snipTokensFreed > 0 ? ` snipFreed=${snipTokensFreed}` : ''}`,
@@ -438,6 +491,10 @@ export async function autoCompactIfNeeded(
   lastFailureAtMs?: number
   circuitBreakerActive?: boolean
   circuitBreakerTripped?: boolean
+  // The message-count trigger was intentionally deferred by a compaction
+  // guard, so the configurable threshold must not become a blocking limit.
+  // The built-in hard cap is excluded from this signal.
+  messageCountCompactionDeferred?: boolean
 }> {
   const model = toolUseContext.options.mainLoopModel
   // Force compaction if a pressure/count signal set forceReason.
@@ -446,11 +503,33 @@ export async function autoCompactIfNeeded(
   // Message-count and provider-overflow bypass user-disable gates; memory
   // pressure does not. All forced paths preserve recursion/collapse guards.
   const forcedBy = tracking?.forceReason
+  const forcedByHardCap = tracking?.hardCapForced === true
+  const messageCountDeferral =
+    forcedBy === 'message-count' && !forcedByHardCap
+      ? { messageCountCompactionDeferred: true }
+      : {}
   if (tracking?.forceReason) {
     tracking.forceReason = undefined
   }
+  if (tracking?.hardCapForced) {
+    tracking.hardCapForced = undefined
+  }
   if (!forcedBy && isEnvTruthy(process.env.DISABLE_COMPACT)) {
     return { wasCompacted: false }
+  }
+  // A successful compaction replaces the transcript with a small tail. Require
+  // a few completed turns before another proactive compaction can fire, so a
+  // low-usage session cannot loop compact → refill → compact (#2303).
+  // Provider-confirmed overflow is a genuine error and is exempt.
+  if (
+    forcedBy !== 'context-overflow' &&
+    tracking?.compacted === true &&
+    tracking.turnCounter < MIN_TURNS_BETWEEN_AUTOCOMPACTS
+  ) {
+    logForDebugging(
+      `autocompact: deferred — ${tracking.turnCounter} turn(s) since last compaction`,
+    )
+    return { wasCompacted: false, ...messageCountDeferral }
   }
   const shouldCompact = await shouldAutoCompact(
     messages,
@@ -458,18 +537,42 @@ export async function autoCompactIfNeeded(
     querySource,
     snipTokensFreed,
     forcedBy,
+    forcedByHardCap,
   )
 
   if (!shouldCompact) {
+    const hasBreakerHistory =
+      (tracking?.consecutiveFailures ?? 0) > 0 ||
+      tracking?.nextRetryAtMs !== undefined
+    if (hasBreakerHistory && hasUnknownContextWindow(model)) {
+      // A fallback context window cannot prove that the previous overflow
+      // failure has recovered. Keep its retry history for the next provider-
+      // confirmed overflow instead of clearing it as restored headroom.
+      // A fallback context window cannot prove that the previous overflow
+      // failure has recovered. Keep its retry history for the next provider-
+      // confirmed overflow instead of clearing it as restored headroom. The
+      // breaker flags stay false because this branch does not itself stop
+      // requests; only a provider-confirmed overflow trips the breaker.
+      return {
+        wasCompacted: false,
+        consecutiveFailures: tracking?.consecutiveFailures,
+        nextRetryAtMs: tracking?.nextRetryAtMs,
+        lastFailureAtMs: tracking?.lastFailureAtMs,
+        circuitBreakerActive: false,
+        circuitBreakerTripped: false,
+        ...messageCountDeferral,
+      }
+    }
     if ((tracking?.consecutiveFailures ?? 0) > 0 || tracking?.nextRetryAtMs) {
       return {
         wasCompacted: false,
         consecutiveFailures: 0,
         circuitBreakerActive: false,
         circuitBreakerTripped: false,
+        ...messageCountDeferral,
       }
     }
-    return { wasCompacted: false }
+    return { wasCompacted: false, ...messageCountDeferral }
   }
 
   const now = Date.now()
