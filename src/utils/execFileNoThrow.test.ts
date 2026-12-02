@@ -1,11 +1,64 @@
 import { expect, spyOn, test } from 'bun:test'
+import { execFileSync } from 'node:child_process'
 import { getEventListeners } from 'node:events'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, win32 } from 'node:path'
 
 async function importFreshExecFileNoThrowModule() {
   return import(`./execFileNoThrow.ts?ts=${Date.now()}-${Math.random()}`)
+}
+
+// Runs cross-spawn's real Windows command parser in a child process, with
+// process.platform set to win32 before the module loads, so the escaping that
+// execFileNoThrow relies on for .cmd shims can be checked on any OS.
+function parseWindowsCommand(
+  command: string,
+  args: string[],
+  env: Record<string, string>,
+): { command: string; args: string[] } {
+  const script = `
+    if (process.platform !== 'win32') {
+      Object.defineProperty(process, 'platform', { value: 'win32' })
+    }
+    const input = JSON.parse(process.env.CROSS_SPAWN_PARSE_INPUT)
+    const parsed = require(input.modulePath)._parse(input.command, input.args, { env: input.env })
+    process.stdout.write(JSON.stringify({ command: parsed.command, args: parsed.args }))
+  `
+  const input = {
+    modulePath: createRequire(import.meta.url).resolve('cross-spawn'),
+    command,
+    args,
+    env,
+  }
+  const output = execFileSync(process.execPath, ['-e', script], {
+    encoding: 'utf8',
+    env: { ...process.env, CROSS_SPAWN_PARSE_INPUT: JSON.stringify(input) },
+  })
+  return JSON.parse(output)
+}
+
+// One cmd.exe parse pass: `"` toggles quoting, `^` escapes the next character
+// outside quotes, and an unquoted & | < or > would start another command.
+function parseCmdLine(line: string): { line: string; injected: boolean } {
+  let parsed = ''
+  let quoted = false
+  let injected = false
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i]!
+    if (!quoted && char === '^') {
+      parsed += line[++i] ?? ''
+      continue
+    }
+    if (char === '"') {
+      quoted = !quoted
+    } else if (!quoted && '&|<>'.includes(char)) {
+      injected = true
+    }
+    parsed += char
+  }
+  return { line: parsed, injected }
 }
 
 test('execFileNoThrowWithCwd rejects shell-like executable names', async () => {
@@ -64,6 +117,31 @@ test('execFileNoThrowWithCwd preserves Windows .cmd compatibility', async () => 
 
     expect(result.code).toBe(0)
     expect(result.stdout).toContain('hello')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('Windows batch file arguments stay quoted through both cmd.exe parses', () => {
+  // GHSA-ghv9-86vm-4v8m: a batch file that forwards %* makes cmd.exe parse its
+  // arguments twice, so a quote breakout could run another command.
+  const dir = mkdtempSync(join(tmpdir(), 'openclaude-batch-'))
+  try {
+    writeFileSync(join(dir, 'npm.cmd'), '@echo off\r\nnode npm-cli.js %*\r\n')
+
+    const parsed = parseWindowsCommand('npm', ['install', '" & calc & "'], {
+      PATH: dir,
+      PATHEXT: '.com;.exe;.bat;.cmd',
+    })
+
+    expect(win32.basename(parsed.command).toLowerCase()).toBe('cmd.exe')
+    // With /s, cmd.exe strips the outer quotes before its first parse.
+    const firstParse = parseCmdLine(parsed.args.at(-1)!.slice(1, -1))
+    expect(firstParse.injected).toBe(false)
+    // The batch file forwards %*, so cmd.exe parses the arguments again.
+    expect(parseCmdLine(firstParse.line).injected).toBe(false)
+    // /v:off keeps !VAR! literal even when delayed expansion is on by default.
+    expect(parsed.args.slice(0, -1)).toEqual(['/d', '/e:on', '/v:off', '/s', '/c'])
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

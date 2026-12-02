@@ -122,7 +122,7 @@
     "chokidar": "6.0.0",
     "cli-boxes": "4.0.1",
     "commander": "15.0.0",
-    "cross-spawn": "7.0.6",
+    "cross-spawn": "7.1.2",
     "diff": "9.0.0",
     "duck-duck-scrape": "2.2.7",
     "emoji-regex": "11.0.0",
