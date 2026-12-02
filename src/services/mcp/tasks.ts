@@ -158,6 +158,12 @@ type TrackedMcpServerTask = {
   // Newest server update time accepted so far (ms since epoch); a status
   // observation older than this is a late reply and is ignored.
   lastUpdatedAtMs: number
+  // Bumped for every accepted status observation. An in-flight tasks/get
+  // snapshots this before its request: if it changed by the time the reply
+  // arrives, a newer status landed while the reply was in flight. Two distinct
+  // transitions may share a lastUpdatedAt, so the timestamp alone cannot tell
+  // a superseded input_required reply from a current one.
+  observationSeq: number
 }
 
 const trackedByLocalId = new Map<string, TrackedMcpServerTask>()
@@ -244,6 +250,7 @@ export function trackMcpServerTask(opts: {
     abort: new AbortController(),
     finalized: false,
     lastUpdatedAtMs: parseTimeMs(task.lastUpdatedAt) ?? 0,
+    observationSeq: 0,
   }
   trackedByLocalId.set(localTaskId, entry)
   localIdByMcpTaskId.set(
@@ -316,6 +323,9 @@ async function pollMcpServerTask(
       return
     }
 
+    // Snapshot before the request so a push landing while it is in flight can
+    // disambiguate an equal-timestamp reply. A strictly newer reply still wins.
+    const observationSeqBeforeRequest = entry.observationSeq
     let status: McpTask
     try {
       status = (await entry.client.experimental.tasks.getTask(
@@ -338,11 +348,35 @@ async function pollMcpServerTask(
     }
 
     delay = pollDelayWithinTtl(clampPollInterval(status.pollInterval), status)
-    applyMcpTaskStatusMessage(
-      localTaskId,
-      status.statusMessage,
-      status.lastUpdatedAt,
-    )
+    const replyAtMs = parseTimeMs(status.lastUpdatedAt)
+    // Mirror the notification guard: an undated input_required reply cannot be
+    // ordered against an observation already applied, so keep polling instead
+    // of failing a task that has since progressed.
+    if (
+      status.status === 'input_required' &&
+      replyAtMs === undefined &&
+      entry.observationSeq > 0
+    ) {
+      continue
+    }
+    const strictlyNewer =
+      replyAtMs !== undefined && replyAtMs > entry.lastUpdatedAtMs
+    // A push during the request only makes an equal/older reply ambiguous;
+    // a strictly newer reply is current regardless of what landed meanwhile.
+    const superseded =
+      !strictlyNewer && entry.observationSeq !== observationSeqBeforeRequest
+    const observed = superseded
+      ? false
+      : applyMcpTaskStatusMessage(
+          localTaskId,
+          status.statusMessage,
+          status.lastUpdatedAt,
+        )
+
+    if (observed && status.status === 'input_required') {
+      await failInputRequiredMcpServerTask(localTaskId, status.statusMessage)
+      return
+    }
 
     if (
       status.status === 'completed' ||
@@ -360,26 +394,64 @@ async function pollMcpServerTask(
   }
 }
 
+/**
+ * Applies a status observation and reports whether it is current. Terminal
+ * transitions do not consult this: a server's terminal status is authoritative
+ * even when its timestamp is old. An `input_required` observation does, since
+ * it ends the task locally and a late copy must not undo a newer status.
+ *
+ * Accepting an observation advances the entry's sequence so an in-flight
+ * tasks/get can tell that a status landed while it waited. A push and a poll
+ * reply may carry the same lastUpdatedAt, so ordering by time alone is not
+ * enough for that case; a strictly newer reply is applied regardless of the
+ * sequence. Notifications arrive in order on a connection, so arrival order
+ * is authoritative for them; the crossing this guards is a delayed poll reply.
+ */
 function applyMcpTaskStatusMessage(
   localTaskId: string,
   statusMessage: string | undefined,
   lastUpdatedAt?: string,
-): void {
+): boolean {
   const entry = trackedByLocalId.get(localTaskId)
-  if (!entry) return
+  if (!entry) return false
   // A tasks/get reply and a pushed notification can cross. Keep the newest
   // server observation; an equal timestamp is not older, so it applies.
   const observedAtMs = parseTimeMs(lastUpdatedAt)
   if (observedAtMs !== undefined) {
-    if (observedAtMs < entry.lastUpdatedAtMs) return
+    if (observedAtMs < entry.lastUpdatedAtMs) return false
     entry.lastUpdatedAtMs = observedAtMs
   }
-  if (statusMessage === undefined) return
-  updateTaskState<McpServerTaskState>(localTaskId, entry.setAppState, task =>
-    task.statusMessage === statusMessage ? task : { ...task, statusMessage },
-  )
+  if (statusMessage !== undefined) {
+    updateTaskState<McpServerTaskState>(localTaskId, entry.setAppState, task =>
+      task.statusMessage === statusMessage ? task : { ...task, statusMessage },
+    )
+  }
+  entry.observationSeq++
+  return true
 }
 
+/**
+ * A taskified tools/call cannot carry server-initiated requests: the client
+ * capability handshake deliberately omits taskified elicitation/sampling
+ * (see client.ts). When a server parks a task in `input_required`, no client
+ * path exists to supply the input, so end the local task with an actionable
+ * reason instead of polling until the server's TTL expires.
+ *
+ * This is a locally generated failure: no tasks/result fetch, and the remote
+ * task is left to the server. The message points the operator at the
+ * synchronous tools/call path, where elicitation is supported.
+ */
+function failInputRequiredMcpServerTask(
+  localTaskId: string,
+  serverMessage?: string,
+): Promise<void> {
+  const reason = serverMessage
+    ? `MCP server task is waiting for input: ${serverMessage}`
+    : 'MCP server task is waiting for input that cannot be handled in a background task'
+  const message = `${reason}. Taskified server-initiated requests are not supported; rerun the tool with CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND=1 to use the normal elicitation flow. The server task may keep running until its TTL.`
+  logForDebugging(`[MCP] ${message}`)
+  return finalizeMcpServerTask(localTaskId, 'failed', message)
+}
 
 /**
  * Terminal transition, single-flight across the poll loop, status
@@ -515,11 +587,27 @@ export function handleMcpTaskStatusNotification(
   const entry = trackedByLocalId.get(localTaskId)
   if (!entry || entry.serverName !== serverName || entry.finalized) return
 
-  applyMcpTaskStatusMessage(
+  // Without a usable timestamp an input_required push cannot be ordered
+  // against an observation already applied. Treat a late copy as stale rather
+  // than failing a task that has since progressed; the first input_required
+  // still fails a task that has seen no other observation.
+  if (
+    params.status === 'input_required' &&
+    parseTimeMs(params.lastUpdatedAt) === undefined &&
+    entry.observationSeq > 0
+  ) {
+    return
+  }
+
+  const observed = applyMcpTaskStatusMessage(
     localTaskId,
     params.statusMessage,
     params.lastUpdatedAt,
   )
+  if (observed && params.status === 'input_required') {
+    void failInputRequiredMcpServerTask(localTaskId, params.statusMessage)
+    return
+  }
   if (
     params.status === 'completed' ||
     params.status === 'failed' ||
