@@ -131,7 +131,8 @@ describe('published updater under Node', () => {
           const parsed = events.filter(e => e.type === 'parsed-command' && e.args.join(' ').includes(spec))
           expect(parsed).toHaveLength(2)
           expect(dispatched.map(e => [e.file, e.args])).toEqual(parsed.map(e => [e.file, e.args]))
-          if (owner === 'bun') expect(parsed.every(e => e.resolved === join(f.root, 'bin/bun.exe'))).toBe(true)
+          const shim = owner === 'bun' ? 'bin/bun.exe' : 'Program Files/nodejs/npm.cmd'
+          expect(parsed.every(e => e.resolved === join(f.root, shim))).toBe(true)
         }
       }
     } finally { await f.close() }
