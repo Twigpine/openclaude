@@ -1,3 +1,4 @@
+import { jest } from 'bun:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
@@ -6,6 +7,7 @@ import { Client as SdkClient } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import {
+  CreateTaskResultSchema,
   ErrorCode,
   McpError,
   type Task as McpTask,
@@ -27,6 +29,7 @@ import {
 } from './tasks.js'
 import {
   _resetTaskOutputDirForTest,
+  flushTaskOutput,
   getTaskOutputPath,
 } from '../../utils/task/diskOutput.js'
 import {
@@ -220,33 +223,55 @@ test('failed status notification marks failed with statusMessage', async () => {
   _resetMcpServerTasksForTest()
 })
 
-test('poll loop reaches terminal state via tasks/get', async () => {
+test('poll loop reaches terminal state via tasks/get for other creation statuses', async () => {
   _resetMcpServerTasksForTest()
   _resetTaskOutputDirForTest()
   const state = makeState()
+  const statuses = ['working', 'completed', 'failed', 'cancelled'] as const
   const { client, calls } = makeClient({
     getTask: async id => makeMcpTask({ taskId: id, status: 'completed' }),
   })
   const connection = makeConnection(client, { capabilities: TASK_CAPS })
+  const tracked = new Map<string, string>()
 
-  const taskId = trackMcpServerTask({
-    connection,
-    task: makeMcpTask({ pollInterval: 1000 }),
-    toolName: 'slow_tool',
-    description: 'srv: slow_tool',
-    setAppState: state.set,
-  })
+  try {
+    jest.useFakeTimers()
+    for (const status of statuses) {
+      const taskId = trackMcpServerTask({
+        connection,
+        task: makeMcpTask({ taskId: status, status, pollInterval: 1000 }),
+        toolName: 'slow_tool',
+        description: 'srv: slow_tool',
+        setAppState: state.set,
+      })
+      tracked.set(status, taskId)
+    }
+    jest.advanceTimersByTime(999)
+    // A fired sleep resumes the poll loop in a microtask, not in the timer callback.
+    await Promise.resolve()
+    for (const [status, taskId] of tracked) {
+      assert.equal(taskFrom(state, taskId).status, 'running', status)
+    }
+    assert.deepEqual(calls.getTask, [])
+    assert.deepEqual(calls.getTaskResult, [])
+    jest.advanceTimersByTime(1)
+    jest.useRealTimers()
 
-  // The poll floor is 1s; wait for the first tick plus finalization.
-  await new Promise(resolve => setTimeout(resolve, 1500))
-  await waitFor(() => taskFrom(state, taskId).status !== 'running')
-
-  const task = taskFrom(state, taskId)
-  assert.equal(task.status, 'completed')
-  assert.equal(task.notified, true)
-  assert.ok(calls.getTask.length >= 1)
-  assert.deepEqual(calls.getTaskResult, ['srv-task-1'])
-  _resetMcpServerTasksForTest()
+    await waitFor(() => [...tracked.values()].every(
+      taskId => taskFrom(state, taskId).status !== 'running',
+    ))
+    for (const [status, taskId] of tracked) {
+      const task = taskFrom(state, taskId)
+      assert.equal(task.status, 'completed', status)
+      assert.equal(task.notified, true, status)
+    }
+    assert.deepEqual(calls.getTask.toSorted(), [...statuses].sort())
+    assert.deepEqual(calls.getTaskResult.toSorted(), [...statuses].sort())
+  } finally {
+    jest.useRealTimers()
+    _resetMcpServerTasksForTest()
+    clearCommandQueue()
+  }
 })
 
 test('kill sends tasks/cancel and marks killed', async () => {
@@ -1816,4 +1841,151 @@ test('a current input_required push fails the task at the last applied timestamp
   )
   clearCommandQueue()
   _resetMcpServerTasksForTest()
+})
+
+test('a task created in input_required fails closed before the first poll', async () => {
+  _resetMcpServerTasksForTest()
+  _resetTaskOutputDirForTest()
+  clearCommandQueue()
+  const state = makeState()
+  const handle = makeMcpTask({
+    status: 'input_required',
+    statusMessage: 'Waiting for approval',
+    pollInterval: 1000,
+  })
+  const { client, calls } = makeClient({ getTask: async () => handle })
+
+  try {
+    jest.useFakeTimers()
+    const timerCount = jest.getTimerCount()
+    const taskId = trackMcpServerTask({
+      connection: makeConnection(client, { capabilities: TASK_CAPS }),
+      task: handle,
+      toolName: 't',
+      description: 'srv: t',
+      toolUseId: 'toolu_creation',
+      setAppState: state.set,
+    })
+
+    // The diagnostic and terminal notification are ready with the poll clock frozen.
+    await flushTaskOutput(taskId)
+    const task = taskFrom(state, taskId)
+    assert.equal(task.status, 'failed')
+    assert.equal(jest.getTimerCount(), timerCount, 'must not schedule a first poll')
+    assert.equal(task.notified, true)
+    assert.ok(task.endTime)
+    assert.match(task.statusMessage ?? '', /Waiting for approval/)
+    assert.match(task.statusMessage ?? '', /CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND/)
+    const notifications = getCommandQueue().filter(c => c.mode === 'task-notification')
+    assert.equal(notifications.length, 1)
+    const notification = String(notifications[0]!.value)
+    assert.match(notification, new RegExp(`<task-id>${taskId}</task-id>`))
+    assert.match(notification, /<tool-use-id>toolu_creation<\/tool-use-id>/)
+    assert.match(notification, /<status>failed<\/status>/)
+    assert.match(await readFile(getTaskOutputPath(taskId), 'utf8'), /Waiting for approval/)
+
+    jest.advanceTimersByTime(1000)
+    await Promise.resolve()
+    assert.deepEqual(calls.getTask, [])
+    assert.deepEqual(calls.getTaskResult, [])
+    assert.deepEqual(calls.cancelTask, [])
+  } finally {
+    jest.useRealTimers()
+    clearCommandQueue()
+    _resetMcpServerTasksForTest()
+  }
+})
+
+test('an input_required handle with an unusable timestamp and no message still fails closed', async () => {
+  _resetMcpServerTasksForTest()
+  _resetTaskOutputDirForTest()
+  clearCommandQueue()
+  const state = makeState()
+  const { client, calls } = makeClient({})
+
+  try {
+    jest.useFakeTimers()
+    const handle = makeMcpTask({ status: 'input_required' })
+    assert.equal(CreateTaskResultSchema.safeParse({
+      task: { ...handle, lastUpdatedAt: undefined },
+    }).success, false)
+    // The schema requires a string but does not check that it parses as a date.
+    const { task } = CreateTaskResultSchema.parse({
+      task: { ...handle, lastUpdatedAt: '' },
+    })
+    const taskId = trackMcpServerTask({
+      connection: makeConnection(client, { capabilities: TASK_CAPS }),
+      task,
+      toolName: 't',
+      description: 'srv: t',
+      setAppState: state.set,
+    })
+    await flushTaskOutput(taskId)
+
+    const localTask = taskFrom(state, taskId)
+    assert.equal(localTask.status, 'failed')
+    assert.match(
+      localTask.statusMessage ?? '',
+      /waiting for input that cannot be handled in a background task/,
+    )
+    jest.advanceTimersByTime(2000)
+    await Promise.resolve()
+    assert.deepEqual(calls.getTask, [])
+    assert.deepEqual(calls.getTaskResult, [])
+    assert.deepEqual(calls.cancelTask, [])
+    assert.equal(
+      getCommandQueue().filter(c => c.mode === 'task-notification').length,
+      1,
+    )
+  } finally {
+    _resetMcpServerTasksForTest()
+    jest.useRealTimers()
+    clearCommandQueue()
+  }
+})
+
+test('a terminal push cannot supersede or duplicate a creation-time input_required failure', async () => {
+  _resetMcpServerTasksForTest()
+  _resetTaskOutputDirForTest()
+  clearCommandQueue()
+  const state = makeState()
+  const { client, calls } = makeClient({
+    // A regression must fail on the forbidden RPC without starting more output work.
+    getTaskResult: () => new Promise(() => {}),
+  })
+
+  try {
+    jest.useFakeTimers()
+    const taskId = trackMcpServerTask({
+      connection: makeConnection(client, { capabilities: TASK_CAPS }),
+      task: makeMcpTask({ status: 'input_required', pollInterval: 1000 }),
+      toolName: 't',
+      description: 'srv: t',
+      setAppState: state.set,
+    })
+    const completed = makeMcpTask({
+      status: 'completed',
+      lastUpdatedAt: '2026-01-01T00:00:01Z',
+    })
+    // Try before the diagnostic has flushed and again after the task failed.
+    handleMcpTaskStatusNotification('srv', completed, client)
+    assert.deepEqual(calls.getTaskResult, [])
+    await flushTaskOutput(taskId)
+    assert.equal(taskFrom(state, taskId).status, 'failed')
+    handleMcpTaskStatusNotification('srv', completed, client)
+    jest.advanceTimersByTime(1000)
+    await Promise.resolve()
+    assert.deepEqual(calls.getTaskResult, [])
+    assert.deepEqual(calls.getTask, [])
+    assert.deepEqual(calls.cancelTask, [])
+    assert.equal(taskFrom(state, taskId).status, 'failed')
+    assert.equal(
+      getCommandQueue().filter(c => c.mode === 'task-notification').length,
+      1,
+    )
+  } finally {
+    _resetMcpServerTasksForTest()
+    jest.useRealTimers()
+    clearCommandQueue()
+  }
 })

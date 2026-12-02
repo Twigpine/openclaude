@@ -212,6 +212,7 @@ function removeMcpTaskIndex(
 /**
  * Register a server-created MCP task as a local background task and start
  * polling. Returns the local task id for the "task started" tool result.
+ * A handle that already waits for input is failed closed instead of polled.
  */
 export function trackMcpServerTask(opts: {
   connection: ConnectedMCPServer
@@ -261,6 +262,15 @@ export function trackMcpServerTask(opts: {
   logForDebugging(
     `[MCP] tracking server task ${task.taskId} as local task ${localTaskId} (tool ${toolName} on ${connection.name})`,
   )
+  // A CreateTask handle can already be parked in input_required. Nothing
+  // can supply that input from a taskified call, so fail closed on the
+  // handle instead of waiting for the first poll interval or a status
+  // notification. The handle is the first observation, so no stale-reply
+  // guard applies to it.
+  if (task.status === 'input_required') {
+    void failInputRequiredMcpServerTask(localTaskId, task.statusMessage)
+    return localTaskId
+  }
   void pollMcpServerTask(localTaskId, task)
   return localTaskId
 }
