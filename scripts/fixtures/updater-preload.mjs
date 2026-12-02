@@ -19,10 +19,15 @@ process.argv[1] = owner === 'bun'
   : path.join(root, 'npm/node_modules/@twigpine/openclaude/cli.mjs')
 
 // Exercise the real Windows parser even on POSIX; this preload is process-local.
+// npm's shim sits in a directory with a space, like C:\Program Files\nodejs, so
+// cross-spawn runs it through cmd.exe by its quoted resolved path, as on Windows.
+const npmShimDir = 'Program Files/nodejs'
 let windowsParse
 if (process.env.UPDATER_TEST_WINDOWS_WRAPPERS) {
   fs.mkdirSync(path.join(root, 'bin'), { recursive: true })
   fs.writeFileSync(path.join(root, 'bin/bun.exe'), '')
+  fs.mkdirSync(path.join(root, npmShimDir), { recursive: true })
+  fs.writeFileSync(path.join(root, npmShimDir, 'npm.cmd'), '')
   const platform = Object.getOwnPropertyDescriptor(process, 'platform')
   try {
     Object.defineProperty(process, 'platform', { value: 'win32' })
@@ -45,6 +50,18 @@ globalThis.setTimeout = (callback, delay, ...args) => {
   return setTimeout(callback, delay, ...args)
 }
 
+// Splits a `cmd.exe /s /c` command line into words: /s strips the outer quotes,
+// carets are escapes, and quoted segments group, so a resolved shim path with
+// spaces stays one word. The words are only matched below, never executed.
+const cmdWords = commandLine => {
+  const line = commandLine.replace(/^"([^]*)"$/, '$1').replace(/\^([^])/g, '$1')
+  return Array.from(line.matchAll(/(?:"[^"]*"|[^\s"])+/g), ([word]) => word.replace(/"/g, ''))
+}
+// Resolved Windows shims map back to the fixture's fake commands.
+const fixtureCommands = new Map([
+  ['npm', 'npm'], ['npm.cmd', 'npm'], ['bun', 'bun'], ['bun.exe', 'bun'], ['where.exe', 'where.exe'],
+])
+
 const spawn = childProcess.spawn
 childProcess.spawn = (file, args = [], options = {}) => {
   const availability = /which (npm|bun)$/.exec([file, ...args].join(' '))
@@ -52,10 +69,9 @@ childProcess.spawn = (file, args = [], options = {}) => {
     const pathExt = process.env.PATHEXT
     try {
       // Bun ships a native .exe, so its Windows route must stay shell-free.
-      if (file === 'bun') process.env.PATHEXT = '.exe'
-      const parsed = windowsParse(file, args, file === 'bun'
-        ? { ...options, env: { ...process.env, PATH: path.join(root, 'bin') } }
-        : options)
+      process.env.PATHEXT = file === 'bun' ? '.exe' : '.cmd'
+      const shimDir = path.join(root, file === 'bun' ? 'bin' : npmShimDir)
+      const parsed = windowsParse(file, args, { ...options, env: { ...process.env, PATH: shimDir } })
       log({ type: 'parsed-command', file: parsed.command, args: parsed.args, resolved: parsed.file })
       file = parsed.command
       args = parsed.args
@@ -70,10 +86,11 @@ childProcess.spawn = (file, args = [], options = {}) => {
   }
   log({ type: 'command', file, args })
   if (path.win32.basename(file).toLowerCase() === 'cmd.exe' && args.includes('/c')) {
-    // Only fixture-owned, whitespace-free arguments are admitted below. Decode
-    // cmd quoting/caret layers; do not execute or interpret arbitrary shell input.
-    const words = args.at(-1).replace(/["^]/g, '').trim().split(/\s+/)
-    if (['npm', 'bun', 'where.exe'].includes(words[0])) [file, ...args] = words
+    // Only fixture-owned commands are admitted below; anything else keeps the
+    // cmd.exe file and fails through the code = 1 path without being run.
+    const [executable = '', ...words] = cmdWords(args.at(-1))
+    const fixtureCommand = fixtureCommands.get(path.win32.basename(executable).toLowerCase())
+    if (fixtureCommand) [file, args] = [fixtureCommand, words]
   }
   const command = [file, ...args].join(' ')
   let output = ''
