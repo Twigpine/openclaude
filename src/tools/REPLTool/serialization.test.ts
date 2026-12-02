@@ -71,6 +71,23 @@ describe('serializeBridgeValue', () => {
     })).toEqual([date.toISOString(), ''])
   })
 
+  test('represents an invalid Date without aborting the rest of the result', () => {
+    expect(serializeBridgeValue({ ok: true, when: new Date('invalid'), nested: [new Date(Number.NaN)] }))
+      .toEqual({ ok: true, when: '[Invalid Date]', nested: ['[Invalid Date]'] })
+    expect(serializeBridgeValue([new Date('invalid'), 'text'], {
+      maxTotalStringLength: '[Invalid Date]'.length,
+    })).toEqual(['[Invalid Date]', ''])
+  })
+
+  test('serializes Dates through Date intrinsics instead of own overrides', () => {
+    const valid = Object.assign(new Date(0), { getTime: 1, toISOString: 1 })
+    const invalid = Object.assign(new Date(Number.NaN), { getTime: () => 0 })
+    expect(serializeBridgeValue({ valid, invalid })).toEqual({
+      valid: '1970-01-01T00:00:00.000Z',
+      invalid: '[Invalid Date]',
+    })
+  })
+
   test('keeps truncation markers within the configured string length', () => {
     const output = serializeBridgeError(new Error('x'.repeat(100)), { maxStringLength: 30 })
     expect(output.message.length).toBeLessThanOrEqual(30)

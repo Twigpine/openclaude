@@ -125,7 +125,12 @@ export function serializeBridgeValue(
       const fn = current as { name?: string }
       return capString(`[function${fn.name ? ` ${fn.name}` : ''}]`)
     }
-    if (current instanceof Date) return capString(current.toISOString())
+    if (current instanceof Date) {
+      // toISOString() throws for an invalid Date; mark it instead of losing the whole result.
+      // Date intrinsics ignore own getTime/toISOString properties on the value.
+      const time = Date.prototype.getTime.call(current)
+      return capString(Number.isNaN(time) ? '[Invalid Date]' : Date.prototype.toISOString.call(current))
+    }
     if (current instanceof Error) return serializeErrorValue(current)
     if (ArrayBuffer.isView(current)) {
       const view = current as { constructor?: { name?: string }; byteLength?: number }
