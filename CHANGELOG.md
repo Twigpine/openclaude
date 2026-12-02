@@ -1,5 +1,67 @@
 # Changelog
 
+## [0.38.0](https://github.com/Twigpine/openclaude/compare/v0.37.0...v0.38.0) (2026-12-02)
+
+
+### Features
+
+* /focus command and focus view for the fullscreen transcript ([#2546](https://github.com/Twigpine/openclaude/issues/2546)) ([97a3158](https://github.com/Twigpine/openclaude/commit/97a3158a03d88a4bed71a9f9a0344a4acfb0aa38))
+* **bg:** add scriptable wait command for background sessions ([#2557](https://github.com/Twigpine/openclaude/issues/2557)) ([c61b6b5](https://github.com/Twigpine/openclaude/commit/c61b6b58a2d0f8bb11eaf5d5eec41629ccc49080))
+* **code-mode:** add isolated QuickJS execution runtime ([3dae0a1](https://github.com/Twigpine/openclaude/commit/3dae0a119e190a3c22e81b47c003ad76ce1ab3c6))
+* **code-mode:** bridge guest calls through canonical tool execution ([5195bc8](https://github.com/Twigpine/openclaude/commit/5195bc827a9adac5e992b1a01d5bcd59fae61486))
+* **code-mode:** complete foreground orchestration contract ([2f0f555](https://github.com/Twigpine/openclaude/commit/2f0f5551c3118dc4cd52ad572f9dbcf84d6c6f6f))
+* **code-mode:** expose REPL as the orchestration tool ([8142406](https://github.com/Twigpine/openclaude/commit/8142406ed2ebfbf355f5cd44b470b7035895505d))
+* **code-mode:** gate activation behind explicit user opt-in ([ed036e4](https://github.com/Twigpine/openclaude/commit/ed036e463a002fba2fcc5b4458c0af5b5dda4fd8))
+* **gateways:** add Straitly OpenAI-compatible gateway ([#2582](https://github.com/Twigpine/openclaude/issues/2582)) ([b6e59f8](https://github.com/Twigpine/openclaude/commit/b6e59f8886d19929ee0688a0adc00ff67d1ef02c))
+* **i18n:** add Turkish localization ([#2567](https://github.com/Twigpine/openclaude/issues/2567)) ([#2581](https://github.com/Twigpine/openclaude/issues/2581)) ([3ba752e](https://github.com/Twigpine/openclaude/commit/3ba752edb36dde51fb526a37a424d57171b1688f))
+* permission settings, plugin engine checks, and four bundled skills ([#2523](https://github.com/Twigpine/openclaude/issues/2523)) ([e998598](https://github.com/Twigpine/openclaude/commit/e9985989e08abd0f3229cd73887be64af4a86d28))
+* **repo-map:** capture plain function calls as references ([#2555](https://github.com/Twigpine/openclaude/issues/2555)) ([e587a56](https://github.com/Twigpine/openclaude/commit/e587a5662bbc75ef78e91b2542d4b57b97f478c6))
+* **repo-map:** support Go and Rust source files ([#2551](https://github.com/Twigpine/openclaude/issues/2551)) ([12203a3](https://github.com/Twigpine/openclaude/commit/12203a3d899e2d58c95b8b205c97c450cbd42e76))
+* **repo-map:** support Java source files ([#2559](https://github.com/Twigpine/openclaude/issues/2559)) ([4ba28e2](https://github.com/Twigpine/openclaude/commit/4ba28e2537ce6a099b534c62ca53838fe18ce3bf))
+* run task-capable MCP tools as server tasks in the background ([#2541](https://github.com/Twigpine/openclaude/issues/2541)) ([036abbd](https://github.com/Twigpine/openclaude/commit/036abbd6dc88a51abb7b78113a5b30415aa5b9de))
+* **sdk:** add host-facing authenticateMcpServer for OAuth MCP servers ([#2493](https://github.com/Twigpine/openclaude/issues/2493)) ([3beebbf](https://github.com/Twigpine/openclaude/commit/3beebbfdca7bdb1ff35eeb1f94a2b33187e26f77))
+
+
+### Bug Fixes
+
+* **bg:** keep a superseded no-hard-link publisher from overwriting the committed record ([#2564](https://github.com/Twigpine/openclaude/issues/2564)) ([1d06a64](https://github.com/Twigpine/openclaude/commit/1d06a646ac964624e1fe9e57210f519b87be6cb9))
+* clear the two open CodeQL quality alerts ([#2586](https://github.com/Twigpine/openclaude/issues/2586)) ([b49aacc](https://github.com/Twigpine/openclaude/commit/b49aaccafddad3b692ca65e564d2d8f819b0941e))
+* **code-mode:** address CodeQL review findings ([ddd7a96](https://github.com/Twigpine/openclaude/commit/ddd7a96de93a647b19c1a38fcee4554cb39e9bc4))
+* **code-mode:** close foreground and provenance escapes ([c4cbbd9](https://github.com/Twigpine/openclaude/commit/c4cbbd9cf3ec3573aa34f833f74f78b9669e8c77))
+* **code-mode:** close review correctness and containment gaps ([7032e89](https://github.com/Twigpine/openclaude/commit/7032e897e99394baf9c427618fb270ca66932f48))
+* **code-mode:** close review correctness gaps ([d73f42a](https://github.com/Twigpine/openclaude/commit/d73f42a13322e37780c3ad03a77c8091153f0462))
+* **code-mode:** enforce foreground agents and resume eligibility ([63ad3bb](https://github.com/Twigpine/openclaude/commit/63ad3bb1ae7b6c451ccecb3225cbd3fca9f0b2d1))
+* **code-mode:** harden execution accounting and resume state ([9bfccff](https://github.com/Twigpine/openclaude/commit/9bfccff9a2e76e8eca60b78cd0a6f36f91c3e104))
+* **code-mode:** harden repl errors, permissions, and progress ([e53e6a6](https://github.com/Twigpine/openclaude/commit/e53e6a600fe2d956b87dfc3064a3feab0abbee0a))
+* **code-mode:** honor worker tool restrictions in REPL ([010f8ee](https://github.com/Twigpine/openclaude/commit/010f8eef6ff142e36257ba42288f359733e22157))
+* **code-mode:** preserve approval evidence and Windows settings ([7e91cbd](https://github.com/Twigpine/openclaude/commit/7e91cbd89320e3c96ea0737e2139aafeaf1c6a19))
+* **code-mode:** preserve mode on uuid resume ([0eb31c8](https://github.com/Twigpine/openclaude/commit/0eb31c8a8a195b77637a78db857831a7b0d233e1))
+* **code-mode:** preserve plan and dontAsk tool access ([c138a0b](https://github.com/Twigpine/openclaude/commit/c138a0b3deceb610ffd2aec3d281ed7ccc7dbbf0))
+* **code-mode:** preserve resume and permission contracts ([f6acc14](https://github.com/Twigpine/openclaude/commit/f6acc14ff2e9bb59089683109121b8b34c33e556))
+* **code-mode:** preserve transcript and background tools ([e3a5286](https://github.com/Twigpine/openclaude/commit/e3a52861c20683c39e3cbfbbc086cbda4dea40e2))
+* **code-mode:** record REPL schema compatibility snapshot ([0f8f2e7](https://github.com/Twigpine/openclaude/commit/0f8f2e7a1fc767d4b15b3988db59354d7618672f))
+* **code-mode:** recover MCP sessions and bound result excerpts ([e7b41e9](https://github.com/Twigpine/openclaude/commit/e7b41e9d498d8fbba81a6537ae73e52a187227b5))
+* **code-mode:** remove dead quickjs settlement assignments ([851f7bd](https://github.com/Twigpine/openclaude/commit/851f7bdc12fd90efb3e6bc6133b18ddee5342554))
+* **code-mode:** safeguard approval and foreground completion ([821d0bb](https://github.com/Twigpine/openclaude/commit/821d0bb7ef54d2e188d6060ec007ebf4cc3face8))
+* **code-mode:** seal resume transactions and tool contracts ([64b53f7](https://github.com/Twigpine/openclaude/commit/64b53f76c73a68c019a4085635dc704ff3be204b))
+* **code-mode:** show the interactive resume command ([6d1af2f](https://github.com/Twigpine/openclaude/commit/6d1af2fd9a53731dd704511ca978883b19de2387))
+* **code-mode:** stop aborted lane grants ([059b895](https://github.com/Twigpine/openclaude/commit/059b8958c43cc3681ef063d62844990c4514f6ae))
+* **code-mode:** synchronize tool inventory and SDK boundaries ([5dd1c88](https://github.com/Twigpine/openclaude/commit/5dd1c88d60eb74f9de54bede3f617bcd4ae4388b))
+* **compact:** guard auto-compact against low-usage loops ([#2303](https://github.com/Twigpine/openclaude/issues/2303)) ([#2584](https://github.com/Twigpine/openclaude/issues/2584)) ([893c75d](https://github.com/Twigpine/openclaude/commit/893c75d7d220609cbe5690bfa609ffb1f2a25885))
+* **deps:** upgrade cross-spawn to 7.1.2 for Windows batch file injection ([#2591](https://github.com/Twigpine/openclaude/issues/2591)) ([d1ed8aa](https://github.com/Twigpine/openclaude/commit/d1ed8aadec3ad7549e5600084e728883646e2734))
+* **gemini:** show a blocked-reply notice for SAFETY/RECITATION instead of max_tokens ([#2548](https://github.com/Twigpine/openclaude/issues/2548)) ([9b92b89](https://github.com/Twigpine/openclaude/commit/9b92b89ccbaf7fc070b5ee0c01a2126bb7930643))
+* **gemini:** update retired Gemini API opus default to gemini-3.8-flash ([#2579](https://github.com/Twigpine/openclaude/issues/2579)) ([7a17910](https://github.com/Twigpine/openclaude/commit/7a179103ac5ac4483550b7b2b1c64c1f0738635a))
+* **gemini:** update retired small-fast and haiku default to gemini-3.1-flash-lite ([#2575](https://github.com/Twigpine/openclaude/issues/2575)) ([5903ebc](https://github.com/Twigpine/openclaude/commit/5903ebc7291126390f1676885f30730f3f8b534d))
+* **gemini:** update retired Vertex default model to gemini-3.8-flash ([#2569](https://github.com/Twigpine/openclaude/issues/2569)) ([12651f7](https://github.com/Twigpine/openclaude/commit/12651f7aa2ac8a2be2b888dc7c83aadaafc5dc30))
+* **gemini:** update retired Vertex opus and provider default models to gemini-3.8-flash ([#2576](https://github.com/Twigpine/openclaude/issues/2576)) ([6364960](https://github.com/Twigpine/openclaude/commit/6364960040b9e63e5b345210d733570da2360100))
+* **ink:** keep ANSI slicing and truncation within the cell budget ([#2553](https://github.com/Twigpine/openclaude/issues/2553)) ([63a6ffc](https://github.com/Twigpine/openclaude/commit/63a6ffc255147775849ee7823350b5730fb8a538))
+* **mcp:** fail closed on taskified input_required tasks ([#2547](https://github.com/Twigpine/openclaude/issues/2547)) ([#2583](https://github.com/Twigpine/openclaude/issues/2583)) ([7fb8b34](https://github.com/Twigpine/openclaude/commit/7fb8b345e065d4b53fa9c6d78e222e368b486b51))
+* **opencode-go:** refresh catalog and add live discovery ([#2568](https://github.com/Twigpine/openclaude/issues/2568)) ([#2580](https://github.com/Twigpine/openclaude/issues/2580)) ([869925c](https://github.com/Twigpine/openclaude/commit/869925c2bb2e20c4d23b032b0e42abe4b1163ba3))
+* **repl:** keep results that contain an invalid Date ([#2592](https://github.com/Twigpine/openclaude/issues/2592)) ([89f997e](https://github.com/Twigpine/openclaude/commit/89f997e0ff6e890da3ca3cfe72770a3bbd867391))
+* **repomap:** report invalid arguments instead of ignoring them ([#2563](https://github.com/Twigpine/openclaude/issues/2563)) ([528f065](https://github.com/Twigpine/openclaude/commit/528f065d65bf6a6edede50daa3c400140424f04e))
+* **sdk:** isolate transcript file pointer per SDK session context ([#2489](https://github.com/Twigpine/openclaude/issues/2489)) ([7079222](https://github.com/Twigpine/openclaude/commit/7079222e76a4eeab1285da8690f0d4fa25f92aca))
+* **sdk:** remove obsolete transcript-loaded state ([52b532f](https://github.com/Twigpine/openclaude/commit/52b532fca478239ba97355a17c653d7bd17860fc))
+
 ## [0.37.0](https://github.com/Twigpine/openclaude/compare/v0.36.0...v0.37.0) (2026-11-17)
 
 
