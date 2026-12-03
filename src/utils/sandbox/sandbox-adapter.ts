@@ -39,6 +39,7 @@ import {
   getProjectRoot,
 } from '../../bootstrap/state.js'
 import { logForDebugging } from '../debug.js'
+import { resolveClaudeConfigHomeDir } from '../envUtils.js'
 import { expandPath, isPathInsideDir } from '../path.js'
 import { getPlatform, type Platform } from '../platform.js'
 import { settingsChangeDetector } from '../settings/changeDetector.js'
@@ -273,6 +274,12 @@ export function convertToSandboxRuntimeConfig(
   denyWrite.push(...getLegacyClaudeConfigDenyWritePaths(homedir()))
   if (process.env.CLAUDE_CONFIG_DIR) {
     denyWrite.push(resolve(process.env.CLAUDE_CONFIG_DIR))
+  }
+  // Protect more than settings.json when an explicit config home is set.
+  // Match the settings resolver's NFC normalization without changing the default.
+  const configDirEnv = process.env.OPENCLAUDE_CONFIG_DIR
+  if (configDirEnv) {
+    denyWrite.push(resolve(resolveClaudeConfigHomeDir({ configDirEnv })))
   }
   if (cwd !== originalCwd) {
     denyWrite.push(...getCurrentCwdSettingsDenyWritePaths(cwd))
