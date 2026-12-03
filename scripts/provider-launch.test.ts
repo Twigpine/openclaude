@@ -100,6 +100,23 @@ describe('provider-launch OpenAI credential validation', () => {
 })
 
 describe('development process launches', () => {
+  test('installs the env bridge so legacy provider flags resolve as canonical', () => {
+    const result = captureSync(process.execPath, ['-e', `
+      await import(${JSON.stringify(import.meta.dir + '/provider-launch.ts')})
+      process.exit(process.env.OPENCLAUDE_USE_OPENAI === '1' ? 0 : 9)
+    `], {
+      env: {
+        PATH: process.env.PATH,
+        HOME: process.env.HOME,
+        OPENCLAUDE_CONFIG_DIR: process.env.OPENCLAUDE_CONFIG_DIR,
+        CLAUDE_CODE_USE_OPENAI: '1',
+      } as NodeJS.ProcessEnv,
+      timeout: 5000,
+    })
+    expect(result.error).toBeUndefined()
+    expect(result.status).toBe(0)
+  })
+
   test('propagates nonzero exits and launch failures', async () => {
     expect(await runProcess(process.execPath, ['-e', 'process.exit(7)'], process.env)).toBe(7)
     expect(await runProcess('missing-development-command-l2', [], process.env)).toBe(1)
