@@ -425,6 +425,7 @@ const mockImporters = {
   }),
   config: async () => ({
     enableConfigs: mockEnableConfigs,
+    getGlobalConfig: () => ({ theme: 'dark', hasCompletedOnboarding: true }),
   }),
   managedEnv: async () => ({
     applySafeConfigEnvironmentVariables:
