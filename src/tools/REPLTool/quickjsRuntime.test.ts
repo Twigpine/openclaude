@@ -59,6 +59,31 @@ describe('executeQuickJSScript', () => {
     expect(JSON.stringify(result.result).length).toBeLessThan(18_000)
   }, TEST_TIMEOUT)
 
+  test('keeps the rest of a result and console output that contain an invalid Date', async () => {
+    const result = await executeQuickJSScript({
+      code: "console.log('mtime', new Date('bad')); return { ok: true, rows: [1, 2], when: new Date(undefined) }",
+    })
+    expect(result.status).toBe('completed')
+    expect(result.result).toEqual({ ok: true, rows: [1, 2], when: '[Invalid Date]' })
+    expect(result.stdout).toBe('mtime [Invalid Date]\n')
+  }, TEST_TIMEOUT)
+
+  test('serializes guest Dates even after Date methods and Number are overridden', async () => {
+    const result = await executeQuickJSScript({
+      code: [
+        'const valid = new Date(0)',
+        'valid.getTime = 1',
+        'valid.toISOString = 1',
+        'Date.prototype.getTime = () => 0',
+        'Date.prototype.toISOString = () => "tampered"',
+        'globalThis.Number = undefined',
+        'return { valid, invalid: new Date("bad") }',
+      ].join('\n'),
+    })
+    expect(result.status).toBe('completed')
+    expect(result.result).toEqual({ valid: '1970-01-01T00:00:00.000Z', invalid: '[Invalid Date]' })
+  }, TEST_TIMEOUT)
+
   test('includes generated representations in the guest string budget', async () => {
     const result = await executeQuickJSScript({
       code: [

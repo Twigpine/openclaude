@@ -136,6 +136,9 @@ const BOUNDED_GUEST_SERIALIZER_SOURCE = `
   const truncationMarkerSuffix = ' chars]'
   const compactTruncationMarker = '...'
   const objectHasOwn = Object.prototype.hasOwnProperty
+  const dateGetTime = Date.prototype.getTime
+  const dateToISOString = Date.prototype.toISOString
+  const numberIsNaN = Number.isNaN
 
   function truncationMarker(omittedChars) {
     return truncationMarkerPrefix + omittedChars + truncationMarkerSuffix
@@ -205,7 +208,11 @@ const BOUNDED_GUEST_SERIALIZER_SOURCE = `
       if (depth >= maxDepth) return '[MaxDepth]'
       seen.add(current)
       try {
-        if (current instanceof Date) return capString(current.toISOString())
+        if (current instanceof Date) {
+          // toISOString() throws for an invalid Date; mark it instead of losing the whole result.
+          // Intrinsics captured above keep guest overrides of Date methods or Number out of the way.
+          return capString(numberIsNaN(dateGetTime.call(current)) ? '[Invalid Date]' : dateToISOString.call(current))
+        }
         if (current instanceof Error) {
           return {
             name: capString(current.name || 'Error'),
