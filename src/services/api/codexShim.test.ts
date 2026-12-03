@@ -1535,6 +1535,18 @@ describe('Codex stream error events', () => {
     ].join('\n')
     await expect(collectStreamEventTypes(text)).rejects.toThrow('rate limited')
   })
+
+  test('preserves the diagnostic from a named error event with a response envelope', async () => {
+    const text = [
+      'event: error',
+      'data: {"response":{"error":{"message":"nested provider diagnostic"}}}',
+      '',
+      '',
+    ].join('\n')
+    await expect(collectStreamEventTypes(text)).rejects.toThrow(
+      'nested provider diagnostic',
+    )
+  })
 })
 
 describe('convertSystemPrompt', () => {
