@@ -38,11 +38,11 @@ export default defineGateway({
   validation: {
     kind: 'credential-env',
     routing: {
-      enablementEnvVar: 'CLAUDE_CODE_USE_MISTRAL',
+      enablementEnvVar: 'OPENCLAUDE_USE_MISTRAL',
     },
     credentialEnvVars: ['MISTRAL_API_KEY'],
     missingCredentialMessage:
-      'MISTRAL_API_KEY is required when CLAUDE_CODE_USE_MISTRAL=1.',
+      'MISTRAL_API_KEY is required when OPENCLAUDE_USE_MISTRAL=1.',
   },
   catalog: {
     source: 'static',

@@ -18,9 +18,9 @@ export function enableUserAndProjectSettingSources(): SettingSourceState {
   const originalSources = getAllowedSettingSources()
   const originalAdditionalDirectories = getAdditionalDirectoriesForClaudeMd()
   const originalArgv = [...process.argv]
-  const originalClaudeCodeSimple = process.env.CLAUDE_CODE_SIMPLE
+  const originalClaudeCodeSimple = process.env.OPENCLAUDE_SIMPLE
   process.argv = process.argv.filter(arg => arg !== '--bare')
-  delete process.env.CLAUDE_CODE_SIMPLE
+  delete process.env.OPENCLAUDE_SIMPLE
   setAdditionalDirectoriesForClaudeMd([])
   setAllowedSettingSources([
     'userSettings',
@@ -41,9 +41,9 @@ export function enableUserAndProjectSettingSources(): SettingSourceState {
 export function restoreSettingState(original: SettingSourceState): void {
   process.argv = original.argv
   if (original.claudeCodeSimple === undefined) {
-    delete process.env.CLAUDE_CODE_SIMPLE
+    delete process.env.OPENCLAUDE_SIMPLE
   } else {
-    process.env.CLAUDE_CODE_SIMPLE = original.claudeCodeSimple
+    process.env.OPENCLAUDE_SIMPLE = original.claudeCodeSimple
   }
   setAdditionalDirectoriesForClaudeMd(original.additionalDirectories)
   setAllowedSettingSources(original.sources)

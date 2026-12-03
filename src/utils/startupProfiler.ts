@@ -4,7 +4,7 @@
  *
  * Two modes:
  * 1. Sampled logging: 100% of ant users, 0.1% of external users - logs phases to Statsig
- * 2. Detailed profiling: CLAUDE_CODE_PROFILE_STARTUP=1 - full report with memory snapshots
+ * 2. Detailed profiling: OPENCLAUDE_PROFILE_STARTUP=1 - full report with memory snapshots
  *
  * Uses Node.js built-in performance hooks API for standard timing measurement.
  */
@@ -33,7 +33,7 @@ const PROFILER_SCOPE = 'startup'
 
 // Module-level state - decided once at module load
 // eslint-disable-next-line custom-rules/no-process-env-top-level
-const DETAILED_PROFILING = isEnvTruthy(process.env.CLAUDE_CODE_PROFILE_STARTUP)
+const DETAILED_PROFILING = isEnvTruthy(process.env.OPENCLAUDE_PROFILE_STARTUP)
 
 // Sampling for Statsig logging: 100% ant, 0.5% external
 // Decision made once at startup - non-sampled users pay no profiling cost
@@ -138,7 +138,7 @@ export function profileReport(): void {
     // Log to Statsig (sampled: 100% ant, 0.1% external)
     logStartupPerf()
 
-    // Output detailed report if CLAUDE_CODE_PROFILE_STARTUP=1
+    // Output detailed report if OPENCLAUDE_PROFILE_STARTUP=1
     if (DETAILED_PROFILING) {
       const report = getReport()
       // Write to file

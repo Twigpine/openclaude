@@ -84,13 +84,13 @@ afterAll(() => {
 type SettingsModule = typeof import('../../utils/settings/settings.js')
 
 const originalEnv = {
-  CLAUDE_CODE_USE_OPENAI: process.env.CLAUDE_CODE_USE_OPENAI,
-  CLAUDE_CODE_USE_GEMINI: process.env.CLAUDE_CODE_USE_GEMINI,
-  CLAUDE_CODE_USE_GITHUB: process.env.CLAUDE_CODE_USE_GITHUB,
-  CLAUDE_CODE_USE_MISTRAL: process.env.CLAUDE_CODE_USE_MISTRAL,
-  CLAUDE_CODE_USE_BEDROCK: process.env.CLAUDE_CODE_USE_BEDROCK,
-  CLAUDE_CODE_USE_VERTEX: process.env.CLAUDE_CODE_USE_VERTEX,
-  CLAUDE_CODE_USE_FOUNDRY: process.env.CLAUDE_CODE_USE_FOUNDRY,
+  OPENCLAUDE_USE_OPENAI: process.env.OPENCLAUDE_USE_OPENAI,
+  OPENCLAUDE_USE_GEMINI: process.env.OPENCLAUDE_USE_GEMINI,
+  OPENCLAUDE_USE_GITHUB: process.env.OPENCLAUDE_USE_GITHUB,
+  OPENCLAUDE_USE_MISTRAL: process.env.OPENCLAUDE_USE_MISTRAL,
+  OPENCLAUDE_USE_BEDROCK: process.env.OPENCLAUDE_USE_BEDROCK,
+  OPENCLAUDE_USE_VERTEX: process.env.OPENCLAUDE_USE_VERTEX,
+  OPENCLAUDE_USE_FOUNDRY: process.env.OPENCLAUDE_USE_FOUNDRY,
   OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
   OPENAI_API_BASE: process.env.OPENAI_API_BASE,
   OPENAI_API_KEY: process.env.OPENAI_API_KEY,
@@ -104,13 +104,13 @@ const originalEnv = {
   COMMANDCODE_API_KEY: process.env.COMMANDCODE_API_KEY,
   COMMAND_CODE_API_KEY: process.env.COMMAND_CODE_API_KEY,
   ANTHROPIC_CUSTOM_HEADERS: process.env.ANTHROPIC_CUSTOM_HEADERS,
-  CLAUDE_CODE_EFFORT_LEVEL: process.env.CLAUDE_CODE_EFFORT_LEVEL,
-  CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED:
-    process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED,
-  CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID:
-    process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID,
-  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:
-    process.env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC,
+  OPENCLAUDE_EFFORT_LEVEL: process.env.OPENCLAUDE_EFFORT_LEVEL,
+  OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED:
+    process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED,
+  OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID:
+    process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID,
+  OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC:
+    process.env.OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC,
 }
 
 async function importFreshModelModule(
@@ -277,13 +277,13 @@ afterEach(() => {
     mock.module('../../utils/model/openaiModelDiscovery.js', () => realOpenAIModelDiscovery)
     resetSettingsCache()
     settingsForTest = {}
-    restoreEnv('CLAUDE_CODE_USE_OPENAI', originalEnv.CLAUDE_CODE_USE_OPENAI)
-    restoreEnv('CLAUDE_CODE_USE_GEMINI', originalEnv.CLAUDE_CODE_USE_GEMINI)
-    restoreEnv('CLAUDE_CODE_USE_GITHUB', originalEnv.CLAUDE_CODE_USE_GITHUB)
-    restoreEnv('CLAUDE_CODE_USE_MISTRAL', originalEnv.CLAUDE_CODE_USE_MISTRAL)
-    restoreEnv('CLAUDE_CODE_USE_BEDROCK', originalEnv.CLAUDE_CODE_USE_BEDROCK)
-    restoreEnv('CLAUDE_CODE_USE_VERTEX', originalEnv.CLAUDE_CODE_USE_VERTEX)
-    restoreEnv('CLAUDE_CODE_USE_FOUNDRY', originalEnv.CLAUDE_CODE_USE_FOUNDRY)
+    restoreEnv('OPENCLAUDE_USE_OPENAI', originalEnv.OPENCLAUDE_USE_OPENAI)
+    restoreEnv('OPENCLAUDE_USE_GEMINI', originalEnv.OPENCLAUDE_USE_GEMINI)
+    restoreEnv('OPENCLAUDE_USE_GITHUB', originalEnv.OPENCLAUDE_USE_GITHUB)
+    restoreEnv('OPENCLAUDE_USE_MISTRAL', originalEnv.OPENCLAUDE_USE_MISTRAL)
+    restoreEnv('OPENCLAUDE_USE_BEDROCK', originalEnv.OPENCLAUDE_USE_BEDROCK)
+    restoreEnv('OPENCLAUDE_USE_VERTEX', originalEnv.OPENCLAUDE_USE_VERTEX)
+    restoreEnv('OPENCLAUDE_USE_FOUNDRY', originalEnv.OPENCLAUDE_USE_FOUNDRY)
     restoreEnv('OPENAI_BASE_URL', originalEnv.OPENAI_BASE_URL)
     restoreEnv('OPENAI_API_BASE', originalEnv.OPENAI_API_BASE)
     restoreEnv('OPENAI_API_KEY', originalEnv.OPENAI_API_KEY)
@@ -297,18 +297,18 @@ afterEach(() => {
     restoreEnv('COMMANDCODE_API_KEY', originalEnv.COMMANDCODE_API_KEY)
     restoreEnv('COMMAND_CODE_API_KEY', originalEnv.COMMAND_CODE_API_KEY)
     restoreEnv('ANTHROPIC_CUSTOM_HEADERS', originalEnv.ANTHROPIC_CUSTOM_HEADERS)
-    restoreEnv('CLAUDE_CODE_EFFORT_LEVEL', originalEnv.CLAUDE_CODE_EFFORT_LEVEL)
+    restoreEnv('OPENCLAUDE_EFFORT_LEVEL', originalEnv.OPENCLAUDE_EFFORT_LEVEL)
     restoreEnv(
-      'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED',
-      originalEnv.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED,
+      'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED',
+      originalEnv.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED,
     )
     restoreEnv(
-      'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID',
-      originalEnv.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID,
+      'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID',
+      originalEnv.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID,
     )
     restoreEnv(
-      'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC',
-      originalEnv.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC,
+      'OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC',
+      originalEnv.OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC,
     )
   } finally {
     releaseSharedMutationLock()
@@ -478,13 +478,13 @@ async function renderModelCommandWithCapturedPicker(
 }
 
 test('opens the model picker without awaiting local model discovery refresh', async () => {
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_API_BASE
   process.env.OPENAI_BASE_URL = 'http://127.0.0.1:8080/v1'
   process.env.OPENAI_MODEL = 'qwen2.5-coder-7b-instruct'
@@ -519,7 +519,7 @@ test('/model current reports the effective effort when env overrides session ult
   const stdout = new PassThrough()
   ;(stdout as unknown as { columns: number }).columns = 120
 
-  process.env.CLAUDE_CODE_EFFORT_LEVEL = 'high'
+  process.env.OPENCLAUDE_EFFORT_LEVEL = 'high'
   const element = await call(
     result => {
       if (result) messages.push(result)
@@ -557,7 +557,7 @@ test('/model current resolves effort against the active session model', async ()
   const stdout = new PassThrough()
   ;(stdout as unknown as { columns: number }).columns = 120
 
-  delete process.env.CLAUDE_CODE_EFFORT_LEVEL
+  delete process.env.OPENCLAUDE_EFFORT_LEVEL
   const element = await call(
     result => {
       if (result) messages.push(result)
@@ -594,17 +594,17 @@ test('/model current resolves effort against the active session model', async ()
 test.each(['sonnet', 'sonnet?reasoning=high'])(
   '/model rejects Claude alias %s on the active Command Code route',
   async rejectedModel => {
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'https://api.commandcode.ai/provider/v1'
     process.env.OPENAI_MODEL = 'deepseek/deepseek-v4-flash'
     process.env.CMD_API_KEY = 'cmd-key'
     delete process.env.COMMANDCODE_API_KEY
-    delete process.env.CLAUDE_CODE_USE_GEMINI
-    delete process.env.CLAUDE_CODE_USE_GITHUB
-    delete process.env.CLAUDE_CODE_USE_MISTRAL
-    delete process.env.CLAUDE_CODE_USE_BEDROCK
-    delete process.env.CLAUDE_CODE_USE_VERTEX
-    delete process.env.CLAUDE_CODE_USE_FOUNDRY
+    delete process.env.OPENCLAUDE_USE_GEMINI
+    delete process.env.OPENCLAUDE_USE_GITHUB
+    delete process.env.OPENCLAUDE_USE_MISTRAL
+    delete process.env.OPENCLAUDE_USE_BEDROCK
+    delete process.env.OPENCLAUDE_USE_VERTEX
+    delete process.env.OPENCLAUDE_USE_FOUNDRY
     delete process.env.OPENAI_API_BASE
 
     const { call } = await importFreshModelModule(
@@ -651,18 +651,18 @@ test.each(['sonnet', 'sonnet?reasoning=high'])(
 )
 
 test('/model still applies a Claude alias on a non-Command-Code OpenAI route', async () => {
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'http://127.0.0.1:8080/v1'
   process.env.OPENAI_MODEL = 'qwen2.5-coder-7b-instruct'
   delete process.env.CMD_API_KEY
   delete process.env.COMMANDCODE_API_KEY
   delete process.env.OPENAI_API_BASE
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
 
   const { call } = await importFreshModelModule('openai-compat-apply-sonnet-alias')
   const { AppStateProvider, getDefaultAppState } = await import(
@@ -716,14 +716,14 @@ test.each([
   ['MiniMax-M3.1-Flash', true],
   ['custom-minimax-deployment', false],
 ])('/model preserves explicit MiniMax selection validity for %s', async (model, valid) => {
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://api.minimax.io/v1'
   process.env.OPENAI_API_KEY = 'minimax-test-key'
   process.env.OPENAI_MODEL = 'MiniMax-M3.1-Flash'
   for (const key of [
-    'OPENAI_API_BASE', 'CLAUDE_CODE_USE_GEMINI', 'CLAUDE_CODE_USE_GITHUB',
-    'CLAUDE_CODE_USE_MISTRAL', 'CLAUDE_CODE_USE_BEDROCK',
-    'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY',
+    'OPENAI_API_BASE', 'OPENCLAUDE_USE_GEMINI', 'OPENCLAUDE_USE_GITHUB',
+    'OPENCLAUDE_USE_MISTRAL', 'OPENCLAUDE_USE_BEDROCK',
+    'OPENCLAUDE_USE_VERTEX', 'OPENCLAUDE_USE_FOUNDRY',
   ]) delete process.env[key]
   mockProviderProfiles()
 
@@ -769,17 +769,17 @@ test.each([
 })
 
 test('opens the model picker without awaiting descriptor-backed route refresh', async () => {
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://openrouter.ai/api/v1'
   process.env.OPENAI_API_KEY = 'sk-openrouter'
   delete process.env.OPENROUTER_API_KEY
   process.env.OPENAI_MODEL = 'openai/gpt-5-mini'
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_API_BASE
 
   mock.module('../../integrations/discoveryCache.js', () => ({
@@ -871,8 +871,8 @@ test('descriptor model options include active profile configured models', async 
     model: 'devstral-latest, mistral-medium-latest',
     apiKey: 'sk-mistral',
   }
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
 
   mockProviderProfiles({
     getActiveOpenAIModelOptionsCache: () => [],
@@ -929,8 +929,8 @@ test('descriptor model options omit route defaults outside active profile models
     model: 'mistral-medium-latest, mistral-small-latest',
     apiKey: 'sk-mistral',
   }
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
 
   mockProviderProfiles({
     getActiveOpenAIModelOptionsCache: () => [],
@@ -992,8 +992,8 @@ test('descriptor model options preserve discovered route models for discovery-ba
     model: 'openai/gpt-oss-120b:free',
     apiKey: 'sk-openrouter',
   }
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
 
   mockProviderProfiles({
     getActiveOpenAIModelOptionsCache: () => [],
@@ -1061,8 +1061,8 @@ test('native vendor routes show the full catalog regardless of the profile model
     model: 'MiniMax-M2.7',
     apiKey: 'sk-minimax',
   }
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
 
   mockProviderProfiles({
     getActiveProviderProfile: () => activeProfile,
@@ -1094,8 +1094,8 @@ test('auto profile model picker mode uses explicit multi-model profiles as the p
     model: 'mistral-medium-latest, mistral-small-latest',
     apiKey: 'sk-mistral',
   }
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
 
   mockProviderProfiles({
     getActiveProviderProfile: () => activeProfile,
@@ -1153,8 +1153,8 @@ test('provider profile model picker surface keeps static route catalogs for sing
     model: 'mimo-v2.5-pro',
     apiKey: 'sk-opengateway',
   }
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
 
   mockProviderProfiles({
     getActiveProviderProfile: () => activeProfile,
@@ -1206,8 +1206,8 @@ test('provider profile model picker surface keeps discovered catalogs and append
     model: 'custom/private-model',
     apiKey: 'sk-openrouter',
   }
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
 
   mockProviderProfiles({
     getActiveProviderProfile: () => activeProfile,
@@ -1314,8 +1314,8 @@ test('provider profile model picker mode override keeps catalog first for multi-
     model: 'mistral-medium-latest, mistral-small-latest',
     apiKey: 'sk-mistral',
   }
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
 
   mockProviderProfiles({
     getActiveProviderProfile: () => activeProfile,
@@ -1380,19 +1380,19 @@ test('/model applies providerProfileModelPickerMode profile override on descript
     model: 'openai/gpt-oss-120b:free',
     apiKey: 'sk-openrouter',
   }
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = activeProfile.baseUrl
   process.env.OPENAI_API_KEY = activeProfile.apiKey
   delete process.env.OPENROUTER_API_KEY
   process.env.OPENAI_MODEL = activeProfile.model
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_API_BASE
 
   mock.module('../../integrations/discoveryCache.js', () => ({
@@ -1476,19 +1476,19 @@ test('/model applies auto profile surface for multi-model descriptor profiles', 
     model: 'openai/gpt-oss-120b:free, custom/private-model',
     apiKey: 'sk-openrouter',
   }
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = activeProfile.baseUrl
   process.env.OPENAI_API_KEY = activeProfile.apiKey
   delete process.env.OPENROUTER_API_KEY
   process.env.OPENAI_MODEL = 'openai/gpt-oss-120b:free'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_API_BASE
 
   mockDescriptorDiscovery({
@@ -1533,19 +1533,19 @@ test('/model applies auto provider surface for single-model descriptor profiles'
     model: 'openai/gpt-oss-120b:free',
     apiKey: 'sk-openrouter',
   }
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = activeProfile.baseUrl
   process.env.OPENAI_API_KEY = activeProfile.apiKey
   delete process.env.OPENROUTER_API_KEY
   process.env.OPENAI_MODEL = activeProfile.model
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_API_BASE
 
   mockDescriptorDiscovery({
@@ -1623,19 +1623,19 @@ test('/model discovery override still surfaces inactive-profile switch options (
     model: 'kimi-k2',
     apiKey: 'sk-kimi',
   }
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = activeProfile.baseUrl
   process.env.OPENAI_API_KEY = activeProfile.apiKey
   delete process.env.OPENROUTER_API_KEY
   process.env.OPENAI_MODEL = activeProfile.model
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_API_BASE
 
   mockDescriptorDiscovery({
@@ -1685,19 +1685,19 @@ test('/model applies auto provider surface for single-model static descriptor pr
     model: 'mimo-v2.6-pro',
     apiKey: 'sk-opengateway',
   }
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = activeProfile.baseUrl
   process.env.OPENAI_API_KEY = activeProfile.apiKey
   process.env.OPENAI_MODEL = activeProfile.model
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
   delete process.env.OPENROUTER_API_KEY
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_API_BASE
 
   mockProviderProfiles({
@@ -1734,19 +1734,19 @@ test('/model drops expired availableUntil entries carried by cached live rows', 
     model: 'mimo-v2.5-pro',
     apiKey: 'sk-opengateway',
   }
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = activeProfile.baseUrl
   process.env.OPENAI_API_KEY = activeProfile.apiKey
   process.env.OPENAI_MODEL = activeProfile.model
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
   delete process.env.OPENROUTER_API_KEY
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_API_BASE
 
   mockProviderProfiles({
@@ -1802,19 +1802,19 @@ test('/model merges non-empty OpenGateway discovery cache with the offline floor
     model: 'mimo-v2.6-pro',
     apiKey: 'sk-opengateway',
   }
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = activeProfile.baseUrl
   process.env.OPENAI_API_KEY = activeProfile.apiKey
   process.env.OPENAI_MODEL = activeProfile.model
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
   delete process.env.OPENROUTER_API_KEY
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_API_BASE
 
   mockProviderProfiles({
@@ -1859,19 +1859,19 @@ test('/model keeps the cached OpenGateway list and the offline floor after a fai
     model: 'mimo-v2.6-pro',
     apiKey: 'sk-opengateway',
   }
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = activeProfile.baseUrl
   process.env.OPENAI_API_KEY = activeProfile.apiKey
   process.env.OPENAI_MODEL = activeProfile.model
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
   delete process.env.OPENROUTER_API_KEY
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_API_BASE
 
   mockProviderProfiles({
@@ -1917,19 +1917,19 @@ test('/model OpenGateway interactive refresh preserves availability filter and h
     model: 'auto',
     apiKey: '',
   }
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = activeProfile.baseUrl
   process.env.OPENAI_MODEL = 'auto'
   delete process.env.OPENAI_API_KEY
   delete process.env.OPENGATEWAY_API_KEY
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_API_BASE
 
   mockProviderProfiles({
@@ -2006,19 +2006,19 @@ test('/model applies providerProfileModelPickerMode provider override on descrip
     model: 'custom/private-model, openai/gpt-oss-120b:free',
     apiKey: 'sk-openrouter',
   }
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = activeProfile.baseUrl
   process.env.OPENAI_API_KEY = activeProfile.apiKey
   delete process.env.OPENROUTER_API_KEY
   process.env.OPENAI_MODEL = 'openai/gpt-oss-120b:free'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_API_BASE
 
   mockDescriptorDiscovery({
@@ -2093,19 +2093,19 @@ test('/model applies profile surface to legacy local OpenAI-compatible profiles'
     model: 'local-model-a, local-model-b',
     apiKey: '',
   }
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = activeProfile.baseUrl
   delete process.env.OPENAI_API_KEY
   delete process.env.OPENROUTER_API_KEY
   process.env.OPENAI_MODEL = 'local-model-a'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_API_BASE
 
   expect(getAdditionalModelOptionsCacheScope()?.startsWith('openai:')).toBe(
@@ -2170,19 +2170,19 @@ test('/model legacy local OpenAI route ignores inactive saved profile cache', as
     model: 'saved-profile-model',
     apiKey: '',
   }
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'http://localhost:7777/v1'
   delete process.env.OPENAI_API_KEY
   delete process.env.OPENROUTER_API_KEY
   process.env.OPENAI_MODEL = 'route-model'
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_API_BASE
 
   expect(getAdditionalModelOptionsCacheScope()?.startsWith('openai:')).toBe(
@@ -2229,19 +2229,19 @@ test('/model legacy local OpenAI route ignores inactive saved profile cache', as
 
 test('/model legacy local OpenAI route filters scoped cache by availableModels', async () => {
   useSettings({ availableModels: ['allowed-route'] } as SettingsJson)
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'http://localhost:7777/v1'
   delete process.env.OPENAI_API_KEY
   delete process.env.OPENROUTER_API_KEY
   process.env.OPENAI_MODEL = 'allowed-route'
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_API_BASE
 
   await mockScopedLocalOpenAIModelCache([
@@ -2288,19 +2288,19 @@ test('/model legacy local OpenAI refresh does not write inactive profile cache',
     model: 'saved-profile-model',
     apiKey: '',
   }
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'http://localhost:7777/v1'
   delete process.env.OPENAI_API_KEY
   delete process.env.OPENROUTER_API_KEY
   process.env.OPENAI_MODEL = 'route-model'
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_API_BASE
 
   const scopedCache = await mockScopedLocalOpenAIModelCache([
@@ -2387,19 +2387,19 @@ test('/model legacy local OpenAI refresh does not write inactive profile cache',
 
 test('/model legacy local OpenAI refresh compares allowlist-filtered options', async () => {
   useSettings({ availableModels: ['allowed-route'] } as SettingsJson)
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'http://localhost:7777/v1'
   delete process.env.OPENAI_API_KEY
   delete process.env.OPENROUTER_API_KEY
   process.env.OPENAI_MODEL = 'allowed-route'
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_API_BASE
 
   const scopedCache = await mockScopedLocalOpenAIModelCache([
@@ -2466,19 +2466,19 @@ test('/model legacy local OpenAI refresh compares allowlist-filtered options', a
 })
 
 test('/model legacy local OpenAI refresh preserves cached options when discovery finds no models', async () => {
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'http://localhost:7777/v1'
   delete process.env.OPENAI_API_KEY
   delete process.env.OPENROUTER_API_KEY
   process.env.OPENAI_MODEL = 'route-model'
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_API_BASE
 
   const cachedOptions = [
@@ -2553,19 +2553,19 @@ test('/model legacy local OpenAI refresh preserves cached provider options for a
     model: 'profile-only-model, route-model',
     apiKey: '',
   }
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = activeProfile.baseUrl
   delete process.env.OPENAI_API_KEY
   delete process.env.OPENROUTER_API_KEY
   process.env.OPENAI_MODEL = 'route-model'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_API_BASE
 
   const cachedOptions = [
@@ -2661,19 +2661,19 @@ test('/model legacy provider mode keeps raw local cache before profile-only mode
     model: 'profile-only-model, route-model',
     apiKey: '',
   }
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = activeProfile.baseUrl
   delete process.env.OPENAI_API_KEY
   delete process.env.OPENROUTER_API_KEY
   process.env.OPENAI_MODEL = 'route-model'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_API_BASE
 
   await mockScopedLocalOpenAIModelCache([
@@ -2746,8 +2746,8 @@ test('descriptor model options filter route and profile-only entries by availabl
     model: 'blocked-profile-only',
     apiKey: 'sk-openrouter',
   }
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
 
   mockProviderProfiles({
     getActiveProviderProfile: () => activeProfile,
@@ -2794,8 +2794,8 @@ test('descriptor model options skip saved profile models for env-selected routes
     model: 'devstral-latest, mistral-medium-latest',
     apiKey: 'sk-mistral',
   }
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID
 
   mockProviderProfiles({
     getActiveOpenAIModelOptionsCache: () => [],
@@ -2842,8 +2842,8 @@ test('descriptor model options ignore active profile when applied profile id doe
     model: 'mistral-medium-latest',
     apiKey: 'sk-mistral',
   }
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = 'other-profile'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = 'other-profile'
 
   mockProviderProfiles({
     getActiveProviderProfile: () => activeProfile,
@@ -2882,8 +2882,8 @@ test('descriptor model options ignore active profile when route does not match',
     model: 'mistral-medium-latest',
     apiKey: 'sk-mistral',
   }
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
 
   mockProviderProfiles({
     getActiveProviderProfile: () => activeProfile,
@@ -2914,18 +2914,18 @@ test('descriptor model options ignore active profile when route does not match',
 })
 
 test('/model refresh passes first pooled OpenAI credential to descriptor discovery', async () => {
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://openrouter.ai/api/v1'
   process.env.OPENAI_API_KEYS = 'key-a,key-b'
   delete process.env.OPENAI_API_KEY
   delete process.env.OPENROUTER_API_KEY
   process.env.OPENAI_MODEL = 'gpt-5.5'
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_API_BASE
 
   const discoverModelsForRoute = mock(async () => ({
@@ -2978,7 +2978,7 @@ test('/model refresh passes first pooled OpenAI credential to descriptor discove
 })
 
 test('/model refresh uses OPENAI_API_BASE for Command Code discovery', async () => {
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = '   '
   process.env.OPENAI_API_BASE = 'https://api.commandcode.ai/provider/v1'
   process.env.CMD_API_KEY = 'cmd-key'
@@ -2986,12 +2986,12 @@ test('/model refresh uses OPENAI_API_BASE for Command Code discovery', async () 
   delete process.env.OPENAI_API_KEY
   delete process.env.OPENAI_API_KEYS
   process.env.OPENAI_MODEL = 'deepseek/deepseek-v4-flash'
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
 
   const discoverModelsForRoute = mock(async () => ({
     routeId: 'commandcode',
@@ -3053,17 +3053,17 @@ test('/model refresh uses OPENAI_API_BASE for Command Code discovery', async () 
 })
 
 test('/model refresh clears descriptor cache and reports updates', async () => {
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://openrouter.ai/api/v1'
   delete process.env.OPENAI_API_KEY
   process.env.OPENROUTER_API_KEY = 'sk-openrouter-route'
   process.env.OPENAI_MODEL = 'openai/gpt-5-mini'
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_API_BASE
 
   const clearDiscoveryCache = mock(async () => {})
@@ -3144,19 +3144,19 @@ test('/model refresh reports discovered model changes for dynamic active profile
     model: 'local-model-a',
     apiKey: '',
   }
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = activeProfile.baseUrl
   delete process.env.OPENAI_API_KEY
   delete process.env.OPENROUTER_API_KEY
   process.env.OPENAI_MODEL = activeProfile.model
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_API_BASE
 
   mock.module('../../integrations/discoveryCache.js', () => ({
@@ -3228,19 +3228,19 @@ test('/model refresh on OpenGateway does not restore or mention expired models',
     model: 'auto',
     apiKey: '',
   }
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = activeProfile.baseUrl
   delete process.env.OPENAI_API_KEY
   delete process.env.OPENGATEWAY_API_KEY
   process.env.OPENAI_MODEL = activeProfile.model
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_API_BASE
 
   mock.module('../../integrations/discoveryCache.js', () => ({
@@ -3310,17 +3310,17 @@ test('/model refresh on OpenGateway does not restore or mention expired models',
 
 test('/model refresh compares already allowlist-filtered descriptor options', async () => {
   useSettings({ availableModels: ['local-model-a'] } as SettingsJson)
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'http://localhost:1234/v1'
   delete process.env.OPENAI_API_KEY
   delete process.env.OPENROUTER_API_KEY
   process.env.OPENAI_MODEL = 'local-model-a'
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_API_BASE
 
   mock.module('../../integrations/discoveryCache.js', () => ({
@@ -3373,19 +3373,19 @@ test('/model refresh compares already allowlist-filtered descriptor options', as
 })
 
 test('/model refresh treats empty legacy OpenAI-compatible discovery as failed no-op', async () => {
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'http://localhost:7777/v1'
   delete process.env.OPENAI_API_KEY
   delete process.env.OPENROUTER_API_KEY
   process.env.OPENAI_MODEL = 'route-model'
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_API_BASE
 
   const cachedOptions = [
@@ -3430,11 +3430,11 @@ test.each([
   ['openrouter', 'https://openrouter.ai/api/v1'],
 ])('%s picker retains advertised MiniMax models before and after refresh', async (provider, baseUrl) => {
   const restoreEnv = snapshotEnv([
-    'CLAUDE_CODE_USE_OPENAI', 'OPENAI_BASE_URL', 'OPENAI_API_BASE',
-    'OPENAI_API_KEY', 'OPENAI_MODEL', 'CLAUDE_CODE_USE_GEMINI',
-    'CLAUDE_CODE_USE_GITHUB', 'CLAUDE_CODE_USE_MISTRAL',
-    'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY',
-    'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED', 'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID',
+    'OPENCLAUDE_USE_OPENAI', 'OPENAI_BASE_URL', 'OPENAI_API_BASE',
+    'OPENAI_API_KEY', 'OPENAI_MODEL', 'OPENCLAUDE_USE_GEMINI',
+    'OPENCLAUDE_USE_GITHUB', 'OPENCLAUDE_USE_MISTRAL',
+    'OPENCLAUDE_USE_BEDROCK', 'OPENCLAUDE_USE_VERTEX', 'OPENCLAUDE_USE_FOUNDRY',
+    'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED', 'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID',
   ], { clear: true })
   let rendered: Awaited<ReturnType<typeof renderModelCommandWithCapturedPicker>> | undefined
   try {
@@ -3442,11 +3442,11 @@ test.each([
       id: 'local-profile', name: provider, provider,
       baseUrl, model: 'qwen3:latest', apiKey: '',
     }
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = activeProfile.baseUrl
     process.env.OPENAI_MODEL = activeProfile.model
-    process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-    process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
+    process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+    process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
     mockProviderProfiles({ getActiveProviderProfile: () => activeProfile })
     const models = provider === 'openrouter'
       ? ['minimax/minimax-m2.5', 'minimax/minimax-m2.7']
@@ -3481,19 +3481,19 @@ test('interactive model picker refresh keeps descriptor options allowlist-filter
     model: 'blocked-profile-only',
     apiKey: 'sk-openrouter',
   }
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = activeProfile.baseUrl
   process.env.OPENAI_API_KEY = activeProfile.apiKey
   delete process.env.OPENROUTER_API_KEY
   process.env.OPENAI_MODEL = 'allowed-route'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = activeProfile.id
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_API_BASE
 
   mockDescriptorDiscovery({
@@ -3612,18 +3612,18 @@ test('interactive model picker rejects models blocked by availableModels before 
 })
 
 test('/model does not auto-refresh descriptor models when nonessential traffic is disabled', async () => {
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://openrouter.ai/api/v1'
   process.env.OPENAI_API_KEY = 'sk-openrouter'
   delete process.env.OPENROUTER_API_KEY
   process.env.OPENAI_MODEL = 'openai/gpt-5-mini'
-  process.env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = '1'
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  process.env.OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC = '1'
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_API_BASE
 
   mock.module('../../integrations/discoveryCache.js', () => ({
@@ -4064,21 +4064,21 @@ test('cross-profile /model does NOT switch a literal prefixed model id lacking t
 
 for (const state of ['cold', 'warm', 'failed', 'restricted', 'filtered-cold', 'filtered-warm'] as const) {
   test(`/model remote custom discovery: ${state}`, async () => {
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'https://custom.example/v1'
     const filtered = state === 'filtered-cold' || state === 'filtered-warm'
     process.env.OPENAI_MODEL = filtered ? 'allowed-private-model' : 'selected-model'
     if (filtered) useSettings({ availableModels: ['allowed-private-model'] })
     for (const key of [
       'OPENAI_API_BASE', 'OPENROUTER_API_KEY',
-      'CLAUDE_CODE_USE_GEMINI', 'CLAUDE_CODE_USE_GITHUB',
-      'CLAUDE_CODE_USE_MISTRAL', 'CLAUDE_CODE_USE_BEDROCK',
-      'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY',
+      'OPENCLAUDE_USE_GEMINI', 'OPENCLAUDE_USE_GITHUB',
+      'OPENCLAUDE_USE_MISTRAL', 'OPENCLAUDE_USE_BEDROCK',
+      'OPENCLAUDE_USE_VERTEX', 'OPENCLAUDE_USE_FOUNDRY',
     ]) delete process.env[key]
     if (state === 'restricted') {
-      process.env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = '1'
+      process.env.OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC = '1'
     } else {
-      delete process.env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC
+      delete process.env.OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC
     }
     const model = { id: 'discovered-model', apiName: filtered ? 'blocked-model' : 'discovered-model', label: 'Discovered model' }
     mockDescriptorDiscovery({
@@ -4131,15 +4131,15 @@ for (const state of ['cold', 'warm', 'failed', 'restricted', 'filtered-cold', 'f
 
 for (const entryPoint of ['picker', 'slash'] as const) {
   test(`/model ${entryPoint} refresh preserves a missing key across a profile switch`, async () => {
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'https://profile-a.example/v1'
     process.env.OPENAI_MODEL = 'model-a'
     for (const key of [
       'OPENAI_API_KEY', 'OPENAI_API_KEYS', 'OPENAI_API_BASE', 'OPENROUTER_API_KEY',
       'OPENAI_AUTH_HEADER', 'OPENAI_AUTH_HEADER_VALUE', 'OPENAI_AUTH_SCHEME',
-      'CLAUDE_CODE_USE_GEMINI', 'CLAUDE_CODE_USE_GITHUB', 'CLAUDE_CODE_USE_MISTRAL',
-      'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY',
-      'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', 'ANTHROPIC_CUSTOM_HEADERS',
+      'OPENCLAUDE_USE_GEMINI', 'OPENCLAUDE_USE_GITHUB', 'OPENCLAUDE_USE_MISTRAL',
+      'OPENCLAUDE_USE_BEDROCK', 'OPENCLAUDE_USE_VERTEX', 'OPENCLAUDE_USE_FOUNDRY',
+      'OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC', 'ANTHROPIC_CUSTOM_HEADERS',
     ]) delete process.env[key]
     mockProviderProfiles()
     mock.module('../../integrations/discoveryService.js', () => REAL_DISCOVERY_SERVICE_FOR_MODEL_TEST)

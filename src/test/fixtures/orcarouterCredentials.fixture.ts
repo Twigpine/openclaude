@@ -112,7 +112,7 @@ if (scenario === 'pane' || scenario === 'pane-legacy-origin') {
     if (scenario === 'pane-legacy-origin') {
       // Pre-upgrade SHA-256 origin for the dummy "selected-key" credential.
       // Keep this legacy input frozen, independent of current hashing code.
-      process.env.CLAUDE_CODE_PROVIDER_PROFILE_ORCAROUTER_KEY_SHA256 =
+      process.env.OPENCLAUDE_PROVIDER_PROFILE_ORCAROUTER_KEY_SHA256 =
         '4af900489429183b065f3cd1e46c59666642b54bed7c2a5a0c0566970992536e'
     }
     if (option === 'replacement') process.env.ORCAROUTER_API_KEY = 'replacement-shell-key'
@@ -136,8 +136,8 @@ if (scenario === 'pane' || scenario === 'pane-legacy-origin') {
   finish(JSON.parse(child.stdout.toString()))
 }
 if (scenario === 'host-pre' || scenario === 'host-post') {
-  if (option !== 'unmanaged') process.env.CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST = '1'
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  if (option !== 'unmanaged') process.env.OPENCLAUDE_PROVIDER_MANAGED_BY_HOST = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = profile.baseUrl
   process.env.OPENAI_MODEL = profile.model
   process.env.OPENAI_API_KEY = 'host-key'

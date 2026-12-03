@@ -45,39 +45,39 @@ async function withControlledAuthEnv<T>(
   options: { oauthToken?: string } = {},
 ): Promise<T> {
   const previous = {
-    CLAUDE_CODE_OAUTH_TOKEN: process.env.CLAUDE_CODE_OAUTH_TOKEN,
-    CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR:
-      process.env.CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR,
+    OPENCLAUDE_OAUTH_TOKEN: process.env.OPENCLAUDE_OAUTH_TOKEN,
+    OPENCLAUDE_OAUTH_TOKEN_FILE_DESCRIPTOR:
+      process.env.OPENCLAUDE_OAUTH_TOKEN_FILE_DESCRIPTOR,
     ANTHROPIC_UNIX_SOCKET: process.env.ANTHROPIC_UNIX_SOCKET,
     ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
     ANTHROPIC_AUTH_TOKEN: process.env.ANTHROPIC_AUTH_TOKEN,
-    CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR:
-      process.env.CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR,
-    CLAUDE_CODE_USE_BEDROCK: process.env.CLAUDE_CODE_USE_BEDROCK,
-    CLAUDE_CODE_USE_VERTEX: process.env.CLAUDE_CODE_USE_VERTEX,
-    CLAUDE_CODE_USE_FOUNDRY: process.env.CLAUDE_CODE_USE_FOUNDRY,
-    CLAUDE_CODE_USE_OPENAI: process.env.CLAUDE_CODE_USE_OPENAI,
-    CLAUDE_CODE_USE_GEMINI: process.env.CLAUDE_CODE_USE_GEMINI,
-    CLAUDE_CODE_USE_MISTRAL: process.env.CLAUDE_CODE_USE_MISTRAL,
-    CLAUDE_CODE_USE_GITHUB: process.env.CLAUDE_CODE_USE_GITHUB,
+    OPENCLAUDE_API_KEY_FILE_DESCRIPTOR:
+      process.env.OPENCLAUDE_API_KEY_FILE_DESCRIPTOR,
+    OPENCLAUDE_USE_BEDROCK: process.env.OPENCLAUDE_USE_BEDROCK,
+    OPENCLAUDE_USE_VERTEX: process.env.OPENCLAUDE_USE_VERTEX,
+    OPENCLAUDE_USE_FOUNDRY: process.env.OPENCLAUDE_USE_FOUNDRY,
+    OPENCLAUDE_USE_OPENAI: process.env.OPENCLAUDE_USE_OPENAI,
+    OPENCLAUDE_USE_GEMINI: process.env.OPENCLAUDE_USE_GEMINI,
+    OPENCLAUDE_USE_MISTRAL: process.env.OPENCLAUDE_USE_MISTRAL,
+    OPENCLAUDE_USE_GITHUB: process.env.OPENCLAUDE_USE_GITHUB,
   }
   if (options.oauthToken) {
-    process.env.CLAUDE_CODE_OAUTH_TOKEN = options.oauthToken
+    process.env.OPENCLAUDE_OAUTH_TOKEN = options.oauthToken
   } else {
-    delete process.env.CLAUDE_CODE_OAUTH_TOKEN
+    delete process.env.OPENCLAUDE_OAUTH_TOKEN
   }
-  delete process.env.CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR
+  delete process.env.OPENCLAUDE_OAUTH_TOKEN_FILE_DESCRIPTOR
   delete process.env.ANTHROPIC_UNIX_SOCKET
   delete process.env.ANTHROPIC_API_KEY
   delete process.env.ANTHROPIC_AUTH_TOKEN
-  delete process.env.CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
-  delete process.env.CLAUDE_CODE_USE_OPENAI
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_GITHUB
+  delete process.env.OPENCLAUDE_API_KEY_FILE_DESCRIPTOR
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
+  delete process.env.OPENCLAUDE_USE_OPENAI
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_GITHUB
   try {
     return await fn()
   } finally {

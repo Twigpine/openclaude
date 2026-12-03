@@ -36,9 +36,9 @@ export async function withTempDir<T>(
 
   const dir = createTempDir(prefix)
   const previousConfigDir = process.env.CLAUDE_CONFIG_DIR
-  const previousSimpleMode = process.env.CLAUDE_CODE_SIMPLE
+  const previousSimpleMode = process.env.OPENCLAUDE_SIMPLE
   process.env.CLAUDE_CONFIG_DIR = dir
-  process.env.CLAUDE_CODE_SIMPLE = '1'
+  process.env.OPENCLAUDE_SIMPLE = '1'
   try {
     return await fn(dir)
   } finally {
@@ -48,9 +48,9 @@ export async function withTempDir<T>(
       process.env.CLAUDE_CONFIG_DIR = previousConfigDir
     }
     if (previousSimpleMode === undefined) {
-      delete process.env.CLAUDE_CODE_SIMPLE
+      delete process.env.OPENCLAUDE_SIMPLE
     } else {
-      process.env.CLAUDE_CODE_SIMPLE = previousSimpleMode
+      process.env.OPENCLAUDE_SIMPLE = previousSimpleMode
     }
     rmSync(dir, { recursive: true, force: true })
     tempDirLockPromise = null

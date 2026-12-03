@@ -23,7 +23,7 @@ test.each(['flag'] as const)(
         const { getAPIProvider } = await import('./src/utils/model/providers.ts')
         const { getHardcodedTeammateModelFallback } = await import('./src/utils/swarm/teammateModel.ts')
         const { getPrimaryModel } = await import('./src/utils/providerModels.ts')
-        process.env.CLAUDE_CODE_USE_GEMINI_VERTEX = '1'
+        process.env.OPENCLAUDE_USE_GEMINI_VERTEX = '1'
         const provider = getAPIProvider()
         const display = models.renderModelName('gemini-2.5-flash')
         await strings.ensureModelStringsInitialized()

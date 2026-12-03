@@ -557,7 +557,7 @@ export type GlobalConfig = {
   // Fullscreen in-app text selection behavior
   copyOnSelect?: boolean // Auto-copy to clipboard on mouse-up (undefined → true; lets cmd+c "work" via no-op)
 
-  // Flicker-free fullscreen mode (equivalent to CLAUDE_CODE_NO_FLICKER=1 env var).
+  // Flicker-free fullscreen mode (equivalent to OPENCLAUDE_NO_FLICKER=1 env var).
   // When true, enables alt-screen + virtualized scroll for all users.
   // Env var still takes precedence: =0 always off, =1 always on.
   flickerFreeMode?: boolean
@@ -567,7 +567,7 @@ export type GlobalConfig = {
   focusView?: boolean
 
   // Mouse wheel scroll speed multiplier (rows per wheel event, baseline 1).
-  // Set via /scroll-speed. CLAUDE_CODE_SCROLL_SPEED env var takes precedence.
+  // Set via /scroll-speed. OPENCLAUDE_SCROLL_SPEED env var takes precedence.
   scrollSpeed?: number
 
   // GitHub repo path mapping for teleport directory switching

@@ -8,10 +8,10 @@ type DebugSpy = ReturnType<
 >
 
 const originalEnv = {
-  CLAUDE_CODE_USE_OPENAI: process.env.CLAUDE_CODE_USE_OPENAI,
-  CLAUDE_CODE_USE_GEMINI: process.env.CLAUDE_CODE_USE_GEMINI,
-  CLAUDE_CODE_USE_GEMINI_VERTEX: process.env.CLAUDE_CODE_USE_GEMINI_VERTEX,
-  CLAUDE_CODE_USE_MISTRAL: process.env.CLAUDE_CODE_USE_MISTRAL,
+  OPENCLAUDE_USE_OPENAI: process.env.OPENCLAUDE_USE_OPENAI,
+  OPENCLAUDE_USE_GEMINI: process.env.OPENCLAUDE_USE_GEMINI,
+  OPENCLAUDE_USE_GEMINI_VERTEX: process.env.OPENCLAUDE_USE_GEMINI_VERTEX,
+  OPENCLAUDE_USE_MISTRAL: process.env.OPENCLAUDE_USE_MISTRAL,
   OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
   OPENAI_MODEL: process.env.OPENAI_MODEL,
   OPENAI_API_BASE: process.env.OPENAI_API_BASE,
@@ -55,10 +55,10 @@ beforeEach(async () => {
 
 afterEach(() => {
   try {
-    restoreEnv('CLAUDE_CODE_USE_OPENAI', originalEnv.CLAUDE_CODE_USE_OPENAI)
-    restoreEnv('CLAUDE_CODE_USE_GEMINI', originalEnv.CLAUDE_CODE_USE_GEMINI)
-    restoreEnv('CLAUDE_CODE_USE_GEMINI_VERTEX', originalEnv.CLAUDE_CODE_USE_GEMINI_VERTEX)
-    restoreEnv('CLAUDE_CODE_USE_MISTRAL', originalEnv.CLAUDE_CODE_USE_MISTRAL)
+    restoreEnv('OPENCLAUDE_USE_OPENAI', originalEnv.OPENCLAUDE_USE_OPENAI)
+    restoreEnv('OPENCLAUDE_USE_GEMINI', originalEnv.OPENCLAUDE_USE_GEMINI)
+    restoreEnv('OPENCLAUDE_USE_GEMINI_VERTEX', originalEnv.OPENCLAUDE_USE_GEMINI_VERTEX)
+    restoreEnv('OPENCLAUDE_USE_MISTRAL', originalEnv.OPENCLAUDE_USE_MISTRAL)
     restoreEnv('OPENAI_BASE_URL', originalEnv.OPENAI_BASE_URL)
     restoreEnv('OPENAI_MODEL', originalEnv.OPENAI_MODEL)
     restoreEnv('OPENAI_API_BASE', originalEnv.OPENAI_API_BASE)
@@ -82,7 +82,7 @@ afterEach(() => {
 test('logs a warning when OPENAI_BASE_URL is literal undefined', async () => {
   const debugSpy = await mockDebugLogging()
 
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'undefined'
   process.env.OPENAI_MODEL = 'gpt-4o'
   delete process.env.OPENAI_API_BASE
@@ -106,8 +106,8 @@ test('logs a warning when OPENAI_BASE_URL is literal undefined', async () => {
 test('does not warn for OPENAI_API_BASE when OPENAI_BASE_URL is active', async () => {
   const debugSpy = await mockDebugLogging()
 
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
+  delete process.env.OPENCLAUDE_USE_MISTRAL
   process.env.OPENAI_BASE_URL = 'http://127.0.0.1:11434/v1'
   process.env.OPENAI_MODEL = 'qwen2.5-coder:7b'
   process.env.OPENAI_API_BASE = 'undefined'
@@ -130,8 +130,8 @@ test('does not warn for OPENAI_API_BASE when OPENAI_BASE_URL is active', async (
 test('uses OPENAI_API_BASE as fallback in mistral mode when MISTRAL_BASE_URL is unset', async () => {
   const debugSpy = await mockDebugLogging()
 
-  delete process.env.CLAUDE_CODE_USE_OPENAI
-  process.env.CLAUDE_CODE_USE_MISTRAL = '1'
+  delete process.env.OPENCLAUDE_USE_OPENAI
+  process.env.OPENCLAUDE_USE_MISTRAL = '1'
   delete process.env.MISTRAL_BASE_URL
   process.env.MISTRAL_MODEL = 'mistral-medium-latest'
   process.env.OPENAI_API_BASE = 'http://127.0.0.1:11434/v1'
@@ -148,9 +148,9 @@ test('uses OPENAI_API_BASE as fallback in mistral mode when MISTRAL_BASE_URL is 
 test('uses descriptor-backed Gemini default model when GEMINI_MODEL is unset', async () => {
   await mockDebugLogging()
 
-  delete process.env.CLAUDE_CODE_USE_OPENAI
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  process.env.CLAUDE_CODE_USE_GEMINI = '1'
+  delete process.env.OPENCLAUDE_USE_OPENAI
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  process.env.OPENCLAUDE_USE_GEMINI = '1'
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
   delete process.env.OPENAI_MODEL
@@ -168,10 +168,10 @@ test('uses descriptor-backed Gemini default model when GEMINI_MODEL is unset', a
 test('uses GEMINI_VERTEX_MODEL instead of OPENAI_MODEL in Gemini Vertex mode', async () => {
   await mockDebugLogging()
 
-  delete process.env.CLAUDE_CODE_USE_OPENAI
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  process.env.CLAUDE_CODE_USE_GEMINI_VERTEX = '1'
+  delete process.env.OPENCLAUDE_USE_OPENAI
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  process.env.OPENCLAUDE_USE_GEMINI_VERTEX = '1'
   process.env.OPENAI_MODEL = 'gpt-5.5'
   process.env.GEMINI_VERTEX_MODEL = 'gemini-vertex-custom'
   delete process.env.OPENAI_API_BASE
@@ -188,10 +188,10 @@ test('uses GEMINI_VERTEX_MODEL instead of OPENAI_MODEL in Gemini Vertex mode', a
 test('uses current Gemini Vertex fallback model instead of OPENAI_MODEL when vertex model is unset', async () => {
   await mockDebugLogging()
 
-  delete process.env.CLAUDE_CODE_USE_OPENAI
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  process.env.CLAUDE_CODE_USE_GEMINI_VERTEX = '1'
+  delete process.env.OPENCLAUDE_USE_OPENAI
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  process.env.OPENCLAUDE_USE_GEMINI_VERTEX = '1'
   process.env.OPENAI_MODEL = 'gpt-5.5'
   delete process.env.GEMINI_VERTEX_MODEL
   delete process.env.OPENAI_API_BASE
@@ -208,10 +208,10 @@ test('uses current Gemini Vertex fallback model instead of OPENAI_MODEL when ver
 test('exposes Gemini Vertex project and location from dedicated env vars', async () => {
   await mockDebugLogging()
 
-  delete process.env.CLAUDE_CODE_USE_OPENAI
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  process.env.CLAUDE_CODE_USE_GEMINI_VERTEX = '1'
+  delete process.env.OPENCLAUDE_USE_OPENAI
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  process.env.OPENCLAUDE_USE_GEMINI_VERTEX = '1'
   process.env.GEMINI_VERTEX_PROJECT = 'vertex-project'
   process.env.GEMINI_VERTEX_LOCATION = 'europe-west4'
   delete process.env.OPENAI_API_BASE
@@ -228,10 +228,10 @@ test('exposes Gemini Vertex project and location from dedicated env vars', async
 test('falls back to Google project env vars for Gemini Vertex project', async () => {
   await mockDebugLogging()
 
-  delete process.env.CLAUDE_CODE_USE_OPENAI
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  process.env.CLAUDE_CODE_USE_GEMINI_VERTEX = '1'
+  delete process.env.OPENCLAUDE_USE_OPENAI
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  process.env.OPENCLAUDE_USE_GEMINI_VERTEX = '1'
   process.env.GOOGLE_CLOUD_PROJECT = 'project-test-1234'
   process.env.GEMINI_VERTEX_LOCATION = 'us-central1'
   delete process.env.GEMINI_VERTEX_PROJECT
@@ -249,10 +249,10 @@ test('falls back to Google project env vars for Gemini Vertex project', async ()
 test('defaults Gemini Vertex location to global when unset', async () => {
   await mockDebugLogging()
 
-  delete process.env.CLAUDE_CODE_USE_OPENAI
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  process.env.CLAUDE_CODE_USE_GEMINI_VERTEX = '1'
+  delete process.env.OPENCLAUDE_USE_OPENAI
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  process.env.OPENCLAUDE_USE_GEMINI_VERTEX = '1'
   process.env.GOOGLE_CLOUD_PROJECT = 'project-test-1234'
   delete process.env.GEMINI_VERTEX_PROJECT
   delete process.env.GEMINI_VERTEX_LOCATION

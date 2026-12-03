@@ -7,7 +7,7 @@ A practical VS Code companion for OpenClaude with a project-aware **Control Cent
 - **Real Control Center status** in the Activity Bar:
   - whether the configured `openclaude` command is installed
   - the launch command being used
-  - whether the launch shim injects `CLAUDE_CODE_USE_OPENAI=1`
+  - whether the launch shim injects `OPENCLAUDE_USE_OPENAI=1`
   - the current workspace folder
   - the launch cwd that will be used for terminal sessions
   - whether `.openclaude-profile.json` exists in the current workspace root
@@ -62,7 +62,7 @@ conversation during a response keeps Send disabled until that session starts.
 
 1. Command Palette → **OpenClaude: Configure Azure / Foundry Chat (wizard)** and enter endpoint, API version, deployment name, and API key; or set `openclaude.azure.*` in Settings and use **OpenClaude: Set Azure / Foundry API Key**.
 2. Enable **OpenClaude: Azure: Enabled** (the wizard turns this on).
-3. **OpenClaude: Launch in Terminal** — the extension merges env vars the OpenAI shim expects (`CLAUDE_CODE_USE_OPENAI`, `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `AZURE_OPENAI_API_VERSION`, and `OPENAI_AZURE_STYLE` when forced).
+3. **OpenClaude: Launch in Terminal** — the extension merges env vars the OpenAI shim expects (`OPENCLAUDE_USE_OPENAI`, `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `AZURE_OPENAI_API_VERSION`, and `OPENAI_AZURE_STYLE` when forced).
 
 If you use `.openclaude-profile.json` for the same workspace, leave Azure injection off to avoid conflicting provider configuration.
 
@@ -74,7 +74,7 @@ If you use `.openclaude-profile.json` for the same workspace, leave Azure inject
 - `openclaude.azure.*` — Foundry / Azure OpenAI terminal injection (see Settings UI)
 - `openclaude.permissionMode` — chat permission mode
 
-`openclaude.useOpenAIShim` only injects `CLAUDE_CODE_USE_OPENAI=1` when Azure injection did not already set it. It does not configure endpoints or keys by itself.
+`openclaude.useOpenAIShim` only injects `OPENCLAUDE_USE_OPENAI=1` when Azure injection did not already set it. It does not configure endpoints or keys by itself.
 
 On Windows, chat launches through `cmd.exe` to support npm's `.cmd` shims.
 The configured launch command is trusted shell text; quote executable paths that

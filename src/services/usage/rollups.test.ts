@@ -585,9 +585,9 @@ describe('session persistence opt-outs', () => {
       setSessionPersistenceDisabled(true)
       return () => setSessionPersistenceDisabled(false)
     }],
-    ['CLAUDE_CODE_SKIP_PROMPT_HISTORY', () => {
-      process.env.CLAUDE_CODE_SKIP_PROMPT_HISTORY = '1'
-      return () => delete process.env.CLAUDE_CODE_SKIP_PROMPT_HISTORY
+    ['OPENCLAUDE_SKIP_PROMPT_HISTORY', () => {
+      process.env.OPENCLAUDE_SKIP_PROMPT_HISTORY = '1'
+      return () => delete process.env.OPENCLAUDE_SKIP_PROMPT_HISTORY
     }],
   ]
 

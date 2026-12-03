@@ -13,7 +13,7 @@ import {
 const baseEnv = {
   HOME: "/home/alice",
   PATH: "/usr/bin",
-  CLAUDE_CODE_USE_OPENAI: "1",
+  OPENCLAUDE_USE_OPENAI: "1",
   OPENAI_API_KEY: "sk-openai-secret",
   OPENAI_BASE_URL:
     "https://user:pass@api.openai.com/v1?api_key=secret&mode=test",
@@ -232,7 +232,7 @@ describe("diagnostic issue report", () => {
       env: {
         HOME: "/home/alice",
         PATH: "/usr/bin",
-        CLAUDE_CODE_USE_GITHUB: "1",
+        OPENCLAUDE_USE_GITHUB: "1",
         GITHUB_TOKEN: "ghp_abcdefghijklmnopqrstuvwxyz",
         MY_PRIVATE_TOKEN: "private-token-value",
       },
@@ -265,7 +265,7 @@ describe("diagnostic issue report", () => {
       env: {
         HOME: "/home/alice",
         PATH: "/usr/bin",
-        CLAUDE_CODE_USE_OPENAI: "1",
+        OPENCLAUDE_USE_OPENAI: "1",
         OPENAI_MODEL: "codexplan",
         CODEX_API_KEY: "codex-secret-token",
         CHATGPT_ACCOUNT_ID: "acct_codex",
@@ -307,7 +307,7 @@ describe("diagnostic issue report", () => {
       env: {
         HOME: "/home/alice",
         PATH: "/usr/bin",
-        CLAUDE_CODE_USE_OPENAI: "1",
+        OPENCLAUDE_USE_OPENAI: "1",
         OPENAI_MODEL: "codexspark",
         OPENAI_BASE_URL: "https://chatgpt.com/backend-api/codex",
         CODEX_API_KEY: "codex-secret-token",
@@ -360,7 +360,7 @@ test.each(['GEMINI_VERTEX_PROJECT', 'GOOGLE_CLOUD_PROJECT', 'GCLOUD_PROJECT', 'G
   async projectKey => {
     const report = await buildIssueReport({
       env: {
-        CLAUDE_CODE_USE_GEMINI_VERTEX: '1', [projectKey]: 'native-project',
+        OPENCLAUDE_USE_GEMINI_VERTEX: '1', [projectKey]: 'native-project',
         GEMINI_VERTEX_LOCATION: 'europe-west4', GEMINI_VERTEX_MODEL: 'gemini-2.5-pro',
         OPENAI_MODEL: 'gpt-5.5', OPENAI_BASE_URL: 'https://api.openai.com/v1',
       },
@@ -385,7 +385,7 @@ test.each([
   ['GEMINI_VERTEX_PROJECT', 'project/other'],
 ] as const)('native report with unsafe %s does not publish a false endpoint', async (key, value) => {
   const report = await buildIssueReport({
-    env: { CLAUDE_CODE_USE_GEMINI_VERTEX: '1', GEMINI_VERTEX_PROJECT: 'native-project',
+    env: { OPENCLAUDE_USE_GEMINI_VERTEX: '1', GEMINI_VERTEX_PROJECT: 'native-project',
       GEMINI_VERTEX_LOCATION: 'global', GEMINI_VERTEX_MODEL: 'gemini-2.5-flash',
       OPENAI_BASE_URL: 'https://api.openai.com/v1', [key]: value },
     cwd: process.cwd(), packageInfo: { version: 'test' },

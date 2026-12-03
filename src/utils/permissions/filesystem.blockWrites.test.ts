@@ -2098,11 +2098,11 @@ describe('permissions.blockWritesOutsideWorkingDirectories', () => {
 
   test('redirected auto-memory writes keep explicit approval within the working directories', async () => {
     if (process.platform === 'win32') return
-    const savedOverride = process.env.CLAUDE_COWORK_MEMORY_PATH_OVERRIDE
+    const savedOverride = process.env.OPENCLAUDE_COWORK_MEMORY_PATH_OVERRIDE
     const memoryDir = join(projectDir, 'persistent-memory')
     const insideTarget = join(projectDir, 'memory-target')
     try {
-      process.env.CLAUDE_COWORK_MEMORY_PATH_OVERRIDE = memoryDir
+      process.env.OPENCLAUDE_COWORK_MEMORY_PATH_OVERRIDE = memoryDir
       getAutoMemPath.cache.clear?.()
       setGovernancePolicySettingsForSourceForTesting(() => ({
         memory: { requireApprovalBeforeWrite: true },
@@ -2131,15 +2131,15 @@ describe('permissions.blockWritesOutsideWorkingDirectories', () => {
         behavior: 'deny',
       })
     } finally {
-      if (savedOverride === undefined) delete process.env.CLAUDE_COWORK_MEMORY_PATH_OVERRIDE
-      else process.env.CLAUDE_COWORK_MEMORY_PATH_OVERRIDE = savedOverride
+      if (savedOverride === undefined) delete process.env.OPENCLAUDE_COWORK_MEMORY_PATH_OVERRIDE
+      else process.env.OPENCLAUDE_COWORK_MEMORY_PATH_OVERRIDE = savedOverride
       getAutoMemPath.cache.clear?.()
       setGovernancePolicySettingsForSourceForTesting(null)
     }
   })
 
   test('an environment memory override needs a working directory grant even after approval', async () => {
-    const savedOverride = process.env.CLAUDE_COWORK_MEMORY_PATH_OVERRIDE
+    const savedOverride = process.env.OPENCLAUDE_COWORK_MEMORY_PATH_OVERRIDE
     const savedBoundary = blockWritesOutsideWorkingDirectories
     const memoryDir = outsideDir
     const context = permissionContext('acceptEdits')
@@ -2155,7 +2155,7 @@ describe('permissions.blockWritesOutsideWorkingDirectories', () => {
       )
 
     try {
-      process.env.CLAUDE_COWORK_MEMORY_PATH_OVERRIDE = memoryDir
+      process.env.OPENCLAUDE_COWORK_MEMORY_PATH_OVERRIDE = memoryDir
       getAutoMemPath.cache.clear?.()
       setGovernancePolicySettingsForSourceForTesting(() => ({
         memory: { requireApprovalBeforeWrite: true },
@@ -2185,8 +2185,8 @@ describe('permissions.blockWritesOutsideWorkingDirectories', () => {
       expect(check(granted)).toMatchObject(ask)
       expect(await approve(granted)).toMatchObject({ behavior: 'allow' })
     } finally {
-      if (savedOverride === undefined) delete process.env.CLAUDE_COWORK_MEMORY_PATH_OVERRIDE
-      else process.env.CLAUDE_COWORK_MEMORY_PATH_OVERRIDE = savedOverride
+      if (savedOverride === undefined) delete process.env.OPENCLAUDE_COWORK_MEMORY_PATH_OVERRIDE
+      else process.env.OPENCLAUDE_COWORK_MEMORY_PATH_OVERRIDE = savedOverride
       blockWritesOutsideWorkingDirectories = savedBoundary
       getAutoMemPath.cache.clear?.()
       setGovernancePolicySettingsForSourceForTesting(null)

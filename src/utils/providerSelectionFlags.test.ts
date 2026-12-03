@@ -7,21 +7,23 @@ import {
 } from './providerSelectionFlags.js'
 
 /**
- * Feature toggles that share the CLAUDE_CODE_USE_ prefix but do not select
+ * Feature toggles that share the OPENCLAUDE_USE_ prefix but do not select
  * an API provider. Add here only if the flag genuinely is not a provider.
  */
 const NON_PROVIDER_USE_FLAGS = new Set([
-  'CLAUDE_CODE_USE_CCR_V', // versioned CCR flag prefix (CLAUDE_CODE_USE_CCR_V2…)
-  'CLAUDE_CODE_USE_COWORK_PLUGINS',
-  'CLAUDE_CODE_USE_NATIVE_FILE_SEARCH',
-  'CLAUDE_CODE_USE_POWERSHELL_TOOL',
+  'OPENCLAUDE_USE_CCR_V', // versioned CCR flag prefix (OPENCLAUDE_USE_CCR_V2…)
+  'OPENCLAUDE_USE_COWORK_PLUGINS',
+  'OPENCLAUDE_USE_NATIVE_FILE_SEARCH',
+  'OPENCLAUDE_USE_POWERSHELL_TOOL',
+  'OPENCLAUDE_USE_DATA_STDIN',
+  'OPENCLAUDE_USE_READABLE_STDIN',
 ])
 
 describe('PROVIDER_SELECTION_FLAGS parity', () => {
   // These two tests synchronously walk the whole src/ tree, which is I/O-bound
   // and can exceed Bun's 5000 ms default under parallel test load (~8.5 s cold,
   // ~0.2 s isolated). A generous explicit timeout keeps them from flaking in CI.
-  test('every CLAUDE_CODE_USE_* provider flag in src is registered', () => {
+  test('every OPENCLAUDE_USE_* provider flag in src is registered', () => {
     const srcRoot = join(import.meta.dir, '..')
     const glob = new Bun.Glob('**/*.{ts,tsx}')
     const found = new Set<string>()
@@ -32,7 +34,7 @@ describe('PROVIDER_SELECTION_FLAGS parity', () => {
       // they are excluded from the parity scan.
       if (/\.test\.[tj]sx?$/.test(relPath)) continue
       const content = readFileSync(join(srcRoot, relPath), 'utf8')
-      for (const match of content.matchAll(/CLAUDE_CODE_USE_[A-Z_]+/g)) {
+      for (const match of content.matchAll(/OPENCLAUDE_USE_[A-Z_]+/g)) {
         found.add(match[0])
       }
     }
@@ -89,7 +91,7 @@ describe('hasAnyTruthyProviderSelectionFlag', () => {
 
   test('ignores falsy values', () => {
     expect(
-      hasAnyTruthyProviderSelectionFlag({ CLAUDE_CODE_USE_OPENAI: '0' }),
+      hasAnyTruthyProviderSelectionFlag({ OPENCLAUDE_USE_OPENAI: '0' }),
     ).toBe(false)
   })
 })

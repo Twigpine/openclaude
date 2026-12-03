@@ -27,13 +27,13 @@ const ENV_KEYS = [
   'OPENAI_AUTH_HEADER',
   'OPENAI_AUTH_SCHEME',
   'OPENAI_AUTH_HEADER_VALUE',
-  'CLAUDE_CODE_USE_GITHUB',
+  'OPENCLAUDE_USE_GITHUB',
   'GITHUB_COPILOT_KEY',
   'GITHUB_ENTERPRISE_URL',
   'GITHUB_TOKEN',
   'GH_TOKEN',
-  'CLAUDE_CODE_USE_OPENAI',
-  'CLAUDE_CODE_USE_GEMINI',
+  'OPENCLAUDE_USE_OPENAI',
+  'OPENCLAUDE_USE_GEMINI',
   'GEMINI_API_KEY',
   'GOOGLE_API_KEY',
   'GEMINI_ACCESS_TOKEN',
@@ -54,9 +54,9 @@ const ENV_KEYS = [
   'OPENGATEWAY_API_KEY',
   'OPENGATEWAY_BASE_URL',
   'OPENCODE_API_KEY',
-  'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED',
-  'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID',
-  'CLAUDE_STREAM_IDLE_TIMEOUT_MS',
+  'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED',
+  'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID',
+  'OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS',
   'HICAP_API_KEY',
 ] as const
 
@@ -266,13 +266,13 @@ beforeEach(async () => {
   delete process.env.OPENAI_AUTH_HEADER
   delete process.env.OPENAI_AUTH_SCHEME
   delete process.env.OPENAI_AUTH_HEADER_VALUE
-  delete process.env.CLAUDE_CODE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_GITHUB
   delete process.env.GITHUB_COPILOT_KEY
   delete process.env.GITHUB_ENTERPRISE_URL
   delete process.env.GITHUB_TOKEN
   delete process.env.GH_TOKEN
-  delete process.env.CLAUDE_CODE_USE_OPENAI
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_OPENAI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GOOGLE_API_KEY
   delete process.env.GEMINI_ACCESS_TOKEN
@@ -293,9 +293,9 @@ beforeEach(async () => {
   delete process.env.OPENGATEWAY_API_KEY
   delete process.env.OPENGATEWAY_BASE_URL
   delete process.env.OPENCODE_API_KEY
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID
-  delete process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID
+  delete process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS
   delete process.env.HICAP_API_KEY
 })
 afterEach(() => {
@@ -796,7 +796,7 @@ test('applies descriptor static headers before client and request headers', asyn
     },
   })
 
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://shim-header-test.example/v1'
   process.env.OPENAI_MODEL = 'shim-test-model'
 
@@ -888,7 +888,7 @@ test('opengateway sends Accept-Encoding: identity header on chat requests', asyn
     },
   })
 
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://opengateway.gitlawb.com/v1/xiaomi-mimo'
   process.env.OPENAI_MODEL = 'mimo-v2.5-pro'
 
@@ -939,7 +939,7 @@ test('opengateway sends Accept-Encoding: identity header on chat requests', asyn
 })
 
 test('uses direct GitHub Copilot Enterprise key for shim authentication', async () => {
-  process.env.CLAUDE_CODE_USE_GITHUB = '1'
+  process.env.OPENCLAUDE_USE_GITHUB = '1'
   process.env.GITHUB_COPILOT_KEY = 'enterprise-direct-key'
   process.env.GITHUB_ENTERPRISE_URL = 'https://github.mycompany.com'
   delete process.env.OPENAI_API_KEY
@@ -954,7 +954,7 @@ test('uses direct GitHub Copilot Enterprise key for shim authentication', async 
 })
 
 test('direct GitHub Copilot key wins over stale OpenAI key', async () => {
-  process.env.CLAUDE_CODE_USE_GITHUB = '1'
+  process.env.OPENCLAUDE_USE_GITHUB = '1'
   process.env.GITHUB_COPILOT_KEY = 'enterprise-direct-key'
   process.env.GITHUB_ENTERPRISE_URL = 'https://github.mycompany.com'
   process.env.OPENAI_API_KEY = 'stale-openai-key'
@@ -974,7 +974,7 @@ test('direct GitHub Copilot key wins over stale OpenAI key', async () => {
 
 test('OpenAI-compatible stream rejects with idle timeout when it stalls after a chunk', async () => {
   await getStreamIdleTestApi('stream-idle-openai-stall')
-  process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS = '25'
+  process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS = '25'
   const stalled = makeStallingResponse(
     makeOpenAIStreamFrame({ role: 'assistant', content: 'partial' }),
   )
@@ -1019,7 +1019,7 @@ test('OpenAI-compatible stream rejects with idle timeout when it stalls after a 
 
 test('OpenAI-compatible stream keeps slow active chunks alive under the idle timeout', async () => {
   await getStreamIdleTestApi('stream-idle-openai-active')
-  process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS = '500'
+  process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS = '500'
   const startedAt = Date.now()
   const encoder = new TextEncoder()
   const chunks = makeStreamChunks([
@@ -1171,7 +1171,7 @@ test('keeps max_completion_tokens for non-local non-github providers', async () 
 test('uses route-specific credential env vars for descriptor-backed openai-compatible routes', async () => {
   let capturedHeaders: Headers | undefined
 
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://openrouter.ai/api/v1'
   process.env.OPENROUTER_API_KEY = 'or-route-key'
   delete process.env.OPENAI_API_KEY
@@ -1516,7 +1516,7 @@ test('uses GEMINI_ACCESS_TOKEN for Gemini OpenAI-compatible requests', async () 
   let capturedProject: string | null = null
   let requestUrl: string | undefined
 
-  process.env.CLAUDE_CODE_USE_GEMINI = '1'
+  process.env.OPENCLAUDE_USE_GEMINI = '1'
   process.env.GEMINI_AUTH_MODE = 'access-token'
   process.env.GEMINI_ACCESS_TOKEN = 'gemini-access-token'
   process.env.GOOGLE_CLOUD_PROJECT = 'gemini-project'
@@ -1586,7 +1586,7 @@ test('uses GEMINI_ACCESS_TOKEN for Gemini OpenAI-compatible requests', async () 
 test('uses NVIDIA_API_KEY for NVIDIA NIM requests without OPENAI_API_KEY', async () => {
   let capturedAuthorization: string | null = null
 
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.NVIDIA_NIM = '1'
   process.env.OPENAI_BASE_URL = 'https://integrate.api.nvidia.com/v1'
   process.env.OPENAI_MODEL = 'nvidia/llama-3.1-nemotron-70b-instruct'
@@ -1640,7 +1640,7 @@ test('uses NVIDIA_API_KEY for NVIDIA NIM requests without OPENAI_API_KEY', async
 test('does not use stale NVIDIA_API_KEY for non-NVIDIA OpenAI-compatible routes', async () => {
   let capturedAuthorization: string | null = null
 
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.NVIDIA_NIM = '1'
   process.env.OPENAI_BASE_URL = 'https://openrouter.ai/api/v1'
   process.env.OPENAI_MODEL = 'openai/gpt-5-mini'
@@ -1690,7 +1690,7 @@ test('does not use stale NVIDIA_API_KEY for non-NVIDIA OpenAI-compatible routes'
 test('does not use MINIMAX_API_KEY for non-MiniMax OpenAI-compatible routes', async () => {
   let capturedAuthorization: string | null = null
 
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://openrouter.ai/api/v1'
   process.env.OPENAI_MODEL = 'openai/gpt-5-mini'
   process.env.MINIMAX_API_KEY = 'minimax-live-key'
@@ -1740,7 +1740,7 @@ test('xiaomi mimo route uses api-key auth header and max_completion_tokens', asy
   let capturedHeaders: Record<string, string> | undefined
   let capturedBody: Record<string, unknown> | undefined
 
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://api.xiaomimimo.com/v1'
   process.env.OPENAI_MODEL = 'mimo-v2.5-pro'
   process.env.MIMO_API_KEY = 'mimo-live-key'
@@ -1790,7 +1790,7 @@ test('xiaomi mimo token plan uses raw api-key and OpenAI-compatible reasoning_ef
   let capturedHeaders: Record<string, string> | undefined
   let capturedBody: Record<string, unknown> | undefined
 
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://token-plan-sgp.xiaomimimo.com/v1'
   process.env.OPENAI_MODEL = 'mimo-v2.5-pro'
   process.env.MIMO_API_KEY = 'mimo-token-key'
@@ -1830,7 +1830,7 @@ test.each([
   ['https://opencode.ai/zen/v1', 'minimax-m3'],
   ['https://openrouter.ai/api/v1', 'minimax/minimax-m3.1-flash:free'],
 ])('MiniMax gateway %s preserves the explicit model ID %s at HTTP boundary', async (baseURL, model) => {
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = baseURL
   process.env.OPENAI_MODEL = model
   process.env.OPENAI_API_KEY = 'gateway-fixture-key'
@@ -1864,7 +1864,7 @@ test.each([
   process.env.OPENAI_BASE_URL = 'https://opencode.ai/zen/go/v1'
   delete process.env.OPENAI_API_KEY
   process.env.OPENAI_MODEL = model
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENCODE_API_KEY = 'fake-opencode-key'
   process.env.OPENAI_AUTH_HEADER = 'Authorization'
   process.env.OPENAI_AUTH_SCHEME = 'bearer'
@@ -1936,7 +1936,7 @@ test.each([
 test('opencode go sends required session and product identity headers', async () => {
   process.env.OPENAI_BASE_URL = 'https://opencode.ai/zen/go/v1'
   process.env.OPENAI_MODEL = 'mimo-v2.5-pro'
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENCODE_API_KEY = 'fake-opencode-key'
   delete process.env.OPENAI_API_KEY
 
@@ -1966,7 +1966,7 @@ test('opencode go messages endpoint keeps its session while rotating raw x-api-k
   delete process.env.OPENAI_API_KEY
   delete process.env.OPENAI_API_KEYS
   process.env.OPENAI_MODEL = 'minimax-m3'
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENCODE_API_KEY = 'fake-opencode-a,fake-opencode-b'
 
   globalThis.fetch = (async (input, init) => {
@@ -2159,7 +2159,7 @@ test('twigpine opengateway stored provider profile key becomes bearer auth', asy
 })
 
 test('openai route still sends OPENAI_API_KEY as bearer auth', async () => {
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
   process.env.OPENAI_MODEL = 'gpt-5.5'
   process.env.OPENAI_API_KEY = 'fake-openai-key'
@@ -2172,7 +2172,7 @@ test('openai route still sends OPENAI_API_KEY as bearer auth', async () => {
 test('does not use BNKR_API_KEY for non-Bankr OpenAI-compatible routes', async () => {
   let capturedAuthorization: string | null = null
 
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://openrouter.ai/api/v1'
   process.env.OPENAI_MODEL = 'openai/gpt-5-mini'
   process.env.BNKR_API_KEY = 'bankr-live-key'
@@ -3436,7 +3436,7 @@ test('generic OpenAI-compatible providers do not echo reasoning_content on assis
 })
 
 test('gateway-routed DeepSeek models inherit descriptor-backed reasoning and token shaping', async () => {
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://openrouter.ai/api/v1'
   process.env.OPENAI_API_KEY = 'sk-openrouter-test'
 

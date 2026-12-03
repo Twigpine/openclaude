@@ -851,7 +851,7 @@ export const getSkillDirCommands = memoize(
       legacyCommands,
       siblingSkillsNested,
     ] = await Promise.all([
-      isEnvTruthy(process.env.CLAUDE_CODE_DISABLE_POLICY_SKILLS)
+      isEnvTruthy(process.env.OPENCLAUDE_DISABLE_POLICY_SKILLS)
         ? Promise.resolve([])
         : loadSkillsFromSkillsDir(managedSkillsDir, 'policySettings'),
       userSkillsEnabled

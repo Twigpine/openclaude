@@ -342,7 +342,7 @@ test('Merge credentials are withheld from retargeted inference and startup', asy
       profile: 'openai',
       goal: 'balanced',
       persisted: createProfileFile('openai', {
-        CLAUDE_CODE_PROVIDER_ROUTE_ID: 'merge-gateway',
+        OPENCLAUDE_PROVIDER_ROUTE_ID: 'merge-gateway',
         OPENAI_BASE_URL: baseUrl, OPENAI_MODEL: 'openai/gpt-5.5',
         OPENAI_API_KEY: 'merge-key', MERGE_GATEWAY_API_KEY: 'merge-key',
       }),
@@ -396,7 +396,7 @@ test('configured and inherited Merge teammates authenticate in a fresh process',
       assert.equal(process.env.MERGE_GATEWAY_API_KEY, process.env.EXPECTED_KEY);
       for (const applySettings of [applySafeConfigEnvironmentVariables, applyConfigEnvironmentVariables]) {
         for (const hostManaged of [true, false]) {
-          process.env.CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST = hostManaged ? '1' : '0';
+          process.env.OPENCLAUDE_PROVIDER_MANAGED_BY_HOST = hostManaged ? '1' : '0';
           process.env.MERGE_GATEWAY_API_KEY = process.env.EXPECTED_KEY;
           applySettings();
           await createOpenAIShimClient({}).beta.messages.create({ model: 'openai/gpt-5.5', messages: [{role: 'user', content: 'hello'}], stream: false, max_tokens: 32 });
@@ -422,7 +422,7 @@ test('configured and inherited Merge teammates authenticate in a fresh process',
       applyAgentProviderOverrideToEnv({ ...override, baseURL: 'https://proxy.example/v1', apiKey: 'custom-key' }, childEnv);
       assert.equal(childEnv.MERGE_GATEWAY_API_KEY, undefined);
     }
-    Object.assign(process.env, { CLAUDE_CODE_USE_OPENAI: '1', OPENAI_BASE_URL: 'https://api-gateway.merge.dev/v1/openai', OPENAI_MODEL: 'openai/gpt-5.5', OPENAI_API_KEY: 'parent-key', MERGE_GATEWAY_API_KEY: 'parent-key' });
+    Object.assign(process.env, { OPENCLAUDE_USE_OPENAI: '1', OPENAI_BASE_URL: 'https://api-gateway.merge.dev/v1/openai', OPENAI_MODEL: 'openai/gpt-5.5', OPENAI_API_KEY: 'parent-key', MERGE_GATEWAY_API_KEY: 'parent-key' });
     const forwarded = buildInheritedEnvVars();
     // A pane's shell may not have inherited any of the leader's credentials.
     if (process.platform !== 'win32') {

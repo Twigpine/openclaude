@@ -123,7 +123,7 @@ describe('runAgent provider routing', () => {
   })
 
   test.each([false, true])('matches the REPL Agent binding to the direct child grant with wildcard %s', async wildcard => {
-    const restoreEnv = snapshotEnv(['CLAUDE_CODE_SIMPLE'], { clear: true })
+    const restoreEnv = snapshotEnv(['OPENCLAUDE_SIMPLE'], { clear: true })
     try {
       const { AgentTool } = await import('./AgentTool.js')
       const { REPLTool } = await import('../REPLTool/REPLTool.js')

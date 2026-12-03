@@ -128,14 +128,14 @@ function accumulateToolUses(
 
 /**
  * Resolve the streamlined transformer for the given output format, or null.
- * The build flag gates the code path; CLAUDE_CODE_STREAMLINED_OUTPUT is the
+ * The build flag gates the code path; OPENCLAUDE_STREAMLINED_OUTPUT is the
  * runtime opt-in and only stream-json output is transformed.
  */
 export function resolveStreamlinedTransformer(
   outputFormat: string | undefined,
 ): ((message: StdoutMessage) => StdoutMessage | null) | null {
   return feature('STREAMLINED_OUTPUT') &&
-    isEnvTruthy(process.env.CLAUDE_CODE_STREAMLINED_OUTPUT) &&
+    isEnvTruthy(process.env.OPENCLAUDE_STREAMLINED_OUTPUT) &&
     outputFormat === 'stream-json'
     ? createStreamlinedTransformer()
     : null

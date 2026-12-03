@@ -1306,7 +1306,7 @@ const storeSelectors: Record<string, { variable: string; value: (turn: 'origin' 
   'vault account': { variable: 'USER', value: turn => `${turn}-user` },
   // An approved endpoint, whose sign-ins have a vault service of their own.
   'OAuth namespace': {
-    variable: 'CLAUDE_CODE_CUSTOM_OAUTH_URL',
+    variable: 'OPENCLAUDE_CUSTOM_OAUTH_URL',
     value: turn => (turn === 'origin' ? 'https://claude.fedstart.com' : undefined),
   },
 }
@@ -1732,7 +1732,7 @@ test.each(['open', 'ending', 'ended'])('streaming query sign-in completes with i
 }, 30_000)
 
 test.each(['USER', 'namespace'])('fallback sign-ins sharing a file replace each other across %s', async selector => {
-  const restoreEnv = snapshotEnv(['USER', 'CLAUDE_CODE_CUSTOM_OAUTH_URL'])
+  const restoreEnv = snapshotEnv(['USER', 'OPENCLAUDE_CUSTOM_OAUTH_URL'])
   // Exercise the real fallback and file backend without touching an OS vault.
   const unavailable: SecureStorage = {
     name: 'unavailable-vault', read: () => null, readAsync: async () => null,
@@ -1743,11 +1743,11 @@ test.each(['USER', 'namespace'])('fallback sign-ins sharing a file replace each 
     const url = serveNeedingAuth()
     const config = { gated: { type: 'http' as const, url } }
     process.env.USER = 'account-A'
-    delete process.env.CLAUDE_CODE_CUSTOM_OAUTH_URL
+    delete process.env.OPENCLAUDE_CUSTOM_OAUTH_URL
     const first = await connectSdkMcpServers(config)
     const a = await startSignIn(first.tools[0]!, openSession())
     if (selector === 'USER') process.env.USER = 'account-B'
-    else process.env.CLAUDE_CODE_CUSTOM_OAUTH_URL = 'https://claude.fedstart.com'
+    else process.env.OPENCLAUDE_CUSTOM_OAUTH_URL = 'https://claude.fedstart.com'
     const second = await connectSdkMcpServers(config)
     const b = await startSignIn(second.tools[0]!, openSession())
     expect((await fetch(callbackFor(b.result.authUrl!))).status).toBe(200)
@@ -5600,7 +5600,7 @@ test('THE HOST FLOW KEEPS THE TURN ENVIRONMENT WHEN OPTIONS.ENV CHANGES MID-SIGN
 }, 30_000)
 
 test('THE HOST FLOW READS XAA CREDENTIALS IN THE NAMESPACE IT STARTED IN', async () => {
-  const restoreEnv = snapshotEnv(['OPENCLAUDE_CONFIG_DIR', 'CLAUDE_CODE_ENABLE_XAA'])
+  const restoreEnv = snapshotEnv(['OPENCLAUDE_CONFIG_DIR', 'OPENCLAUDE_ENABLE_XAA'])
   // Real config homes, so OPENCLAUDE_CONFIG_DIR selects the store.
   setClaudeConfigHomeDirForTesting(undefined)
   const origin = join(configHome, 'origin')
@@ -5608,7 +5608,7 @@ test('THE HOST FLOW READS XAA CREDENTIALS IN THE NAMESPACE IT STARTED IN', async
   const savedSettings = getSessionSettingsCache()
   try {
     process.env.OPENCLAUDE_CONFIG_DIR = origin
-    process.env.CLAUDE_CODE_ENABLE_XAA = '1'
+    process.env.OPENCLAUDE_ENABLE_XAA = '1'
     const url = serveNeedingAuth()
     const base = new URL(url).origin
     // The IdP is the stand-in itself: its discovery, token-exchange and
@@ -5723,13 +5723,13 @@ test('A SIGN-IN HELD ON INIT STILL INITIALIZES ITS SIBLING IN THE ENTRY ENVIRONM
  * exchange still proceeds via XAA and lands tokens in the origin store.
  */
 test('THE HOST FLOW KEEPS XAA ENABLED WHEN THE FLAG IS DELETED MID-WAIT', async () => {
-  const restoreEnv = snapshotEnv(['OPENCLAUDE_CONFIG_DIR', 'CLAUDE_CODE_ENABLE_XAA'])
+  const restoreEnv = snapshotEnv(['OPENCLAUDE_CONFIG_DIR', 'OPENCLAUDE_ENABLE_XAA'])
   setClaudeConfigHomeDirForTesting(undefined)
   const origin = join(configHome, 'origin')
   const savedSettings = getSessionSettingsCache()
   try {
     process.env.OPENCLAUDE_CONFIG_DIR = origin
-    process.env.CLAUDE_CODE_ENABLE_XAA = '1'
+    process.env.OPENCLAUDE_ENABLE_XAA = '1'
     const url = serveNeedingAuth()
     const base = new URL(url).origin
     setSessionSettingsCache({
@@ -5750,7 +5750,7 @@ test('THE HOST FLOW KEEPS XAA ENABLED WHEN THE FLAG IS DELETED MID-WAIT', async 
     const done = session.authenticateMcpServer('gated', {})
     await waitFor(() => held.arrived)
     // The flag is deleted while setup is pending.
-    delete process.env.CLAUDE_CODE_ENABLE_XAA
+    delete process.env.OPENCLAUDE_ENABLE_XAA
     held.answer()
 
     const status = await done
@@ -5770,14 +5770,14 @@ test('THE HOST FLOW KEEPS XAA ENABLED WHEN THE FLAG IS DELETED MID-WAIT', async 
  * error instead of exchanging in the later ambient namespace.
  */
 test('THE HOST FLOW REFUSES XAA WHEN THE FLAG WAS UNSET AT ENTRY', async () => {
-  const restoreEnv = snapshotEnv(['OPENCLAUDE_CONFIG_DIR', 'CLAUDE_CODE_ENABLE_XAA'])
+  const restoreEnv = snapshotEnv(['OPENCLAUDE_CONFIG_DIR', 'OPENCLAUDE_ENABLE_XAA'])
   setClaudeConfigHomeDirForTesting(undefined)
   const origin = join(configHome, 'origin')
   const savedSettings = getSessionSettingsCache()
   let held: ReturnType<typeof holdInitialize> | undefined
   try {
     process.env.OPENCLAUDE_CONFIG_DIR = origin
-    delete process.env.CLAUDE_CODE_ENABLE_XAA
+    delete process.env.OPENCLAUDE_ENABLE_XAA
     const url = serveNeedingAuth()
     const base = new URL(url).origin
     setSessionSettingsCache({
@@ -5799,7 +5799,7 @@ test('THE HOST FLOW REFUSES XAA WHEN THE FLAG WAS UNSET AT ENTRY', async () => {
     const doneCaught = done.catch(error => error)
     await waitFor(() => held!.arrived)
     // The flag appears while setup is pending — too late for this call.
-    process.env.CLAUDE_CODE_ENABLE_XAA = '1'
+    process.env.OPENCLAUDE_ENABLE_XAA = '1'
     held.answer()
 
     const error = await settlesWithin(doneCaught, 5_000)

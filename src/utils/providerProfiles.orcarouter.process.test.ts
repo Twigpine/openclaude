@@ -17,7 +17,7 @@ function run(scenario: string, provider = 'openai', option = '') {
       env: {
         ...Object.fromEntries(childEnvKeys.map(key => [key, process.env[key]])),
         OPENCLAUDE_CONFIG_DIR: configDir, NODE_ENV: 'development',
-        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+        OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
       },
       // Real config polling and a second executable need more than the default
       // test deadline: child deadline 15s, test deadline 20s allows teardown.

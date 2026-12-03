@@ -756,7 +756,7 @@ describe('assembleFocusRows', () => {
 })
 
 describe('isFocusViewActive', () => {
-  const ENV_KEYS = ['CLAUDE_CODE_NO_FLICKER', 'TMUX', 'TERM_PROGRAM', 'TERM'] as const
+  const ENV_KEYS = ['OPENCLAUDE_NO_FLICKER', 'TMUX', 'TERM_PROGRAM', 'TERM'] as const
   const savedEnv = new Map<string, string | undefined>(
     ENV_KEYS.map(k => [k, process.env[k]]),
   )
@@ -778,17 +778,17 @@ describe('isFocusViewActive', () => {
 
   test('follows fullscreen while the stored setting stays on', () => {
     saveGlobalConfig(current => ({ ...current, focusView: true }))
-    process.env.CLAUDE_CODE_NO_FLICKER = '1'
+    process.env.OPENCLAUDE_NO_FLICKER = '1'
     expect(isFocusViewActive()).toBe(true)
-    process.env.CLAUDE_CODE_NO_FLICKER = '0'
+    process.env.OPENCLAUDE_NO_FLICKER = '0'
     expect(isFocusViewActive()).toBe(false)
     expect(getGlobalConfig().focusView).toBe(true)
-    process.env.CLAUDE_CODE_NO_FLICKER = '1'
+    process.env.OPENCLAUDE_NO_FLICKER = '1'
     expect(isFocusViewActive()).toBe(true)
   })
 
   test('is off when the setting is off, even in fullscreen', () => {
-    process.env.CLAUDE_CODE_NO_FLICKER = '1'
+    process.env.OPENCLAUDE_NO_FLICKER = '1'
     saveGlobalConfig(current => ({ ...current, focusView: false }))
     expect(isFocusViewActive()).toBe(false)
     saveGlobalConfig(current => ({ ...current, focusView: undefined }))
@@ -796,7 +796,7 @@ describe('isFocusViewActive', () => {
   })
 
   test('is off where /focus cannot toggle it or Brief-only owns the display', () => {
-    process.env.CLAUDE_CODE_NO_FLICKER = '1'
+    process.env.OPENCLAUDE_NO_FLICKER = '1'
     saveGlobalConfig(current => ({ ...current, focusView: true }))
     expect(isFocusViewActive({})).toBe(true)
     expect(isFocusViewActive({ isBriefOnly: true })).toBe(false)

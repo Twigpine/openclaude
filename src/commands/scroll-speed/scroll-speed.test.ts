@@ -12,7 +12,7 @@ function resetConfig(): void {
 describe('/scroll-speed', () => {
   afterEach(() => {
     resetConfig()
-    delete process.env.CLAUDE_CODE_SCROLL_SPEED
+    delete process.env.OPENCLAUDE_SCROLL_SPEED
   })
 
   test('reports the current speed and usage with no argument', async () => {
@@ -46,7 +46,7 @@ describe('/scroll-speed', () => {
 describe('readScrollSpeedBase', () => {
   afterEach(() => {
     resetConfig()
-    delete process.env.CLAUDE_CODE_SCROLL_SPEED
+    delete process.env.OPENCLAUDE_SCROLL_SPEED
   })
 
   test('defaults to 1 with nothing configured', () => {
@@ -60,12 +60,12 @@ describe('readScrollSpeedBase', () => {
 
   test('the env var wins over the persisted value', () => {
     saveGlobalConfig(current => ({ ...current, scrollSpeed: 5 }))
-    process.env.CLAUDE_CODE_SCROLL_SPEED = '2'
+    process.env.OPENCLAUDE_SCROLL_SPEED = '2'
     expect(readScrollSpeedBase()).toBe(2)
   })
 
   test('falls back to 1 on a garbage env value', () => {
-    process.env.CLAUDE_CODE_SCROLL_SPEED = 'fast'
+    process.env.OPENCLAUDE_SCROLL_SPEED = 'fast'
     expect(readScrollSpeedBase()).toBe(1)
   })
 })

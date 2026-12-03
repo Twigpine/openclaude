@@ -26,13 +26,13 @@ beforeEach(async () => {
   await acquireSharedMutationLock('ide.download.test.ts')
   originalFs = getFsImplementation()
   originalUserType = process.env.USER_TYPE
-  originalArtifactory = process.env.CLAUDE_CODE_INTERNAL_ARTIFACTORY_BASE_URL
+  originalArtifactory = process.env.OPENCLAUDE_INTERNAL_ARTIFACTORY_BASE_URL
   scratch = mkdtempSync(join(tmpdir(), 'ide-download-'))
   downloadedPath = ''
   destination = undefined
   failDestination = false
   process.env.USER_TYPE = 'ant'
-  process.env.CLAUDE_CODE_INTERNAL_ARTIFACTORY_BASE_URL = 'https://artifactory.example.test'
+  process.env.OPENCLAUDE_INTERNAL_ARTIFACTORY_BASE_URL = 'https://artifactory.example.test'
   configSpy = spyOn(config, 'getGlobalConfig').mockReturnValue({ diffTool: 'auto' } as ReturnType<typeof config.getGlobalConfig>)
   execSpy = spyOn(executor, 'execFileNoThrowWithCwd').mockResolvedValue({ code: 0, stdout: '', stderr: '' })
   getSpy = spyOn(axios, 'get')
@@ -60,8 +60,8 @@ afterEach(() => {
   setFsImplementation(originalFs)
   if (originalUserType === undefined) delete process.env.USER_TYPE
   else process.env.USER_TYPE = originalUserType
-  if (originalArtifactory === undefined) delete process.env.CLAUDE_CODE_INTERNAL_ARTIFACTORY_BASE_URL
-  else process.env.CLAUDE_CODE_INTERNAL_ARTIFACTORY_BASE_URL = originalArtifactory
+  if (originalArtifactory === undefined) delete process.env.OPENCLAUDE_INTERNAL_ARTIFACTORY_BASE_URL
+  else process.env.OPENCLAUDE_INTERNAL_ARTIFACTORY_BASE_URL = originalArtifactory
   rmSync(scratch, { recursive: true, force: true })
   releaseSharedMutationLock()
 })

@@ -74,17 +74,17 @@ async function importAutoCompact(options: ImportAutoCompactOptions = {}) {
 }
 
 const SAVED_ENV = {
-  CLAUDE_CODE_USE_OPENAI: process.env.CLAUDE_CODE_USE_OPENAI,
-  CLAUDE_CODE_USE_GEMINI: process.env.CLAUDE_CODE_USE_GEMINI,
-  CLAUDE_CODE_USE_MISTRAL: process.env.CLAUDE_CODE_USE_MISTRAL,
-  CLAUDE_CODE_USE_GITHUB: process.env.CLAUDE_CODE_USE_GITHUB,
-  CLAUDE_CODE_USE_BEDROCK: process.env.CLAUDE_CODE_USE_BEDROCK,
-  CLAUDE_CODE_USE_VERTEX: process.env.CLAUDE_CODE_USE_VERTEX,
-  CLAUDE_CODE_USE_FOUNDRY: process.env.CLAUDE_CODE_USE_FOUNDRY,
-  CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED:
-    process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED,
-  CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID:
-    process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID,
+  OPENCLAUDE_USE_OPENAI: process.env.OPENCLAUDE_USE_OPENAI,
+  OPENCLAUDE_USE_GEMINI: process.env.OPENCLAUDE_USE_GEMINI,
+  OPENCLAUDE_USE_MISTRAL: process.env.OPENCLAUDE_USE_MISTRAL,
+  OPENCLAUDE_USE_GITHUB: process.env.OPENCLAUDE_USE_GITHUB,
+  OPENCLAUDE_USE_BEDROCK: process.env.OPENCLAUDE_USE_BEDROCK,
+  OPENCLAUDE_USE_VERTEX: process.env.OPENCLAUDE_USE_VERTEX,
+  OPENCLAUDE_USE_FOUNDRY: process.env.OPENCLAUDE_USE_FOUNDRY,
+  OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED:
+    process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED,
+  OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID:
+    process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID,
   MINIMAX_API_KEY: process.env.MINIMAX_API_KEY,
   XAI_API_KEY: process.env.XAI_API_KEY,
   OPENAI_API_KEY: process.env.OPENAI_API_KEY,
@@ -95,14 +95,14 @@ const SAVED_ENV = {
   ANTHROPIC_BASE_URL: process.env.ANTHROPIC_BASE_URL,
   ANTHROPIC_MODEL: process.env.ANTHROPIC_MODEL,
   USER_TYPE: process.env.USER_TYPE,
-  CLAUDE_CODE_MAX_CONTEXT_TOKENS:
-    process.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS,
-  CLAUDE_CODE_AUTO_COMPACT_WINDOW:
-    process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW,
-  CLAUDE_CODE_MAX_OUTPUT_TOKENS:
-    process.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS,
-  CLAUDE_AUTOCOMPACT_PCT_OVERRIDE:
-    process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE,
+  OPENCLAUDE_MAX_CONTEXT_TOKENS:
+    process.env.OPENCLAUDE_MAX_CONTEXT_TOKENS,
+  OPENCLAUDE_AUTO_COMPACT_WINDOW:
+    process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW,
+  OPENCLAUDE_MAX_OUTPUT_TOKENS:
+    process.env.OPENCLAUDE_MAX_OUTPUT_TOKENS,
+  OPENCLAUDE_AUTOCOMPACT_PCT_OVERRIDE:
+    process.env.OPENCLAUDE_AUTOCOMPACT_PCT_OVERRIDE,
   OPENCLAUDE_AUTOCOMPACT_FAILURE_COOLDOWN_MS:
     process.env.OPENCLAUDE_AUTOCOMPACT_FAILURE_COOLDOWN_MS,
   DISABLE_COMPACT: process.env.DISABLE_COMPACT,
@@ -125,9 +125,9 @@ beforeEach(async () => {
   try {
     delete process.env.DISABLE_COMPACT
     delete process.env.DISABLE_AUTO_COMPACT
-    delete process.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS
-    delete process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW
-    delete process.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS
+    delete process.env.OPENCLAUDE_MAX_CONTEXT_TOKENS
+    delete process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW
+    delete process.env.OPENCLAUDE_MAX_OUTPUT_TOKENS
     delete process.env.USER_TYPE
   } catch (error) {
     releaseSharedMutationLock()
@@ -247,7 +247,7 @@ describe('getEffectiveContextWindowSize', () => {
     // summary reservation is 8k and the floor is 8k + 13k = 21k. With cap
     // disabled it's 20k + 13k = 33k. Assert the worst case so the test is
     // stable regardless of flag state in CI vs local.
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     try {
       const effective = getEffectiveContextWindowSize('some-unknown-3p-model')
       expect(effective).toBeGreaterThan(0)
@@ -262,14 +262,14 @@ describe('getEffectiveContextWindowSize', () => {
 
   test('uses MiniMax M2 context and output metadata for compact budget', async () => {
     const { getEffectiveContextWindowSize } = await importAutoCompact()
-    delete process.env.CLAUDE_CODE_USE_GEMINI
-    delete process.env.CLAUDE_CODE_USE_MISTRAL
-    delete process.env.CLAUDE_CODE_USE_GITHUB
-    delete process.env.CLAUDE_CODE_USE_BEDROCK
-    delete process.env.CLAUDE_CODE_USE_VERTEX
-    delete process.env.CLAUDE_CODE_USE_FOUNDRY
-    delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-    delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID
+    delete process.env.OPENCLAUDE_USE_GEMINI
+    delete process.env.OPENCLAUDE_USE_MISTRAL
+    delete process.env.OPENCLAUDE_USE_GITHUB
+    delete process.env.OPENCLAUDE_USE_BEDROCK
+    delete process.env.OPENCLAUDE_USE_VERTEX
+    delete process.env.OPENCLAUDE_USE_FOUNDRY
+    delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+    delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID
     delete process.env.XAI_API_KEY
     delete process.env.OPENAI_BASE_URL
     delete process.env.OPENAI_API_BASE
@@ -277,10 +277,10 @@ describe('getEffectiveContextWindowSize', () => {
     delete process.env.ANTHROPIC_BASE_URL
     delete process.env.ANTHROPIC_MODEL
     delete process.env.USER_TYPE
-    delete process.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS
-    delete process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW
-    delete process.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    delete process.env.OPENCLAUDE_MAX_CONTEXT_TOKENS
+    delete process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW
+    delete process.env.OPENCLAUDE_MAX_OUTPUT_TOKENS
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_API_KEY = 'ambient-openai-key'
     process.env.MINIMAX_API_KEY = 'minimax-test'
     process.env.OPENAI_MODEL = 'MiniMax-M2.7'
@@ -299,7 +299,7 @@ describe('getEffectiveContextWindowSize', () => {
 
   test('uses explicit route runtime limits instead of ambient provider state', async () => {
     const { getEffectiveContextWindowSize } = await importAutoCompact()
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
     process.env.OPENAI_MODEL = 'gpt-4o'
 
@@ -312,7 +312,7 @@ describe('getEffectiveContextWindowSize', () => {
   test('keeps internal context caps above explicit route runtime limits', async () => {
     const { getEffectiveContextWindowSize } = await importAutoCompact()
     process.env.USER_TYPE = 'ant'
-    process.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS = '100000'
+    process.env.OPENCLAUDE_MAX_CONTEXT_TOKENS = '100000'
 
     expect(getEffectiveContextWindowSize('k3-256k', {
       contextWindow: 262_144,
@@ -344,7 +344,7 @@ describe('getAutoCompactThreshold', () => {
 
   test('never returns negative threshold even for unknown 3P models (issue #635)', async () => {
     const { getAutoCompactThreshold } = await importAutoCompact()
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     try {
       const threshold = getAutoCompactThreshold('some-unknown-3p-model')
       expect(threshold).toBeGreaterThan(0)
@@ -354,8 +354,8 @@ describe('getAutoCompactThreshold', () => {
   })
 
   test('keeps the floor buffer for constrained context windows', async () => {
-    process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = '30000'
-    process.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS = '20000'
+    process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW = '30000'
+    process.env.OPENCLAUDE_MAX_OUTPUT_TOKENS = '20000'
     const { getAutoCompactThreshold } = await importAutoCompact()
 
     // The effective window is floor-raised to 33k in this configuration.
@@ -365,8 +365,8 @@ describe('getAutoCompactThreshold', () => {
 
   test('internal context cap keeps precedence over session override and auto-compact cap', async () => {
     process.env.USER_TYPE = 'ant'
-    process.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS = '200000'
-    process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = '100000'
+    process.env.OPENCLAUDE_MAX_CONTEXT_TOKENS = '200000'
+    process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW = '100000'
     realContext.setSessionContextWindowOverride('claude-sonnet-4', 1_000_000)
     const { getEffectiveContextWindowSize, getAutoCompactThreshold } =
       await importAutoCompact()
@@ -376,14 +376,14 @@ describe('getAutoCompactThreshold', () => {
       expect(getAutoCompactThreshold('claude-sonnet-4')).toBe(50_000)
     } finally {
       realContext.clearSessionContextWindowOverride('claude-sonnet-4')
-      delete process.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS
+      delete process.env.OPENCLAUDE_MAX_CONTEXT_TOKENS
     }
   })
 
   test('session context-window override immediately updates auto-compact threshold', async () => {
-    process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = '100000'
-    process.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS = '20000'
-    delete process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE
+    process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW = '100000'
+    process.env.OPENCLAUDE_MAX_OUTPUT_TOKENS = '20000'
+    delete process.env.OPENCLAUDE_AUTOCOMPACT_PCT_OVERRIDE
     const { getAutoCompactThreshold, getEffectiveContextWindowSize } =
       await importAutoCompact()
 
@@ -399,7 +399,7 @@ describe('getAutoCompactThreshold', () => {
   })
 
   test('keeps compaction and warning thresholds usable across mid-sized windows', async () => {
-    process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = '64000'
+    process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW = '64000'
     const { calculateTokenWarningState, getAutoCompactThreshold } =
       await importAutoCompact()
 
@@ -414,9 +414,9 @@ describe('getAutoCompactThreshold', () => {
   test('does not lower the threshold when a configured window grows', async () => {
     const { getAutoCompactThreshold } = await importAutoCompact()
 
-    process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = '62999'
+    process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW = '62999'
     const smallerWindowThreshold = getAutoCompactThreshold('claude-sonnet-4')
-    process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = '63000'
+    process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW = '63000'
     const largerWindowThreshold = getAutoCompactThreshold('claude-sonnet-4')
 
     expect(largerWindowThreshold).toBeGreaterThanOrEqual(smallerWindowThreshold)
@@ -655,7 +655,7 @@ describe('resolveAutoCompactCircuitBreakerState', () => {
 
 describe('autoCompactIfNeeded circuit breaker', () => {
   beforeEach(() => {
-    process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = '1'
+    process.env.OPENCLAUDE_AUTOCOMPACT_PCT_OVERRIDE = '1'
     process.env.OPENCLAUDE_AUTOCOMPACT_FAILURE_COOLDOWN_MS = '15000'
   })
 
@@ -1111,7 +1111,7 @@ describe('autoCompactIfNeeded circuit breaker', () => {
 
 describe('low-usage compaction guards (#2303)', () => {
   beforeEach(() => {
-    process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = '1'
+    process.env.OPENCLAUDE_AUTOCOMPACT_PCT_OVERRIDE = '1'
   })
 
   test('defers message-count compaction while token usage is low', async () => {
@@ -1169,7 +1169,7 @@ describe('low-usage compaction guards (#2303)', () => {
   })
 
   test('skips proactive compaction on fallback capacity but keeps overflow recovery', async () => {
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     const compactConversation = mock(async () => compactResult())
     const trySessionMemoryCompaction = mock(async () => null)
     const {
@@ -1216,7 +1216,7 @@ describe('low-usage compaction guards (#2303)', () => {
   })
 
   test('fallback-capacity deferral preserves overflow failure history', async () => {
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     const compactConversation = mock(async () => compactResult())
     const trySessionMemoryCompaction = mock(async () => null)
     const { autoCompactIfNeeded } = await importAutoCompact({
@@ -1351,8 +1351,8 @@ describe('low-usage compaction guards (#2303)', () => {
   })
 
   test('message-count gate uses the ratio boundary, not the full threshold', async () => {
-    delete process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE
-    delete process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW
+    delete process.env.OPENCLAUDE_AUTOCOMPACT_PCT_OVERRIDE
+    delete process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW
     const compactConversation = mock(async () => compactResult())
     const trySessionMemoryCompaction = mock(async () => null)
     const {

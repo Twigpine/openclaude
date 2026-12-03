@@ -40,7 +40,7 @@ async function importFreshXaiCredentials() {
 beforeEach(async () => {
   await acquireSharedMutationLock('utils/xaiCredentials.test.ts')
   process.env = { ...originalEnv }
-  delete process.env.CLAUDE_CODE_SIMPLE
+  delete process.env.OPENCLAUDE_SIMPLE
   process.argv = originalArgv.filter(arg => arg !== '--bare')
   storageData = {}
   readAsync = async () => storageData

@@ -51,11 +51,11 @@ const MARKDOWN_LOAD_BATCH_SIZE = 32
 // Max file size to ingest. Legitimate commands/agents/skills are small (a few
 // KB). Files larger than this are almost always vault notes or unrelated docs
 // that got dragged in via symlink — reading them all into memory causes the
-// same freeze (#769). Override with CLAUDE_CODE_MAX_MARKDOWN_FILE_SIZE_BYTES.
+// same freeze (#769). Override with OPENCLAUDE_MAX_MARKDOWN_FILE_SIZE_BYTES.
 const DEFAULT_MAX_MARKDOWN_FILE_SIZE_BYTES = 256 * 1024
 
 function getMaxMarkdownFileSizeBytes(): number {
-  const raw = process.env.CLAUDE_CODE_MAX_MARKDOWN_FILE_SIZE_BYTES
+  const raw = process.env.OPENCLAUDE_MAX_MARKDOWN_FILE_SIZE_BYTES
   if (!raw) return DEFAULT_MAX_MARKDOWN_FILE_SIZE_BYTES
   const parsed = Number.parseInt(raw, 10)
   return Number.isFinite(parsed) && parsed > 0
@@ -94,7 +94,7 @@ function recordOversizedSkip(skip: OversizedMarkdownSkip): void {
     process.stderr.write(
       `openclaude: skipping oversized markdown config file ${skip.filePath} ` +
         `(${skip.sizeBytes} bytes > ${skip.maxBytes} max). Set ` +
-        `CLAUDE_CODE_MAX_MARKDOWN_FILE_SIZE_BYTES to raise the cap.\n`,
+        `OPENCLAUDE_MAX_MARKDOWN_FILE_SIZE_BYTES to raise the cap.\n`,
     )
   }
 }
@@ -501,7 +501,7 @@ export const loadMarkdownFilesForSubdir = memoize(
  * This implementation exists alongside ripgrep for the following reasons:
  * 1. Ripgrep has poor startup performance in native builds (noticeable on app startup)
  * 2. Provides a fallback when ripgrep is unavailable
- * 3. Can be explicitly enabled via CLAUDE_CODE_USE_NATIVE_FILE_SEARCH env var
+ * 3. Can be explicitly enabled via OPENCLAUDE_USE_NATIVE_FILE_SEARCH env var
  *
  * Symlink handling:
  * - Follows symlinks (equivalent to ripgrep's --follow flag)
@@ -618,10 +618,10 @@ async function loadMarkdownFiles(dir: string): Promise<
 > {
   // File search strategy:
   // - Default: ripgrep (faster, battle-tested)
-  // - Fallback: native Node.js (when CLAUDE_CODE_USE_NATIVE_FILE_SEARCH is set)
+  // - Fallback: native Node.js (when OPENCLAUDE_USE_NATIVE_FILE_SEARCH is set)
   //
   // Why both? Ripgrep has poor startup performance in native builds.
-  const useNative = isEnvTruthy(process.env.CLAUDE_CODE_USE_NATIVE_FILE_SEARCH)
+  const useNative = isEnvTruthy(process.env.OPENCLAUDE_USE_NATIVE_FILE_SEARCH)
   const { signal, cleanup } = createCombinedAbortSignal(undefined, {
     timeoutMs: 3000,
   })
@@ -667,7 +667,7 @@ async function loadMarkdownFiles(dir: string): Promise<
               maxBytes: maxFileSize,
             })
             logForDebugging(
-              `Skipping oversized markdown file ${filePath} (${fileStat.size} bytes > ${maxFileSize} max). Set CLAUDE_CODE_MAX_MARKDOWN_FILE_SIZE_BYTES to override.`,
+              `Skipping oversized markdown file ${filePath} (${fileStat.size} bytes > ${maxFileSize} max). Set OPENCLAUDE_MAX_MARKDOWN_FILE_SIZE_BYTES to override.`,
               { level: 'warn' },
             )
             return null

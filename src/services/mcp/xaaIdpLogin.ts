@@ -35,7 +35,7 @@ import { type CredentialScope, resumeIn } from './credentialScope.js'
 import { buildRedirectUri, findAvailablePort } from './oauthPort.js'
 
 export function isXaaEnabled(): boolean {
-  return isEnvTruthy(process.env.CLAUDE_CODE_ENABLE_XAA)
+  return isEnvTruthy(process.env.OPENCLAUDE_ENABLE_XAA)
 }
 
 export type XaaIdpSettings = {

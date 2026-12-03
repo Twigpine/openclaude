@@ -8,6 +8,7 @@
 import type { ContentBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import { randomUUID, type UUID } from 'crypto'
 import { dirname } from 'path'
+import { canonicalizeEnvEntries } from '../../utils/envRebrand.js'
 import { QueryEngine } from '../../QueryEngine.js'
 import {
   getDefaultAppState,
@@ -1176,6 +1177,8 @@ export function query(params: {
   // (Claude SDK convention: { FOO: undefined } means "unset inherited FOO")
   const rawEnvOverrides = options.env ?? settings?.env
   const envOverrides: Record<string, string | undefined> | undefined = rawEnvOverrides
+    ? Object.fromEntries(canonicalizeEnvEntries(Object.entries(rawEnvOverrides)))
+    : undefined
 
   // Ensure init() has been called (memoized, safe to call multiple times).
   // We fire-and-forget the init promise — QueryEngine.submitMessage() will

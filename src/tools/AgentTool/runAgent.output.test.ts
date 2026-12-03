@@ -70,8 +70,8 @@ beforeEach(async () => {
   originalSession = getSessionId()
   originalProjectDir = getSessionProjectDir()
   switchSession(originalSession, undefined)
-  oldSimple = process.env.CLAUDE_CODE_SIMPLE
-  process.env.CLAUDE_CODE_SIMPLE = '1'
+  oldSimple = process.env.OPENCLAUDE_SIMPLE
+  process.env.OPENCLAUDE_SIMPLE = '1'
   oldPersistence = process.env.TEST_ENABLE_SESSION_PERSISTENCE
   process.env.TEST_ENABLE_SESSION_PERSISTENCE = 'true'
   configDir = await mkdtemp(join(tmpdir(), 'agent-output-'))
@@ -96,8 +96,8 @@ afterEach(async () => {
     switchSession(originalSession, originalProjectDir)
     getProjectDir.cache.clear?.()
     setClaudeConfigHomeDirForTesting(undefined)
-    if (oldSimple === undefined) delete process.env.CLAUDE_CODE_SIMPLE
-    else process.env.CLAUDE_CODE_SIMPLE = oldSimple
+    if (oldSimple === undefined) delete process.env.OPENCLAUDE_SIMPLE
+    else process.env.OPENCLAUDE_SIMPLE = oldSimple
     resetSettingsCache()
     if (oldPersistence === undefined) delete process.env.TEST_ENABLE_SESSION_PERSISTENCE
     else process.env.TEST_ENABLE_SESSION_PERSISTENCE = oldPersistence
@@ -480,11 +480,11 @@ for (const foreground of [false, true]) {
         yield createAssistantMessage({ content: 'final A answer' })
         if (continuesInB) yield createAssistantMessage({ content: 'continued B answer' })
         addSessionHook(setAppState, agentId, 'SubagentStop', '', { type: 'agent', prompt: '$ARGUMENTS', model: 'test-model' })
-        const simple = process.env.CLAUDE_CODE_SIMPLE
-        delete process.env.CLAUDE_CODE_SIMPLE
+        const simple = process.env.OPENCLAUDE_SIMPLE
+        delete process.env.OPENCLAUDE_SIMPLE
         try {
           for await (const _result of executeStopHooks(undefined, params.toolUseContext.abortController.signal, 1000, false, agentId, params.toolUseContext, params.messages)) { /* consume actual hook dispatch */ }
-        } finally { process.env.CLAUDE_CODE_SIMPLE = simple }
+        } finally { process.env.OPENCLAUDE_SIMPLE = simple }
         return { reason: 'completed' }
       } }))
       const selectedAgent = { agentType: continuesInB ? 'general-purpose' : 'retained-agent', source: continuesInB ? 'built-in' : 'userSettings', baseDir: 'built-in', whenToUse: 'test', getSystemPrompt: () => 'test' } as AgentDefinition

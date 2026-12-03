@@ -61,18 +61,18 @@ export const DEFAULT_GEMINI_MODEL = 'gemini-3-flash-preview'
 export const DEFAULT_MISTRAL_BASE_URL = 'https://api.mistral.ai/v1'
 export const DEFAULT_MISTRAL_MODEL = 'mistral-vibe-cli-latest'
 export const DEFAULT_STARTUP_PROVIDER_ENV_VAR =
-  'CLAUDE_CODE_DEFAULT_STARTUP_PROVIDER'
+  'OPENCLAUDE_DEFAULT_STARTUP_PROVIDER'
 
 export const PROFILE_ORCAROUTER_KEY_SHA256 =
-  'CLAUDE_CODE_PROVIDER_PROFILE_ORCAROUTER_KEY_SHA256'
+  'OPENCLAUDE_PROVIDER_PROFILE_ORCAROUTER_KEY_SHA256'
 export const PROFILE_RUNCRATE_KEY_SHA256 =
-  'CLAUDE_CODE_PROVIDER_PROFILE_RUNCRATE_KEY_SHA256'
+  'OPENCLAUDE_PROVIDER_PROFILE_RUNCRATE_KEY_SHA256'
 // Provenance marker for the OPENAI_AUTH_* trio. A child inherits this with the
 // trio, so a retarget can tell profile-managed auth from an explicit shell
 // credential without comparing values that may have changed since the profile
 // was saved.
 export const PROFILE_OPENAI_AUTH_MANAGED =
-  'CLAUDE_CODE_PROVIDER_PROFILE_OPENAI_AUTH_MANAGED'
+  'OPENCLAUDE_PROVIDER_PROFILE_OPENAI_AUTH_MANAGED'
 
 // Credential-keyed fingerprint for provenance tracking, not password storage:
 // it only answers "did this env key come from the saved profile", and must stay
@@ -106,17 +106,17 @@ export function isManagedRuncrateCredential(env: NodeJS.ProcessEnv): boolean {
 }
 
 const PROFILE_ENV_KEYS = [
-  'CLAUDE_CODE_USE_GEMINI_VERTEX',
+  'OPENCLAUDE_USE_GEMINI_VERTEX',
   PROFILE_ORCAROUTER_KEY_SHA256,
   PROFILE_RUNCRATE_KEY_SHA256,
   PROFILE_OPENAI_AUTH_MANAGED,
-  'CLAUDE_CODE_USE_OPENAI',
-  'CLAUDE_CODE_USE_GITHUB',
-  'CLAUDE_CODE_USE_GEMINI',
-  'CLAUDE_CODE_USE_MISTRAL',
-  'CLAUDE_CODE_USE_BEDROCK',
-  'CLAUDE_CODE_USE_VERTEX',
-  'CLAUDE_CODE_USE_FOUNDRY',
+  'OPENCLAUDE_USE_OPENAI',
+  'OPENCLAUDE_USE_GITHUB',
+  'OPENCLAUDE_USE_GEMINI',
+  'OPENCLAUDE_USE_MISTRAL',
+  'OPENCLAUDE_USE_BEDROCK',
+  'OPENCLAUDE_USE_VERTEX',
+  'OPENCLAUDE_USE_FOUNDRY',
   'ANTHROPIC_BASE_URL',
   'ANTHROPIC_MODEL',
   'ANTHROPIC_API_KEY',
@@ -136,7 +136,7 @@ const PROFILE_ENV_KEYS = [
   'OPENAI_API_KEY',
   'GITHUB_COPILOT_KEY',
   'GITHUB_ENTERPRISE_URL',
-  'CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS',
+  'OPENCLAUDE_OPENAI_CONTEXT_WINDOWS',
   'CODEX_API_KEY',
   'CODEX_CREDENTIAL_SOURCE',
   'CHATGPT_ACCOUNT_ID',
@@ -185,7 +185,7 @@ const PROFILE_ENV_KEYS = [
   'CONCENTRATE_MODEL',
   'CLINE_API_KEY',
   'OPENCODE_API_KEY',
-  'CLAUDE_CODE_PROVIDER_ROUTE_ID',
+  'OPENCLAUDE_PROVIDER_ROUTE_ID',
   'CLOUDFLARE_API_TOKEN',
   DEFAULT_STARTUP_PROVIDER_ENV_VAR,
 ] as const
@@ -227,8 +227,8 @@ export type ProviderProfile =
   | 'clinepass'
 
 export type ProfileEnv = {
-  CLAUDE_CODE_PROVIDER_PROFILE_ORCAROUTER_KEY_SHA256?: string
-  CLAUDE_CODE_PROVIDER_PROFILE_RUNCRATE_KEY_SHA256?: string
+  OPENCLAUDE_PROVIDER_PROFILE_ORCAROUTER_KEY_SHA256?: string
+  OPENCLAUDE_PROVIDER_PROFILE_RUNCRATE_KEY_SHA256?: string
   ANTHROPIC_BASE_URL?: string
   ANTHROPIC_MODEL?: string
   ANTHROPIC_API_KEY?: string
@@ -294,8 +294,8 @@ export type ProfileEnv = {
   CONCENTRATE_MODEL?: string
   OPENCODE_API_KEY?: string
   CLOUDFLARE_API_TOKEN?: string
-  CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS?: string
-  CLAUDE_CODE_PROVIDER_ROUTE_ID?: string
+  OPENCLAUDE_OPENAI_CONTEXT_WINDOWS?: string
+  OPENCLAUDE_PROVIDER_ROUTE_ID?: string
 }
 
 export type ProfileFile = {
@@ -467,7 +467,7 @@ export function buildOllamaProfileEnv(
   return {
     OPENAI_BASE_URL: options.getOllamaChatBaseUrl(options.baseUrl ?? undefined),
     OPENAI_MODEL: model,
-    CLAUDE_CODE_PROVIDER_ROUTE_ID: 'ollama',
+    OPENCLAUDE_PROVIDER_ROUTE_ID: 'ollama',
   }
 }
 
@@ -819,7 +819,7 @@ export function buildApismartProfileEnv(options: {
       defaultModel,
     OPENAI_API_KEY: key,
     APISMART_API_KEY: key,
-    CLAUDE_CODE_PROVIDER_ROUTE_ID: 'apismart',
+    OPENCLAUDE_PROVIDER_ROUTE_ID: 'apismart',
   }
 }
 
@@ -874,7 +874,7 @@ export function buildConcentrateProfileEnv(options: {
       defaultModel,
     OPENAI_API_KEY: key,
     CONCENTRATE_API_KEY: key,
-    CLAUDE_CODE_PROVIDER_ROUTE_ID: 'concentrate',
+    OPENCLAUDE_PROVIDER_ROUTE_ID: 'concentrate',
   }
 }
 
@@ -1139,7 +1139,7 @@ export function buildOpenAIProfileEnv(options: {
     ...(key ? { [keyEnvVar]: key } : {}),
     ...(options.maxContextLength
       ? {
-          CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS: JSON.stringify({
+          OPENCLAUDE_OPENAI_CONTEXT_WINDOWS: JSON.stringify({
             [normalizedModel]: options.maxContextLength,
           }),
         }
@@ -1298,27 +1298,27 @@ function buildXaiProfileEnv(options: {
 function getCompatibilityProfileFlag(
   compatibilityMode: CompatibilityProfileMode,
 ):
-  | 'CLAUDE_CODE_USE_OPENAI'
-  | 'CLAUDE_CODE_USE_GITHUB'
-  | 'CLAUDE_CODE_USE_GEMINI'
-  | 'CLAUDE_CODE_USE_MISTRAL'
-  | 'CLAUDE_CODE_USE_BEDROCK'
-  | 'CLAUDE_CODE_USE_VERTEX'
+  | 'OPENCLAUDE_USE_OPENAI'
+  | 'OPENCLAUDE_USE_GITHUB'
+  | 'OPENCLAUDE_USE_GEMINI'
+  | 'OPENCLAUDE_USE_MISTRAL'
+  | 'OPENCLAUDE_USE_BEDROCK'
+  | 'OPENCLAUDE_USE_VERTEX'
   | undefined {
   switch (compatibilityMode) {
     case 'openai':
-      return 'CLAUDE_CODE_USE_OPENAI'
+      return 'OPENCLAUDE_USE_OPENAI'
     case 'github':
     case 'github-enterprise':
-      return 'CLAUDE_CODE_USE_GITHUB'
+      return 'OPENCLAUDE_USE_GITHUB'
     case 'gemini':
-      return 'CLAUDE_CODE_USE_GEMINI'
+      return 'OPENCLAUDE_USE_GEMINI'
     case 'mistral':
-      return 'CLAUDE_CODE_USE_MISTRAL'
+      return 'OPENCLAUDE_USE_MISTRAL'
     case 'bedrock':
-      return 'CLAUDE_CODE_USE_BEDROCK'
+      return 'OPENCLAUDE_USE_BEDROCK'
     case 'vertex':
-      return 'CLAUDE_CODE_USE_VERTEX'
+      return 'OPENCLAUDE_USE_VERTEX'
     default:
       return undefined
   }
@@ -1490,18 +1490,18 @@ export function hasExplicitProviderSelection(
   processEnv: NodeJS.ProcessEnv = process.env,
 ): boolean {
   // If env was already applied from a provider profile, preserve it.
-  if (processEnv.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED === '1') {
+  if (processEnv.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED === '1') {
     return true
   }
 
   return (
-    isEnvTruthy(processEnv.CLAUDE_CODE_USE_OPENAI) ||
-    isEnvTruthy(processEnv.CLAUDE_CODE_USE_GITHUB) ||
-    isEnvTruthy(processEnv.CLAUDE_CODE_USE_GEMINI) ||
-    isEnvTruthy(processEnv.CLAUDE_CODE_USE_MISTRAL) ||
-    isEnvTruthy(processEnv.CLAUDE_CODE_USE_BEDROCK) ||
-    isEnvTruthy(processEnv.CLAUDE_CODE_USE_VERTEX) ||
-    isEnvTruthy(processEnv.CLAUDE_CODE_USE_FOUNDRY)
+    isEnvTruthy(processEnv.OPENCLAUDE_USE_OPENAI) ||
+    isEnvTruthy(processEnv.OPENCLAUDE_USE_GITHUB) ||
+    isEnvTruthy(processEnv.OPENCLAUDE_USE_GEMINI) ||
+    isEnvTruthy(processEnv.OPENCLAUDE_USE_MISTRAL) ||
+    isEnvTruthy(processEnv.OPENCLAUDE_USE_BEDROCK) ||
+    isEnvTruthy(processEnv.OPENCLAUDE_USE_VERTEX) ||
+    isEnvTruthy(processEnv.OPENCLAUDE_USE_FOUNDRY)
   )
 }
 
@@ -1509,12 +1509,12 @@ function hasExplicitNonOpenAIProviderSelection(
   processEnv: NodeJS.ProcessEnv = process.env,
 ): boolean {
   return (
-    isEnvTruthy(processEnv.CLAUDE_CODE_USE_GITHUB) ||
-    isEnvTruthy(processEnv.CLAUDE_CODE_USE_GEMINI) ||
-    isEnvTruthy(processEnv.CLAUDE_CODE_USE_MISTRAL) ||
-    isEnvTruthy(processEnv.CLAUDE_CODE_USE_BEDROCK) ||
-    isEnvTruthy(processEnv.CLAUDE_CODE_USE_VERTEX) ||
-    isEnvTruthy(processEnv.CLAUDE_CODE_USE_FOUNDRY)
+    isEnvTruthy(processEnv.OPENCLAUDE_USE_GITHUB) ||
+    isEnvTruthy(processEnv.OPENCLAUDE_USE_GEMINI) ||
+    isEnvTruthy(processEnv.OPENCLAUDE_USE_MISTRAL) ||
+    isEnvTruthy(processEnv.OPENCLAUDE_USE_BEDROCK) ||
+    isEnvTruthy(processEnv.OPENCLAUDE_USE_VERTEX) ||
+    isEnvTruthy(processEnv.OPENCLAUDE_USE_FOUNDRY)
   )
 }
 
@@ -1522,19 +1522,19 @@ function hasExplicitOpenAICompatibleOptOut(
   processEnv: NodeJS.ProcessEnv = process.env,
 ): boolean {
   return (
-    processEnv.CLAUDE_CODE_USE_OPENAI !== undefined &&
-    !isEnvTruthy(processEnv.CLAUDE_CODE_USE_OPENAI)
+    processEnv.OPENCLAUDE_USE_OPENAI !== undefined &&
+    !isEnvTruthy(processEnv.OPENCLAUDE_USE_OPENAI)
   )
 }
 
 function hasConcreteProviderSelection(
   processEnv: NodeJS.ProcessEnv = process.env,
 ): boolean {
-  if (processEnv.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED === '1') {
+  if (processEnv.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED === '1') {
     return true
   }
 
-  if (isEnvTruthy(processEnv.CLAUDE_CODE_USE_OPENAI)) {
+  if (isEnvTruthy(processEnv.OPENCLAUDE_USE_OPENAI)) {
     return (
       sanitizeProviderConfigValue(processEnv.OPENAI_BASE_URL) !== undefined ||
       sanitizeProviderConfigValue(processEnv.OPENAI_API_BASE) !== undefined ||
@@ -1544,7 +1544,7 @@ function hasConcreteProviderSelection(
     )
   }
 
-  if (isEnvTruthy(processEnv.CLAUDE_CODE_USE_GEMINI)) {
+  if (isEnvTruthy(processEnv.OPENCLAUDE_USE_GEMINI)) {
     return (
       sanitizeProviderConfigValue(processEnv.GEMINI_BASE_URL) !== undefined ||
       normalizeProfileModel(
@@ -1555,7 +1555,7 @@ function hasConcreteProviderSelection(
     )
   }
 
-  if (isEnvTruthy(processEnv.CLAUDE_CODE_USE_MISTRAL)) {
+  if (isEnvTruthy(processEnv.OPENCLAUDE_USE_MISTRAL)) {
     return (
       sanitizeProviderConfigValue(processEnv.MISTRAL_BASE_URL) !== undefined ||
       normalizeProfileModel(
@@ -1565,7 +1565,7 @@ function hasConcreteProviderSelection(
     )
   }
 
-  if (isEnvTruthy(processEnv.CLAUDE_CODE_USE_GITHUB)) {
+  if (isEnvTruthy(processEnv.OPENCLAUDE_USE_GITHUB)) {
     return (
       sanitizeApiKey(processEnv.GITHUB_TOKEN) !== undefined ||
       sanitizeApiKey(processEnv.GH_TOKEN) !== undefined ||
@@ -1576,15 +1576,15 @@ function hasConcreteProviderSelection(
   }
 
   if (
-    isEnvTruthy(processEnv.CLAUDE_CODE_USE_BEDROCK) ||
-    isEnvTruthy(processEnv.CLAUDE_CODE_USE_VERTEX) ||
-    isEnvTruthy(processEnv.CLAUDE_CODE_USE_FOUNDRY)
+    isEnvTruthy(processEnv.OPENCLAUDE_USE_BEDROCK) ||
+    isEnvTruthy(processEnv.OPENCLAUDE_USE_VERTEX) ||
+    isEnvTruthy(processEnv.OPENCLAUDE_USE_FOUNDRY)
   ) {
     return true
   }
 
   // Anthropic-native proxies are selected by their own endpoint, model, and
-  // Bearer token rather than a CLAUDE_CODE_USE_* flag. Treat that complete
+  // Bearer token rather than an OPENCLAUDE_USE_* flag. Treat that complete
   // contract as explicit so fresh-install fallback cannot replace it with the
   // default OpenAI-compatible provider.
   if (
@@ -1598,7 +1598,7 @@ function hasConcreteProviderSelection(
     return true
   }
 
-  // Env-only provider setups — no CLAUDE_CODE_USE_* flag needed. These must
+  // Env-only provider setups — no OPENCLAUDE_USE_* flag needed. These must
   // survive startup-profile selection so client routing can apply their
   // descriptor defaults; otherwise a saved/default profile clears the key
   // before the env-only resolver has a chance to see it.
@@ -1765,12 +1765,12 @@ export async function buildLaunchEnv(options: {
 
   if (hasExplicitProviderSelection(processEnv)) {
     const explicitProfileOverrides: Array<[string, ProviderProfile]> = [
-      ['CLAUDE_CODE_USE_GITHUB', 'github'],
-      ['CLAUDE_CODE_USE_BEDROCK', 'bedrock'],
-      ['CLAUDE_CODE_USE_VERTEX', 'vertex'],
-      ['CLAUDE_CODE_USE_MISTRAL', 'mistral'],
-      ['CLAUDE_CODE_USE_GEMINI', 'gemini'],
-      ['CLAUDE_CODE_USE_OPENAI', 'openai'],
+      ['OPENCLAUDE_USE_GITHUB', 'github'],
+      ['OPENCLAUDE_USE_BEDROCK', 'bedrock'],
+      ['OPENCLAUDE_USE_VERTEX', 'vertex'],
+      ['OPENCLAUDE_USE_MISTRAL', 'mistral'],
+      ['OPENCLAUDE_USE_GEMINI', 'gemini'],
+      ['OPENCLAUDE_USE_OPENAI', 'openai'],
     ]
 
     for (const [envKey, provider] of explicitProfileOverrides) {
@@ -2097,7 +2097,7 @@ export async function buildLaunchEnv(options: {
         OPENAI_MODEL:
           persistedOpenAIModel ||
           (await resolveOllamaModel(options.goal)),
-        CLAUDE_CODE_PROVIDER_ROUTE_ID: 'ollama',
+        OPENCLAUDE_PROVIDER_ROUTE_ID: 'ollama',
       },
     })
   }
@@ -2254,14 +2254,14 @@ export async function buildLaunchEnv(options: {
   // A shell URL override must not carry a saved Merge key through its generic
   // alias after route resolution drops the original provider identity.
   const retargetedMergeProfile =
-    (persistedEnv.CLAUDE_CODE_PROVIDER_ROUTE_ID === 'merge-gateway' ||
+    (persistedEnv.OPENCLAUDE_PROVIDER_ROUTE_ID === 'merge-gateway' ||
       isCanonicalMergeGatewayInferenceBaseUrl(persistedOpenAIBaseUrl)) &&
     !isCanonicalMergeGatewayInferenceBaseUrl(env.OPENAI_BASE_URL)
   // A saved Runcrate profile mirrors its dedicated key into the generic
   // OPENAI_API_KEY alias. A shell URL retarget must not hand that saved key to
   // the new endpoint; only an explicit shell credential may follow the URL.
   const retargetedRuncrateProfile =
-    (persistedEnv.CLAUDE_CODE_PROVIDER_ROUTE_ID === 'runcrate' ||
+    (persistedEnv.OPENCLAUDE_PROVIDER_ROUTE_ID === 'runcrate' ||
       resolveRouteIdFromBaseUrl(persistedOpenAIBaseUrl) === 'runcrate') &&
     !isSameConfiguredEndpoint(env.OPENAI_BASE_URL, persistedOpenAIBaseUrl)
   // A profile-applied Runcrate key also rides in the generic alias, and a pane
@@ -2292,7 +2292,7 @@ export async function buildLaunchEnv(options: {
   // OPENAI_API_KEY, so dropping them would leave the relaunched profile
   // unauthenticated.
   const resolvedOpenAIRouteId = resolveRouteIdFromBaseUrl(env.OPENAI_BASE_URL)
-  const persistedOpenAIRouteId = persistedEnv.CLAUDE_CODE_PROVIDER_ROUTE_ID?.trim()
+  const persistedOpenAIRouteId = persistedEnv.OPENCLAUDE_PROVIDER_ROUTE_ID?.trim()
   // Compare on endpoint equivalence, not the raw string: a shell
   // `OPENAI_BASE_URL` that differs from the saved one only by a trailing slash
   // (or scheme/host casing) still names the same endpoint. A literal comparison
@@ -2309,11 +2309,11 @@ export async function buildLaunchEnv(options: {
     resolvedOpenAIRouteId ||
     (shouldUsePersistedOpenAIRouteId ? persistedOpenAIRouteId : undefined)
   if (resolvedOpenAIRouteId && resolvedOpenAIRouteId !== 'openai') {
-    env.CLAUDE_CODE_PROVIDER_ROUTE_ID = resolvedOpenAIRouteId
+    env.OPENCLAUDE_PROVIDER_ROUTE_ID = resolvedOpenAIRouteId
   } else if (shouldUsePersistedOpenAIRouteId && persistedOpenAIRouteId) {
-    env.CLAUDE_CODE_PROVIDER_ROUTE_ID = persistedOpenAIRouteId
+    env.OPENCLAUDE_PROVIDER_ROUTE_ID = persistedOpenAIRouteId
   } else {
-    delete env.CLAUDE_CODE_PROVIDER_ROUTE_ID
+    delete env.OPENCLAUDE_PROVIDER_ROUTE_ID
   }
   // A keyless retained aimlapi/apismart profile on a non-canonical (proxy) base
   // URL must not receive the ambient canonical credential via the generic
@@ -2738,12 +2738,12 @@ export async function buildLaunchEnv(options: {
     delete env.ANTHROPIC_CUSTOM_HEADERS
   }
   const contextWindows =
-    processEnv.CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS ||
+    processEnv.OPENCLAUDE_OPENAI_CONTEXT_WINDOWS ||
     (usePersistedOpenAIConfig
-      ? persistedEnv.CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS
+      ? persistedEnv.OPENCLAUDE_OPENAI_CONTEXT_WINDOWS
       : undefined)
   if (contextWindows) {
-    env.CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS = contextWindows
+    env.OPENCLAUDE_OPENAI_CONTEXT_WINDOWS = contextWindows
   }
 
   return buildCompatibilityProcessEnv({
@@ -2773,19 +2773,19 @@ export async function buildStartupEnvFromProfile(options?: {
   const processEnv = options?.processEnv ?? process.env
   // Explicit native selection must precede saved-profile/default adoption.
   if (
-    isEnvTruthy(processEnv.CLAUDE_CODE_USE_GEMINI_VERTEX) &&
+    isEnvTruthy(processEnv.OPENCLAUDE_USE_GEMINI_VERTEX) &&
     (getGeminiVertexProjectId(processEnv) || geminiVertexAdcWillResolveProject(processEnv))
   ) return processEnv
   const persisted =
     options && 'persisted' in options ? options.persisted : loadProfileFile()
 
-  const profileManagedEnv = processEnv.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED === '1'
+  const profileManagedEnv = processEnv.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED === '1'
 
   // The single-profile file in the user config directory is a
   // first-run / fallback mechanism. The newer plural provider-profile
   // system (`/provider` presets + activeProviderProfileId in config) is
   // applied earlier in the bootstrap via applyActiveProviderProfileFromConfig
-  // and signals completion with CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED=1.
+  // and signals completion with OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED=1.
   //
   // If the plural system has already set env, trust it — do NOT overlay the
   // legacy file. addProviderProfile() does not sync the legacy file, so a
@@ -2800,7 +2800,7 @@ export async function buildStartupEnvFromProfile(options?: {
   const concreteOpenAIRouteId = getConcreteOpenAICompatibleEnvRouteId(processEnv)
   if (
     concreteOpenAIRouteId === 'nvidia-nim' &&
-    !isEnvTruthy(processEnv.CLAUDE_CODE_USE_OPENAI) &&
+    !isEnvTruthy(processEnv.OPENCLAUDE_USE_OPENAI) &&
     !hasExplicitOpenAICompatibleOptOut(processEnv) &&
     !hasExplicitNonOpenAIProviderSelection(processEnv)
   ) {
@@ -2823,32 +2823,32 @@ export async function buildStartupEnvFromProfile(options?: {
   // first so buildLaunchEnv can preserve the credential boundary.
   const persistedApismartProxy =
     persisted?.profile === 'openai' &&
-    persisted.env.CLAUDE_CODE_PROVIDER_ROUTE_ID === 'apismart' &&
+    persisted.env.OPENCLAUDE_PROVIDER_ROUTE_ID === 'apismart' &&
     !!persisted.env.OPENAI_BASE_URL?.trim() &&
     !isCanonicalApismartInferenceBaseUrl(persisted.env.OPENAI_BASE_URL)
   const persistedConcentrateProxy =
     persisted?.profile === 'openai' &&
-    persisted.env.CLAUDE_CODE_PROVIDER_ROUTE_ID === 'concentrate' &&
+    persisted.env.OPENCLAUDE_PROVIDER_ROUTE_ID === 'concentrate' &&
     !!persisted.env.OPENAI_BASE_URL?.trim() &&
     !isCanonicalConcentrateInferenceBaseUrl(persisted.env.OPENAI_BASE_URL)
   const persistedLlmtrProxy =
     persisted?.profile === 'openai' &&
-    persisted.env.CLAUDE_CODE_PROVIDER_ROUTE_ID === 'llmtr' &&
+    persisted.env.OPENCLAUDE_PROVIDER_ROUTE_ID === 'llmtr' &&
     !!persisted.env.OPENAI_BASE_URL?.trim() &&
     !isCanonicalLlmtrInferenceBaseUrl(persisted.env.OPENAI_BASE_URL)
   const persistedMergeGatewayProxy =
     persisted?.profile === 'openai' &&
-    persisted.env.CLAUDE_CODE_PROVIDER_ROUTE_ID === 'merge-gateway' &&
+    persisted.env.OPENCLAUDE_PROVIDER_ROUTE_ID === 'merge-gateway' &&
     !!persisted.env.OPENAI_BASE_URL?.trim() &&
     !isCanonicalMergeGatewayInferenceBaseUrl(persisted.env.OPENAI_BASE_URL)
   const persistedCommandcodeProxy =
     persisted?.profile === 'openai' &&
-    persisted.env.CLAUDE_CODE_PROVIDER_ROUTE_ID === 'commandcode' &&
+    persisted.env.OPENCLAUDE_PROVIDER_ROUTE_ID === 'commandcode' &&
     !!persisted.env.OPENAI_BASE_URL?.trim() &&
     !isCanonicalCommandcodeInferenceBaseUrl(persisted.env.OPENAI_BASE_URL)
   const persistedApiRouteProxy =
     persisted?.profile === 'openai' &&
-    persisted.env.CLAUDE_CODE_PROVIDER_ROUTE_ID === 'api-route' &&
+    persisted.env.OPENCLAUDE_PROVIDER_ROUTE_ID === 'api-route' &&
     !!persisted.env.OPENAI_BASE_URL?.trim() &&
     !isCanonicalApiRouteInferenceBaseUrl(persisted.env.OPENAI_BASE_URL)
   if (
@@ -2863,13 +2863,13 @@ export async function buildStartupEnvFromProfile(options?: {
     return processEnv
   }
 
-  if (isEnvTruthy(processEnv.CLAUDE_CODE_USE_GITHUB)) {
+  if (isEnvTruthy(processEnv.OPENCLAUDE_USE_GITHUB)) {
     return processEnv
   }
 
   if (!persisted) {
     // No saved profile. If the user explicitly disabled the OpenAI-compatible
-    // provider (CLAUDE_CODE_USE_OPENAI=0), honor that opt-out instead of
+    // provider (OPENCLAUDE_USE_OPENAI=0), honor that opt-out instead of
     // injecting the default Opengateway profile — otherwise the fallback
     // re-enables OpenAI and the startup validator reports a spurious missing
     // OPENAI_API_KEY warning (#1245).
@@ -3013,7 +3013,7 @@ export async function applySavedProfileToCurrentSession(options: {
   const processEnv = options.processEnv ?? process.env
   const hasExplicitSelection = hasExplicitProviderSelection(processEnv)
   const profileManagedEnv =
-    processEnv.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED === '1'
+    processEnv.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED === '1'
 
   if (options.profileFile.profile === 'codex' && hasExplicitSelection) {
     const isCodexOAuthProfile =
@@ -3034,16 +3034,16 @@ export async function applySavedProfileToCurrentSession(options: {
       getOllamaChatBaseUrl,
       readGeminiAccessToken,
     })
-    delete explicitEnv.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-    delete explicitEnv.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID
+    delete explicitEnv.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+    delete explicitEnv.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID
     const validationEnv = isCodexOAuthProfile
       ? { ...explicitEnv, CODEX_API_KEY: 'codex-oauth-token-for-validation' }
       : explicitEnv
     const validationError = await getProviderValidationError(validationEnv)
 
     if (profileManagedEnv) {
-      delete processEnv.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-      delete processEnv.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID
+      delete processEnv.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+      delete processEnv.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID
       applyProfileEnvToProcessEnv(processEnv, explicitEnv)
       return validationError
     }
@@ -3059,16 +3059,16 @@ export async function applySavedProfileToCurrentSession(options: {
     options.profileFile.profile === 'codex' &&
     options.profileFile.env.CODEX_CREDENTIAL_SOURCE === 'oauth'
 
-  delete baseEnv.CLAUDE_CODE_USE_OPENAI
-  delete baseEnv.CLAUDE_CODE_USE_GITHUB
-  delete baseEnv.CLAUDE_CODE_USE_GEMINI
-  delete baseEnv.CLAUDE_CODE_USE_GEMINI_VERTEX
-  delete baseEnv.CLAUDE_CODE_USE_MISTRAL
-  delete baseEnv.CLAUDE_CODE_USE_BEDROCK
-  delete baseEnv.CLAUDE_CODE_USE_VERTEX
-  delete baseEnv.CLAUDE_CODE_USE_FOUNDRY
-  delete baseEnv.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-  delete baseEnv.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID
+  delete baseEnv.OPENCLAUDE_USE_OPENAI
+  delete baseEnv.OPENCLAUDE_USE_GITHUB
+  delete baseEnv.OPENCLAUDE_USE_GEMINI
+  delete baseEnv.OPENCLAUDE_USE_GEMINI_VERTEX
+  delete baseEnv.OPENCLAUDE_USE_MISTRAL
+  delete baseEnv.OPENCLAUDE_USE_BEDROCK
+  delete baseEnv.OPENCLAUDE_USE_VERTEX
+  delete baseEnv.OPENCLAUDE_USE_FOUNDRY
+  delete baseEnv.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+  delete baseEnv.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID
 
   if (isCodexOAuthProfile) {
     delete baseEnv.CODEX_API_KEY
@@ -3092,8 +3092,8 @@ export async function applySavedProfileToCurrentSession(options: {
     return validationError
   }
 
-  delete processEnv.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-  delete processEnv.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID
+  delete processEnv.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+  delete processEnv.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID
   applyProfileEnvToProcessEnv(processEnv, nextEnv)
   return null
 }

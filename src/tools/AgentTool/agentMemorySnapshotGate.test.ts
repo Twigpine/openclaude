@@ -39,10 +39,10 @@ const originalEnv = {
   HOME: process.env.HOME,
   OPENCLAUDE_CONFIG_DIR: process.env.OPENCLAUDE_CONFIG_DIR,
   CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR,
-  CLAUDE_CODE_SIMPLE: process.env.CLAUDE_CODE_SIMPLE,
-  CLAUDE_CODE_DISABLE_AUTO_MEMORY: process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY,
-  CLAUDE_CODE_USE_NATIVE_FILE_SEARCH:
-    process.env.CLAUDE_CODE_USE_NATIVE_FILE_SEARCH,
+  OPENCLAUDE_SIMPLE: process.env.OPENCLAUDE_SIMPLE,
+  OPENCLAUDE_DISABLE_AUTO_MEMORY: process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY,
+  OPENCLAUDE_USE_NATIVE_FILE_SEARCH:
+    process.env.OPENCLAUDE_USE_NATIVE_FILE_SEARCH,
   USER_TYPE: process.env.USER_TYPE,
 }
 
@@ -60,11 +60,11 @@ beforeEach(async () => {
   process.env.HOME = tempDir
   process.env.OPENCLAUDE_CONFIG_DIR = configDir
   process.env.CLAUDE_CONFIG_DIR = configDir
-  process.env.CLAUDE_CODE_USE_NATIVE_FILE_SEARCH = '1'
-  delete process.env.CLAUDE_CODE_SIMPLE
+  process.env.OPENCLAUDE_USE_NATIVE_FILE_SEARCH = '1'
+  delete process.env.OPENCLAUDE_SIMPLE
   // Explicit '0' is the provisioning path that enables auto memory for the
   // otherwise non-interactive test session.
-  process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '0'
+  process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY = '0'
   delete process.env.USER_TYPE
   setAllowedSettingSources([...SETTING_SOURCES])
   resetSettingsCache()

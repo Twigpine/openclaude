@@ -2,13 +2,13 @@
  * User-facing OpenTelemetry logs exporter.
  *
  * Emits `claude_code.*` log events to the user's own OTLP collector when
- * CLAUDE_CODE_ENABLE_TELEMETRY=1 is set. With telemetry disabled every call
+ * OPENCLAUDE_ENABLE_TELEMETRY=1 is set. With telemetry disabled every call
  * is a no-op and redactIfDisabled() returns '<REDACTED>'.
  *
  * Dependency-free: speaks OTLP/HTTP JSON directly rather than pulling in
  * the @opentelemetry SDK. Supported env vars match upstream's contract:
  *
- *   CLAUDE_CODE_ENABLE_TELEMETRY      master switch (required)
+ *   OPENCLAUDE_ENABLE_TELEMETRY      master switch (required)
  *   OTEL_LOGS_EXPORTER                'otlp' (default) | 'console' | 'none'
  *   OTEL_EXPORTER_OTLP_ENDPOINT       base endpoint; '/v1/logs' is appended
  *   OTEL_EXPORTER_OTLP_LOGS_ENDPOINT  full logs endpoint (takes precedence)
@@ -91,7 +91,7 @@ function otelConfig(): ResolvedConfig {
 		kind,
 		endpoint,
 		enabled:
-			isEnvTruthy(process.env.CLAUDE_CODE_ENABLE_TELEMETRY) &&
+			isEnvTruthy(process.env.OPENCLAUDE_ENABLE_TELEMETRY) &&
 			kind !== 'none' &&
 			(kind === 'console' || endpoint !== undefined),
 	}

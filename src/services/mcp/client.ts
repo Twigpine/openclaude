@@ -1857,7 +1857,7 @@ const connectToServerMemoized = memoize(
         const { command: finalCommand, args: finalArgs } = buildMcpStdioCommand(
           serverRef.command,
           serverRef.args ?? [],
-          process.env.CLAUDE_CODE_SHELL_PREFIX,
+          process.env.OPENCLAUDE_SHELL_PREFIX,
         )
         transport = createMcpStdioClientTransport({
           command: finalCommand,
@@ -5103,7 +5103,7 @@ function extractToolUseId(message: AssistantMessage): string | undefined {
 
 /**
  * Build the command and args for a stdio MCP transport, applying the
- * CLAUDE_CODE_SHELL_PREFIX split into separate argv entries. This
+ * OPENCLAUDE_SHELL_PREFIX split into separate argv entries. This
  * ensures the MCP SDK receives a proper command + args[] instead of
  * a shell-joined string, preventing shell metacharacter injection
  * from serverRef.args.

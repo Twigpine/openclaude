@@ -2,7 +2,7 @@
  * Optional, env-driven Sentry error reporting.
  *
  * Disabled by default. Enabled only when SENTRY_DSN is set AND telemetry
- * is not disabled via DISABLE_TELEMETRY / CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC.
+ * is not disabled via DISABLE_TELEMETRY / OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC.
  *
  * Only TelemetrySafeError.telemetryMessage (never raw error.message) is sent,
  * to avoid leaking file paths or other PII into Sentry.

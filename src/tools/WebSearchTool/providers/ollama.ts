@@ -99,13 +99,13 @@ function getConfiguredLocalBaseUrl(): string | undefined {
   )
   if (explicitOllamaBaseUrl) return explicitOllamaBaseUrl
 
-  if (!isTruthyEnv(process.env.CLAUDE_CODE_USE_OPENAI)) return undefined
+  if (!isTruthyEnv(process.env.OPENCLAUDE_USE_OPENAI)) return undefined
 
   const openAIBaseUrl =
     getUsableOllamaBaseUrlEnvValue(process.env.OPENAI_BASE_URL) ??
     getUsableOllamaBaseUrlEnvValue(process.env.OPENAI_API_BASE)
   const markedOllamaRoute =
-    nonEmpty(process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID)?.toLowerCase() === 'ollama'
+    nonEmpty(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID)?.toLowerCase() === 'ollama'
   if (!markedOllamaRoute && !isOllamaWebSearchBaseUrl(openAIBaseUrl)) {
     return undefined
   }

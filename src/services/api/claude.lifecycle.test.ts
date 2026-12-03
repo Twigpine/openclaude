@@ -69,26 +69,26 @@ const envKeys = [
   'ANTHROPIC_FIRST_PARTY_PROXY_HOSTS',
   'ANTHROPIC_MODEL',
   'ANTHROPIC_SMALL_FAST_MODEL',
-  'CLAUDE_CODE_ALWAYS_ENABLE_EFFORT',
+  'OPENCLAUDE_ALWAYS_ENABLE_EFFORT',
   'ANTHROPIC_UNIX_SOCKET',
-  'CLAUDE_CODE_ATTRIBUTION_HEADER',
-  'CLAUDE_CODE_ENTRYPOINT',
-  'CLAUDE_CODE_OAUTH_TOKEN',
-  'CLAUDE_CODE_REMOTE',
-  'CLAUDE_CODE_TEST_FIXTURES_ROOT',
-  'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED',
-  'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID',
-  'CLAUDE_CODE_USE_BEDROCK',
-  'CLAUDE_CODE_USE_FOUNDRY',
-  'CLAUDE_CODE_USE_GEMINI',
-  'CLAUDE_CODE_USE_GITHUB',
-  'CLAUDE_CODE_USE_MISTRAL',
-  'CLAUDE_CODE_USE_OPENAI',
-  'CLAUDE_CODE_USE_VERTEX',
-  'CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK',
-  'CLAUDE_DISABLE_STREAM_WATCHDOG',
-  'CLAUDE_FEATURE_FLAGS_FILE',
-  'CLAUDE_STREAM_IDLE_TIMEOUT_MS',
+  'OPENCLAUDE_ATTRIBUTION_HEADER',
+  'OPENCLAUDE_ENTRYPOINT',
+  'OPENCLAUDE_OAUTH_TOKEN',
+  'OPENCLAUDE_REMOTE',
+  'OPENCLAUDE_TEST_FIXTURES_ROOT',
+  'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED',
+  'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID',
+  'OPENCLAUDE_USE_BEDROCK',
+  'OPENCLAUDE_USE_FOUNDRY',
+  'OPENCLAUDE_USE_GEMINI',
+  'OPENCLAUDE_USE_GITHUB',
+  'OPENCLAUDE_USE_MISTRAL',
+  'OPENCLAUDE_USE_OPENAI',
+  'OPENCLAUDE_USE_VERTEX',
+  'OPENCLAUDE_DISABLE_NONSTREAMING_FALLBACK',
+  'OPENCLAUDE_DISABLE_STREAM_WATCHDOG',
+  'OPENCLAUDE_FEATURE_FLAGS_FILE',
+  'OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS',
   'CODEX_ACCOUNT_ID',
   'CODEX_API_KEY',
   'GEMINI_API_KEY',
@@ -469,8 +469,8 @@ function setClientTestEnv(): void {
   }
   process.env.ANTHROPIC_API_KEY = 'sk-test-lifecycle'
   process.env.OPENCLAUDE_CONFIG_DIR = fixturesRoot
-  process.env.CLAUDE_CODE_TEST_FIXTURES_ROOT = fixturesRoot
-  process.env.CLAUDE_FEATURE_FLAGS_FILE = join(
+  process.env.OPENCLAUDE_TEST_FIXTURES_ROOT = fixturesRoot
+  process.env.OPENCLAUDE_FEATURE_FLAGS_FILE = join(
     fixturesRoot,
     'feature-flags.json',
   )
@@ -573,8 +573,8 @@ describeLifecycle('Claude API lifecycle tracking', () => {
     { provider: 'vertex', count: 20, withDocument: true, rejects: true },
   ])('validates retained media before dispatch: %j', async ({ provider, count, withDocument, rejects }) => {
     setClientTestEnv()
-    if (provider === 'bedrock') process.env.CLAUDE_CODE_USE_BEDROCK = '1'
-    if (provider === 'vertex') process.env.CLAUDE_CODE_USE_VERTEX = '1'
+    if (provider === 'bedrock') process.env.OPENCLAUDE_USE_BEDROCK = '1'
+    if (provider === 'vertex') process.env.OPENCLAUDE_USE_VERTEX = '1'
     // A recognizable 4K header that cannot be decoded exercises the awaited
     // local failure path without requiring partner credentials or a live API.
     const buffer = Buffer.alloc(24)
@@ -620,10 +620,10 @@ describeLifecycle('Claude API lifecycle tracking', () => {
   })
 
   for (const [label, envKey, envValue, ambientAuth] of [
-    ['remote', 'CLAUDE_CODE_REMOTE', '1', 'api-key'],
+    ['remote', 'OPENCLAUDE_REMOTE', '1', 'api-key'],
     [
       'Claude Desktop',
-      'CLAUDE_CODE_ENTRYPOINT',
+      'OPENCLAUDE_ENTRYPOINT',
       'claude-desktop',
       'api-key-helper',
     ],
@@ -637,8 +637,8 @@ describeLifecycle('Claude API lifecycle tracking', () => {
     test(`uses OAuth headers and attribution in managed ${label} sessions`, async () => {
       setClientTestEnv()
       process.env[envKey] = envValue
-      process.env.CLAUDE_CODE_OAUTH_TOKEN = 'oauth-test-token'
-      process.env.CLAUDE_CODE_ATTRIBUTION_HEADER = '0'
+      process.env.OPENCLAUDE_OAUTH_TOKEN = 'oauth-test-token'
+      process.env.OPENCLAUDE_ATTRIBUTION_HEADER = '0'
       process.env.OPENCLAUDE_MAX_RETRIES = '0'
       if (ambientAuth === 'api-key-helper') setIgnoredApiKeyHelper()
       if (ambientAuth === 'auth-token') {
@@ -661,7 +661,7 @@ describeLifecycle('Claude API lifecycle tracking', () => {
 
   test('Haiku side queries omit effort from native Anthropic requests when force enabled', async () => {
     setClientTestEnv()
-    process.env.CLAUDE_CODE_ALWAYS_ENABLE_EFFORT = '1'
+    process.env.OPENCLAUDE_ALWAYS_ENABLE_EFFORT = '1'
     process.env.ANTHROPIC_SMALL_FAST_MODEL = 'claude-haiku-4-5-20251001'
     process.env.OPENCLAUDE_MAX_RETRIES = '0'
     const queryLifecycle = new QueryLifecycleOperationTracker()
@@ -712,7 +712,7 @@ describeLifecycle('Claude API lifecycle tracking', () => {
       }),
     )
     process.env.ANTHROPIC_UNIX_SOCKET = '/tmp/openclaude-auth-test.sock'
-    process.env.CLAUDE_CODE_ATTRIBUTION_HEADER = '0'
+    process.env.OPENCLAUDE_ATTRIBUTION_HEADER = '0'
     process.env.OPENCLAUDE_MAX_RETRIES = '0'
     getClaudeAIOAuthTokens.cache?.clear?.()
 
@@ -733,9 +733,9 @@ describeLifecycle('Claude API lifecycle tracking', () => {
       JSON.stringify({ subscriptionType: 'free' }),
     )
     resetSettingsCache()
-    process.env.CLAUDE_CODE_REMOTE = '1'
-    process.env.CLAUDE_CODE_OAUTH_TOKEN = 'oauth-test-token'
-    process.env.CLAUDE_CODE_ATTRIBUTION_HEADER = '0'
+    process.env.OPENCLAUDE_REMOTE = '1'
+    process.env.OPENCLAUDE_OAUTH_TOKEN = 'oauth-test-token'
+    process.env.OPENCLAUDE_ATTRIBUTION_HEADER = '0'
     process.env.OPENCLAUDE_MAX_RETRIES = '0'
     getClaudeAIOAuthTokens.cache?.clear?.()
 
@@ -765,8 +765,8 @@ describeLifecycle('Claude API lifecycle tracking', () => {
   test('keeps required billing attribution for official OAuth when globally disabled', async () => {
     setClientTestEnv()
     delete process.env.ANTHROPIC_API_KEY
-    process.env.CLAUDE_CODE_OAUTH_TOKEN = 'oauth-test-token'
-    process.env.CLAUDE_CODE_ATTRIBUTION_HEADER = '0'
+    process.env.OPENCLAUDE_OAUTH_TOKEN = 'oauth-test-token'
+    process.env.OPENCLAUDE_ATTRIBUTION_HEADER = '0'
     process.env.OPENCLAUDE_MAX_RETRIES = '0'
     getClaudeAIOAuthTokens.cache?.clear?.()
 
@@ -780,7 +780,7 @@ describeLifecycle('Claude API lifecycle tracking', () => {
 
   test('preserves the disable setting for an official API key', async () => {
     setClientTestEnv()
-    process.env.CLAUDE_CODE_ATTRIBUTION_HEADER = '0'
+    process.env.OPENCLAUDE_ATTRIBUTION_HEADER = '0'
     process.env.OPENCLAUDE_MAX_RETRIES = '0'
 
     const texts = systemBlockTexts(await capturePrimarySystemBlocks())
@@ -793,7 +793,7 @@ describeLifecycle('Claude API lifecycle tracking', () => {
   test('does not trust an Anthropic lookalike host with leftover OAuth state', async () => {
     setClientTestEnv()
     delete process.env.ANTHROPIC_API_KEY
-    process.env.CLAUDE_CODE_OAUTH_TOKEN = 'oauth-test-token'
+    process.env.OPENCLAUDE_OAUTH_TOKEN = 'oauth-test-token'
     process.env.ANTHROPIC_BASE_URL =
       'https://api.anthropic.com.attacker.example/secret/path'
     process.env.OPENCLAUDE_MAX_RETRIES = '0'
@@ -808,8 +808,8 @@ describeLifecycle('Claude API lifecycle tracking', () => {
   test('keeps OAuth attribution through an approved loopback first-party proxy', async () => {
     setClientTestEnv()
     delete process.env.ANTHROPIC_API_KEY
-    process.env.CLAUDE_CODE_OAUTH_TOKEN = 'oauth-test-token'
-    process.env.CLAUDE_CODE_ATTRIBUTION_HEADER = '0'
+    process.env.OPENCLAUDE_OAUTH_TOKEN = 'oauth-test-token'
+    process.env.OPENCLAUDE_ATTRIBUTION_HEADER = '0'
     process.env.ANTHROPIC_BASE_URL = 'http://127.0.0.1:47821'
     process.env.ANTHROPIC_FIRST_PARTY_PROXY_HOSTS = '127.0.0.1:47821'
     process.env.OPENCLAUDE_MAX_RETRIES = '0'
@@ -841,7 +841,7 @@ describeLifecycle('Claude API lifecycle tracking', () => {
 
   test('strips attribution from GitHub native Anthropic transport', async () => {
     setClientTestEnv()
-    process.env.CLAUDE_CODE_USE_GITHUB = '1'
+    process.env.OPENCLAUDE_USE_GITHUB = '1'
     process.env.GITHUB_TOKEN = 'github-test-token'
     process.env.OPENCLAUDE_MAX_RETRIES = '0'
 
@@ -879,7 +879,7 @@ describeLifecycle('Claude API lifecycle tracking', () => {
 
   test('uses the original codexplan selection for custom-gateway defaults', async () => {
     setClientTestEnv()
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'https://gateway.example/v1'
     process.env.OPENAI_API_KEY = 'test-key'
     process.env.OPENCLAUDE_MAX_RETRIES = '0'
@@ -1117,7 +1117,7 @@ describeLifecycle('Claude API lifecycle tracking', () => {
 
   test('preserves the Codex SSE error from the default fallback', async () => {
     setClientTestEnv()
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'https://chatgpt.com/backend-api/codex'
     process.env.CODEX_API_KEY = 'codex-test-key'
     process.env.CODEX_ACCOUNT_ID = 'codex-test-account'
@@ -1177,7 +1177,7 @@ describeLifecycle('Claude API lifecycle tracking', () => {
   test('parent abort during OpenAI-compatible stream does not start non-streaming fallback', async () => {
     setClientTestEnv()
     process.env.OPENCLAUDE_MAX_RETRIES = '0'
-    process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS = '1000'
+    process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS = '1000'
     const queryLifecycle = new QueryLifecycleOperationTracker()
     const parent = new AbortController()
     let fallbackRequests = 0
@@ -1271,9 +1271,9 @@ describeLifecycle('Claude API lifecycle tracking', () => {
     process.env.OPENCLAUDE_INTERRUPT_TRACE = '1'
     __resetInterruptionTraceForTests()
     process.env.OPENCLAUDE_MAX_RETRIES = '0'
-    process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS = String(TEST_STREAM_IDLE_TIMEOUT_MS)
-    process.env.CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK = '1'
-    process.env.CLAUDE_DISABLE_STREAM_WATCHDOG = '1'
+    process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS = String(TEST_STREAM_IDLE_TIMEOUT_MS)
+    process.env.OPENCLAUDE_DISABLE_NONSTREAMING_FALLBACK = '1'
+    process.env.OPENCLAUDE_DISABLE_STREAM_WATCHDOG = '1'
     const queryLifecycle = new QueryLifecycleOperationTracker()
     const parent = new AbortController()
     let fallbackRequests = 0

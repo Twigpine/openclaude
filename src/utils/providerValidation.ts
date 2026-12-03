@@ -127,8 +127,8 @@ function getOpenAIMissingKeyMessage(): string {
   const profilePath = resolve(process.cwd(), PROFILE_FILE_NAME)
 
   return [
-    'OPENAI_API_KEYS or OPENAI_API_KEY is required when CLAUDE_CODE_USE_OPENAI=1 and OPENAI_BASE_URL is not local.',
-    `To recover, run /provider and switch provider, or set CLAUDE_CODE_USE_OPENAI=0 in your shell environment.`,
+    'OPENAI_API_KEYS or OPENAI_API_KEY is required when OPENCLAUDE_USE_OPENAI=1 and OPENAI_BASE_URL is not local.',
+    `To recover, run /provider and switch provider, or set OPENCLAUDE_USE_OPENAI=0 in your shell environment.`,
     `Saved startup settings can come from ${globalConfigPath} or ${profilePath}.`,
   ].join('\n')
 }
@@ -250,7 +250,7 @@ function getValidationTargetBaseUrl(
 function getRuntimeValidationTarget(
   env: NodeJS.ProcessEnv,
 ): ValidationTarget | undefined {
-  const useOpenAI = isEnvTruthy(env.CLAUDE_CODE_USE_OPENAI)
+  const useOpenAI = isEnvTruthy(env.OPENCLAUDE_USE_OPENAI)
   const validationTargets = getValidationTargets()
 
   const enabledTarget = validationTargets.find(target => {
@@ -604,7 +604,7 @@ export async function getProviderValidationError(
     hasStoredXaiOAuthCredentials?: () => Promise<boolean>
   },
 ): Promise<string | null> {
-  if (isRuntimeFlagTruthy(env.CLAUDE_CODE_USE_GEMINI_VERTEX)) {
+  if (isRuntimeFlagTruthy(env.OPENCLAUDE_USE_GEMINI_VERTEX)) {
     // Resolve the credential first, mirroring getAnthropicClient: ADC can supply
     // both the access token and the project id (credential.projectId), so a
     // missing project env var is only fatal once we know ADC didn't provide one.
@@ -657,7 +657,7 @@ export async function getProviderValidationError(
   }
 
   const secretSource = env as SecretValueSource
-  const useOpenAI = isEnvTruthy(env.CLAUDE_CODE_USE_OPENAI)
+  const useOpenAI = isEnvTruthy(env.OPENCLAUDE_USE_OPENAI)
   const validationTarget = getRuntimeValidationTarget(env)
 
   if (resolveActiveRouteIdFromEnv(env) === 'minimax') {

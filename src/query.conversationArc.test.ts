@@ -28,16 +28,16 @@ import { acquireSharedMutationLock, releaseSharedMutationLock } from './test/sha
 
 let configDir: string
 let memoryDir: string
-const originalMemoryOverride = process.env.CLAUDE_COWORK_MEMORY_PATH_OVERRIDE
-const originalDisableAutoMemory = process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY
+const originalMemoryOverride = process.env.OPENCLAUDE_COWORK_MEMORY_PATH_OVERRIDE
+const originalDisableAutoMemory = process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY
 
 beforeEach(async () => {
   await acquireSharedMutationLock('query.conversationArc.test.ts')
   configDir = mkdtempSync(join(tmpdir(), 'query-arc-config-'))
   memoryDir = mkdtempSync(join(tmpdir(), 'query-arc-memory-'))
   setClaudeConfigHomeDirForTesting(configDir)
-  process.env.CLAUDE_COWORK_MEMORY_PATH_OVERRIDE = memoryDir
-  delete process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY
+  process.env.OPENCLAUDE_COWORK_MEMORY_PATH_OVERRIDE = memoryDir
+  delete process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY
   getAutoMemPath.cache?.clear?.()
   setGovernancePolicySettingsForSourceForTesting(() => ({
     memory: { requireApprovalBeforeWrite: false },
@@ -54,14 +54,14 @@ afterEach(() => {
     setGovernancePolicySettingsForSourceForTesting(null)
     setClaudeConfigHomeDirForTesting(undefined)
     if (originalMemoryOverride === undefined) {
-      delete process.env.CLAUDE_COWORK_MEMORY_PATH_OVERRIDE
+      delete process.env.OPENCLAUDE_COWORK_MEMORY_PATH_OVERRIDE
     } else {
-      process.env.CLAUDE_COWORK_MEMORY_PATH_OVERRIDE = originalMemoryOverride
+      process.env.OPENCLAUDE_COWORK_MEMORY_PATH_OVERRIDE = originalMemoryOverride
     }
     if (originalDisableAutoMemory === undefined) {
-      delete process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY
+      delete process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY
     } else {
-      process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = originalDisableAutoMemory
+      process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY = originalDisableAutoMemory
     }
     getAutoMemPath.cache?.clear?.()
     rmSync(memoryDir, { recursive: true, force: true })

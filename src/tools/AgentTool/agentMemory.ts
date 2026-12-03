@@ -23,14 +23,14 @@ function sanitizeAgentTypeForPath(agentType: string): string {
 
 /**
  * Returns the local agent memory directory, which is project-specific and not checked into VCS.
- * When CLAUDE_CODE_REMOTE_MEMORY_DIR is set, persists to the mount with project namespacing.
+ * When OPENCLAUDE_REMOTE_MEMORY_DIR is set, persists to the mount with project namespacing.
  * Otherwise, uses <cwd>/.openclaude/agent-memory-local/<agentType>/.
  */
 function getLocalAgentMemoryDir(dirName: string): string {
-  if (process.env.CLAUDE_CODE_REMOTE_MEMORY_DIR) {
+  if (process.env.OPENCLAUDE_REMOTE_MEMORY_DIR) {
     return (
       join(
-        process.env.CLAUDE_CODE_REMOTE_MEMORY_DIR,
+        process.env.OPENCLAUDE_REMOTE_MEMORY_DIR,
         'projects',
         sanitizePath(
           findCanonicalGitRoot(getProjectRoot()) ?? getProjectRoot(),
@@ -88,11 +88,11 @@ export function getAgentMemoryRoot(absolutePath: string): string | undefined {
     return projectRoot
   }
 
-  // Local scope: persisted to mount when CLAUDE_CODE_REMOTE_MEMORY_DIR is set, otherwise cwd-based
-  if (process.env.CLAUDE_CODE_REMOTE_MEMORY_DIR) {
+  // Local scope: persisted to mount when OPENCLAUDE_REMOTE_MEMORY_DIR is set, otherwise cwd-based
+  if (process.env.OPENCLAUDE_REMOTE_MEMORY_DIR) {
     const marker = sep + 'agent-memory-local'
     const remoteProjectsRoot = join(
-      process.env.CLAUDE_CODE_REMOTE_MEMORY_DIR,
+      process.env.OPENCLAUDE_REMOTE_MEMORY_DIR,
       'projects',
     )
     // The generated layout is projects/<project>/agent-memory-local, so the
@@ -129,7 +129,7 @@ export function isAgentMemoryPath(absolutePath: string): boolean {
 
   // Keep the lexical match for reads and for writes without the optional
   // boundary. Only the boundary uses the exact generated containment root.
-  const remoteMemoryDir = process.env.CLAUDE_CODE_REMOTE_MEMORY_DIR
+  const remoteMemoryDir = process.env.OPENCLAUDE_REMOTE_MEMORY_DIR
   if (!remoteMemoryDir) return false
 
   const normalizedPath = normalize(absolutePath)
@@ -201,7 +201,7 @@ export function loadAgentMemoryPrompt(
   void ensureMemoryDirExists(memoryDir)
 
   const coworkExtraGuidelines =
-    process.env.CLAUDE_COWORK_MEMORY_EXTRA_GUIDELINES
+    process.env.OPENCLAUDE_COWORK_MEMORY_EXTRA_GUIDELINES
   return buildMemoryPrompt({
     displayName: 'Persistent Agent Memory',
     memoryDir,

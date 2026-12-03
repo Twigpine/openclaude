@@ -59,7 +59,7 @@ describe('normalizeMessagesForAPI Vertex tool_use id sanitation', () => {
   afterEach(() => restoreEnv())
 
   test('strips smuggled thought signatures when the wire is not Gemini Vertex', () => {
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
     process.env.OPENAI_MODEL = 'gpt-4o'
 
@@ -75,7 +75,7 @@ describe('normalizeMessagesForAPI Vertex tool_use id sanitation', () => {
   })
 
   test('keeps opaque string IDs distinct and paired without rewriting stored history', () => {
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     const ids = ['call.one', 'call.two']
     const history = ids.flatMap(id => buildHistory(id))
     const before = JSON.stringify(history)
@@ -89,7 +89,7 @@ describe('normalizeMessagesForAPI Vertex tool_use id sanitation', () => {
   })
 
   test('preserves signed ids when the wire is Gemini Vertex', () => {
-    process.env.CLAUDE_CODE_USE_GEMINI_VERTEX = '1'
+    process.env.OPENCLAUDE_USE_GEMINI_VERTEX = '1'
     process.env.GEMINI_VERTEX_MODEL = 'gemini-2.5-flash'
 
     const { toolUseId, toolResultId } = extractIds(

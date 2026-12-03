@@ -69,11 +69,11 @@ function reset(name = 'task-server') {
 }
 
 describe('MCP server tasks', () => {
-  const OPT_OUT = 'CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND'
+  const OPT_OUT = 'OPENCLAUDE_DISABLE_MCP_TASK_BACKGROUND'
   let restoreEnv: (() => void) | undefined
   beforeEach(() => {
     restoreEnv = snapshotEnv(
-      ['CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND', 'MCP_TOOL_TIMEOUT'],
+      ['OPENCLAUDE_DISABLE_MCP_TASK_BACKGROUND', 'MCP_TOOL_TIMEOUT'],
       { clear: true },
     )
   })
@@ -231,7 +231,7 @@ describe('MCP server tasks', () => {
     }))
     const connection = makeConnection({ request, callTool })
 
-    process.env.CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND = '1'
+    process.env.OPENCLAUDE_DISABLE_MCP_TASK_BACKGROUND = '1'
     try {
       await callMCPToolWithUrlElicitationRetry({
         client: connection,
@@ -472,7 +472,7 @@ describe('MCP server tasks', () => {
     }))
     const connection = makeConnection({ request, callTool })
 
-    process.env.CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND = '1'
+    process.env.OPENCLAUDE_DISABLE_MCP_TASK_BACKGROUND = '1'
     try {
       const result = await Promise.race([
         callMCPToolWithUrlElicitationRetry({

@@ -12,8 +12,8 @@ import * as bootstrapState from '../bootstrap/state.js'
 import * as debug from './debug.js'
 
 const originalEnv = {
-  CLAUDE_CODE_PROFILE_QUERY: process.env.CLAUDE_CODE_PROFILE_QUERY,
-  CLAUDE_CODE_PROFILE_STARTUP: process.env.CLAUDE_CODE_PROFILE_STARTUP,
+  OPENCLAUDE_PROFILE_QUERY: process.env.OPENCLAUDE_PROFILE_QUERY,
+  OPENCLAUDE_PROFILE_STARTUP: process.env.OPENCLAUDE_PROFILE_STARTUP,
   CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR,
   USER_TYPE: process.env.USER_TYPE,
 }
@@ -78,7 +78,7 @@ function runIsolatedProfilerScript(script: string): Record<string, unknown> {
     cwd: process.cwd(),
     env: {
       ...process.env,
-      CLAUDE_CODE_PROFILE_QUERY: '1',
+      OPENCLAUDE_PROFILE_QUERY: '1',
     },
     stdout: 'pipe',
     stderr: 'pipe',
@@ -106,7 +106,7 @@ function handlePromptSubmitProfilerScript(
     import { mock } from 'bun:test'
     import { performance } from 'perf_hooks'
 
-    process.env.CLAUDE_CODE_PROFILE_QUERY = '1'
+    process.env.OPENCLAUDE_PROFILE_QUERY = '1'
 
     mock.module('./src/utils/processUserInput/processUserInput.js', () => ({
       processUserInput: async () => {
@@ -167,8 +167,8 @@ function handlePromptSubmitProfilerScript(
 
 beforeEach(async () => {
   await acquireSharedMutationLock('utils/profilerRetention.test.ts')
-  process.env.CLAUDE_CODE_PROFILE_QUERY = '1'
-  process.env.CLAUDE_CODE_PROFILE_STARTUP = '1'
+  process.env.OPENCLAUDE_PROFILE_QUERY = '1'
+  process.env.OPENCLAUDE_PROFILE_STARTUP = '1'
   process.env.USER_TYPE = 'external'
   tempConfigDir = mkdtempSync(join(tmpdir(), 'openclaude-profiler-retention-'))
   process.env.CLAUDE_CONFIG_DIR = tempConfigDir
@@ -196,8 +196,8 @@ afterEach(() => {
         clearEntriesByName(openClaudeEntryNames(type, scope))
       }
     }
-    restoreEnv('CLAUDE_CODE_PROFILE_QUERY')
-    restoreEnv('CLAUDE_CODE_PROFILE_STARTUP')
+    restoreEnv('OPENCLAUDE_PROFILE_QUERY')
+    restoreEnv('OPENCLAUDE_PROFILE_STARTUP')
     restoreEnv('CLAUDE_CONFIG_DIR')
     restoreEnv('USER_TYPE')
     if (tempConfigDir) {

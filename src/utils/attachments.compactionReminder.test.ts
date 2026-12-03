@@ -13,11 +13,11 @@ import { createCompactBoundaryMessage } from './messages/systemFactories.js'
 const ENV_KEYS = [
   'DISABLE_COMPACT',
   'DISABLE_AUTO_COMPACT',
-  'CLAUDE_CODE_AUTO_COMPACT_WINDOW',
-  'CLAUDE_CODE_DISABLE_1M_CONTEXT',
-  'CLAUDE_CODE_DISABLE_ATTACHMENTS',
-  'CLAUDE_CODE_SIMPLE',
-  'CLAUDE_CODE_MAX_CONTEXT_TOKENS',
+  'OPENCLAUDE_AUTO_COMPACT_WINDOW',
+  'OPENCLAUDE_DISABLE_1M_CONTEXT',
+  'OPENCLAUDE_DISABLE_ATTACHMENTS',
+  'OPENCLAUDE_SIMPLE',
+  'OPENCLAUDE_MAX_CONTEXT_TOKENS',
   'USER_TYPE',
 ] as const
 
@@ -119,7 +119,7 @@ function testContext(messages: Message[]): ToolUseContext {
 
 describe('getCompactionReminderAttachment', () => {
   test('reminds once usage passes a quarter of the effective window on a 1M model', () => {
-    process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = '40000'
+    process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW = '40000'
 
     expect(
       getCompactionReminderAttachment([userMessage(10_000)], ONE_MILLION_MODEL),
@@ -127,7 +127,7 @@ describe('getCompactionReminderAttachment', () => {
   })
 
   test('stays quiet below the quarter mark', () => {
-    process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = '40000'
+    process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW = '40000'
 
     expect(
       getCompactionReminderAttachment([userMessage(1_000)], ONE_MILLION_MODEL),
@@ -135,7 +135,7 @@ describe('getCompactionReminderAttachment', () => {
   })
 
   test('stays quiet on models without a 1M context window', () => {
-    process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = '40000'
+    process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW = '40000'
 
     expect(
       getCompactionReminderAttachment([userMessage(10_000)], 'gpt-4o'),
@@ -143,7 +143,7 @@ describe('getCompactionReminderAttachment', () => {
   })
 
   test('respects DISABLE_AUTO_COMPACT', () => {
-    process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = '40000'
+    process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW = '40000'
     process.env.DISABLE_AUTO_COMPACT = '1'
 
     expect(
@@ -156,7 +156,7 @@ describe('compaction reminder pacing across tool-loop passes', () => {
   // The tool loop calls getAttachments on every round with the growing message
   // list, so the helper itself has to notice a reminder it already injected.
   test('stays quiet once a reminder is already in the transcript', () => {
-    process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = '40000'
+    process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW = '40000'
     const first: Message[] = [userMessage(10_000)]
     const reminders = getCompactionReminderAttachment(first, ONE_MILLION_MODEL)
     expect(reminders).toEqual([{ type: 'compaction_reminder' }])
@@ -170,7 +170,7 @@ describe('compaction reminder pacing across tool-loop passes', () => {
   })
 
   test('stays quiet across several further tool rounds', () => {
-    process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = '40000'
+    process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW = '40000'
     let messages: Message[] = [userMessage(10_000)]
     let emitted = 0
     for (let round = 0; round < 5; round++) {
@@ -182,7 +182,7 @@ describe('compaction reminder pacing across tool-loop passes', () => {
   })
 
   test('reminds again after a compact boundary resets the transcript', () => {
-    process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = '40000'
+    process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW = '40000'
     const messages: Message[] = [
       userMessage(10_000),
       createAttachmentMessage({ type: 'compaction_reminder' }),
@@ -197,7 +197,7 @@ describe('compaction reminder pacing across tool-loop passes', () => {
 
 describe('COMPACTION_REMINDERS gate', () => {
   test('getAttachments includes the reminder only when the build flag is on', async () => {
-    process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = '40000'
+    process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW = '40000'
     const messages = [userMessage(10_000)]
 
     const attachments = await getAttachments(

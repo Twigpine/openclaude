@@ -29,7 +29,7 @@ process.env.HTTPS_PROXY = oldProxy
 configureGlobalAgents()
 assert.equal(await requestProxy(), oldProxy)
 // These flags are introduced by replay, not by the settings object.
-rememberLoadedEnvFileValues({ CLAUDE_CODE_USE_OPENAI: '1', OPENAI_API_KEY: 'file-key' })
+rememberLoadedEnvFileValues({ OPENCLAUDE_USE_OPENAI: '1', OPENAI_API_KEY: 'file-key' })
 const invalidEnv = { ANTHROPIC_BASE_URL: ' ', HTTPS_PROXY: newProxy }
 saveGlobalConfig(current => ({ ...current, env: invalidEnv }))
 const oldState = getDefaultAppState()
@@ -40,7 +40,7 @@ onChangeAppState({ oldState, newState: {
 } })
 
 assert.equal(process.env.ANTHROPIC_BASE_URL, 'https://proxy.example/v1')
-assert.equal(process.env.CLAUDE_CODE_USE_OPENAI, undefined)
+assert.equal(process.env.OPENCLAUDE_USE_OPENAI, undefined)
 assert.equal(process.env.OPENAI_API_KEY, undefined)
 assert.equal(getProxyUrl(), oldProxy)
 assert.equal(await requestProxy(), oldProxy)
@@ -48,7 +48,7 @@ saveGlobalConfig(current => ({ ...current, env: {
   ANTHROPIC_BASE_URL: 'https://proxy.example/v1', HTTPS_PROXY: newProxy,
 } }))
 applyConfigEnvironmentVariables()
-assert.equal(process.env.CLAUDE_CODE_USE_OPENAI, undefined)
+assert.equal(process.env.OPENCLAUDE_USE_OPENAI, undefined)
 assert.equal(getProxyUrl(), newProxy)
 assert.equal(await requestProxy(), newProxy)
 console.log('MANAGED_ENV_TRANSPORT_OK')
