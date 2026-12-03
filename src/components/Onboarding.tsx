@@ -63,12 +63,14 @@ export function Onboarding({
 
   // Define all onboarding steps
   const themeStep = <Box marginX={1}>
-      <ThemePicker onThemeSelect={handleThemeSelection} showIntroText={true} helpText="To change this later, run /theme" hideEscToCancel={true} skipExitHandling={true} // Skip exit handling as Onboarding already handles it
+      <ThemePicker onThemeSelect={handleThemeSelection} showIntroText={true} introHeader={<Box flexDirection="column" gap={1}>
+          <Text><Text color="claude">Congrats &amp; Welcome to OpenClaude family.</Text> You are now a part of us. Make yourself comfortable, jump in whenever you’re ready, and know that we’ve got your back.</Text>
+        </Box>} helpText="To change this later, run /theme" hideEscToCancel={true} skipExitHandling={true} // Skip exit handling as Onboarding already handles it
     />
     </Box>;
   const agreementStep = <Box flexDirection="column" gap={1} width={agreementWidth}>
-      <Text color="claude"> Welcome to the OpenClaude family.</Text>
-      <Text> Here, LLMs are not just a tool, they feels like actual work buddies, ready to explore your codebase and help with your digital work. We really want your experience here to feel smooth, safe, and genuinely enjoyable. So, before you dive in, please take a quick moment to check out the following guidelines. </Text>
+      <Text color="claude">Welcome to the OpenClaude family.</Text>
+      <Text>Here, LLMs are not just a tool, they feels like actual work buddies, ready to explore your codebase and help with your digital work. We really want your experience here to feel smooth, safe, and genuinely enjoyable. So, before you dive in, please take a quick moment to check out the following guidelines.</Text>
       <Box
         flexDirection="column"
         gap={1}
@@ -201,7 +203,7 @@ export function Onboarding({
     isActive: currentStep?.id === 'terminal-setup'
   });
   return <Box flexDirection="column">
-      {currentStep?.id !== 'agreement' && <WelcomeTitle />}
+      {currentStep?.id !== 'agreement' && currentStep?.id !== 'theme' && <WelcomeTitle />}
       <Box flexDirection="column" marginTop={1}>
         {currentStep?.component}
         {exitState.pending && <Box padding={1}>
