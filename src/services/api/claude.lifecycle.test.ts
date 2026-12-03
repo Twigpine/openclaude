@@ -1130,7 +1130,7 @@ describeLifecycle('Claude API lifecycle tracking', () => {
       requests.push(input instanceof Request ? input.url : String(input))
       const frame = requests.length === 1
         ? { type: 'error', message: 'Codex initial provider diagnostic' }
-        : { type: 'error', error: { message: fallbackDiagnostic } }
+        : { type: 'error', response: { error: { message: fallbackDiagnostic } } }
       return new Response(`data: ${JSON.stringify(frame)}\n\n`, {
         headers: { 'content-type': 'text/event-stream' },
       })
