@@ -2230,6 +2230,13 @@ async function run(): Promise<CommanderCommand> {
         durationMs: Math.round(process.uptime() * 1000)
       });
       const onboardingShown = await showSetupScreens(root, permissionMode, allowDangerouslySkipPermissions, commands, enableClaudeInChrome, devChannels);
+      if (onboardingShown && process.exitCode === undefined) {
+        // The CLI printed only the logo before onboarding. Clear the last
+        // setup dialog and fill in the provider details before the REPL opens.
+        root.render(null);
+        const { printStartupScreen } = await import('./components/StartupScreen.js');
+        printStartupScreen(options.model, { detailsOnly: true });
+      }
       if (process.exitCode === undefined) {
         await configureCodeModeForInteractiveSession(root);
       }
