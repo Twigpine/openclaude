@@ -59,6 +59,8 @@ export function useCodexOAuthFlow(options: {
   const [status, setStatus] = React.useState<CodexOAuthFlowStatus>({
     state: 'starting',
   })
+  const onAuthenticatedRef = React.useRef(onAuthenticated)
+  onAuthenticatedRef.current = onAuthenticated
 
   React.useEffect(() => {
     if (isBareModeFn()) {
@@ -115,7 +117,7 @@ export function useCodexOAuthFlow(options: {
           return { warning: saved.warning }
         }
 
-        await onAuthenticated(tokens, persistCredentials)
+        await onAuthenticatedRef.current(tokens, persistCredentials)
       })
       .catch(error => {
         if (cancelled) return
@@ -132,7 +134,6 @@ export function useCodexOAuthFlow(options: {
   }, [
     createOAuthService,
     isBareModeFn,
-    onAuthenticated,
     openBrowserFn,
     saveCredentials,
   ])

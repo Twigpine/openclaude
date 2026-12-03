@@ -1,7 +1,8 @@
 import figures from 'figures'
 import * as React from 'react'
 import { DEFAULT_CODEX_BASE_URL } from '../services/api/providerConfig.js'
-import { Box, Text, useInput } from '../ink.js'
+import { Box, Link, Text, useInput } from '../ink.js'
+import { setClipboard } from '../ink/termio/osc.js'
 import { useTerminalSize } from '../hooks/useTerminalSize.js'
 import { useKeybinding } from '../keybindings/useKeybinding.js'
 import { useSetAppState } from '../state/AppState.js'
@@ -124,6 +125,7 @@ import {
   Select,
 } from './CustomSelect/index.js'
 import { Pane } from './design-system/Pane.js'
+import { KeyboardShortcutHint } from './design-system/KeyboardShortcutHint.js'
 import { Spinner } from './Spinner.js'
 import TextInput from './TextInput.js'
 import { useCodexOAuthFlow } from './useCodexOAuthFlow.js'
@@ -615,7 +617,6 @@ function XaiOAuthSetup({
           <XaiManualCodeInput onSubmit={status.submitManualCode} />
         </>
       ) : null}
-      <Text dimColor>Press Esc to cancel and go back.</Text>
     </Box>
   )
 }
@@ -655,8 +656,10 @@ function XaiManualCodeInput({
 
 function CodexManualCallbackInput({
   onSubmit,
+  onCopy,
 }: {
   onSubmit: (input: string) => void
+  onCopy: () => void
 }): React.ReactNode {
   const [value, setValue] = React.useState('')
   const [cursorOffset, setCursorOffset] = React.useState(0)
@@ -664,10 +667,17 @@ function CodexManualCallbackInput({
   const inputColumns = Math.max(20, Math.min(120, terminalColumns - 12))
   return (
     <Box>
-      <Text>Callback URL › </Text>
+      <Text>Paste callback URL here if prompted › </Text>
       <TextInput
         value={value}
-        onChange={setValue}
+        onChange={nextValue => {
+          if (nextValue.toLowerCase() === 'c') {
+            onCopy()
+            setValue('')
+            return
+          }
+          setValue(nextValue)
+        }}
         cursorOffset={cursorOffset}
         onChangeCursorOffset={setCursorOffset}
         columns={inputColumns}
@@ -724,9 +734,19 @@ function CodexOAuthSetup({
     onAuthenticated: handleAuthenticated,
   })
   const [pasteError, setPasteError] = React.useState<string | undefined>()
+  const [showUrlPrompt, setShowUrlPrompt] = React.useState(false)
+  const [urlCopied, setUrlCopied] = React.useState(false)
   const isRemoteSession = Boolean(
     process.env['SSH_CONNECTION'] || process.env['SSH_CLIENT'],
   )
+  React.useEffect(() => {
+    if (status.state !== 'waiting') {
+      setShowUrlPrompt(false)
+      return
+    }
+    const timer = setTimeout(() => setShowUrlPrompt(true), 3000)
+    return () => clearTimeout(timer)
+  }, [status.state])
 
   if (status.state === 'error') {
     return (
@@ -754,63 +774,63 @@ function CodexOAuthSetup({
 
   return (
     <Box flexDirection="column" gap={1}>
-      <Text color="remember" bold>
-        Codex OAuth
-      </Text>
-      <Text>
-        Sign in with your ChatGPT account in the browser. OpenClaude will store
-        the resulting Codex credentials securely and switch this session to the
-        new Codex login when setup completes.
-      </Text>
-      {status.state === 'starting' ? (
-        <Text dimColor>Starting local callback and preparing your browser...</Text>
-      ) : status.browserOpened === false ? (
-        <>
-          <Text color="warning">
-            Browser did not open automatically. Visit this URL to continue:
-          </Text>
-          <Text>{status.authUrl}</Text>
-        </>
-      ) : status.browserOpened === true ? (
-        <>
-          <Text dimColor>
-            Browser opened. Finish the ChatGPT sign-in there and this setup will
-            complete automatically.
-          </Text>
-          <Text>{status.authUrl}</Text>
-        </>
-      ) : (
-        <Text dimColor>Opening your browser...</Text>
+      {(status.state === 'starting' ||
+        (status.state === 'waiting' && !showUrlPrompt)) && (
+        <Box>
+          <Spinner />
+          <Text>Opening browser to sign in…</Text>
+        </Box>
       )}
       {status.state === 'waiting' ? (
         <>
-          {isRemoteSession ? (
-            <Text color="warning">
-              SSH session detected — the browser cannot reach this host's
-              localhost callback. After signing in, copy the full URL your
-              browser was redirected to (it starts with http://localhost:) and
-              paste it below.
-            </Text>
-          ) : (
-            <Text dimColor>
-              If the browser cannot reach localhost (remote / containerized
-              session), paste the full callback URL it was redirected to:
-            </Text>
-          )}
-          <CodexManualCallbackInput
-            onSubmit={input => {
-              const result = status.submitManualCallback(input)
-              if (!result.ok) {
-                setPasteError(result.error)
-              } else {
-                setPasteError(undefined)
-              }
-            }}
-          />
-          {pasteError ? <Text color="error">{pasteError}</Text> : null}
+          {showUrlPrompt ? (
+            <>
+              <Box flexDirection="column" gap={1} paddingBottom={1}>
+                <Box paddingX={1}>
+                  <Text dimColor>
+                    Browser didn&apos;t open? Use the URL below to sign in{' '}
+                  </Text>
+                  {urlCopied ? (
+                    <Text color="success">(Copied!)</Text>
+                  ) : (
+                    <Text dimColor>
+                      <KeyboardShortcutHint shortcut="c" action="copy" parens />
+                    </Text>
+                  )}
+                </Box>
+                <Link url={status.authUrl}>
+                  <Text dimColor>{status.authUrl}</Text>
+                </Link>
+              </Box>
+              {isRemoteSession ? (
+                <Text color="warning">
+                  SSH session detected. After signing in, paste the full URL
+                  your browser was redirected to (it starts with
+                  http://localhost:).
+                </Text>
+              ) : null}
+              <CodexManualCallbackInput
+                onCopy={() => {
+                  void setClipboard(status.authUrl).then(raw => {
+                    if (raw) process.stdout.write(raw)
+                    setUrlCopied(true)
+                    setTimeout(() => setUrlCopied(false), 2000)
+                  })
+                }}
+                onSubmit={input => {
+                  const result = status.submitManualCallback(input)
+                  if (!result.ok) {
+                    setPasteError(result.error)
+                  } else {
+                    setPasteError(undefined)
+                  }
+                }}
+              />
+              {pasteError ? <Text color="error">{pasteError}</Text> : null}
+            </>
+          ) : null}
         </>
       ) : null}
-      <Text dimColor>Press Esc to cancel and go back.</Text>
     </Box>
   )
 }
@@ -4527,7 +4547,10 @@ export function ProviderManager({ mode, onDone, initialScreen }: Props): React.R
   }
 
   return (
-    <Pane color="permission">
+    <Pane
+      color="permission"
+      hideBorder={mode === 'first-run' && screen === 'codex-oauth'}
+    >
       {isInitializing ? (
         <Box flexDirection="column" gap={1}>
           <Text color="remember" bold>Loading providers...</Text>
