@@ -125,6 +125,7 @@ import {
   Select,
 } from './CustomSelect/index.js'
 import { Pane } from './design-system/Pane.js'
+import { FuzzyPicker } from './design-system/FuzzyPicker.js'
 import { KeyboardShortcutHint } from './design-system/KeyboardShortcutHint.js'
 import { Spinner } from './Spinner.js'
 import TextInput from './TextInput.js'
@@ -183,6 +184,16 @@ type DraftField =
   | 'customHeaders'
 
 type ProviderDraft = Record<DraftField, string>
+
+function getProviderOptionText(node: React.ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (!node) return ''
+  if (Array.isArray(node)) return node.map(getProviderOptionText).join(' ')
+  if (React.isValidElement<{ children?: React.ReactNode }>(node)) {
+    return getProviderOptionText(node.props.children)
+  }
+  return ''
+}
 
 type OllamaSelectionState =
   | { state: 'idle' }
@@ -986,6 +997,7 @@ export function ProviderManager({ mode, onDone, initialScreen }: Props): React.R
   const [screen, setScreen] = React.useState<Screen>(
     mode === 'first-run' ? (initialScreen ?? 'select-preset') : 'menu',
   )
+  const [presetSearchQuery, setPresetSearchQuery] = React.useState('')
   const [editingProfileId, setEditingProfileId] = React.useState<string | null>(null)
   const [draftProvider, setDraftProvider] = React.useState<ProviderProfile['provider']>(
     'openai',
@@ -2533,31 +2545,80 @@ export function ProviderManager({ mode, onDone, initialScreen }: Props): React.R
       })
     }
 
+    const handlePresetSelect = (value: string): void => {
+      if (value === 'skip') {
+        closeWithCancelled('Provider setup skipped')
+        return
+      }
+      if (value === 'codex-oauth') {
+        setScreen('codex-oauth')
+        return
+      }
+      if (value === 'xai-oauth') {
+        setScreen('xai-oauth')
+        return
+      }
+      startCreateFromPreset(value as ProviderPreset)
+    }
+
+    if (mode === 'first-run') {
+      const query = presetSearchQuery.trim().toLowerCase()
+      const filteredOptions = query
+        ? options
+            .map((option, index) => {
+              const label = getProviderOptionText(option.label).toLowerCase()
+              const value = String(option.value).toLowerCase()
+              const description = (option.description ?? '').toLowerCase()
+              const searchableText = `${label} ${value} ${description}`
+              const words = label.split(/[^a-z0-9]+/).filter(Boolean)
+              const score = label.startsWith(query)
+                ? 0
+                : words.some(word => word.startsWith(query))
+                  ? 1
+                  : label.includes(query)
+                    ? 2
+                    : value.startsWith(query)
+                      ? 3
+                      : searchableText.includes(query)
+                        ? 4
+                        : Number.POSITIVE_INFINITY
+              return { option, index, score, searchableText }
+            })
+            .filter(result => Number.isFinite(result.score))
+            .sort((a, b) => a.score - b.score || a.index - b.index)
+            .map(result => result.option)
+        : options
+
+      return (
+        <FuzzyPicker
+          title="Select your third-party provider below:"
+          placeholder="Search providers…"
+          items={filteredOptions}
+          getKey={option => option.value}
+          onQueryChange={setPresetSearchQuery}
+          onSelect={option => handlePresetSelect(option.value)}
+          onCancel={() => closeWithCancelled('Provider setup skipped')}
+          hidePaneBorder
+          visibleCount={12}
+          emptyMessage="No matching providers"
+          renderItem={(option, focused) => (
+            <Text color={focused ? 'suggestion' : undefined}>
+              {option.label}
+            </Text>
+          )}
+        />
+      )
+    }
+
     return (
       <Box flexDirection="column" gap={1}>
-        <Text color="remember" bold>
-          {mode === 'first-run' ? 'Set up provider' : 'Choose provider preset'}
-        </Text>
+        <Text color="remember" bold>Choose provider preset</Text>
         <Text dimColor>
           Pick a preset, then complete the details it needs.
         </Text>
         <Select
           options={options}
-          onChange={(value: string) => {
-            if (value === 'skip') {
-              closeWithCancelled('Provider setup skipped')
-              return
-            }
-            if (value === 'codex-oauth') {
-              setScreen('codex-oauth')
-              return
-            }
-            if (value === 'xai-oauth') {
-              setScreen('xai-oauth')
-              return
-            }
-            startCreateFromPreset(value as ProviderPreset)
-          }}
+          onChange={handlePresetSelect}
           onCancel={() => {
             if (mode === 'first-run') {
               closeWithCancelled('Provider setup skipped')
@@ -4549,7 +4610,7 @@ export function ProviderManager({ mode, onDone, initialScreen }: Props): React.R
   return (
     <Pane
       color="permission"
-      hideBorder={mode === 'first-run' && screen === 'codex-oauth'}
+      hideBorder={mode === 'first-run'}
     >
       {isInitializing ? (
         <Box flexDirection="column" gap={1}>
