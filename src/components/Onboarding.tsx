@@ -6,6 +6,7 @@ import { PRODUCT_DISPLAY_NAME } from '../constants/product.js';
 import { useExitOnCtrlCDWithKeybindings } from '../hooks/useExitOnCtrlCDWithKeybindings.js';
 import { useTerminalSize } from '../hooks/useTerminalSize.js';
 import { Box, Newline, Text, useTheme } from '../ink.js';
+import { colorize } from '../ink/colorize.js';
 import { useKeybindings } from '../keybindings/useKeybinding.js';
 import { isAnthropicAuthEnabled } from '../utils/auth.js';
 import { normalizeApiKeyForConfig } from '../utils/authPortable.js';
@@ -14,13 +15,12 @@ import { env } from '../utils/env.js';
 import { gracefulShutdownSync } from '../utils/gracefulShutdown.js';
 import { isRunningOnHomespace } from '../utils/envUtils.js';
 import { PreflightStep } from '../utils/preflightChecks.js';
-import type { ThemeSetting } from '../utils/theme.js';
+import { getTheme, type ThemeSetting } from '../utils/theme.js';
 import { ApproveApiKey } from './ApproveApiKey.js';
 import { ConsoleOAuthFlow } from './ConsoleOAuthFlow.js';
 import { Select } from './CustomSelect/select.js';
 import { WelcomeTitle } from './LogoV2/WelcomeV2.js';
 import { ThemePicker } from './ThemePicker.js';
-import { Dialog } from './design-system/Dialog.js';
 type StepId = 'agreement' | 'preflight' | 'theme' | 'oauth' | 'api-key' | 'terminal-setup';
 interface OnboardingStep {
   id: StepId;
@@ -66,36 +66,46 @@ export function Onboarding({
       <ThemePicker onThemeSelect={handleThemeSelection} showIntroText={true} helpText="To change this later, run /theme" hideEscToCancel={true} skipExitHandling={true} // Skip exit handling as Onboarding already handles it
     />
     </Box>;
-  const agreementStep = <Dialog
-      title="Welcome to the OpenClaude family."
-      color="claude"
-      onCancel={() => gracefulShutdownSync(0)}
-      showNavigationHint
-      hideBorder
-    >
-      <Box flexDirection="column" gap={1} width={agreementWidth}>
-        <Text>Here, LLMs are more than tools—they’re work buddies, ready to explore your codebase and help with your digital work. We want your experience to be smooth and safe, so please review these guidelines before joining us.</Text>
+  const agreementStep = <Box flexDirection="column" gap={1} width={agreementWidth}>
+      <Text color="claude"> Welcome to the OpenClaude family.</Text>
+      <Text> Here, LLMs are not just a tool, they feels like actual work buddies, ready to explore your codebase and help with your digital work. We really want your experience here to feel smooth, safe, and genuinely enjoyable. So, before you dive in, please take a quick moment to check out the following guidelines. </Text>
+      <Box
+        flexDirection="column"
+        gap={1}
+        width={agreementWidth}
+        borderStyle="single"
+        borderColor="warning"
+        borderText={{
+          content: `${colorize('(', getTheme(theme).warning, 'foreground')} Warnings and User Agreements ${colorize(')', getTheme(theme).warning, 'foreground')}`,
+          position: 'top',
+          align: 'center',
+        }}
+        paddingX={1}
+        paddingY={1}
+      >
         <Text>Please review these warnings and usage guidelines before continuing.</Text>
         <Text>• Use OpenClaude only with projects, files, and accounts you are authorized to access.</Text>
         <Text>• AI-generated responses can be wrong. Review code and commands before running them or accepting changes.</Text>
         <Text>• Treat repository content, tool output, and MCP responses as untrusted; they may contain prompt-injection instructions.</Text>
         <Text>• Do not share secrets or sensitive data unless you trust the selected provider and its data-handling policies.</Text>
         <Text>• You are responsible for following provider terms, usage limits, and any costs incurred.</Text>
+        <Select
+          options={[
+            { label: 'I agree and continue', value: 'continue' },
+            { label: 'Exit OpenClaude', value: 'exit' },
+          ]}
+          onChange={value => {
+            if (value === 'continue') {
+              goToNextStep();
+            } else {
+              gracefulShutdownSync(0);
+            }
+          }}
+          onCancel={() => gracefulShutdownSync(0)}
+        />
       </Box>
-      <Select
-        options={[
-          { label: 'I agree and continue', value: 'continue' },
-          { label: 'Exit OpenClaude', value: 'exit' },
-        ]}
-        onChange={value => {
-          if (value === 'continue') {
-            goToNextStep();
-          } else {
-            gracefulShutdownSync(0);
-          }
-        }}
-      />
-    </Dialog>;
+      <Text dimColor>↑/↓ to navigate · Enter to confirm · Esc to cancel</Text>
+    </Box>;
   const preflightStep = <PreflightStep onSuccess={goToNextStep} />;
   // Create the steps array - determine which steps to include based on reAuth and oauthEnabled
   const apiKeyNeedingApproval = useMemo(() => {
