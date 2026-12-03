@@ -1536,10 +1536,10 @@ describe('Codex stream error events', () => {
     await expect(collectStreamEventTypes(text)).rejects.toThrow('rate limited')
   })
 
-  test('preserves the diagnostic from a named error event with a response envelope', async () => {
+  test('skips an empty top-level message in a named error event', async () => {
     const text = [
       'event: error',
-      'data: {"response":{"error":{"message":"nested provider diagnostic"}}}',
+      'data: {"message":"","response":{"error":{"message":"nested provider diagnostic"}}}',
       '',
       '',
     ].join('\n')

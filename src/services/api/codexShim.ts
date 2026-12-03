@@ -994,9 +994,9 @@ function determineStopReason(
 
 function createCodexStreamError(payload: CodexEventData | undefined): APIError {
   const message =
-    payload?.message ??
-    payload?.response?.error?.message ??
-    payload?.error?.message ??
+    payload?.message ||
+    payload?.response?.error?.message ||
+    payload?.error?.message ||
     'Codex stream error'
   return APIError.generate(500, undefined, message, new Headers())
 }
