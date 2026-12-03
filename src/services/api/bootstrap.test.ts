@@ -66,7 +66,7 @@ test('uses mapped models when live discovery returns entries', () => {
 test('local OpenAI bootstrap falls back when route discovery has only static models', async () => {
   const envKeys = [
     'ANTHROPIC_CUSTOM_HEADERS',
-    'CLAUDE_CODE_USE_OPENAI',
+    'OPENCLAUDE_USE_OPENAI',
     'HICAP_API_KEY',
     'OPENAI_API_KEY',
     'OPENAI_API_KEYS',
@@ -78,7 +78,7 @@ test('local OpenAI bootstrap falls back when route discovery has only static mod
   )
 
   try {
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'https://api.hicap.ai/v1'
     process.env.OPENAI_MODEL = 'claude-opus-4.8'
     process.env.HICAP_API_KEY = 'sk-hicap-test'
@@ -157,8 +157,8 @@ test('local OpenAI bootstrap falls back when route discovery has only static mod
 test('AIMLAPI discovery passes credentials and headers on the bootstrap route', async () => {
   const envKeys = [
     'ANTHROPIC_CUSTOM_HEADERS',
-    'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC',
-    'CLAUDE_CODE_USE_OPENAI',
+    'OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC',
+    'OPENCLAUDE_USE_OPENAI',
     'AIMLAPI_API_KEY',
     'OPENAI_API_KEY',
     'OPENAI_API_KEYS',
@@ -170,8 +170,8 @@ test('AIMLAPI discovery passes credentials and headers on the bootstrap route', 
   )
 
   try {
-    delete process.env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    delete process.env.OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'https://api.aimlapi.com/v1'
     process.env.OPENAI_MODEL = 'gpt-4o'
     process.env.AIMLAPI_API_KEY = 'sk-aimlapi-test'
@@ -242,8 +242,8 @@ test('AIMLAPI discovery passes credentials and headers on the bootstrap route', 
 test('OpenGateway discovery filters expired models from bootstrap additionalModelOptions', async () => {
   const envKeys = [
     'ANTHROPIC_CUSTOM_HEADERS',
-    'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC',
-    'CLAUDE_CODE_USE_OPENAI',
+    'OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC',
+    'OPENCLAUDE_USE_OPENAI',
     'OPENAI_API_KEY',
     'OPENAI_API_KEYS',
     'OPENAI_BASE_URL',
@@ -255,8 +255,8 @@ test('OpenGateway discovery filters expired models from bootstrap additionalMode
   )
 
   try {
-    delete process.env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    delete process.env.OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'https://opengateway.gitlawb.com/v1'
     process.env.OPENAI_MODEL = 'auto'
     delete process.env.OPENAI_API_KEY

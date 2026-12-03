@@ -7,9 +7,9 @@ const USAGE = 'Usage: /tui <fullscreen|inline>'
 
 export const call: LocalCommandCall = async args => {
   const mode = (args ?? '').trim().toLowerCase()
-  const envFlag = process.env.CLAUDE_CODE_NO_FLICKER
+  const envFlag = process.env.OPENCLAUDE_NO_FLICKER
   const envNote = envFlag
-    ? ` Note: CLAUDE_CODE_NO_FLICKER=${envFlag} takes precedence.`
+    ? ` Note: OPENCLAUDE_NO_FLICKER=${envFlag} takes precedence.`
     : ''
 
   if (mode === 'fullscreen' || mode === 'inline') {

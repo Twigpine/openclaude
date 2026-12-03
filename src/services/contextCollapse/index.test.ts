@@ -7,10 +7,10 @@ import type { Message } from '../../types/message.js'
 import type { ContextCollapseCommitEntry, ContextCollapseSnapshotEntry } from '../../types/logs.js'
 
 beforeEach(() => {
-  process.env.CLAUDE_CONTEXT_COLLAPSE = '1'
+  process.env.OPENCLAUDE_CONTEXT_COLLAPSE = '1'
 })
 afterEach(() => {
-  delete process.env.CLAUDE_CONTEXT_COLLAPSE
+  delete process.env.OPENCLAUDE_CONTEXT_COLLAPSE
 })
 
 function uid(s: string): UUID {
@@ -74,9 +74,9 @@ async function cleanState() {
 }
 
 describe('init and enable', () => {
-  test('initContextCollapse enables when CLAUDE_CONTEXT_COLLAPSE=1', async () => {
+  test('initContextCollapse enables when OPENCLAUDE_CONTEXT_COLLAPSE=1', async () => {
     await cleanState()
-    process.env.CLAUDE_CONTEXT_COLLAPSE = '1'
+    process.env.OPENCLAUDE_CONTEXT_COLLAPSE = '1'
     const idx = await import('./index.js')
     idx.initContextCollapse()
     expect(idx.isContextCollapseEnabled()).toBe(true)
@@ -84,17 +84,17 @@ describe('init and enable', () => {
 
   test('initContextCollapse defaults to OFF without the env opt-in', async () => {
     await cleanState()
-    delete process.env.CLAUDE_CONTEXT_COLLAPSE
+    delete process.env.OPENCLAUDE_CONTEXT_COLLAPSE
     const idx = await import('./index.js')
     idx.initContextCollapse()
     expect(idx.isContextCollapseEnabled()).toBe(false)
     // restore for subsequent tests (beforeEach also sets it, but be explicit)
-    process.env.CLAUDE_CONTEXT_COLLAPSE = '1'
+    process.env.OPENCLAUDE_CONTEXT_COLLAPSE = '1'
   })
 
   test('resetContextCollapse re-arms an enabled session', async () => {
     await cleanState()
-    process.env.CLAUDE_CONTEXT_COLLAPSE = '1'
+    process.env.OPENCLAUDE_CONTEXT_COLLAPSE = '1'
     const idx = await import('./index.js')
     idx.initContextCollapse()
     expect(idx.getContextCollapseState()!.armed).toBe(true)
@@ -106,12 +106,12 @@ describe('init and enable', () => {
 
   test('resetContextCollapse leaves a disabled session disarmed', async () => {
     await cleanState()
-    delete process.env.CLAUDE_CONTEXT_COLLAPSE
+    delete process.env.OPENCLAUDE_CONTEXT_COLLAPSE
     const idx = await import('./index.js')
     idx.initContextCollapse()
     idx.resetContextCollapse()
     expect(idx.getContextCollapseState()).toBeNull()
-    process.env.CLAUDE_CONTEXT_COLLAPSE = '1'
+    process.env.OPENCLAUDE_CONTEXT_COLLAPSE = '1'
   })
 
   test('getContextCollapseState returns valid shape when enabled', async () => {
@@ -129,12 +129,12 @@ describe('init and enable', () => {
     // Deterministic disabled state: clear the opt-in env and re-init so
     // enabled=false, then assert the null contract directly.
     await cleanState()
-    delete process.env.CLAUDE_CONTEXT_COLLAPSE
+    delete process.env.OPENCLAUDE_CONTEXT_COLLAPSE
     const idx = await import('./index.js')
     idx.initContextCollapse()
     expect(idx.getContextCollapseState()).toBeNull()
     // Restore the opt-in for subsequent tests (beforeEach also sets it).
-    process.env.CLAUDE_CONTEXT_COLLAPSE = '1'
+    process.env.OPENCLAUDE_CONTEXT_COLLAPSE = '1'
   })
 })
 
@@ -174,16 +174,16 @@ describe('hasActiveReduction', () => {
   // and send an oversized transcript to the API.
   test('false when collapse is disabled', async () => {
     await cleanState()
-    delete process.env.CLAUDE_CONTEXT_COLLAPSE
+    delete process.env.OPENCLAUDE_CONTEXT_COLLAPSE
     const idx = await import('./index.js')
     idx.initContextCollapse()
     expect(idx.hasActiveReduction()).toBe(false)
-    process.env.CLAUDE_CONTEXT_COLLAPSE = '1'
+    process.env.OPENCLAUDE_CONTEXT_COLLAPSE = '1'
   })
 
   test('false when enabled but nothing committed or staged', async () => {
     await cleanState()
-    process.env.CLAUDE_CONTEXT_COLLAPSE = '1'
+    process.env.OPENCLAUDE_CONTEXT_COLLAPSE = '1'
     const idx = await import('./index.js')
     idx.initContextCollapse()
     expect(idx.isContextCollapseEnabled()).toBe(true)
@@ -192,7 +192,7 @@ describe('hasActiveReduction', () => {
 
   test('true once a span is committed', async () => {
     await cleanState()
-    process.env.CLAUDE_CONTEXT_COLLAPSE = '1'
+    process.env.OPENCLAUDE_CONTEXT_COLLAPSE = '1'
     const idx = await import('./index.js')
     idx.initContextCollapse()
     idx.restoreContextCollapseState(
@@ -218,7 +218,7 @@ describe('hasActiveReduction', () => {
     // blocking preempt are suppressed; a regression here recreates the
     // fallback bug without any committed-state test failing.
     await cleanState()
-    process.env.CLAUDE_CONTEXT_COLLAPSE = '1'
+    process.env.OPENCLAUDE_CONTEXT_COLLAPSE = '1'
     const idx = await import('./index.js')
     idx.initContextCollapse()
     idx.restoreContextCollapseState([], {

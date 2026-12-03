@@ -34,15 +34,15 @@ const {
 
 const SAVED_ENV = {
   CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR,
-  CLAUDE_CODE_AUTO_COMPACT_WINDOW:
-    process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW,
-  CLAUDE_AUTOCOMPACT_PCT_OVERRIDE:
-    process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE,
+  OPENCLAUDE_AUTO_COMPACT_WINDOW:
+    process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW,
+  OPENCLAUDE_AUTOCOMPACT_PCT_OVERRIDE:
+    process.env.OPENCLAUDE_AUTOCOMPACT_PCT_OVERRIDE,
   DISABLE_AUTO_COMPACT: process.env.DISABLE_AUTO_COMPACT,
   DISABLE_COMPACT: process.env.DISABLE_COMPACT,
-  CLAUDE_CODE_USE_OPENAI: process.env.CLAUDE_CODE_USE_OPENAI,
-  CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE:
-    process.env.CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE,
+  OPENCLAUDE_USE_OPENAI: process.env.OPENCLAUDE_USE_OPENAI,
+  OPENCLAUDE_BLOCKING_LIMIT_OVERRIDE:
+    process.env.OPENCLAUDE_BLOCKING_LIMIT_OVERRIDE,
   OPENCLAUDE_MAX_ACTIVE_MESSAGES: process.env.OPENCLAUDE_MAX_ACTIVE_MESSAGES,
   OPENCLAUDE_MAX_ACTIVE_MESSAGES_HARD_CAP:
     process.env.OPENCLAUDE_MAX_ACTIVE_MESSAGES_HARD_CAP,
@@ -73,8 +73,8 @@ beforeEach(async () => {
     autoCompactEnabled: true,
     maxMessagesCompactionThreshold: undefined,
   }))
-  process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = '200000'
-  process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = '1'
+  process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW = '200000'
+  process.env.OPENCLAUDE_AUTOCOMPACT_PCT_OVERRIDE = '1'
   delete process.env.DISABLE_AUTO_COMPACT
   delete process.env.DISABLE_COMPACT
   delete process.env.OPENCLAUDE_MAX_ACTIVE_MESSAGES
@@ -732,8 +732,8 @@ test('active-message threshold still blocks when compaction fails to reduce it',
 })
 
 test('unknown capacity does not apply the guessed local blocking limit', async () => {
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
-  delete process.env.CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
+  delete process.env.OPENCLAUDE_BLOCKING_LIMIT_OVERRIDE
   const callModel = mock(async function* () {
     yield assistantToolUseMessage()
   })
@@ -768,8 +768,8 @@ test('unknown capacity does not apply the guessed local blocking limit', async (
 })
 
 test('unknown capacity does not block on fallback thresholds after overflow failures', async () => {
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
-  delete process.env.CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
+  delete process.env.OPENCLAUDE_BLOCKING_LIMIT_OVERRIDE
   const callModel = mock(async function* () {
     yield assistantToolUseMessage()
   })
@@ -855,8 +855,8 @@ test('post-compaction message-count interval deferral lets the provider decide',
 })
 
 test('explicit blocking-limit override still applies with unknown capacity', async () => {
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
-  process.env.CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE = '100'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_BLOCKING_LIMIT_OVERRIDE = '100'
   const callModel = mock(async function* () {
     yield assistantToolUseMessage()
   })

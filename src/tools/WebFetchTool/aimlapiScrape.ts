@@ -102,7 +102,7 @@ export function isAimlapiWebFetchSelected(): boolean {
 function isProxiedAimlapiProfileKey(): boolean {
   const baseUrl = process.env.OPENAI_BASE_URL?.trim() || process.env.OPENAI_API_BASE?.trim()
   return (
-    process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID === 'aimlapi' &&
+    process.env.OPENCLAUDE_PROVIDER_ROUTE_ID === 'aimlapi' &&
     Boolean(baseUrl) &&
     !isCanonicalAimlapiInferenceBaseUrl(baseUrl!)
   )

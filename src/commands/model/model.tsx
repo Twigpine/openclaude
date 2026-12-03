@@ -253,8 +253,8 @@ function isActiveProfileAppliedToRoute(
   routeId: string,
 ): boolean {
   return (
-    process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED === '1' &&
-    process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID ===
+    process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED === '1' &&
+    process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID ===
       activeProfile.id &&
     getActiveProfileRouteId(activeProfile) === routeId
   )
@@ -341,7 +341,7 @@ function getLegacyOpenAIOptionsOverride(options: {
 function withInactiveProfileSwitchOptions(
   options: ModelOption[],
 ): ModelOption[] {
-  if (process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED !== '1') {
+  if (process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED !== '1') {
     return options
   }
   const activeProfile = getActiveProviderProfile()

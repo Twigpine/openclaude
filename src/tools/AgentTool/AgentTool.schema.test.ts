@@ -70,7 +70,7 @@ describe('AgentTool input schema background gates', () => {
         cwd: fileURLToPath(new URL('../../../', import.meta.url)),
         env: {
           ...process.env,
-          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: String(disableBackground),
+          OPENCLAUDE_DISABLE_BACKGROUND_TASKS: String(disableBackground),
         },
         timeout: 20_000,
       })

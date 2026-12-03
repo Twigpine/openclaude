@@ -20,7 +20,7 @@ let restoreEnv: () => void
 let clipboardDir: string | undefined
 
 beforeEach(() => {
-  restoreEnv = snapshotEnv(['CLAUDE_CODE_TMPDIR'])
+  restoreEnv = snapshotEnv(['OPENCLAUDE_TMPDIR'])
 })
 
 function restoreMocks(): void {
@@ -45,7 +45,7 @@ afterEach(async () => {
 describe('clipboard image paste error contract', () => {
   test('BMP clipboard paste preserves missing-processor installation guidance and cleans up', async () => {
     clipboardDir = mkdtempSync(join(tmpdir(), 'clipboard-processor-error-'))
-    process.env.CLAUDE_CODE_TMPDIR = clipboardDir
+    process.env.OPENCLAUDE_TMPDIR = clipboardDir
     const screenshotPath = join(clipboardDir, 'claude_cli_latest_screenshot.png')
     const error = new originalImageProcessorExports.ImageProcessorUnavailableError()
     const convertBmpToPng = mock(async () => { throw error })
@@ -77,7 +77,7 @@ describe('clipboard image paste error contract', () => {
 
   test('generic processing failure after clipboard read rejects, redacts details and cleans up', async () => {
     clipboardDir = mkdtempSync(join(tmpdir(), 'clipboard-processing-error-'))
-    process.env.CLAUDE_CODE_TMPDIR = clipboardDir
+    process.env.OPENCLAUDE_TMPDIR = clipboardDir
     const screenshotPath = join(clipboardDir, 'claude_cli_latest_screenshot.png')
     const error = new Error('decoder failed with private clipboard details')
     const convertBmpToPng = mock(async () => { throw error })
@@ -109,7 +109,7 @@ describe('clipboard image paste error contract', () => {
 
   test('clipboard save failure returns null before reading or processing image bytes', async () => {
     clipboardDir = mkdtempSync(join(tmpdir(), 'clipboard-save-error-'))
-    process.env.CLAUDE_CODE_TMPDIR = clipboardDir
+    process.env.OPENCLAUDE_TMPDIR = clipboardDir
     const execa = mock(async () => ({ exitCode: 0, stdout: 'image/bmp', stderr: '' }))
     execa.mockImplementationOnce(async () => ({ exitCode: 0, stdout: 'image/bmp', stderr: '' }))
     execa.mockImplementationOnce(async () => ({ exitCode: 1, stdout: '', stderr: 'save failed' }))

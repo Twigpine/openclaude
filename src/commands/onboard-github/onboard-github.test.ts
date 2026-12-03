@@ -84,7 +84,7 @@ describe('onboarding auth precedence cleanup', () => {
 
   test('clears preexisting OpenAI auth when switching to GitHub', () => {
     const env: NodeJS.ProcessEnv = {
-      CLAUDE_CODE_USE_OPENAI: '1',
+      OPENCLAUDE_USE_OPENAI: '1',
       OPENAI_MODEL: 'gpt-4o',
       OPENAI_API_KEYS: 'sk-stale-pool-a,sk-stale-pool-b',
       OPENAI_API_KEY: 'sk-stale-openai-key',
@@ -95,14 +95,14 @@ describe('onboarding auth precedence cleanup', () => {
       OPENAI_API_BASE: 'https://api.openai.com/v1',
       GITHUB_COPILOT_KEY: 'stale-copilot-key',
       GITHUB_ENTERPRISE_URL: 'https://github.old.example.com',
-      CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED: '1',
-      CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID: 'profile_old',
-      CLAUDE_CODE_USE_GEMINI_VERTEX: '1',
+      OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED: '1',
+      OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID: 'profile_old',
+      OPENCLAUDE_USE_GEMINI_VERTEX: '1',
     }
 
     applyGithubOnboardingProcessEnv('github:copilot', undefined, env)
 
-    expect(env.CLAUDE_CODE_USE_GITHUB).toBe('1')
+    expect(env.OPENCLAUDE_USE_GITHUB).toBe('1')
     expect(env.OPENAI_MODEL).toBe('github:copilot')
 
     expect(env.OPENAI_API_KEYS).toBeUndefined()
@@ -115,15 +115,15 @@ describe('onboarding auth precedence cleanup', () => {
     expect(env.GITHUB_COPILOT_KEY).toBeUndefined()
     expect(env.GITHUB_ENTERPRISE_URL).toBeUndefined()
 
-    expect(env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+    expect(env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
     // The fast path must clear Gemini Vertex routing too, like the
     // device-flow finalize path (PROVIDER_SPECIFIC_KEYS).
-    expect(env.CLAUDE_CODE_USE_GEMINI_VERTEX).toBeUndefined()
-    expect(env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED).toBeUndefined()
-    expect(env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID).toBeUndefined()
+    expect(env.OPENCLAUDE_USE_GEMINI_VERTEX).toBeUndefined()
+    expect(env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED).toBeUndefined()
+    expect(env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID).toBeUndefined()
 
     const settingsEnv = buildGithubOnboardingSettingsEnv('github:copilot')
-    expect(settingsEnv.CLAUDE_CODE_USE_GITHUB).toBe('1')
+    expect(settingsEnv.OPENCLAUDE_USE_GITHUB).toBe('1')
     expect(settingsEnv.OPENAI_MODEL).toBe('github:copilot')
     expect(settingsEnv.OPENAI_API_KEYS).toBeUndefined()
     expect(settingsEnv.OPENAI_API_KEY).toBeUndefined()
@@ -131,12 +131,12 @@ describe('onboarding auth precedence cleanup', () => {
     expect(settingsEnv.OPENAI_PROJECT).toBeUndefined()
     expect(settingsEnv.OPENAI_ORGANIZATION).toBeUndefined()
     expect(settingsEnv.GITHUB_ENTERPRISE_URL).toBeUndefined()
-    expect(settingsEnv.CLAUDE_CODE_USE_GEMINI_VERTEX).toBeUndefined()
+    expect(settingsEnv.OPENCLAUDE_USE_GEMINI_VERTEX).toBeUndefined()
   })
 
   test('persists Enterprise URL when switching to GitHub Enterprise', () => {
     const env: NodeJS.ProcessEnv = {
-      CLAUDE_CODE_USE_OPENAI: '1',
+      OPENCLAUDE_USE_OPENAI: '1',
       GITHUB_ENTERPRISE_URL: 'https://github.old.example.com',
     }
 
@@ -146,7 +146,7 @@ describe('onboarding auth precedence cleanup', () => {
       env,
     )
 
-    expect(env.CLAUDE_CODE_USE_GITHUB).toBe('1')
+    expect(env.OPENCLAUDE_USE_GITHUB).toBe('1')
     expect(env.GITHUB_ENTERPRISE_URL).toBe('https://github.mycompany.com')
 
     const settingsEnv = buildGithubOnboardingSettingsEnv(

@@ -28,9 +28,9 @@ const originalSandboxMethods = {
   areUnsandboxedCommandsAllowed: SandboxManager.areUnsandboxedCommandsAllowed,
 }
 const originalInjectionFlag =
-  process.env.CLAUDE_CODE_DISABLE_COMMAND_INJECTION_CHECK
+  process.env.OPENCLAUDE_DISABLE_COMMAND_INJECTION_CHECK
 const originalSandboxIndicatorFlag =
-  process.env.CLAUDE_CODE_BASH_SANDBOX_SHOW_INDICATOR
+  process.env.OPENCLAUDE_BASH_SANDBOX_SHOW_INDICATOR
 
 let importCounter = 0
 let capturedExecOptions: { shouldUseSandbox?: boolean } | undefined
@@ -48,15 +48,15 @@ afterEach(() => {
     SandboxManager.areUnsandboxedCommandsAllowed =
       originalSandboxMethods.areUnsandboxedCommandsAllowed
     if (originalInjectionFlag === undefined) {
-      delete process.env.CLAUDE_CODE_DISABLE_COMMAND_INJECTION_CHECK
+      delete process.env.OPENCLAUDE_DISABLE_COMMAND_INJECTION_CHECK
     } else {
-      process.env.CLAUDE_CODE_DISABLE_COMMAND_INJECTION_CHECK =
+      process.env.OPENCLAUDE_DISABLE_COMMAND_INJECTION_CHECK =
         originalInjectionFlag
     }
     if (originalSandboxIndicatorFlag === undefined) {
-      delete process.env.CLAUDE_CODE_BASH_SANDBOX_SHOW_INDICATOR
+      delete process.env.OPENCLAUDE_BASH_SANDBOX_SHOW_INDICATOR
     } else {
-      process.env.CLAUDE_CODE_BASH_SANDBOX_SHOW_INDICATOR =
+      process.env.OPENCLAUDE_BASH_SANDBOX_SHOW_INDICATOR =
         originalSandboxIndicatorFlag
     }
   } finally {
@@ -163,7 +163,7 @@ async function importSandboxPresentationWithMocks() {
 }
 
 test('execution sandbox decision uses parser analysis for parser-limited commands', async () => {
-  process.env.CLAUDE_CODE_DISABLE_COMMAND_INJECTION_CHECK = '1'
+  process.env.OPENCLAUDE_DISABLE_COMMAND_INJECTION_CHECK = '1'
   SandboxManager.isSandboxingEnabled = () => true
   SandboxManager.areUnsandboxedCommandsAllowed = () => true
 
@@ -191,7 +191,7 @@ test('presentation sandbox decision fails closed for parser-limited excluded com
 })
 
 test('sandbox indicator label matches parser-limited execution decision', async () => {
-  process.env.CLAUDE_CODE_BASH_SANDBOX_SHOW_INDICATOR = '1'
+  process.env.OPENCLAUDE_BASH_SANDBOX_SHOW_INDICATOR = '1'
   SandboxManager.isSandboxingEnabled = () => true
   SandboxManager.areUnsandboxedCommandsAllowed = () => true
 

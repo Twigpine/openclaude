@@ -19,17 +19,17 @@ let settingsForTest: SettingsJson = {}
 let allowedModelsForTest = new Set(['allowed-model'])
 
 const originalEnv = {
-  CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS:
-    process.env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS,
-  CLAUDE_CODE_SUBAGENT_MODEL: process.env.CLAUDE_CODE_SUBAGENT_MODEL,
+  OPENCLAUDE_EXPERIMENTAL_AGENT_TEAMS:
+    process.env.OPENCLAUDE_EXPERIMENTAL_AGENT_TEAMS,
+  OPENCLAUDE_SUBAGENT_MODEL: process.env.OPENCLAUDE_SUBAGENT_MODEL,
 }
 
 beforeEach(async () => {
   await acquireSharedMutationLock(
     'tools/AgentTool/AgentTool.teammateModel.test.ts',
   )
-  process.env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS = '1'
-  delete process.env.CLAUDE_CODE_SUBAGENT_MODEL
+  process.env.OPENCLAUDE_EXPERIMENTAL_AGENT_TEAMS = '1'
+  delete process.env.OPENCLAUDE_SUBAGENT_MODEL
   settingsForTest = {}
   allowedModelsForTest = new Set(['allowed-model'])
 })
@@ -52,8 +52,8 @@ afterEach(async () => {
         () => originalSpawnMultiAgentModule!,
       )
     }
-    restoreEnv('CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS')
-    restoreEnv('CLAUDE_CODE_SUBAGENT_MODEL')
+    restoreEnv('OPENCLAUDE_EXPERIMENTAL_AGENT_TEAMS')
+    restoreEnv('OPENCLAUDE_SUBAGENT_MODEL')
     settingsForTest = {}
     allowedModelsForTest = new Set(['allowed-model'])
   } finally {

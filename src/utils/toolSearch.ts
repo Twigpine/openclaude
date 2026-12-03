@@ -194,12 +194,12 @@ const ANTHROPIC_WIRE_PROVIDERS: ReadonlySet<LegacyAPIProvider> = new Set([
 export function resolveToolSearchMode(
   env: {
     ENABLE_TOOL_SEARCH?: string
-    CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS?: string
+    OPENCLAUDE_DISABLE_EXPERIMENTAL_BETAS?: string
     [key: string]: string | undefined
   },
   provider: LegacyAPIProvider,
 ): ToolSearchMode {
-  // CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS is a kill switch for beta API
+  // OPENCLAUDE_DISABLE_EXPERIMENTAL_BETAS is a kill switch for beta API
   // features. Tool search emits defer_loading on tool definitions and
   // tool_reference content blocks — both require the API to accept a beta
   // header. When the kill switch is set, force 'standard' so no beta shapes
@@ -210,7 +210,7 @@ export function resolveToolSearchMode(
   // beta shapes, so deferral stays available there.
   // github.com/anthropics/claude-code/issues/20031
   if (
-    isEnvTruthy(env.CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS) &&
+    isEnvTruthy(env.OPENCLAUDE_DISABLE_EXPERIMENTAL_BETAS) &&
     ANTHROPIC_WIRE_PROVIDERS.has(provider)
   ) {
     return 'standard'

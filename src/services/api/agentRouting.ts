@@ -41,8 +41,8 @@ type AgentModelConfig = NonNullable<SettingsJson['agentModels']>[string]
 
 const PROVIDER_ENV_VARS_TO_CLEAR_FOR_OVERRIDE = [
   ...PROVIDER_SELECTION_FLAGS,
-  'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED',
-  'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID',
+  'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED',
+  'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID',
   'NVIDIA_NIM',
   'ANTHROPIC_MODEL',
   'ANTHROPIC_BASE_URL',
@@ -353,7 +353,7 @@ function parseCliFlag(args: readonly string[], flag: string): string | undefined
  *
  * agentModels entries are OpenAI-compatible routes. Clear competing route
  * selectors and stale model/endpoint/header knobs first because provider
- * detection gives several selectors higher priority than CLAUDE_CODE_USE_OPENAI.
+ * detection gives several selectors higher priority than OPENCLAUDE_USE_OPENAI.
  */
 export function applyAgentProviderOverrideToEnv(
   providerOverride: ProviderOverride,
@@ -363,7 +363,7 @@ export function applyAgentProviderOverrideToEnv(
     delete env[key]
   }
 
-  env.CLAUDE_CODE_USE_OPENAI = '1'
+  env.OPENCLAUDE_USE_OPENAI = '1'
   env.OPENAI_MODEL = providerOverride.model
   env.OPENAI_BASE_URL = providerOverride.baseURL
   env.OPENAI_API_KEY = providerOverride.apiKey

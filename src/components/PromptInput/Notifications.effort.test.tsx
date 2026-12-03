@@ -25,7 +25,7 @@ import { renderToString } from '../../utils/staticRender.js'
 const actualAutoUpdaterWrapper = await import(
   `../AutoUpdaterWrapper.js?actual=${Date.now()}-${Math.random()}`
 )
-const EFFORT_ENV_KEY = 'CLAUDE_CODE_EFFORT_LEVEL'
+const EFFORT_ENV_KEY = 'OPENCLAUDE_EFFORT_LEVEL'
 let savedEffortEnv: string | undefined
 
 const SYNC_START = '\x1B[?2026h'

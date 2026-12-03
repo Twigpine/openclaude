@@ -12,7 +12,7 @@ import type { AgentDefinition } from "../tools/AgentTool/loadAgentsDir.js"
 import { REPL_TOOL_NAME } from "../tools/REPLTool/constants.js"
 import { getAgentListingDeltaAttachment } from "./attachments.js"
 
-const AGENT_LIST_ENV = "CLAUDE_CODE_AGENT_LIST_IN_MESSAGES"
+const AGENT_LIST_ENV = "OPENCLAUDE_AGENT_LIST_IN_MESSAGES"
 let originalAgentListEnv: string | undefined
 
 beforeEach(async () => {

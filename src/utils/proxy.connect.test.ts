@@ -82,10 +82,10 @@ describe('HTTPS_PROXY CONNECT transport', () => {
       'NODE_EXTRA_CA_CERTS',
       'NODE_OPTIONS',
       'NODE_TLS_REJECT_UNAUTHORIZED',
-      'CLAUDE_CODE_CLIENT_CERT',
-      'CLAUDE_CODE_CLIENT_KEY',
-      'CLAUDE_CODE_CLIENT_KEY_PASSPHRASE',
-      'CLAUDE_CODE_PROXY_RESOLVES_HOSTS',
+      'OPENCLAUDE_CLIENT_CERT',
+      'OPENCLAUDE_CLIENT_KEY',
+      'OPENCLAUDE_CLIENT_KEY_PASSPHRASE',
+      'OPENCLAUDE_PROXY_RESOLVES_HOSTS',
     ], { clear: true })
     directory = mkdtempSync(join(tmpdir(), 'proxy-connect-'))
     const caPath = join(directory, 'ca.pem')

@@ -5,7 +5,7 @@ import {
   releaseSharedMutationLock,
 } from '../test/sharedMutationLock.js'
 
-const originalSimpleEnv = process.env.CLAUDE_CODE_SIMPLE
+const originalSimpleEnv = process.env.OPENCLAUDE_SIMPLE
 const originalMacro = (globalThis as Record<string, unknown>).MACRO
 const hadOriginalMacro = Object.hasOwn(globalThis, 'MACRO')
 
@@ -71,9 +71,9 @@ afterAll(() => {
 
 afterEach(() => {
   if (originalSimpleEnv === undefined) {
-    delete process.env.CLAUDE_CODE_SIMPLE
+    delete process.env.OPENCLAUDE_SIMPLE
   } else {
-    process.env.CLAUDE_CODE_SIMPLE = originalSimpleEnv
+    process.env.OPENCLAUDE_SIMPLE = originalSimpleEnv
   }
   setReplModeEnabledForSession(false)
   clearSystemPromptSections()
@@ -92,7 +92,7 @@ test('CLI identity prefixes describe OpenClaude instead of Claude Code', () => {
 })
 
 test('simple mode identity describes OpenClaude instead of Claude Code', async () => {
-  process.env.CLAUDE_CODE_SIMPLE = '1'
+  process.env.OPENCLAUDE_SIMPLE = '1'
 
   const prompt = await getSystemPrompt([], 'gpt-4o')
 
@@ -102,7 +102,7 @@ test('simple mode identity describes OpenClaude instead of Claude Code', async (
 })
 
 test('system prompt model identity updates when model changes mid-session', async () => {
-  delete process.env.CLAUDE_CODE_SIMPLE
+  delete process.env.OPENCLAUDE_SIMPLE
   clearSystemPromptSections()
 
   const firstPrompt = await getSystemPrompt([], 'old-test-model')

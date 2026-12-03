@@ -67,8 +67,8 @@ describe('code-reviewer built-in agent', () => {
       OPENCLAUDE_CONFIG_DIR: process.env.OPENCLAUDE_CONFIG_DIR,
       CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR,
       EMBEDDED_SEARCH_TOOLS: process.env.EMBEDDED_SEARCH_TOOLS,
-      CLAUDE_CODE_ENTRYPOINT: process.env.CLAUDE_CODE_ENTRYPOINT,
-      CLAUDE_CODE_USE_NATIVE_FILE_SEARCH: process.env.CLAUDE_CODE_USE_NATIVE_FILE_SEARCH,
+      OPENCLAUDE_ENTRYPOINT: process.env.OPENCLAUDE_ENTRYPOINT,
+      OPENCLAUDE_USE_NATIVE_FILE_SEARCH: process.env.OPENCLAUDE_USE_NATIVE_FILE_SEARCH,
     }
     previousOverride = getClaudeConfigHomeDirOverrideForTesting()
     previousSettingSources = getAllowedSettingSources()
@@ -80,7 +80,7 @@ describe('code-reviewer built-in agent', () => {
     process.env.HOME = dir
     process.env.OPENCLAUDE_CONFIG_DIR = configDir
     process.env.CLAUDE_CONFIG_DIR = configDir
-    process.env.CLAUDE_CODE_USE_NATIVE_FILE_SEARCH = '1'
+    process.env.OPENCLAUDE_USE_NATIVE_FILE_SEARCH = '1'
     setAllowedSettingSources([...SETTING_SOURCES])
     getClaudeConfigHomeDir.cache?.clear?.()
     resetSettingsCache()
@@ -214,7 +214,7 @@ describe('code-reviewer built-in agent', () => {
       // Simulate the embedded-search build variant
       process.env.EMBEDDED_SEARCH_TOOLS = '1'
       // Ensure we're not in an SDK entrypoint that disables embedded tools
-      delete process.env.CLAUDE_CODE_ENTRYPOINT
+      delete process.env.OPENCLAUDE_ENTRYPOINT
       prompt = agent.getSystemPrompt({
         toolUseContext: {} as Pick<ToolUseContext, 'options'>,
       })
@@ -222,7 +222,7 @@ describe('code-reviewer built-in agent', () => {
 
     afterEach(() => {
       restoreEnv('EMBEDDED_SEARCH_TOOLS')
-      restoreEnv('CLAUDE_CODE_ENTRYPOINT')
+      restoreEnv('OPENCLAUDE_ENTRYPOINT')
     })
 
     test('returns non-empty string', () => {

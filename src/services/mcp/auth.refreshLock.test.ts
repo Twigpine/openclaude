@@ -326,9 +326,9 @@ function makeXaaFixture(
 
 beforeEach(async () => {
   originalFetch = globalThis.fetch
-  originalXaaFlag = process.env.CLAUDE_CODE_ENABLE_XAA
+  originalXaaFlag = process.env.OPENCLAUDE_ENABLE_XAA
   originalConfigDir = process.env.OPENCLAUDE_CONFIG_DIR
-  process.env.CLAUDE_CODE_ENABLE_XAA = '1'
+  process.env.OPENCLAUDE_ENABLE_XAA = '1'
   configDir = await mkdtemp(join(tmpdir(), 'openclaude-mcp-refresh-test-'))
   process.env.OPENCLAUDE_CONFIG_DIR = configDir
   clearCacheCalls = 0
@@ -351,9 +351,9 @@ beforeEach(async () => {
 afterEach(async () => {
   globalThis.fetch = originalFetch
   if (originalXaaFlag === undefined) {
-    delete process.env.CLAUDE_CODE_ENABLE_XAA
+    delete process.env.OPENCLAUDE_ENABLE_XAA
   } else {
-    process.env.CLAUDE_CODE_ENABLE_XAA = originalXaaFlag
+    process.env.OPENCLAUDE_ENABLE_XAA = originalXaaFlag
   }
   if (originalConfigDir === undefined) {
     delete process.env.OPENCLAUDE_CONFIG_DIR
@@ -1483,7 +1483,7 @@ test('credentials and XAA prerequisites are re-checked after waiting for the loc
   const removedCredentials = structuredClone(initialData)
   delete removedCredentials.mcpOAuth?.[serverKey]
   activeStorage.setData(removedCredentials)
-  process.env.CLAUDE_CODE_ENABLE_XAA = '0'
+  process.env.OPENCLAUDE_ENABLE_XAA = '0'
   await releaseBlocker()
   resumeRetry.resolve()
 

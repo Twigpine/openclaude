@@ -158,12 +158,30 @@ test('describeProviderState reports LM Studio from openai profile base url', () 
   );
 });
 
+test('describeProviderState falls back to legacy provider flags', () => {
+  assert.deepEqual(
+    describeProviderState({
+      shimEnabled: false,
+      env: {
+        CLAUDE_CODE_USE_GEMINI: '1',
+        GEMINI_MODEL: 'gemini-2.0-flash',
+      },
+      profile: null,
+    }),
+    {
+      label: 'Gemini',
+      detail: 'gemini-2.0-flash',
+      source: 'env',
+    },
+  );
+});
+
 test('describeProviderState does not treat substring-matched OpenAI hosts as OpenAI', () => {
   assert.deepEqual(
     describeProviderState({
       shimEnabled: false,
       env: {
-        CLAUDE_CODE_USE_OPENAI: '1',
+        OPENCLAUDE_USE_OPENAI: '1',
         OPENAI_BASE_URL: 'https://evil.example/path/api.openai.com/v1',
         OPENAI_MODEL: 'gpt-4o',
       },
@@ -182,7 +200,7 @@ test('describeProviderState reports OpenAI when the parsed host is api.openai.co
     describeProviderState({
       shimEnabled: false,
       env: {
-        CLAUDE_CODE_USE_OPENAI: '1',
+        OPENCLAUDE_USE_OPENAI: '1',
         OPENAI_BASE_URL: 'https://api.openai.com/v1',
         OPENAI_MODEL: 'gpt-4o',
       },
@@ -201,7 +219,7 @@ test('describeProviderState reports environment-backed provider details', () => 
     describeProviderState({
       shimEnabled: false,
       env: {
-        CLAUDE_CODE_USE_OPENAI: '1',
+        OPENCLAUDE_USE_OPENAI: '1',
         OPENAI_BASE_URL: 'http://localhost:11434/v1',
         OPENAI_MODEL: 'llama3.2:3b',
       },

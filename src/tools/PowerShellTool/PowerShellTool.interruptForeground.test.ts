@@ -32,7 +32,7 @@ function runFixture(): {
   backgroundable: ScenarioResult
 } {
   const stdout = execFileSync(process.execPath, ['run', FIXTURE], {
-    env: { ...process.env, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '0' },
+    env: { ...process.env, OPENCLAUDE_DISABLE_BACKGROUND_TASKS: '0' },
     encoding: 'utf8',
     timeout: 60_000,
   })

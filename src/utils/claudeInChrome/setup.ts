@@ -50,10 +50,10 @@ export function shouldEnableClaudeInChrome(chromeFlag?: boolean): boolean {
   }
 
   // Check environment variables
-  if (isEnvTruthy(process.env.CLAUDE_CODE_ENABLE_CFC)) {
+  if (isEnvTruthy(process.env.OPENCLAUDE_ENABLE_CFC)) {
     return true
   }
-  if (isEnvDefinedFalsy(process.env.CLAUDE_CODE_ENABLE_CFC)) {
+  if (isEnvDefinedFalsy(process.env.OPENCLAUDE_ENABLE_CFC)) {
     return false
   }
 
@@ -104,7 +104,7 @@ export function setupClaudeInChrome(): {
 
   const env: Record<string, string> = {}
   if (getSessionDangerousPermissionMode() === 'fullAccess') {
-    env.CLAUDE_CHROME_PERMISSION_MODE = 'skip_all_permission_checks'
+    env.OPENCLAUDE_CHROME_PERMISSION_MODE = 'skip_all_permission_checks'
   }
   const hasEnv = Object.keys(env).length > 0
 

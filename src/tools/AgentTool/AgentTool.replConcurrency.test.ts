@@ -36,7 +36,7 @@ const actualSettingsModule: SettingsModule = await import(
 )
 let mockRunAgentCalls: MockRunAgentCall[] = []
 
-const originalAgentTeamsEnv = process.env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS
+const originalAgentTeamsEnv = process.env.OPENCLAUDE_EXPERIMENTAL_AGENT_TEAMS
 
 beforeEach(async () => {
   await acquireSharedMutationLock(
@@ -94,9 +94,9 @@ afterEach(() => {
     resetSettingsCache()
     mockRunAgentCalls = []
     if (originalAgentTeamsEnv === undefined) {
-      delete process.env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS
+      delete process.env.OPENCLAUDE_EXPERIMENTAL_AGENT_TEAMS
     } else {
-      process.env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS = originalAgentTeamsEnv
+      process.env.OPENCLAUDE_EXPERIMENTAL_AGENT_TEAMS = originalAgentTeamsEnv
     }
   } finally {
     releaseSharedMutationLock()
@@ -413,7 +413,7 @@ test('agents outside a REPL script are not capped', async () => {
 })
 
 test('the teammate spawning ban still applies inside a REPL script', async () => {
-  process.env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS = '1'
+  process.env.OPENCLAUDE_EXPERIMENTAL_AGENT_TEAMS = '1'
   const AgentTool = await importAgentTool()
   const tracker = createTracker()
 

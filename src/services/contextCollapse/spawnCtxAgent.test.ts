@@ -165,7 +165,7 @@ afterEach(async () => {
   mock.module('../../services/analytics/index.js', () => realAnalytics)
   mock.module('../../utils/log.js', () => realLog)
   mock.module('../../utils/messages.js', () => realMessages)
-  delete process.env.CLAUDE_CONTEXT_COLLAPSE
+  delete process.env.OPENCLAUDE_CONTEXT_COLLAPSE
   // Re-sync enablement to the now-unset env so enabled=true does not leak
   // into later test files.
   const idx = await import('./index.js')
@@ -185,7 +185,7 @@ describe('spawnCtxAgent (via maybeSpawnCtxAgent)', () => {
       ],
       totalUsage: {},
     }
-    process.env.CLAUDE_CONTEXT_COLLAPSE = '1'
+    process.env.OPENCLAUDE_CONTEXT_COLLAPSE = '1'
     const idx = await import('./index.js')
     idx.resetContextCollapse()
     idx.initContextCollapse()
@@ -199,7 +199,7 @@ describe('spawnCtxAgent (via maybeSpawnCtxAgent)', () => {
 
   test('records an error when the fork throws', async () => {
     forkReturn = new Error('boom')
-    process.env.CLAUDE_CONTEXT_COLLAPSE = '1'
+    process.env.OPENCLAUDE_CONTEXT_COLLAPSE = '1'
     const idx = await import('./index.js')
     idx.resetContextCollapse()
     idx.initContextCollapse()

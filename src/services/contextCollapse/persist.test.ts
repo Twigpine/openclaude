@@ -8,14 +8,14 @@ function uid(s: string): UUID {
 describe('restoreFromEntries', () => {
   // Isolate each test from shared module/env state.
   beforeEach(async () => {
-    process.env.CLAUDE_CONTEXT_COLLAPSE = '1'
+    process.env.OPENCLAUDE_CONTEXT_COLLAPSE = '1'
     const idx = await import('./index.js')
     idx.initContextCollapse()
     idx.resetContextCollapse()
   })
 
   afterEach(async () => {
-    delete process.env.CLAUDE_CONTEXT_COLLAPSE
+    delete process.env.OPENCLAUDE_CONTEXT_COLLAPSE
     const idx = await import('./index.js')
     idx.initContextCollapse()
     idx.resetContextCollapse()

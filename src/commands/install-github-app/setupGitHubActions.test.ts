@@ -20,7 +20,7 @@ type RealModules = {
   execFileNoThrow: ExecFileNoThrowModule
 }
 
-const CLAUDE_WORKFLOW_PATH =
+const OPENCLAUDE_WORKFLOW_PATH =
   'repos/owner/repo/contents/.github/workflows/claude.yml'
 const REVIEW_WORKFLOW_PATH =
   'repos/owner/repo/contents/.github/workflows/claude-code-review.yml'
@@ -57,7 +57,7 @@ async function importRealModules(): Promise<RealModules> {
 }
 
 function getWorkflowMessage(path: string): string | null {
-  if (path === CLAUDE_WORKFLOW_PATH) return 'Claude PR Assistant workflow'
+  if (path === OPENCLAUDE_WORKFLOW_PATH) return 'Claude PR Assistant workflow'
   if (path === REVIEW_WORKFLOW_PATH) return 'Claude Code Review workflow'
   return null
 }
@@ -120,7 +120,7 @@ function handleGhCommand(args: string[]) {
   if (
     args.length === 4 &&
     args[0] === 'api' &&
-    args[1] === CLAUDE_WORKFLOW_PATH &&
+    args[1] === OPENCLAUDE_WORKFLOW_PATH &&
     args[2] === '--jq' &&
     args[3] === '.sha'
   ) {
@@ -158,7 +158,7 @@ function handleGhCommand(args: string[]) {
     args.length === 7 &&
     args[0] === 'secret' &&
     args[1] === 'set' &&
-    (args[2] === 'ANTHROPIC_API_KEY' || args[2] === 'CLAUDE_CODE_OAUTH_TOKEN') &&
+    (args[2] === 'ANTHROPIC_API_KEY' || args[2] === 'OPENCLAUDE_OAUTH_TOKEN') &&
     args[3] === '--body' &&
     typeof args[4] === 'string' &&
     args[4].length > 0 &&
@@ -263,7 +263,7 @@ test('setupGitHubActions skip mode configures the secret without workflow writes
   await setupGitHubActions(
     'owner/repo',
     'oauth-token',
-    'CLAUDE_CODE_OAUTH_TOKEN',
+    'OPENCLAUDE_OAUTH_TOKEN',
     () => {},
     true,
     ['claude', 'claude-review'],
@@ -280,7 +280,7 @@ test('setupGitHubActions skip mode configures the secret without workflow writes
   expect(branchCreates).toHaveLength(0)
   expect(workflowWritePaths()).toEqual([])
   expect(openedUrls).toHaveLength(0)
-  expect(secretSet?.args).toContain('CLAUDE_CODE_OAUTH_TOKEN')
+  expect(secretSet?.args).toContain('OPENCLAUDE_OAUTH_TOKEN')
   expect(secretSet?.args).toContain('oauth-token')
   expect(setupConfig.githubActionSetupCount).toBe(1)
 })

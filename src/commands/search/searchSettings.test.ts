@@ -51,10 +51,10 @@ const SEARCH_ENV_KEYS = [
   'LINKUP_API_KEY',
   'OLLAMA_API_KEY',
   'OLLAMA_BASE_URL',
-  'CLAUDE_CODE_USE_OPENAI',
+  'OPENCLAUDE_USE_OPENAI',
   'OPENAI_BASE_URL',
   'OPENAI_API_BASE',
-  'CLAUDE_CODE_PROVIDER_ROUTE_ID',
+  'OPENCLAUDE_PROVIDER_ROUTE_ID',
 ] as const
 
 const savedEnv = Object.fromEntries(SEARCH_ENV_KEYS.map(k => [k, process.env[k]]))
@@ -225,7 +225,7 @@ describe('AI/ML API backend', () => {
   })
 
   test('selecting it is refused when the key belongs to a proxy aimlapi profile', () => {
-    process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID = 'aimlapi'
+    process.env.OPENCLAUDE_PROVIDER_ROUTE_ID = 'aimlapi'
     process.env.OPENAI_BASE_URL = 'https://proxy.example.com/v1'
     process.env.AIMLAPI_API_KEY = 'proxy-credential'
     const store = recordingStore()
@@ -298,7 +298,7 @@ describe('AI/ML API backend', () => {
         processEnv: {},
       })
       expect(restored.AIMLAPI_API_KEY).toBe('aiml-first,aiml-second')
-      for (const key of ['AIMLAPI_API_KEY', 'OPENAI_BASE_URL', 'CLAUDE_CODE_PROVIDER_ROUTE_ID'] as const) {
+      for (const key of ['AIMLAPI_API_KEY', 'OPENAI_BASE_URL', 'OPENCLAUDE_PROVIDER_ROUTE_ID'] as const) {
         const value = restored[key]
         if (value === undefined) delete process.env[key]
         else process.env[key] = value

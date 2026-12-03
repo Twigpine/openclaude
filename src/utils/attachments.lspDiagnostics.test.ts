@@ -143,7 +143,7 @@ async function collectLSPDiagnosticAttachments(): Promise<
 describe('LSP diagnostic attachment filtering', () => {
   beforeEach(() => {
     restoreEnv = snapshotEnv(
-      ['CLAUDE_CODE_SIMPLE', 'CLAUDE_CODE_DISABLE_ATTACHMENTS'],
+      ['OPENCLAUDE_SIMPLE', 'OPENCLAUDE_DISABLE_ATTACHMENTS'],
       { clear: true },
     )
     diagnosticSets = []

@@ -19,7 +19,7 @@ import {
 } from "./prompt.js"
 
 const NEWLINE = String.fromCharCode(10)
-const SIMPLE_ENV = "CLAUDE_CODE_SIMPLE"
+const SIMPLE_ENV = "OPENCLAUDE_SIMPLE"
 
 type PromptContract = {
   tools: Array<{ name: string; call: string; alias?: string }>

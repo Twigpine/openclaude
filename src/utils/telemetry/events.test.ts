@@ -15,7 +15,7 @@ import {
 } from './events.js'
 
 const OTEL_ENV_VARS = [
-	'CLAUDE_CODE_ENABLE_TELEMETRY',
+	'OPENCLAUDE_ENABLE_TELEMETRY',
 	'OTEL_LOGS_EXPORTER',
 	'OTEL_EXPORTER_OTLP_ENDPOINT',
 	'OTEL_EXPORTER_OTLP_LOGS_ENDPOINT',
@@ -47,7 +47,7 @@ afterEach(() => {
 })
 
 function enableOtlp(endpoint = 'http://collector.test:4318'): void {
-	process.env.CLAUDE_CODE_ENABLE_TELEMETRY = '1'
+	process.env.OPENCLAUDE_ENABLE_TELEMETRY = '1'
 	process.env.OTEL_EXPORTER_OTLP_ENDPOINT = endpoint
 }
 
@@ -77,7 +77,7 @@ describe('isTelemetryEnabled', () => {
 	})
 
 	test('disabled with flag but no endpoint', () => {
-		process.env.CLAUDE_CODE_ENABLE_TELEMETRY = '1'
+		process.env.OPENCLAUDE_ENABLE_TELEMETRY = '1'
 		expect(isTelemetryEnabled()).toBe(false)
 	})
 
@@ -87,7 +87,7 @@ describe('isTelemetryEnabled', () => {
 	})
 
 	test('console exporter needs no endpoint', () => {
-		process.env.CLAUDE_CODE_ENABLE_TELEMETRY = '1'
+		process.env.OPENCLAUDE_ENABLE_TELEMETRY = '1'
 		process.env.OTEL_LOGS_EXPORTER = 'console'
 		expect(isTelemetryEnabled()).toBe(true)
 	})
@@ -151,7 +151,7 @@ describe('logOTelEvent', () => {
 	})
 
 	test('honors OTEL_EXPORTER_OTLP_LOGS_ENDPOINT and headers', async () => {
-		process.env.CLAUDE_CODE_ENABLE_TELEMETRY = '1'
+		process.env.OPENCLAUDE_ENABLE_TELEMETRY = '1'
 		process.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT =
 			'http://logs-only.test/v1/logs'
 		process.env.OTEL_EXPORTER_OTLP_HEADERS = 'Authorization=Bearer t, X-A=1'
@@ -227,7 +227,7 @@ describe('logOTelEvent', () => {
 	})
 
 	test('console exporter writes a JSON line and skips fetch', async () => {
-		process.env.CLAUDE_CODE_ENABLE_TELEMETRY = '1'
+		process.env.OPENCLAUDE_ENABLE_TELEMETRY = '1'
 		process.env.OTEL_LOGS_EXPORTER = 'console'
 		const fetchMock = mock(async () => new Response('{}'))
 		globalThis.fetch = fetchMock as unknown as typeof fetch

@@ -10,7 +10,7 @@ test.each(['indices', 'diagnostics'] as const)('deep search validates %s at the 
     import { mock } from 'bun:test'
     import assert from 'node:assert/strict'
     const debug = [], errors = [], slow = []
-    process.env.CLAUDE_CODE_SLOW_OPERATION_THRESHOLD_MS = '0'
+    process.env.OPENCLAUDE_SLOW_OPERATION_THRESHOLD_MS = '0'
     let clock = 0
     Object.defineProperty(performance, 'now', { value: () => clock += 10 })
     mock.module('../bootstrap/state.js', () => ({ addSlowOperation: text => slow.push(text) }))
@@ -79,8 +79,8 @@ test.each([false, true])('deep search keeps real hydration diagnostics private (
       import { writeFileSync } from 'node:fs'
       import { join } from 'node:path'
       import { mock, spyOn } from 'bun:test'
-      process.env.CLAUDE_CODE_SLOW_OPERATION_THRESHOLD_MS = '0'
-      delete process.env.CLAUDE_CODE_DISABLE_PRECOMPACT_SKIP
+      process.env.OPENCLAUDE_SLOW_OPERATION_THRESHOLD_MS = '0'
+      delete process.env.OPENCLAUDE_DISABLE_PRECOMPACT_SKIP
       let clock = 0
       Object.defineProperty(performance, 'now', { value: () => clock += 10 })
       const debug = await import('./debug.ts')

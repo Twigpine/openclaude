@@ -17,8 +17,8 @@ const restoreEnv = snapshotEnv([
   'NODE_ENV',
   'SENTRY_DSN',
   'DISABLE_TELEMETRY',
-  'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC',
-  'CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS',
+  'OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC',
+  'OPENCLAUDE_SESSIONEND_HOOKS_TIMEOUT_MS',
 ], { clear: true })
 const originalExit = process.exit
 const exitError = new Error('mocked process exit')
@@ -62,7 +62,7 @@ try {
   if (mode === 'dsn-unset') delete process.env.SENTRY_DSN
   if (mode === 'telemetry-disabled') process.env.DISABLE_TELEMETRY = '1'
   if (mode === 'nonessential-disabled') {
-    process.env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = '1'
+    process.env.OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC = '1'
   }
   if (mode === 'default-budget') {
     const hooks = await import('../../utils/hooks.js')

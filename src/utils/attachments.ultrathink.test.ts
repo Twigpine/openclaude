@@ -16,8 +16,8 @@ let restoreEnv: () => void
 beforeEach(async () => {
   await acquireSharedMutationLock('utils/attachments.ultrathink.test.ts')
   restoreEnv = snapshotEnv([
-    'CLAUDE_CODE_DISABLE_ATTACHMENTS',
-    'CLAUDE_CODE_SIMPLE',
+    'OPENCLAUDE_DISABLE_ATTACHMENTS',
+    'OPENCLAUDE_SIMPLE',
   ], { clear: true })
   mock.module('./thinking.js', () => ({
     ...realThinking,
@@ -48,10 +48,10 @@ test('ultrathink helper honors global attachment opt-outs', () => {
     { type: 'ultrathink_effort', level: 'high' },
   ])
 
-  process.env.CLAUDE_CODE_DISABLE_ATTACHMENTS = '1'
+  process.env.OPENCLAUDE_DISABLE_ATTACHMENTS = '1'
   expect(getUltrathinkEffortAttachment('ultrathink solve this', false)).toEqual([])
 
-  delete process.env.CLAUDE_CODE_DISABLE_ATTACHMENTS
-  process.env.CLAUDE_CODE_SIMPLE = '1'
+  delete process.env.OPENCLAUDE_DISABLE_ATTACHMENTS
+  process.env.OPENCLAUDE_SIMPLE = '1'
   expect(getUltrathinkEffortAttachment('ultrathink solve this', false)).toEqual([])
 })

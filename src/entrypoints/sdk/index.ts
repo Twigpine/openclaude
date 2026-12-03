@@ -8,6 +8,8 @@
  * It must NOT import React, Ink, or any CLI/TUI code.
  */
 
+// Mirror legacy CLAUDE_* env names before SDK modules snapshot process.env.
+import '../../utils/envRebrandBootstrap.js'
 import type { CallToolResult, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js'
 import { QueryEngine } from '../../QueryEngine.js'
 import { getTools } from '../../tools.js'
