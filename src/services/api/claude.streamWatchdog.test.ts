@@ -41,11 +41,11 @@ let fixturesRoot: string | undefined
 const envKeys = [
   'ANTHROPIC_API_KEY',
   'ANTHROPIC_AUTH_TOKEN',
-  'CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK',
-  'CLAUDE_CODE_TEST_FIXTURES_ROOT',
-  'CLAUDE_DISABLE_STREAM_WATCHDOG',
-  'CLAUDE_ENABLE_STREAM_WATCHDOG',
-  'CLAUDE_STREAM_IDLE_TIMEOUT_MS',
+  'OPENCLAUDE_DISABLE_NONSTREAMING_FALLBACK',
+  'OPENCLAUDE_TEST_FIXTURES_ROOT',
+  'OPENCLAUDE_DISABLE_STREAM_WATCHDOG',
+  'OPENCLAUDE_ENABLE_STREAM_WATCHDOG',
+  'OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS',
   'OPENCLAUDE_MAX_RETRIES',
   'OPENCLAUDE_INTERRUPT_TRACE',
   'OPENCLAUDE_INTERRUPT_TRACE_FILE',
@@ -316,8 +316,8 @@ beforeEach(async () => {
   }
   fixturesRoot = mkdtempSync(join(tmpdir(), 'claude-watchdog-vcr-'))
   process.env.ANTHROPIC_API_KEY = 'sk-test-watchdog'
-  process.env.CLAUDE_CODE_TEST_FIXTURES_ROOT = fixturesRoot
-  process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS = '25'
+  process.env.OPENCLAUDE_TEST_FIXTURES_ROOT = fixturesRoot
+  process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS = '25'
   process.env.OPENCLAUDE_MAX_RETRIES = '0'
   process.env.VCR_RECORD = '1'
   jest.useFakeTimers()
@@ -491,7 +491,7 @@ describe('Claude stream watchdog', () => {
   })
 
   test('does not attempt fallback when the parent signal aborts first', async () => {
-    process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS = '250'
+    process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS = '250'
     process.env.OPENCLAUDE_INTERRUPT_TRACE = '1'
     const wedged = makeWedgedStream()
     const controller = new AbortController()

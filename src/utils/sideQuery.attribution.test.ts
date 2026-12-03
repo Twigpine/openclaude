@@ -34,18 +34,18 @@ if (needsChild) {
     'ANTHROPIC_BASE_URL',
     'ANTHROPIC_MODEL',
     'ANTHROPIC_UNIX_SOCKET',
-    'CLAUDE_CODE_ATTRIBUTION_HEADER',
-    'CLAUDE_CODE_ENTRYPOINT',
-    'CLAUDE_CODE_OAUTH_TOKEN',
-    'CLAUDE_CODE_REMOTE',
-    'CLAUDE_CODE_USE_BEDROCK',
-    'CLAUDE_CODE_USE_FOUNDRY',
-    'CLAUDE_CODE_USE_GEMINI',
-    'CLAUDE_CODE_USE_GITHUB',
-    'CLAUDE_CODE_USE_MISTRAL',
-    'CLAUDE_CODE_USE_OPENAI',
-    'CLAUDE_CODE_USE_VERTEX',
-    'CLAUDE_FEATURE_FLAGS_FILE',
+    'OPENCLAUDE_ATTRIBUTION_HEADER',
+    'OPENCLAUDE_ENTRYPOINT',
+    'OPENCLAUDE_OAUTH_TOKEN',
+    'OPENCLAUDE_REMOTE',
+    'OPENCLAUDE_USE_BEDROCK',
+    'OPENCLAUDE_USE_FOUNDRY',
+    'OPENCLAUDE_USE_GEMINI',
+    'OPENCLAUDE_USE_GITHUB',
+    'OPENCLAUDE_USE_MISTRAL',
+    'OPENCLAUDE_USE_OPENAI',
+    'OPENCLAUDE_USE_VERTEX',
+    'OPENCLAUDE_FEATURE_FLAGS_FILE',
     'OPENAI_API_BASE',
     'OPENAI_API_KEY',
     'OPENAI_BASE_URL',
@@ -160,7 +160,7 @@ if (needsChild) {
     for (const key of envKeys) delete process.env[key]
     process.env.ANTHROPIC_API_KEY = 'sk-test-side-query'
     process.env.OPENCLAUDE_CONFIG_DIR = configRoot
-    process.env.CLAUDE_FEATURE_FLAGS_FILE = join(
+    process.env.OPENCLAUDE_FEATURE_FLAGS_FILE = join(
       configRoot,
       'feature-flags.json',
     )
@@ -223,10 +223,10 @@ if (needsChild) {
 
   describe('sideQuery Anthropic attribution', () => {
     for (const [label, envKey, envValue, ambientAuth] of [
-      ['remote', 'CLAUDE_CODE_REMOTE', '1', 'api-key'],
+      ['remote', 'OPENCLAUDE_REMOTE', '1', 'api-key'],
       [
         'Claude Desktop',
-        'CLAUDE_CODE_ENTRYPOINT',
+        'OPENCLAUDE_ENTRYPOINT',
         'claude-desktop',
         'api-key-helper',
       ],
@@ -239,8 +239,8 @@ if (needsChild) {
     ] as const) {
       test(`uses OAuth headers and attribution in managed ${label} sessions`, async () => {
         process.env[envKey] = envValue
-        process.env.CLAUDE_CODE_OAUTH_TOKEN = 'oauth-test-token'
-        process.env.CLAUDE_CODE_ATTRIBUTION_HEADER = '0'
+        process.env.OPENCLAUDE_OAUTH_TOKEN = 'oauth-test-token'
+        process.env.OPENCLAUDE_ATTRIBUTION_HEADER = '0'
         if (ambientAuth === 'api-key-helper') setIgnoredApiKeyHelper()
         if (ambientAuth === 'auth-token') {
           process.env.ANTHROPIC_AUTH_TOKEN = 'ignored-test-auth-token'
@@ -275,7 +275,7 @@ if (needsChild) {
         }),
       )
       process.env.ANTHROPIC_UNIX_SOCKET = '/tmp/openclaude-auth-test.sock'
-      process.env.CLAUDE_CODE_ATTRIBUTION_HEADER = '0'
+      process.env.OPENCLAUDE_ATTRIBUTION_HEADER = '0'
       getClaudeAIOAuthTokens.cache?.clear?.()
 
       const request = await captureSideQueryRequest()
@@ -305,7 +305,7 @@ if (needsChild) {
     })
 
     test('honors the disabled setting for an official API key', async () => {
-      process.env.CLAUDE_CODE_ATTRIBUTION_HEADER = '0'
+      process.env.OPENCLAUDE_ATTRIBUTION_HEADER = '0'
 
       const texts = blockTexts(await captureSideQuerySystem())
 
@@ -317,8 +317,8 @@ if (needsChild) {
 
     test('keeps the block for official OAuth when globally disabled', async () => {
       delete process.env.ANTHROPIC_API_KEY
-      process.env.CLAUDE_CODE_OAUTH_TOKEN = 'oauth-test-token'
-      process.env.CLAUDE_CODE_ATTRIBUTION_HEADER = '0'
+      process.env.OPENCLAUDE_OAUTH_TOKEN = 'oauth-test-token'
+      process.env.OPENCLAUDE_ATTRIBUTION_HEADER = '0'
       getClaudeAIOAuthTokens.cache?.clear?.()
 
       const texts = blockTexts(await captureSideQuerySystem())

@@ -23,26 +23,26 @@ const originalCwd = process.cwd()
 const originalFetch = globalThis.fetch
 
 const RESTORED_KEYS = [
-  'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED',
-  'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID',
-  'CLAUDE_CODE_PROVIDER_PROFILE_OPENAI_AUTH_MANAGED',
-  'CLAUDE_CODE_PROVIDER_PROFILE_ORCAROUTER_KEY_SHA256',
-  'CLAUDE_CODE_PROVIDER_PROFILE_RUNCRATE_KEY_SHA256',
-  'CLAUDE_CODE_PROVIDER_ROUTE_ID',
+  'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED',
+  'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID',
+  'OPENCLAUDE_PROVIDER_PROFILE_OPENAI_AUTH_MANAGED',
+  'OPENCLAUDE_PROVIDER_PROFILE_ORCAROUTER_KEY_SHA256',
+  'OPENCLAUDE_PROVIDER_PROFILE_RUNCRATE_KEY_SHA256',
+  'OPENCLAUDE_PROVIDER_ROUTE_ID',
   'CLAUDE_CONFIG_DIR',
   'OPENCLAUDE_CONFIG_DIR',
-  'CLAUDE_CODE_USE_OPENAI',
-  'CLAUDE_CODE_USE_GEMINI',
-  'CLAUDE_CODE_USE_GEMINI_VERTEX',
+  'OPENCLAUDE_USE_OPENAI',
+  'OPENCLAUDE_USE_GEMINI',
+  'OPENCLAUDE_USE_GEMINI_VERTEX',
   'GEMINI_VERTEX_PROJECT',
   'GEMINI_VERTEX_MODEL',
   'GEMINI_VERTEX_AUTH_MODE',
   'GOOGLE_APPLICATION_CREDENTIALS',
-  'CLAUDE_CODE_USE_MISTRAL',
-  'CLAUDE_CODE_USE_GITHUB',
-  'CLAUDE_CODE_USE_BEDROCK',
-  'CLAUDE_CODE_USE_VERTEX',
-  'CLAUDE_CODE_USE_FOUNDRY',
+  'OPENCLAUDE_USE_MISTRAL',
+  'OPENCLAUDE_USE_GITHUB',
+  'OPENCLAUDE_USE_BEDROCK',
+  'OPENCLAUDE_USE_VERTEX',
+  'OPENCLAUDE_USE_FOUNDRY',
   'OPENAI_BASE_URL',
   'OPENAI_API_BASE',
   'OPENAI_MODEL',
@@ -104,7 +104,7 @@ const RESTORED_KEYS = [
   'CLINE_API_KEY',
   'HICAP_API_KEY',
   'CLOUDFLARE_API_TOKEN',
-  'CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS',
+  'OPENCLAUDE_OPENAI_CONTEXT_WINDOWS',
 ] as const
 
 type MockConfigState = {
@@ -408,9 +408,9 @@ describe('applyProviderProfileToProcessEnv', () => {
 
     applyProviderProfileToProcessEnv(buildOllamaProfile())
 
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBe('1')
     expect(process.env.OPENAI_BASE_URL).toBe('https://models.example.com/v1')
-    expect(process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('ollama')
+    expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('ollama')
   }, 20_000)
 
   test('marks a profile-managed OPENAI_AUTH_* trio for retarget provenance', async () => {
@@ -427,7 +427,7 @@ describe('applyProviderProfileToProcessEnv', () => {
       }),
     )
 
-    expect(process.env.CLAUDE_CODE_PROVIDER_PROFILE_OPENAI_AUTH_MANAGED).toBe('1')
+    expect(process.env.OPENCLAUDE_PROVIDER_PROFILE_OPENAI_AUTH_MANAGED).toBe('1')
     expect(process.env.OPENAI_AUTH_HEADER).toBe('X-Proxy-Key')
     expect(process.env.OPENAI_AUTH_SCHEME).toBe('raw')
     expect(process.env.OPENAI_AUTH_HEADER_VALUE).toBe('saved-secret')
@@ -435,7 +435,7 @@ describe('applyProviderProfileToProcessEnv', () => {
     applyProviderProfileToProcessEnv(
       buildProfile({ provider: 'openai', apiKey: 'saved-key' }),
     )
-    expect(process.env.CLAUDE_CODE_PROVIDER_PROFILE_OPENAI_AUTH_MANAGED).toBeUndefined()
+    expect(process.env.OPENCLAUDE_PROVIDER_PROFILE_OPENAI_AUTH_MANAGED).toBeUndefined()
     expect(process.env.OPENAI_AUTH_HEADER).toBeUndefined()
     expect(process.env.OPENAI_AUTH_SCHEME).toBeUndefined()
     expect(process.env.OPENAI_AUTH_HEADER_VALUE).toBeUndefined()
@@ -483,7 +483,7 @@ describe('applyProviderProfileToProcessEnv', () => {
 
     expect(process.env.API_ROUTE_API_KEY).toBe('saved-api-route-key')
     expect(process.env.API_ROUTE_MODEL).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('api-route')
+    expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('api-route')
     expect(process.env.OPENAI_BASE_URL).toBe('https://global.api-route.com/v1')
     expect(process.env.OPENAI_API_KEY).toBe('saved-api-route-key')
     expect(process.env.OPENAI_MODEL).toBe('saved-api-route-model')
@@ -514,7 +514,7 @@ describe('applyProviderProfileToProcessEnv', () => {
 
     expect(process.env.API_ROUTE_API_KEY).toBe('saved-api-route-key')
     expect(process.env.API_ROUTE_MODEL).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('api-route')
+    expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('api-route')
     expect(process.env.OPENAI_API_KEY).toBe('saved-api-route-key')
     expect(process.env.OPENAI_MODEL).toBe('saved-api-route-model')
     expect(
@@ -560,7 +560,7 @@ describe('applyProviderProfileToProcessEnv', () => {
     expect(process.env.OPENAI_BASE_URL).toBe('https://global.api-route.com/v1')
     expect(process.env.OPENAI_API_KEY).toBe('ambient-api-route-key')
     expect(process.env.API_ROUTE_API_KEY).toBe('ambient-api-route-key')
-    expect(process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('api-route')
+    expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('api-route')
   }, 20_000)
 
   test('retargeted API Route profile withholds its dedicated credential and skips discovery', async () => {
@@ -581,14 +581,14 @@ describe('applyProviderProfileToProcessEnv', () => {
 
     expect(process.env.OPENAI_API_KEY).toBeUndefined()
     expect(process.env.API_ROUTE_API_KEY).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('api-route')
+    expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('api-route')
     expect(fetchMock).not.toHaveBeenCalled()
 
     const persisted = JSON.parse(
       readFileSync(join(testConfigDir!, '.openclaude-profile.json'), 'utf8'),
     )
     expect(persisted.env).toEqual({
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'api-route',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'api-route',
       OPENAI_BASE_URL: 'https://proxy.example/v1',
       OPENAI_MODEL: 'claude-sonnet-4-6',
     })
@@ -603,7 +603,7 @@ describe('applyProviderProfileToProcessEnv', () => {
         OPENAI_API_KEY: 'ambient-api-route-key',
       },
     })
-    expect(startupEnv.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('api-route')
+    expect(startupEnv.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('api-route')
     expect(startupEnv.OPENAI_API_KEY).toBeUndefined()
     expect(startupEnv.API_ROUTE_API_KEY).toBeUndefined()
   }, 20_000)
@@ -658,7 +658,7 @@ describe('applyProviderProfileToProcessEnv', () => {
       }),
     )
 
-    expect(process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('commandcode')
+    expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('commandcode')
     expect(process.env.CMD_API_KEY).toBe('legacy-cmd-key')
     expect(
       resolveRouteCredentialValue({
@@ -719,56 +719,56 @@ describe('applyProviderProfileToProcessEnv', () => {
   test('openai profile clears competing gemini/github flags', async () => {
     const { applyProviderProfileToProcessEnv } =
       await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_GEMINI = '1'
-    process.env.CLAUDE_CODE_USE_GITHUB = '1'
+    process.env.OPENCLAUDE_USE_GEMINI = '1'
+    process.env.OPENCLAUDE_USE_GITHUB = '1'
 
     applyProviderProfileToProcessEnv(buildProfile())
     const { getAPIProvider: getFreshAPIProvider } =
       await importFreshProvidersModule()
 
-    expect(process.env.CLAUDE_CODE_USE_GEMINI).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_USE_GITHUB).toBeUndefined()
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
-    expect(process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID).toBe(
+    expect(process.env.OPENCLAUDE_USE_GEMINI).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_GITHUB).toBeUndefined()
+    expect(String(process.env.OPENCLAUDE_USE_OPENAI)).toBe('1')
+    expect(process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID).toBe(
       'provider_test',
     )
     expect(getFreshAPIProvider()).toBe('openai')
   }, 20_000)
 
-  test('mistral profile sets CLAUDE_CODE_USE_MISTRAL and clears openai flags', async () => {
+  test('mistral profile sets OPENCLAUDE_USE_MISTRAL and clears openai flags', async () => {
     const { applyProviderProfileToProcessEnv } =
       await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
 
     applyProviderProfileToProcessEnv(buildMistralProfile())
     const { getAPIProvider: getFreshAPIProvider } =
       await importFreshProvidersModule()
 
-    expect(process.env.CLAUDE_CODE_USE_MISTRAL).toBe('1')
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_MISTRAL).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
     expect(process.env.MISTRAL_MODEL).toBe('devstral-latest')
     expect(getFreshAPIProvider()).toBe('mistral')
   })
 
-  test('gemini profile sets CLAUDE_CODE_USE_GEMINI and clears openai flags', async () => {
+  test('gemini profile sets OPENCLAUDE_USE_GEMINI and clears openai flags', async () => {
     const { applyProviderProfileToProcessEnv } =
       await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
 
     applyProviderProfileToProcessEnv(buildGeminiProfile())
     const { getAPIProvider: getFreshAPIProvider } =
       await importFreshProvidersModule()
 
-    expect(process.env.CLAUDE_CODE_USE_GEMINI).toBe('1')
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_GEMINI).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
     expect(process.env.GEMINI_MODEL).toBe('gemini-3-flash-preview')
     expect(getFreshAPIProvider()).toBe('gemini')
   })
 
-  test('bedrock profile sets CLAUDE_CODE_USE_BEDROCK and preserves anthropic model routing', async () => {
+  test('bedrock profile sets OPENCLAUDE_USE_BEDROCK and preserves anthropic model routing', async () => {
     const { applyProviderProfileToProcessEnv } =
       await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
 
     applyProviderProfileToProcessEnv(
       buildProfile({
@@ -780,8 +780,8 @@ describe('applyProviderProfileToProcessEnv', () => {
     const { getAPIProvider: getFreshAPIProvider } =
       await importFreshProvidersModule()
 
-    expect(process.env.CLAUDE_CODE_USE_BEDROCK).toBe('1')
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_BEDROCK).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
     expect(process.env.ANTHROPIC_MODEL).toBe('claude-sonnet-4-6')
     expect(process.env.ANTHROPIC_BEDROCK_BASE_URL).toBe(
       'https://bedrock-proxy.example',
@@ -789,10 +789,10 @@ describe('applyProviderProfileToProcessEnv', () => {
     expect(getFreshAPIProvider()).toBe('bedrock')
   })
 
-  test('github profile sets CLAUDE_CODE_USE_GITHUB instead of generic openai mode', async () => {
+  test('github profile sets OPENCLAUDE_USE_GITHUB instead of generic openai mode', async () => {
     const { applyProviderProfileToProcessEnv } =
       await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
 
     applyProviderProfileToProcessEnv(
       buildProfile({
@@ -804,8 +804,8 @@ describe('applyProviderProfileToProcessEnv', () => {
     const { getAPIProvider: getFreshAPIProvider } =
       await importFreshProvidersModule()
 
-    expect(process.env.CLAUDE_CODE_USE_GITHUB).toBe('1')
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_GITHUB).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
     expect(process.env.OPENAI_BASE_URL).toBe(
       'https://models.github.ai/inference',
     )
@@ -816,7 +816,7 @@ describe('applyProviderProfileToProcessEnv', () => {
   test('github-enterprise profile uses GitHub compatibility env', async () => {
     const { applyProviderProfileToProcessEnv } =
       await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
 
     applyProviderProfileToProcessEnv(
       buildProfile({
@@ -832,8 +832,8 @@ describe('applyProviderProfileToProcessEnv', () => {
       `../services/api/providerConfig.ts?ts=${Date.now()}-${Math.random()}`
     )
 
-    expect(process.env.CLAUDE_CODE_USE_GITHUB).toBe('1')
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_GITHUB).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
     expect(process.env.OPENAI_BASE_URL).toBe(
       'https://github.mycompany.com/api/copilot',
     )
@@ -862,7 +862,7 @@ describe('applyProviderProfileToProcessEnv', () => {
       }),
     )
 
-    expect(process.env.CLAUDE_CODE_USE_GITHUB).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_GITHUB).toBe('1')
     expect(process.env.OPENAI_BASE_URL).toBe('https://api.githubcopilot.com')
     expect(process.env.GITHUB_ENTERPRISE_URL).toBeUndefined()
   })
@@ -961,7 +961,7 @@ describe('applyProviderProfileToProcessEnv', () => {
       }),
     )
 
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBe('1')
     expect(process.env.OPENAI_BASE_URL).toBe(
       'https://integrate.api.nvidia.com/v1',
     )
@@ -992,8 +992,8 @@ describe('applyProviderProfileToProcessEnv', () => {
   test('anthropic profile clears competing gemini/github flags', async () => {
     const { applyProviderProfileToProcessEnv } =
       await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_GEMINI = '1'
-    process.env.CLAUDE_CODE_USE_GITHUB = '1'
+    process.env.OPENCLAUDE_USE_GEMINI = '1'
+    process.env.OPENCLAUDE_USE_GITHUB = '1'
 
     applyProviderProfileToProcessEnv(
       buildProfile({
@@ -1005,9 +1005,9 @@ describe('applyProviderProfileToProcessEnv', () => {
     const { getAPIProvider: getFreshAPIProvider } =
       await importFreshProvidersModule()
 
-    expect(process.env.CLAUDE_CODE_USE_GEMINI).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_USE_GITHUB).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_GEMINI).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_GITHUB).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
     expect(getFreshAPIProvider()).toBe('firstParty')
   })
 
@@ -1024,7 +1024,7 @@ describe('applyProviderProfileToProcessEnv', () => {
     )
 
     expect(process.env.OPENAI_MODEL).toBe('glm-4.7')
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
+    expect(String(process.env.OPENCLAUDE_USE_OPENAI)).toBe('1')
     expect(process.env.OPENAI_BASE_URL).toBe('https://api.openai.com/v1')
   })
 
@@ -1041,7 +1041,7 @@ describe('applyProviderProfileToProcessEnv', () => {
     )
 
     expect(process.env.OPENAI_MODEL).toBe('glm-4.7')
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
+    expect(String(process.env.OPENCLAUDE_USE_OPENAI)).toBe('1')
     expect(process.env.OPENAI_BASE_URL).toBe('https://api.openai.com/v1')
   })
 
@@ -1060,7 +1060,7 @@ describe('applyProviderProfileToProcessEnv', () => {
 
     expect(process.env.OPENAI_MODEL).toBe('gpt-5.4')
     expect(process.env.OPENAI_API_FORMAT).toBe('responses')
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
+    expect(String(process.env.OPENCLAUDE_USE_OPENAI)).toBe('1')
   })
 
   test('openai responses_compat profile sets OPENAI_API_FORMAT', async () => {
@@ -1078,7 +1078,7 @@ describe('applyProviderProfileToProcessEnv', () => {
 
     expect(process.env.OPENAI_MODEL).toBe('gpt-5.4')
     expect(process.env.OPENAI_API_FORMAT).toBe('responses_compat')
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
+    expect(String(process.env.OPENCLAUDE_USE_OPENAI)).toBe('1')
   })
 
   test('custom OpenAI-compatible responses profile sets OPENAI_API_FORMAT', async () => {
@@ -1097,7 +1097,7 @@ describe('applyProviderProfileToProcessEnv', () => {
     expect(process.env.OPENAI_MODEL).toBe('custom-responses-model')
     expect(process.env.OPENAI_BASE_URL).toBe('https://custom.example/v1')
     expect(process.env.OPENAI_API_FORMAT).toBe('responses')
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
+    expect(String(process.env.OPENCLAUDE_USE_OPENAI)).toBe('1')
   })
 
   test('openai profile sets custom auth header name and value', async () => {
@@ -1118,7 +1118,7 @@ describe('applyProviderProfileToProcessEnv', () => {
     expect(process.env.OPENAI_AUTH_HEADER).toBe('api-key')
     expect(process.env.OPENAI_AUTH_SCHEME).toBe('raw')
     expect(process.env.OPENAI_AUTH_HEADER_VALUE).toBe('hicap-header-value')
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
+    expect(String(process.env.OPENCLAUDE_USE_OPENAI)).toBe('1')
   })
 
   test('minimax profile ignores advanced OpenAI-compatible auth settings', async () => {
@@ -1146,7 +1146,7 @@ describe('applyProviderProfileToProcessEnv', () => {
     expect(process.env.ANTHROPIC_MODEL).toBe('MiniMax-M2.7')
     expect(process.env.ANTHROPIC_API_KEY).toBe('minimax-live-key')
     expect(process.env.MINIMAX_API_KEY).toBe('minimax-live-key')
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
     expect(process.env.OPENAI_API_FORMAT).toBeUndefined()
     expect(process.env.OPENAI_AZURE_STYLE).toBeUndefined()
     expect(process.env.OPENAI_AUTH_HEADER).toBeUndefined()
@@ -1158,14 +1158,14 @@ describe('applyProviderProfileToProcessEnv', () => {
   test('venice profile applies OpenAI-compatible env with VENICE_API_KEY mirror', async () => {
     const { applyProviderProfileToProcessEnv } =
       await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_GEMINI = '1'
+    process.env.OPENCLAUDE_USE_GEMINI = '1'
 
     applyProviderProfileToProcessEnv(buildVeniceProfile())
     const { getAPIProvider: getFreshAPIProvider } =
       await importFreshProvidersModule()
 
-    expect(process.env.CLAUDE_CODE_USE_GEMINI).toBeUndefined()
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_GEMINI).toBeUndefined()
+    expect(String(process.env.OPENCLAUDE_USE_OPENAI)).toBe('1')
     expect(process.env.OPENAI_BASE_URL).toBe('https://api.venice.ai/api/v1')
     expect(process.env.OPENAI_MODEL).toBe('venice-uncensored')
     expect(process.env.OPENAI_API_KEY).toBe('venice-test-key')
@@ -1176,14 +1176,14 @@ describe('applyProviderProfileToProcessEnv', () => {
   test('xiaomi mimo profile applies OpenAI-compatible env with MIMO_API_KEY mirror', async () => {
     const { applyProviderProfileToProcessEnv } =
       await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_GEMINI = '1'
+    process.env.OPENCLAUDE_USE_GEMINI = '1'
 
     applyProviderProfileToProcessEnv(buildXiaomiMimoProfile())
     const { getAPIProvider: getFreshAPIProvider } =
       await importFreshProvidersModule()
 
-    expect(process.env.CLAUDE_CODE_USE_GEMINI).toBeUndefined()
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_GEMINI).toBeUndefined()
+    expect(String(process.env.OPENCLAUDE_USE_OPENAI)).toBe('1')
     expect(process.env.OPENAI_BASE_URL).toBe('https://api.xiaomimimo.com/v1')
     expect(process.env.OPENAI_MODEL).toBe('mimo-v2.5-pro')
     expect(process.env.OPENAI_API_KEY).toBe('mimo-test-key')
@@ -1194,14 +1194,14 @@ describe('applyProviderProfileToProcessEnv', () => {
   test('atlas cloud profile applies OpenAI-compatible env with ATLAS_CLOUD_API_KEY mirror', async () => {
     const { applyProviderProfileToProcessEnv } =
       await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_GEMINI = '1'
+    process.env.OPENCLAUDE_USE_GEMINI = '1'
 
     applyProviderProfileToProcessEnv(buildAtlasCloudProfile())
     const { getAPIProvider: getFreshAPIProvider } =
       await importFreshProvidersModule()
 
-    expect(process.env.CLAUDE_CODE_USE_GEMINI).toBeUndefined()
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_GEMINI).toBeUndefined()
+    expect(String(process.env.OPENCLAUDE_USE_OPENAI)).toBe('1')
     expect(process.env.OPENAI_BASE_URL).toBe('https://api.atlascloud.ai/v1')
     expect(process.env.OPENAI_MODEL).toBe('deepseek-ai/deepseek-v4-pro')
     expect(process.env.OPENAI_API_KEY).toBe('atlas-test-key')
@@ -1212,14 +1212,14 @@ describe('applyProviderProfileToProcessEnv', () => {
   test('gmi cloud profile applies OpenAI-compatible env with GMI_API_KEY mirror', async () => {
     const { applyProviderProfileToProcessEnv } =
       await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_GEMINI = '1'
+    process.env.OPENCLAUDE_USE_GEMINI = '1'
 
     applyProviderProfileToProcessEnv(buildGmiCloudProfile())
     const { getAPIProvider: getFreshAPIProvider } =
       await importFreshProvidersModule()
 
-    expect(process.env.CLAUDE_CODE_USE_GEMINI).toBeUndefined()
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_GEMINI).toBeUndefined()
+    expect(String(process.env.OPENCLAUDE_USE_OPENAI)).toBe('1')
     expect(process.env.OPENAI_BASE_URL).toBe('https://api.gmi-serving.com/v1')
     expect(process.env.OPENAI_MODEL).toBe('deepseek-ai/DeepSeek-V4-Pro')
     expect(process.env.OPENAI_API_KEY).toBe('gmi-test-key')
@@ -1291,19 +1291,19 @@ describe('applyProviderProfileToProcessEnv', () => {
   test('apismart profile applies OpenAI-compatible env with APISMART_API_KEY mirror', async () => {
     const { applyProviderProfileToProcessEnv } =
       await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_GEMINI = '1'
+    process.env.OPENCLAUDE_USE_GEMINI = '1'
 
     applyProviderProfileToProcessEnv(buildApismartProfile())
     const { getAPIProvider: getFreshAPIProvider } =
       await importFreshProvidersModule()
 
-    expect(process.env.CLAUDE_CODE_USE_GEMINI).toBeUndefined()
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_GEMINI).toBeUndefined()
+    expect(String(process.env.OPENCLAUDE_USE_OPENAI)).toBe('1')
     expect(process.env.OPENAI_BASE_URL).toBe('https://gw.apismart.ai/v1')
     expect(process.env.OPENAI_MODEL).toBe('DEEPSEEK_V4_FLASH')
     expect(process.env.OPENAI_API_KEY).toBe('apismart-test-key')
     expect(process.env.APISMART_API_KEY).toBe('apismart-test-key')
-    expect(process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('apismart')
+    expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('apismart')
     expect(getFreshAPIProvider()).toBe('openai')
   })
 
@@ -1340,7 +1340,7 @@ describe('applyProviderProfileToProcessEnv', () => {
     expect(process.env.OPENAI_BASE_URL).toBe('https://proxy.example/v1')
     expect(process.env.OPENAI_API_KEY).toBeUndefined()
     expect(process.env.APISMART_API_KEY).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('apismart')
+    expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('apismart')
   })
 
   test('keyless ApiSmart profile resolves APISMART_API_KEY without persisting it', async () => {
@@ -1357,7 +1357,7 @@ describe('applyProviderProfileToProcessEnv', () => {
 
     expect(process.env.OPENAI_API_KEY).toBe('ambient-apismart-key')
     expect(process.env.APISMART_API_KEY).toBe('ambient-apismart-key')
-    expect(process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('apismart')
+    expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('apismart')
   }, 20_000)
 
   test('keyless ApiSmart profile without a base URL resolves the ambient key as canonical', async () => {
@@ -1375,7 +1375,7 @@ describe('applyProviderProfileToProcessEnv', () => {
     expect(process.env.OPENAI_BASE_URL).toBe('https://gw.apismart.ai/v1')
     expect(process.env.OPENAI_API_KEY).toBe('ambient-apismart-key')
     expect(process.env.APISMART_API_KEY).toBe('ambient-apismart-key')
-    expect(process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('apismart')
+    expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('apismart')
   }, 20_000)
 
   test('keyless canonical ApiSmart profile never promotes a generic OpenAI key', async () => {
@@ -1392,7 +1392,7 @@ describe('applyProviderProfileToProcessEnv', () => {
 
     expect(process.env.OPENAI_API_KEY).toBeUndefined()
     expect(process.env.APISMART_API_KEY).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('apismart')
+    expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('apismart')
   }, 20_000)
 
   test('keyless custom ApiSmart profile preserves route identity without forwarding the ambient key', async () => {
@@ -1411,7 +1411,7 @@ describe('applyProviderProfileToProcessEnv', () => {
     expect(process.env.OPENAI_BASE_URL).toBe('https://proxy.example.com/v1')
     expect(process.env.OPENAI_API_KEY).toBeUndefined()
     expect(process.env.APISMART_API_KEY).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('apismart')
+    expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('apismart')
   }, 20_000)
 
   test('non-canonical ApiSmart host path withholds the dedicated credential', async () => {
@@ -1425,25 +1425,25 @@ describe('applyProviderProfileToProcessEnv', () => {
     expect(process.env.OPENAI_BASE_URL).toBe('https://gw.apismart.ai/staging/v1')
     expect(process.env.OPENAI_API_KEY).toBeUndefined()
     expect(process.env.APISMART_API_KEY).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('apismart')
+    expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('apismart')
   })
 
   test('concentrate profile applies OpenAI-compatible env with CONCENTRATE_API_KEY mirror', async () => {
     const { applyProviderProfileToProcessEnv } =
       await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_GEMINI = '1'
+    process.env.OPENCLAUDE_USE_GEMINI = '1'
 
     applyProviderProfileToProcessEnv(buildConcentrateProfile())
     const { getAPIProvider: getFreshAPIProvider } =
       await importFreshProvidersModule()
 
-    expect(process.env.CLAUDE_CODE_USE_GEMINI).toBeUndefined()
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_GEMINI).toBeUndefined()
+    expect(String(process.env.OPENCLAUDE_USE_OPENAI)).toBe('1')
     expect(process.env.OPENAI_BASE_URL).toBe('https://api.concentrate.ai/v1')
     expect(process.env.OPENAI_MODEL).toBe('deepseek-v4-flash-0731')
     expect(process.env.OPENAI_API_KEY).toBe('concentrate-test-key')
     expect(process.env.CONCENTRATE_API_KEY).toBe('concentrate-test-key')
-    expect(process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('concentrate')
+    expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('concentrate')
     expect(getFreshAPIProvider()).toBe('openai')
   })
 
@@ -1503,7 +1503,7 @@ describe('applyProviderProfileToProcessEnv', () => {
     expect(process.env.OPENAI_BASE_URL).toBe('https://proxy.example/v1')
     expect(process.env.OPENAI_API_KEY).toBeUndefined()
     expect(process.env.CONCENTRATE_API_KEY).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('concentrate')
+    expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('concentrate')
   })
 
   test('retargeted Concentrate profiles retain generic proxy capabilities', async () => {
@@ -1559,7 +1559,7 @@ describe('applyProviderProfileToProcessEnv', () => {
 
     expect(process.env.OPENAI_API_KEY).toBe('ambient-concentrate-key')
     expect(process.env.CONCENTRATE_API_KEY).toBe('ambient-concentrate-key')
-    expect(process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('concentrate')
+    expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('concentrate')
   }, 20_000)
 
   test('keyless canonical Concentrate profile never promotes a generic OpenAI key', async () => {
@@ -1576,7 +1576,7 @@ describe('applyProviderProfileToProcessEnv', () => {
 
     expect(process.env.OPENAI_API_KEY).toBeUndefined()
     expect(process.env.CONCENTRATE_API_KEY).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('concentrate')
+    expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('concentrate')
   }, 20_000)
 
   test('non-canonical Concentrate host path withholds the dedicated credential', async () => {
@@ -1594,7 +1594,7 @@ describe('applyProviderProfileToProcessEnv', () => {
     )
     expect(process.env.OPENAI_API_KEY).toBeUndefined()
     expect(process.env.CONCENTRATE_API_KEY).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('concentrate')
+    expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('concentrate')
   })
 
   test.each(['SUA_CHAVE', 'sua_chave', 'null', 'undefined', ' NULL '])(
@@ -1921,14 +1921,14 @@ describe('applyProviderProfileToProcessEnv', () => {
     // picks the cloudflare preset back up on the next reload.
     const { applyProviderProfileToProcessEnv } =
       await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_GEMINI = '1'
+    process.env.OPENCLAUDE_USE_GEMINI = '1'
 
     applyProviderProfileToProcessEnv(buildCloudflareProfile())
     const { getAPIProvider: getFreshAPIProvider } =
       await importFreshProvidersModule()
 
-    expect(process.env.CLAUDE_CODE_USE_GEMINI).toBeUndefined()
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_GEMINI).toBeUndefined()
+    expect(String(process.env.OPENCLAUDE_USE_OPENAI)).toBe('1')
     expect(process.env.OPENAI_BASE_URL).toBe(
       'https://api.cloudflare.com/client/v4/accounts/abc123/ai/v1',
     )
@@ -2059,14 +2059,14 @@ describe('applyProviderProfileToProcessEnv', () => {
   test('xiaomi mimo token plan profile applies OpenAI-compatible env with MIMO_API_KEY mirror', async () => {
     const { applyProviderProfileToProcessEnv } =
       await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_GEMINI = '1'
+    process.env.OPENCLAUDE_USE_GEMINI = '1'
 
     applyProviderProfileToProcessEnv(buildXiaomiMimoTokenProfile())
     const { getAPIProvider: getFreshAPIProvider } =
       await importFreshProvidersModule()
 
-    expect(process.env.CLAUDE_CODE_USE_GEMINI).toBeUndefined()
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_GEMINI).toBeUndefined()
+    expect(String(process.env.OPENCLAUDE_USE_OPENAI)).toBe('1')
     expect(process.env.OPENAI_BASE_URL).toBe(
       'https://token-plan-sgp.xiaomimimo.com/v1',
     )
@@ -2079,7 +2079,7 @@ describe('applyProviderProfileToProcessEnv', () => {
   test('xiaomi mimo token plan CN profile applies OpenAI-compatible env with MIMO_API_KEY mirror', async () => {
     const { applyProviderProfileToProcessEnv } =
       await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_GEMINI = '1'
+    process.env.OPENCLAUDE_USE_GEMINI = '1'
 
     applyProviderProfileToProcessEnv(buildXiaomiMimoTokenProfile({
       baseUrl: 'https://token-plan-cn.xiaomimimo.com/v1',
@@ -2087,8 +2087,8 @@ describe('applyProviderProfileToProcessEnv', () => {
     const { getAPIProvider: getFreshAPIProvider } =
       await importFreshProvidersModule()
 
-    expect(process.env.CLAUDE_CODE_USE_GEMINI).toBeUndefined()
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_GEMINI).toBeUndefined()
+    expect(String(process.env.OPENCLAUDE_USE_OPENAI)).toBe('1')
     expect(process.env.OPENAI_BASE_URL).toBe(
       'https://token-plan-cn.xiaomimimo.com/v1',
     )
@@ -2101,14 +2101,14 @@ describe('applyProviderProfileToProcessEnv', () => {
   test('fireworks profile applies OpenAI-compatible env with FIREWORKS_API_KEY mirror', async () => {
     const { applyProviderProfileToProcessEnv } =
       await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_GEMINI = '1'
+    process.env.OPENCLAUDE_USE_GEMINI = '1'
 
     applyProviderProfileToProcessEnv(buildFireworksProfile())
     const { getAPIProvider: getFreshAPIProvider } =
       await importFreshProvidersModule()
 
-    expect(process.env.CLAUDE_CODE_USE_GEMINI).toBeUndefined()
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_GEMINI).toBeUndefined()
+    expect(String(process.env.OPENCLAUDE_USE_OPENAI)).toBe('1')
     expect(process.env.OPENAI_BASE_URL).toBe(
       'https://api.fireworks.ai/inference/v1',
     )
@@ -2140,7 +2140,7 @@ describe('applyProviderProfileToProcessEnv', () => {
     expect(process.env.OPENAI_MODEL).toBe('gpt-4o')
     expect(process.env.OPENAI_API_KEY).toBe('aimlapi-test-key')
     expect(process.env.AIMLAPI_API_KEY).toBe('aimlapi-test-key')
-    expect(process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('aimlapi')
+    expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('aimlapi')
     expect(getFreshAPIProvider()).toBe('openai')
   }, 20_000)
 
@@ -2164,7 +2164,7 @@ describe('applyProviderProfileToProcessEnv', () => {
     // host, so the canonical AIMLAPI credential must not be forwarded to it.
     expect(process.env.OPENAI_API_KEY).toBeUndefined()
     expect(process.env.AIMLAPI_API_KEY).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('aimlapi')
+    expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('aimlapi')
   }, 20_000)
 
   test('keyless AIMLAPI profile resolves AIMLAPI_API_KEY without persisting it', async () => {
@@ -2184,7 +2184,7 @@ describe('applyProviderProfileToProcessEnv', () => {
 
     expect(process.env.OPENAI_API_KEY).toBe('ambient-aimlapi-key')
     expect(process.env.AIMLAPI_API_KEY).toBe('ambient-aimlapi-key')
-    expect(process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('aimlapi')
+    expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('aimlapi')
   }, 20_000)
 
   test('keyless AIMLAPI profile without a base URL resolves the ambient key as canonical', async () => {
@@ -2206,7 +2206,7 @@ describe('applyProviderProfileToProcessEnv', () => {
 
     expect(process.env.AIMLAPI_API_KEY).toBe('ambient-aimlapi-key')
     expect(process.env.OPENAI_API_KEY).toBe('ambient-aimlapi-key')
-    expect(process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('aimlapi')
+    expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('aimlapi')
   }, 20_000)
 
   test('openai profile on AI/ML API route mirrors AIMLAPI_API_KEY', async () => {
@@ -2234,14 +2234,14 @@ describe('applyProviderProfileToProcessEnv', () => {
   test('ClinePass preset profile applies OpenAI-compatible env with CLINE_API_KEY mirror', async () => {
     const { applyProviderProfileToProcessEnv } =
       await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_GEMINI = '1'
+    process.env.OPENCLAUDE_USE_GEMINI = '1'
 
     applyProviderProfileToProcessEnv(buildClinePassProfile())
     const { getAPIProvider: getFreshAPIProvider } =
       await importFreshProvidersModule()
 
-    expect(process.env.CLAUDE_CODE_USE_GEMINI).toBeUndefined()
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_GEMINI).toBeUndefined()
+    expect(String(process.env.OPENCLAUDE_USE_OPENAI)).toBe('1')
     expect(process.env.OPENAI_BASE_URL).toBe('https://api.cline.bot/api/v1')
     expect(process.env.OPENAI_MODEL).toBe('cline-pass/deepseek-v4-flash')
     expect(process.env.OPENAI_API_KEY).toBe('cline-test-key')
@@ -2334,7 +2334,7 @@ describe('applyProviderProfileToProcessEnv', () => {
       }),
     )
 
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBe('1')
     expect(process.env.ANTHROPIC_CUSTOM_HEADERS).toBe(
       'X-Team: devtools\nX-Trace: enabled',
     )
@@ -2355,7 +2355,7 @@ describe('applyProviderProfileToProcessEnv', () => {
       }),
     )
 
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBe('1')
     expect(process.env.ANTHROPIC_CUSTOM_HEADERS).toBeUndefined()
   })
 
@@ -2403,7 +2403,7 @@ describe('applyProviderProfileToProcessEnv', () => {
     )
 
     expect(process.env.GEMINI_MODEL).toBe('gemini-3-flash-preview')
-    expect(process.env.CLAUDE_CODE_USE_GEMINI).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_GEMINI).toBe('1')
   })
 
   test('mistral profile with semicolon-separated multi-model string sets only first model in MISTRAL_MODEL', async () => {
@@ -2417,7 +2417,7 @@ describe('applyProviderProfileToProcessEnv', () => {
     )
 
     expect(process.env.MISTRAL_MODEL).toBe('devstral-latest')
-    expect(process.env.CLAUDE_CODE_USE_MISTRAL).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_MISTRAL).toBe('1')
   })
 
   test('xai profile sets XAI_API_KEY and getAPIProvider returns xai', async () => {
@@ -2512,7 +2512,7 @@ describe('applyProviderProfileToProcessEnv', () => {
 
     expect(process.env.OPENAI_BASE_URL).toBe('http://localhost:4000/v1')
     expect(process.env.OPENAI_MODEL).toBe('local-large')
-    expect(process.env.CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS).toBe(
+    expect(process.env.OPENCLAUDE_OPENAI_CONTEXT_WINDOWS).toBe(
       JSON.stringify({
         'local-large': 200_000,
         'local-small': 200_000,
@@ -2557,7 +2557,7 @@ describe('applyProviderProfileToProcessEnv', () => {
       }),
     )
 
-    expect(process.env.CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS).toBeUndefined()
+    expect(process.env.OPENCLAUDE_OPENAI_CONTEXT_WINDOWS).toBeUndefined()
     expect(
       resolveModelRuntimeLimits({
         model: 'gpt-4o',
@@ -2580,7 +2580,7 @@ describe('applyProviderProfileToProcessEnv', () => {
     )
 
     expect(process.env.ANTHROPIC_MODEL).toBe('claude-sonnet-4-6')
-    expect(process.env.CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS).toBeUndefined()
+    expect(process.env.OPENCLAUDE_OPENAI_CONTEXT_WINDOWS).toBeUndefined()
   })
 
   test('retargeted LLMTR profile withholds its dedicated credential', async () => {
@@ -2752,10 +2752,10 @@ describe('clearActiveProviderProfile', () => {
     const { clearActiveProviderProfile } =
       await importFreshProviderProfileModules()
 
-    process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-    process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = 'saved_deepseek'
+    process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+    process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = 'saved_deepseek'
     // Managed provider env that a third-party profile would have applied.
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'https://api.deepseek.com'
     process.env.OPENAI_API_KEY = 'sk-test'
 
@@ -2768,14 +2768,14 @@ describe('clearActiveProviderProfile', () => {
     clearActiveProviderProfile()
 
     expect(
-      process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED,
+      process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED,
     ).toBeUndefined()
     expect(
-      process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID,
+      process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID,
     ).toBeUndefined()
     // The managed provider env itself must be gone too, otherwise the switch
     // back to Anthropic would not take effect for the current session.
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
     expect(process.env.OPENAI_BASE_URL).toBeUndefined()
     expect(process.env.OPENAI_API_KEY).toBeUndefined()
   })
@@ -2923,7 +2923,7 @@ describe('applyActiveProviderProfileFromConfig', () => {
   test('does not override explicit startup provider selection', async () => {
     const { applyActiveProviderProfileFromConfig } =
       await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'http://localhost:11434/v1'
     process.env.OPENAI_MODEL = 'qwen2.5:3b'
 
@@ -2944,23 +2944,23 @@ describe('applyActiveProviderProfileFromConfig', () => {
   })
 
   beforeEach(() => {
-    delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-    delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID
-    delete process.env.CLAUDE_CODE_USE_OPENAI
-    delete process.env.CLAUDE_CODE_USE_GEMINI
-    delete process.env.CLAUDE_CODE_USE_MISTRAL
-    delete process.env.CLAUDE_CODE_USE_GITHUB
-    delete process.env.CLAUDE_CODE_USE_BEDROCK
-    delete process.env.CLAUDE_CODE_USE_VERTEX
-    delete process.env.CLAUDE_CODE_USE_FOUNDRY
+    delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+    delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID
+    delete process.env.OPENCLAUDE_USE_OPENAI
+    delete process.env.OPENCLAUDE_USE_GEMINI
+    delete process.env.OPENCLAUDE_USE_MISTRAL
+    delete process.env.OPENCLAUDE_USE_GITHUB
+    delete process.env.OPENCLAUDE_USE_BEDROCK
+    delete process.env.OPENCLAUDE_USE_VERTEX
+    delete process.env.OPENCLAUDE_USE_FOUNDRY
     delete process.env.OPENAI_BASE_URL
     delete process.env.OPENAI_API_BASE
     delete process.env.OPENAI_MODEL
     delete process.env.OPENAI_API_FORMAT
   })
 
-  test('applies active profile when a bare CLAUDE_CODE_USE_OPENAI flag is stale (no BASE_URL/MODEL)', async () => {
-    // Regression: a leftover `CLAUDE_CODE_USE_OPENAI=1` in the shell with no
+  test('applies active profile when a bare OPENCLAUDE_USE_OPENAI flag is stale (no BASE_URL/MODEL)', async () => {
+    // Regression: a leftover `OPENCLAUDE_USE_OPENAI=1` in the shell with no
     // paired OPENAI_BASE_URL / OPENAI_MODEL is not a real explicit selection
     // — it's a stale export. The previous guard treated it as intent and
     // skipped the saved profile, causing the startup banner to show hardcoded
@@ -2968,7 +2968,7 @@ describe('applyActiveProviderProfileFromConfig', () => {
     // profile.
     const { applyActiveProviderProfileFromConfig } =
       await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     delete process.env.OPENAI_BASE_URL
     delete process.env.OPENAI_API_BASE
     delete process.env.OPENAI_MODEL
@@ -3074,7 +3074,7 @@ describe('applyActiveProviderProfileFromConfig', () => {
       persisted: createProfileFile('openai', {
         OPENAI_BASE_URL: profile.baseUrl,
         OPENAI_MODEL: profile.model,
-        CLAUDE_CODE_PROVIDER_ROUTE_ID: 'minimax',
+        OPENCLAUDE_PROVIDER_ROUTE_ID: 'minimax',
         OPENAI_API_KEY: 'correct-key',
         MINIMAX_API_KEY: 'correct-key',
       }),
@@ -3085,8 +3085,8 @@ describe('applyActiveProviderProfileFromConfig', () => {
     ])
     try {
       Object.assign(process.env, launch)
-      process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-      process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID = profile.id
+      process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+      process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = profile.id
       process.env.OPENAI_API_KEY = 'drift-openai'
       process.env.MINIMAX_API_KEY = 'wrong-minimax'
 
@@ -3097,7 +3097,7 @@ describe('applyActiveProviderProfileFromConfig', () => {
 
       expect(process.env.OPENAI_API_KEY).toBe('correct-key')
       expect(process.env.MINIMAX_API_KEY).toBe('correct-key')
-      expect(process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('minimax')
+      expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('minimax')
       expect(
         resolveRouteCredentialValue({
           routeId: 'minimax',
@@ -3136,7 +3136,7 @@ describe('applyActiveProviderProfileFromConfig', () => {
     // profile. This preserves the original "explicit startup wins" semantic.
     const { applyActiveProviderProfileFromConfig } =
       await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'http://192.168.1.1:8080/v1'
     delete process.env.OPENAI_MODEL
 
@@ -3158,7 +3158,7 @@ describe('applyActiveProviderProfileFromConfig', () => {
   test('still respects complete shell selection with USE flag + MODEL', async () => {
     const { applyActiveProviderProfileFromConfig } =
       await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_MODEL = 'gpt-4o-mini'
     delete process.env.OPENAI_BASE_URL
 
@@ -3180,7 +3180,7 @@ describe('applyActiveProviderProfileFromConfig', () => {
   test('respects env-only GitHub Enterprise startup selection', async () => {
     const { applyActiveProviderProfileFromConfig } =
       await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_GITHUB = '1'
+    process.env.OPENCLAUDE_USE_GITHUB = '1'
     process.env.GITHUB_ENTERPRISE_URL = 'https://github.mycompany.com/api/copilot'
     process.env.GITHUB_COPILOT_KEY = 'enterprise-direct-key'
     delete process.env.OPENAI_MODEL
@@ -3197,24 +3197,24 @@ describe('applyActiveProviderProfileFromConfig', () => {
     })
 
     expect(applied).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_USE_GITHUB).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_GITHUB).toBe('1')
     expect(process.env.GITHUB_ENTERPRISE_URL).toBe(
       'https://github.mycompany.com/api/copilot',
     )
     expect(process.env.GITHUB_COPILOT_KEY).toBe('enterprise-direct-key')
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
     expect(process.env.OPENAI_BASE_URL).toBeUndefined()
     expect(process.env.OPENAI_MODEL).toBeUndefined()
   })
 
   test('does not override explicit Gemini Vertex startup selection with saved profile', async () => {
-    // Maintainer repro: CLAUDE_CODE_USE_GEMINI_VERTEX=1 with concrete
+    // Maintainer repro: OPENCLAUDE_USE_GEMINI_VERTEX=1 with concrete
     // project/model vars must win over a saved OpenAI profile, like every
     // other provider. Before the fix the saved profile was applied and the
     // Vertex vars were cleared.
     const { applyActiveProviderProfileFromConfig } =
       await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_GEMINI_VERTEX = '1'
+    process.env.OPENCLAUDE_USE_GEMINI_VERTEX = '1'
     process.env.GEMINI_VERTEX_PROJECT = 'explicit-project'
     process.env.GEMINI_VERTEX_MODEL = 'gemini-3.5-flash'
     try {
@@ -3231,25 +3231,25 @@ describe('applyActiveProviderProfileFromConfig', () => {
       })
 
       expect(applied).toBeUndefined()
-      expect(process.env.CLAUDE_CODE_USE_GEMINI_VERTEX).toBe('1')
+      expect(process.env.OPENCLAUDE_USE_GEMINI_VERTEX).toBe('1')
       expect(process.env.GEMINI_VERTEX_PROJECT).toBe('explicit-project')
       expect(process.env.GEMINI_VERTEX_MODEL).toBe('gemini-3.5-flash')
-      expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+      expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
       expect(process.env.OPENAI_MODEL).toBeUndefined()
     } finally {
-      delete process.env.CLAUDE_CODE_USE_GEMINI_VERTEX
+      delete process.env.OPENCLAUDE_USE_GEMINI_VERTEX
       delete process.env.GEMINI_VERTEX_PROJECT
       delete process.env.GEMINI_VERTEX_MODEL
     }
   })
 
   test('applies saved profile when the Gemini Vertex flag is bare (stale export)', async () => {
-    // A lone CLAUDE_CODE_USE_GEMINI_VERTEX=1 with no project/model/location
+    // A lone OPENCLAUDE_USE_GEMINI_VERTEX=1 with no project/model/location
     // is a stale shell export, not intent - same semantics as the other
     // providers' bare-flag handling.
     const { applyActiveProviderProfileFromConfig } =
       await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_GEMINI_VERTEX = '1'
+    process.env.OPENCLAUDE_USE_GEMINI_VERTEX = '1'
     try {
       const applied = applyActiveProviderProfileFromConfig({
         ...realConfig.getGlobalConfig(),
@@ -3266,7 +3266,7 @@ describe('applyActiveProviderProfileFromConfig', () => {
       expect(applied?.id).toBe('saved_moonshot')
       expect(process.env.OPENAI_MODEL!).toBe('kimi-k2.6')
     } finally {
-      delete process.env.CLAUDE_CODE_USE_GEMINI_VERTEX
+      delete process.env.OPENCLAUDE_USE_GEMINI_VERTEX
     }
   })
 
@@ -3294,15 +3294,15 @@ describe('applyActiveProviderProfileFromConfig', () => {
       'https://api.minimax.io/anthropic',
     )
     expect(process.env.ANTHROPIC_MODEL).toBe('MiniMax-M2.7')
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
     expect(process.env.OPENAI_BASE_URL).toBeUndefined()
   })
 
   test('does not override explicit startup selection when profile marker is stale', async () => {
     const { applyActiveProviderProfileFromConfig } =
       await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'http://localhost:11434/v1'
     process.env.OPENAI_MODEL = 'qwen2.5:3b'
 
@@ -3318,7 +3318,7 @@ describe('applyActiveProviderProfileFromConfig', () => {
     })
 
     expect(applied).toBeUndefined()
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
+    expect(String(process.env.OPENCLAUDE_USE_OPENAI)).toBe('1')
     expect(process.env.OPENAI_BASE_URL).toBe('http://localhost:11434/v1')
     expect(process.env.OPENAI_MODEL).toBe('qwen2.5:3b')
   })
@@ -3391,7 +3391,7 @@ describe('applyActiveProviderProfileFromConfig', () => {
 
     // Simulate an upgraded or partially restored process where the profile
     // marker and core OpenAI env survived, but this PR's new override did not.
-    delete process.env.CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS
+    delete process.env.OPENCLAUDE_OPENAI_CONTEXT_WINDOWS
 
     const applied = applyActiveProviderProfileFromConfig({
       providerProfiles: [activeProfile],
@@ -3401,7 +3401,7 @@ describe('applyActiveProviderProfileFromConfig', () => {
     expect(applied?.id).toBe('saved_openai')
     expect(process.env.OPENAI_MODEL).toBe('gpt-4o')
     expect(process.env.OPENAI_BASE_URL).toBe('http://localhost:4000/v1')
-    expect(String(process.env.CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS)).toBe(
+    expect(String(process.env.OPENCLAUDE_OPENAI_CONTEXT_WINDOWS)).toBe(
       JSON.stringify({ 'gpt-4o': 1_000_000 }),
     )
   })
@@ -3417,7 +3417,7 @@ describe('applyActiveProviderProfileFromConfig', () => {
       }),
     )
 
-    process.env.CLAUDE_CODE_USE_GITHUB = '1'
+    process.env.OPENCLAUDE_USE_GITHUB = '1'
     process.env.OPENAI_MODEL = 'github:copilot'
 
     const applied = applyActiveProviderProfileFromConfig({
@@ -3432,7 +3432,7 @@ describe('applyActiveProviderProfileFromConfig', () => {
     })
 
     expect(applied).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_USE_GITHUB).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_GITHUB).toBe('1')
     expect(process.env.OPENAI_MODEL).toBe('github:copilot')
   })
 
@@ -3520,14 +3520,14 @@ describe('applyActiveProviderProfileFromConfig', () => {
   test('applies active profile when no explicit provider is selected', async () => {
     const { applyActiveProviderProfileFromConfig } =
       await importFreshProviderProfileModules()
-    delete process.env.CLAUDE_CODE_USE_OPENAI
-    delete process.env.CLAUDE_CODE_USE_GEMINI
-    delete process.env.CLAUDE_CODE_USE_GITHUB
-    delete process.env.CLAUDE_CODE_USE_BEDROCK
-    delete process.env.CLAUDE_CODE_USE_VERTEX
-    delete process.env.CLAUDE_CODE_USE_FOUNDRY
-    delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-    delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID
+    delete process.env.OPENCLAUDE_USE_OPENAI
+    delete process.env.OPENCLAUDE_USE_GEMINI
+    delete process.env.OPENCLAUDE_USE_GITHUB
+    delete process.env.OPENCLAUDE_USE_BEDROCK
+    delete process.env.OPENCLAUDE_USE_VERTEX
+    delete process.env.OPENCLAUDE_USE_FOUNDRY
+    delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+    delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID
 
     process.env.OPENAI_BASE_URL = 'http://localhost:11434/v1'
     process.env.OPENAI_MODEL = 'qwen2.5:3b'
@@ -3544,7 +3544,7 @@ describe('applyActiveProviderProfileFromConfig', () => {
     })
 
     expect(applied?.id).toBe('saved_openai')
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
+    expect(String(process.env.OPENCLAUDE_USE_OPENAI)).toBe('1')
     expect(process.env.OPENAI_BASE_URL).toBe('https://api.openai.com/v1')
     expect(process.env.OPENAI_MODEL).toBe('gpt-4o')
   })
@@ -3622,7 +3622,7 @@ describe('applyActiveProviderProfileFromConfig', () => {
             resolveModelRuntimeLimits({ model, processEnv: process.env }).contextWindow,
           ).toBe(200_000)
         }
-        expect(process.env.CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS).toBe(
+        expect(process.env.OPENCLAUDE_OPENAI_CONTEXT_WINDOWS).toBe(
           expectedContextWindows,
         )
         const saved = getProviderProfiles(config).find(
@@ -3637,7 +3637,7 @@ describe('applyActiveProviderProfileFromConfig', () => {
 
       // Alignment must repair the old configured-only map, even though the
       // effective model and all other profile-managed environment values match.
-      process.env.CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS = JSON.stringify({
+      process.env.OPENCLAUDE_OPENAI_CONTEXT_WINDOWS = JSON.stringify({
         'glm-5.2': 200_000,
         'gpt-5.2': 200_000,
       })
@@ -3645,7 +3645,7 @@ describe('applyActiveProviderProfileFromConfig', () => {
       expectProfileContextLimits()
 
       // Also repair a complete map written with the old raw query-bearing keys.
-      process.env.CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS = JSON.stringify({
+      process.env.OPENCLAUDE_OPENAI_CONTEXT_WINDOWS = JSON.stringify({
         'glm-5.2': 200_000,
         [configuredModel]: 200_000,
         [savedModel]: 200_000,
@@ -3720,9 +3720,9 @@ describe('applyActiveProviderProfileFromConfig', () => {
     // Simulate a cold start for the second scenario — leftover provider env
     // from the first application counts as explicit startup intent and would
     // short-circuit applyActiveProviderProfileFromConfig.
-    delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-    delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID
-    delete process.env.CLAUDE_CODE_USE_OPENAI
+    delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+    delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID
+    delete process.env.OPENCLAUDE_USE_OPENAI
     delete process.env.OPENAI_BASE_URL
     delete process.env.OPENAI_MODEL
     _setSavedModelOverrideForTesting('kimi-k2.6')
@@ -3731,9 +3731,9 @@ describe('applyActiveProviderProfileFromConfig', () => {
 
     // gpt-5-mini/-nano are API-only tiers the Codex backend does not serve;
     // a stale pick from a direct-OpenAI profile must fall back too, not 400.
-    delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-    delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID
-    delete process.env.CLAUDE_CODE_USE_OPENAI
+    delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+    delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID
+    delete process.env.OPENCLAUDE_USE_OPENAI
     delete process.env.OPENAI_BASE_URL
     delete process.env.OPENAI_MODEL
     _setSavedModelOverrideForTesting('gpt-5-mini')
@@ -3778,24 +3778,24 @@ describe('applyActiveProviderProfileFromConfig', () => {
       await import(`./providerProfile.js?ts=${Date.now()}-${Math.random()}`)
 
     // Cold start with a fully isolated env. applyActiveProviderProfileFromConfig
-    // and buildStartupEnvFromProfile treat ANY CLAUDE_CODE_USE_* flag (OpenAI,
+    // and buildStartupEnvFromProfile treat ANY OPENCLAUDE_USE_* flag (OpenAI,
     // GitHub, Gemini, Mistral, Bedrock, Vertex, Foundry) as an explicit provider
     // selection, so an inherited flag would route this case down a different
     // path and hide the sentinel regression. Snapshot every provider key, clear
     // them all, and restore in finally so the test neither leaks nor depends on
     // ambient env.
     const providerEnvKeys = [
-      'CLAUDE_CODE_USE_OPENAI',
-      'CLAUDE_CODE_USE_GITHUB',
-      'CLAUDE_CODE_USE_GEMINI',
-      'CLAUDE_CODE_USE_MISTRAL',
-      'CLAUDE_CODE_USE_BEDROCK',
-      'CLAUDE_CODE_USE_VERTEX',
-      'CLAUDE_CODE_USE_FOUNDRY',
+      'OPENCLAUDE_USE_OPENAI',
+      'OPENCLAUDE_USE_GITHUB',
+      'OPENCLAUDE_USE_GEMINI',
+      'OPENCLAUDE_USE_MISTRAL',
+      'OPENCLAUDE_USE_BEDROCK',
+      'OPENCLAUDE_USE_VERTEX',
+      'OPENCLAUDE_USE_FOUNDRY',
       'OPENAI_BASE_URL',
       'OPENAI_MODEL',
-      'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED',
-      'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID',
+      'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED',
+      'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID',
     ]
     const providerEnvSnapshot = new Map(
       providerEnvKeys.map(key => [key, process.env[key]] as const),
@@ -3819,9 +3819,9 @@ describe('applyActiveProviderProfileFromConfig', () => {
       // Built-in Anthropic resolves to no profile, but env is now marked handled
       // and carries no third-party provider selection.
       expect(applied).toBeUndefined()
-      expect(String(process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED)).toBe('1')
+      expect(String(process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED)).toBe('1')
       expect(process.env.OPENAI_BASE_URL).toBeUndefined()
-      expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+      expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
 
       // The deleted profile mirror (persisted: null) must NOT be treated as a
       // fresh install, so no OpenGateway default is synthesized.
@@ -3832,7 +3832,7 @@ describe('applyActiveProviderProfileFromConfig', () => {
       expect(startupEnv[DEFAULT_STARTUP_PROVIDER_ENV_VAR]).not.toBe(
         'gitlawb-opengateway',
       )
-      expect(startupEnv.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+      expect(startupEnv.OPENCLAUDE_USE_OPENAI).toBeUndefined()
       expect(startupEnv.OPENAI_BASE_URL).toBeUndefined()
     } finally {
       for (const [key, value] of providerEnvSnapshot) {
@@ -3911,7 +3911,7 @@ describe('persistActiveProviderProfileModel', () => {
     // The configured list is preserved verbatim regardless of the chosen
     // model being in or out of the list.
     expect(updated?.model).toBe('devstral-latest; mistral-small-latest')
-    expect(process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID).toBe(
+    expect(process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID).toBe(
       activeProfile.id,
     )
 
@@ -4232,8 +4232,8 @@ describe('setActiveProviderProfile', () => {
         expect(restarted[vendor.key]).toBe('vendor-url-key')
         expect(restarted.OPENAI_API_KEY).toBe('vendor-url-key')
         expect(restarted.OPENAI_BASE_URL).toBe(vendor.baseUrl)
-        expect(restarted.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe(vendor.route)
-        expect(restarted.CLAUDE_CODE_USE_OPENAI).toBe('1')
+        expect(restarted.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe(vendor.route)
+        expect(restarted.OPENCLAUDE_USE_OPENAI).toBe('1')
       } finally {
         rmSync(configDir, { recursive: true, force: true })
       }
@@ -4296,10 +4296,10 @@ describe('setActiveProviderProfile', () => {
       })
 
       expect(result?.id).toBe('openai_prof')
-      expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
+      expect(String(process.env.OPENCLAUDE_USE_OPENAI)).toBe('1')
       expect(process.env.OPENAI_MODEL).toBe('gpt-4o')
       expect(process.env.OPENAI_BASE_URL).toBe('https://api.openai.com/v1')
-      expect(process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID).toBe(
+      expect(process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID).toBe(
         'openai_prof',
       )
     } finally {
@@ -4436,7 +4436,7 @@ describe('setActiveProviderProfile', () => {
       expect(persisted.env).toEqual({
         OPENAI_BASE_URL: 'https://models.example.com/v1',
         OPENAI_MODEL: 'deepseek-v4-flash:cloud',
-        CLAUDE_CODE_PROVIDER_ROUTE_ID: 'ollama',
+        OPENCLAUDE_PROVIDER_ROUTE_ID: 'ollama',
       })
     } finally {
       process.chdir(originalCwd)
@@ -4484,7 +4484,7 @@ describe('setActiveProviderProfile', () => {
         OPENAI_BASE_URL: 'https://api.deepseek.com/v1',
         OPENAI_MODEL: 'deepseek-v4-flash?thinking=disabled',
         OPENAI_API_KEY: 'sk-deepseek-live',
-        CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS: JSON.stringify({
+        OPENCLAUDE_OPENAI_CONTEXT_WINDOWS: JSON.stringify({
           'deepseek-v4-flash': 200_000,
           'deepseek-v4-pro': 200_000,
           'deepseek-chat': 200_000,
@@ -4525,7 +4525,7 @@ describe('setActiveProviderProfile', () => {
 
       expect(result?.id).toBe('keyless_multi_model_prof')
       expect(persisted.env.OPENAI_MODEL).toBe('model-a?reasoning=high')
-      expect(persisted.env.CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS).toBe(
+      expect(persisted.env.OPENCLAUDE_OPENAI_CONTEXT_WINDOWS).toBe(
         JSON.stringify({
           'model-a': 64_000,
           'Model-B[1m]': 64_000,
@@ -4772,8 +4772,8 @@ describe('setActiveProviderProfile', () => {
         const env = await buildStartupEnvFromProfile({ persisted, processEnv: launch.shell })
         const restore = snapshotEnv([
           ...Object.keys(process.env), ...Object.keys(env),
-          'CLAUDECODE', 'CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS',
-          'CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST',
+          'CLAUDECODE', 'OPENCLAUDE_EXPERIMENTAL_AGENT_TEAMS',
+          'OPENCLAUDE_PROVIDER_MANAGED_BY_HOST',
         ])
         const hadOwnMacro = Object.hasOwn(globalThis, 'MACRO')
         const originalMacro = (globalThis as Record<string, unknown>).MACRO
@@ -5095,7 +5095,7 @@ describe('setActiveProviderProfile', () => {
       expect(result?.id).toBe('apismart_proxy')
       expect(persisted.profile).toBe('openai')
       expect(persisted.env).toEqual({
-        CLAUDE_CODE_PROVIDER_ROUTE_ID: 'apismart',
+        OPENCLAUDE_PROVIDER_ROUTE_ID: 'apismart',
         OPENAI_BASE_URL: 'https://proxy.example/v1',
         OPENAI_MODEL: 'DEEPSEEK_V4_FLASH',
       })
@@ -5111,7 +5111,7 @@ describe('setActiveProviderProfile', () => {
         },
       })
 
-      expect(startupEnv.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('apismart')
+      expect(startupEnv.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('apismart')
       expect(startupEnv.APISMART_API_KEY).toBeUndefined()
       expect(startupEnv.OPENAI_API_KEY).toBeUndefined()
     } finally {
@@ -5148,7 +5148,7 @@ describe('setActiveProviderProfile', () => {
       expect(result?.id).toBe('concentrate_proxy')
       expect(persisted.profile).toBe('openai')
       expect(persisted.env).toEqual({
-        CLAUDE_CODE_PROVIDER_ROUTE_ID: 'concentrate',
+        OPENCLAUDE_PROVIDER_ROUTE_ID: 'concentrate',
         OPENAI_BASE_URL: 'https://api.concentrate.ai/staging/v1',
         OPENAI_MODEL: 'deepseek-v4-flash-0731',
       })
@@ -5164,7 +5164,7 @@ describe('setActiveProviderProfile', () => {
         },
       })
 
-      expect(startupEnv.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('concentrate')
+      expect(startupEnv.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('concentrate')
       expect(startupEnv.CONCENTRATE_API_KEY).toBeUndefined()
       expect(startupEnv.OPENAI_API_KEY).toBeUndefined()
     } finally {
@@ -5197,7 +5197,7 @@ describe('setActiveProviderProfile', () => {
       )
 
       expect(persisted.env).toMatchObject({
-        CLAUDE_CODE_PROVIDER_ROUTE_ID: 'api-route',
+        OPENCLAUDE_PROVIDER_ROUTE_ID: 'api-route',
         OPENAI_BASE_URL: 'https://global.api-route.com/v1',
         OPENAI_API_KEY: 'api-route-test-key',
         API_ROUTE_API_KEY: 'api-route-test-key',
@@ -5211,7 +5211,7 @@ describe('setActiveProviderProfile', () => {
         processEnv: {},
       })
 
-      expect(startupEnv.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('api-route')
+      expect(startupEnv.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('api-route')
       expect(startupEnv.OPENAI_BASE_URL).toBe('https://global.api-route.com/v1')
       expect(startupEnv.OPENAI_API_KEY).toBe('api-route-test-key')
       expect(
@@ -5481,7 +5481,7 @@ describe('setActiveProviderProfile', () => {
       expect(persisted.profile).toBe('openai')
       expect(persisted.env).toEqual({
         AIMLAPI_API_KEY: 'aimlapi-test-key',
-        CLAUDE_CODE_PROVIDER_ROUTE_ID: 'aimlapi',
+        OPENCLAUDE_PROVIDER_ROUTE_ID: 'aimlapi',
         OPENAI_BASE_URL: 'https://api.aimlapi.com/v1',
         OPENAI_MODEL: 'gpt-4o',
         OPENAI_API_KEY: 'aimlapi-test-key',
@@ -5538,7 +5538,7 @@ describe('setActiveProviderProfile', () => {
       expect(persisted.profile).toBe('openai')
       expect(persisted.env).toMatchObject({
         AIMLAPI_API_KEY: 'aimlapi-test-key',
-        CLAUDE_CODE_PROVIDER_ROUTE_ID: 'aimlapi',
+        OPENCLAUDE_PROVIDER_ROUTE_ID: 'aimlapi',
         OPENAI_BASE_URL: 'https://proxy.example.com/v1',
         OPENAI_MODEL: 'gpt-4o',
         OPENAI_API_KEY: 'aimlapi-test-key',
@@ -5554,7 +5554,7 @@ describe('setActiveProviderProfile', () => {
 
       expect(startupEnv.OPENAI_API_KEY).toBe('aimlapi-test-key')
       expect(startupEnv.AIMLAPI_API_KEY).toBe('aimlapi-test-key')
-      expect(startupEnv.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('aimlapi')
+      expect(startupEnv.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('aimlapi')
     } finally {
       process.chdir(originalCwd)
       rmSync(tempDir, { recursive: true, force: true })
@@ -5593,7 +5593,7 @@ describe('setActiveProviderProfile', () => {
 
       expect(persisted.profile).toBe('openai')
       expect(persisted.env).toEqual({
-        CLAUDE_CODE_PROVIDER_ROUTE_ID: 'aimlapi',
+        OPENCLAUDE_PROVIDER_ROUTE_ID: 'aimlapi',
         OPENAI_BASE_URL: 'https://proxy.example.com/v1',
         OPENAI_MODEL: 'gpt-4o',
       })
@@ -5611,7 +5611,7 @@ describe('setActiveProviderProfile', () => {
       // Route identity is preserved, but the ambient canonical AIMLAPI key must
       // NOT be forwarded to a user-controlled proxy host.
       expect(startupEnv.AIMLAPI_API_KEY).toBeUndefined()
-      expect(startupEnv.CLAUDE_CODE_PROVIDER_ROUTE_ID).toBe('aimlapi')
+      expect(startupEnv.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('aimlapi')
     } finally {
       process.chdir(originalCwd)
       rmSync(tempDir, { recursive: true, force: true })
@@ -5768,9 +5768,9 @@ describe('setActiveProviderProfile', () => {
     expect(result?.id).toBe('anthro_prof')
     expect(process.env.ANTHROPIC_MODEL).toBe('claude-sonnet-4-6')
     expect(process.env.ANTHROPIC_BASE_URL).toBe('https://api.anthropic.com')
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
     expect(process.env.OPENAI_MODEL).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID).toBe(
+    expect(process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID).toBe(
       'anthro_prof',
     )
   })
@@ -5805,7 +5805,7 @@ describe('setActiveProviderProfile', () => {
       configDir: testConfigDir ?? undefined,
     })
     expect(process.env.OPENAI_MODEL).toBe('gpt-4o')
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
+    expect(String(process.env.OPENCLAUDE_USE_OPENAI)).toBe('1')
 
     // Now switch to the anthropic profile
     const result = setActiveProviderProfile('anthro_prof', {
@@ -5815,11 +5815,11 @@ describe('setActiveProviderProfile', () => {
     expect(result?.id).toBe('anthro_prof')
     expect(process.env.ANTHROPIC_MODEL).toBe('claude-sonnet-4-6')
     expect(process.env.ANTHROPIC_BASE_URL).toBe('https://api.anthropic.com')
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
     expect(process.env.OPENAI_MODEL).toBeUndefined()
     expect(process.env.OPENAI_BASE_URL).toBeUndefined()
     expect(process.env.OPENAI_API_KEY).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID).toBe(
+    expect(process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID).toBe(
       'anthro_prof',
     )
   })
@@ -5862,13 +5862,13 @@ describe('setActiveProviderProfile', () => {
     })
 
     expect(result?.id).toBe('openai_prof')
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
+    expect(String(process.env.OPENCLAUDE_USE_OPENAI)).toBe('1')
     expect(process.env.OPENAI_MODEL).toBe('gpt-4o')
     expect(process.env.OPENAI_BASE_URL).toBe('https://api.openai.com/v1')
     expect(process.env.ANTHROPIC_MODEL).toBeUndefined()
     expect(process.env.ANTHROPIC_BASE_URL).toBeUndefined()
     expect(process.env.ANTHROPIC_API_KEY).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID).toBe(
+    expect(process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID).toBe(
       'openai_prof',
     )
   })
@@ -5893,15 +5893,15 @@ describe('setActiveProviderProfile', () => {
 
 describe('deleteProviderProfile', () => {
   beforeEach(() => {
-    delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-    delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID
-    delete process.env.CLAUDE_CODE_USE_OPENAI
-    delete process.env.CLAUDE_CODE_USE_GEMINI
-    delete process.env.CLAUDE_CODE_USE_MISTRAL
-    delete process.env.CLAUDE_CODE_USE_GITHUB
-    delete process.env.CLAUDE_CODE_USE_BEDROCK
-    delete process.env.CLAUDE_CODE_USE_VERTEX
-    delete process.env.CLAUDE_CODE_USE_FOUNDRY
+    delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+    delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID
+    delete process.env.OPENCLAUDE_USE_OPENAI
+    delete process.env.OPENCLAUDE_USE_GEMINI
+    delete process.env.OPENCLAUDE_USE_MISTRAL
+    delete process.env.OPENCLAUDE_USE_GITHUB
+    delete process.env.OPENCLAUDE_USE_BEDROCK
+    delete process.env.OPENCLAUDE_USE_VERTEX
+    delete process.env.OPENCLAUDE_USE_FOUNDRY
     delete process.env.OPENAI_BASE_URL
     delete process.env.OPENAI_API_BASE
     delete process.env.OPENAI_MODEL
@@ -5933,14 +5933,14 @@ describe('deleteProviderProfile', () => {
     expect(result.removed).toBe(true)
     expect(result.activeProfileId).toBeUndefined()
 
-    expect(process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED).toBeUndefined()
+    expect(process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED).toBeUndefined()
 
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_USE_GEMINI).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_USE_GITHUB).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_USE_BEDROCK).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_USE_VERTEX).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_USE_FOUNDRY).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_GEMINI).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_GITHUB).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_BEDROCK).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_VERTEX).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_FOUNDRY).toBeUndefined()
 
     expect(process.env.OPENAI_BASE_URL).toBeUndefined()
     expect(process.env.OPENAI_API_BASE).toBeUndefined()
@@ -6049,7 +6049,7 @@ describe('deleteProviderProfile', () => {
 
   test('deleting final profile preserves explicit startup provider env', async () => {
     const { deleteProviderProfile } = await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'http://localhost:11434/v1'
     process.env.OPENAI_MODEL = 'qwen2.5:3b'
 
@@ -6064,8 +6064,8 @@ describe('deleteProviderProfile', () => {
     expect(result.removed).toBe(true)
     expect(result.activeProfileId).toBeUndefined()
 
-    expect(process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED).toBeUndefined()
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
+    expect(process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED).toBeUndefined()
+    expect(String(process.env.OPENCLAUDE_USE_OPENAI)).toBe('1')
     expect(process.env.OPENAI_BASE_URL).toBe('http://localhost:11434/v1')
     expect(process.env.OPENAI_MODEL).toBe('qwen2.5:3b')
   })
@@ -6111,7 +6111,7 @@ describe('getProfileModelOptions', () => {
   })
 
   test('route-scoped OpenAI cache ignores active profile cache entries', async () => {
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'http://localhost:7777/v1'
     process.env.OPENAI_MODEL = 'route-model'
 
@@ -6684,7 +6684,7 @@ for (const provider of ['runcrate', 'openai']) {
         OPENAI_BASE_URL: 'https://other-endpoint.example/v1',
         RUNCRATE_API_KEY: 'selected-runcrate-key',
         OPENAI_API_KEY: 'selected-runcrate-key',
-        CLAUDE_CODE_PROVIDER_PROFILE_RUNCRATE_KEY_SHA256:
+        OPENCLAUDE_PROVIDER_PROFILE_RUNCRATE_KEY_SHA256:
           runcrateCredentialFingerprint('selected-runcrate-key'),
       },
     })
@@ -6720,7 +6720,7 @@ test('a retargeted Runcrate launch never falls back to the persisted key', async
   const persisted = JSON.parse(JSON.stringify({
     profile: 'openai',
     env: {
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'runcrate',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'runcrate',
       OPENAI_BASE_URL: 'https://saved-runcrate.example/v1',
       OPENAI_MODEL: 'deepseek-ai/DeepSeek-V4.1-Flash',
       RUNCRATE_API_KEY: 'saved-runcrate-key',
@@ -6748,7 +6748,7 @@ test('a retargeted Runcrate launch drops the saved custom-auth trio', async () =
   const persisted = JSON.parse(JSON.stringify({
     profile: 'openai',
     env: {
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'runcrate',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'runcrate',
       OPENAI_BASE_URL: 'https://saved-runcrate.example/v1',
       OPENAI_MODEL: 'deepseek-ai/DeepSeek-V4.1-Flash',
       RUNCRATE_API_KEY: 'saved-runcrate-key',
@@ -6776,7 +6776,7 @@ test('a retargeted Runcrate launch drops the saved custom-auth trio', async () =
     persisted,
     processEnv: {
       OPENAI_BASE_URL: retargetBaseUrl,
-      CLAUDE_CODE_PROVIDER_PROFILE_OPENAI_AUTH_MANAGED: '1',
+      OPENCLAUDE_PROVIDER_PROFILE_OPENAI_AUTH_MANAGED: '1',
       OPENAI_AUTH_HEADER: 'X-Old-Proxy-Auth',
       OPENAI_AUTH_SCHEME: 'bearer',
       OPENAI_AUTH_HEADER_VALUE: 'old-profile-secret',
@@ -6823,7 +6823,7 @@ test('a canonical Runcrate restore marks its auth trio for child retargets', asy
   const persisted = JSON.parse(JSON.stringify({
     profile: 'openai',
     env: {
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'runcrate',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'runcrate',
       OPENAI_BASE_URL: 'https://api.runcrate.ai/v1',
       OPENAI_MODEL: 'deepseek-ai/DeepSeek-V4.1-Flash',
       RUNCRATE_API_KEY: 'saved-runcrate-key',
@@ -6841,7 +6841,7 @@ test('a canonical Runcrate restore marks its auth trio for child retargets', asy
   expect(canonical.OPENAI_AUTH_HEADER).toBe('X-Proxy-Auth')
   expect(canonical.OPENAI_AUTH_SCHEME).toBe('raw')
   expect(canonical.OPENAI_AUTH_HEADER_VALUE).toBe('saved-auth-secret')
-  expect(canonical.CLAUDE_CODE_PROVIDER_PROFILE_OPENAI_AUTH_MANAGED).toBe('1')
+  expect(canonical.OPENCLAUDE_PROVIDER_PROFILE_OPENAI_AUTH_MANAGED).toBe('1')
 
   // An intermediate canonical relaunch receives the trio through processEnv
   // but must keep its profile-managed provenance.
@@ -6854,7 +6854,7 @@ test('a canonical Runcrate restore marks its auth trio for child retargets', asy
   expect(relaunched.OPENAI_AUTH_HEADER).toBe('X-Proxy-Auth')
   expect(relaunched.OPENAI_AUTH_SCHEME).toBe('raw')
   expect(relaunched.OPENAI_AUTH_HEADER_VALUE).toBe('saved-auth-secret')
-  expect(relaunched.CLAUDE_CODE_PROVIDER_PROFILE_OPENAI_AUTH_MANAGED).toBe('1')
+  expect(relaunched.OPENCLAUDE_PROVIDER_PROFILE_OPENAI_AUTH_MANAGED).toBe('1')
 
   // The child inherits the marker with the canonical env, so its retarget can
   // drop the saved trio without guessing from the values.
@@ -6870,5 +6870,5 @@ test('a canonical Runcrate restore marks its auth trio for child retargets', asy
   expect(child.OPENAI_AUTH_HEADER).toBeUndefined()
   expect(child.OPENAI_AUTH_SCHEME).toBeUndefined()
   expect(child.OPENAI_AUTH_HEADER_VALUE).toBeUndefined()
-  expect(child.CLAUDE_CODE_PROVIDER_PROFILE_OPENAI_AUTH_MANAGED).toBeUndefined()
+  expect(child.OPENCLAUDE_PROVIDER_PROFILE_OPENAI_AUTH_MANAGED).toBeUndefined()
 })

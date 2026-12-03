@@ -39,7 +39,7 @@ import {
 import { MockQueryEngine } from './helpers/mock-engine.js'
 
 const interactiveResumeGuidance =
-  'Set CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1, then run openclaude --resume in an interactive terminal'
+  'Set OPENCLAUDE_EXPERIMENTAL_CODE_MODE=1, then run openclaude --resume in an interactive terminal'
 
 let originalSessionId: SessionId
 let originalSessionProjectDir: string | null

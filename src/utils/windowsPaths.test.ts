@@ -10,12 +10,12 @@ import { findGitBashPath, setShellIfWindows } from './windowsPaths.js'
 
 describe('Windows Git Bash discovery', () => {
   let tempDir: string
-  const originalOverride = process.env.CLAUDE_CODE_GIT_BASH_PATH
+  const originalOverride = process.env.OPENCLAUDE_GIT_BASH_PATH
   const originalShell = process.env.SHELL
 
   beforeEach(() => {
     tempDir = mkdtempSync(join(tmpdir(), 'git-bash-path-'))
-    delete process.env.CLAUDE_CODE_GIT_BASH_PATH
+    delete process.env.OPENCLAUDE_GIT_BASH_PATH
     findGitBashPath.cache.clear?.()
     spyOn(platform, 'getPlatform').mockReturnValue('windows')
     spyOn(console, 'error').mockImplementation(() => {})
@@ -27,8 +27,8 @@ describe('Windows Git Bash discovery', () => {
   afterEach(() => {
     mock.restore()
     findGitBashPath.cache.clear?.()
-    if (originalOverride === undefined) delete process.env.CLAUDE_CODE_GIT_BASH_PATH
-    else process.env.CLAUDE_CODE_GIT_BASH_PATH = originalOverride
+    if (originalOverride === undefined) delete process.env.OPENCLAUDE_GIT_BASH_PATH
+    else process.env.OPENCLAUDE_GIT_BASH_PATH = originalOverride
     if (originalShell === undefined) delete process.env.SHELL
     else process.env.SHELL = originalShell
     rmSync(tempDir, { recursive: true, force: true })
@@ -38,7 +38,7 @@ describe('Windows Git Bash discovery', () => {
     const bashPath = join(tempDir, 'Git Bash & tools', 'bash.exe')
     mkdirSync(join(tempDir, 'Git Bash & tools'))
     writeFileSync(bashPath, '')
-    process.env.CLAUDE_CODE_GIT_BASH_PATH = bashPath
+    process.env.OPENCLAUDE_GIT_BASH_PATH = bashPath
     const exec = spyOn(execSyncWrapper, 'execSync_DEPRECATED').mockImplementation(() => {
       throw new Error('command interpreter unavailable')
     })
@@ -53,13 +53,13 @@ describe('Windows Git Bash discovery', () => {
   test.each(['missing', 'directory'])('rejects a %s override without falling back', kind => {
     const bashPath = join(tempDir, 'bash.exe')
     if (kind === 'directory') mkdirSync(bashPath)
-    process.env.CLAUDE_CODE_GIT_BASH_PATH = bashPath
+    process.env.OPENCLAUDE_GIT_BASH_PATH = bashPath
     const exec = spyOn(execSyncWrapper, 'execSync_DEPRECATED').mockReturnValue('')
 
     expect(() => setShellIfWindows()).toThrow('exit requested')
     expect(process.exit).toHaveBeenCalledWith(1)
     expect(console.error).toHaveBeenCalledWith(
-      `Claude Code was unable to find CLAUDE_CODE_GIT_BASH_PATH path "${bashPath}"`,
+      `Claude Code was unable to find OPENCLAUDE_GIT_BASH_PATH path "${bashPath}"`,
     )
     expect(exec).not.toHaveBeenCalled()
   })

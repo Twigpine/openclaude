@@ -45,14 +45,14 @@ function createPlanner(
 describe('compatibility environment hydration', () => {
   test('hydrates provider aliases without replacing explicit OpenAI credentials', () => {
     const gemini: NodeJS.ProcessEnv = {
-      CLAUDE_CODE_USE_GEMINI: '1',
+      OPENCLAUDE_USE_GEMINI: '1',
       GEMINI_API_KEY: 'gemini-key',
     }
     hydrateOpenAIShimCompatibilityEnv(gemini, envDependencies())
     expect(gemini.OPENAI_API_KEY).toBe('gemini-key')
 
     const mistral: NodeJS.ProcessEnv = {
-      CLAUDE_CODE_USE_MISTRAL: '1',
+      OPENCLAUDE_USE_MISTRAL: '1',
       MISTRAL_API_KEY: 'mistral-key',
       OPENAI_API_KEY: 'explicit-key',
     }
@@ -62,7 +62,7 @@ describe('compatibility environment hydration', () => {
 
   test('uses GitHub credential precedence and Bankr route defaults', () => {
     const github: NodeJS.ProcessEnv = {
-      CLAUDE_CODE_USE_GITHUB: '1',
+      OPENCLAUDE_USE_GITHUB: '1',
       GITHUB_TOKEN: 'github-token',
       GH_TOKEN: 'gh-token',
     }

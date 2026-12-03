@@ -280,15 +280,15 @@ function cacheSafeParams(messages: Message[]) {
 // before this one in the smoke suite). Each test starts with a clean slate and
 // sets only the vars it explicitly needs.
 const PROVIDER_ENV_KEYS = [
-  'CLAUDE_CODE_USE_OPENAI',
-  'CLAUDE_CODE_USE_GEMINI',
-  'CLAUDE_CODE_USE_MISTRAL',
-  'CLAUDE_CODE_USE_BEDROCK',
-  'CLAUDE_CODE_USE_VERTEX',
-  'CLAUDE_CODE_USE_FOUNDRY',
-  'CLAUDE_CODE_USE_GITHUB',
-  'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED',
-  'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID',
+  'OPENCLAUDE_USE_OPENAI',
+  'OPENCLAUDE_USE_GEMINI',
+  'OPENCLAUDE_USE_MISTRAL',
+  'OPENCLAUDE_USE_BEDROCK',
+  'OPENCLAUDE_USE_VERTEX',
+  'OPENCLAUDE_USE_FOUNDRY',
+  'OPENCLAUDE_USE_GITHUB',
+  'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED',
+  'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID',
   'MINIMAX_API_KEY',
   'XAI_API_KEY',
   'VENICE_API_KEY',
@@ -307,7 +307,7 @@ const PROVIDER_ENV_KEYS = [
   'ANTHROPIC_BASE_URL',
   'ANTHROPIC_MODEL',
   'USER_TYPE',
-  'CLAUDE_CODE_ENTRYPOINT',
+  'OPENCLAUDE_ENTRYPOINT',
 ] as const
 
 function clearProviderEnv(): void {
@@ -329,7 +329,7 @@ function clearProviderEnv(): void {
  *
  * **Provider gate control via environment variables:**
  * - The `isAnthropicProvider()` gate is tested by setting provider env vars
- *   (e.g. CLAUDE_CODE_USE_OPENAI=1) instead of mocking betas.ts. This avoids
+ *   (e.g. OPENCLAUDE_USE_OPENAI=1) instead of mocking betas.ts. This avoids
  *   mock.module() leaks that cause CI failures in other test files.
  *
  * **Defensive stubs** (prevent transitive import/side-effect failures):
@@ -385,7 +385,7 @@ async function registerCommonCompactStubs(options: CompactMockOptions = {}) {
 
   // --- Provider gate control ---
   // The isAnthropicProvider() gate is exercised via environment variables
-  // (e.g. CLAUDE_CODE_USE_OPENAI=1) instead of mock.module() on betas.ts.
+  // (e.g. OPENCLAUDE_USE_OPENAI=1) instead of mock.module() on betas.ts.
   // This avoids mock.module() leaks that cause CI failures in other test
   // files (betas.test.ts, autoCompact.test.ts) that import the real module.
   // The beforeEach hook already calls clearProviderEnv(), so each test
@@ -661,7 +661,7 @@ async function registerCommonCompactStubs(options: CompactMockOptions = {}) {
  *
  * **Provider gate control via environment variables:**
  * - The `isAnthropicProvider()` gate is exercised by setting provider env vars
- *   (e.g. CLAUDE_CODE_USE_OPENAI=1) in the test body, rather than via mock
+ *   (e.g. OPENCLAUDE_USE_OPENAI=1) in the test body, rather than via mock
  *   options. The beforeEach hook calls clearProviderEnv() so each test starts
  *   with a clean provider state and the real betas.ts / providers.ts read
  *   live env vars.
@@ -1001,7 +1001,7 @@ describe('compactConversation provider gate', () => {
   test('skips forked-agent cache-sharing for non-Anthropic providers', async () => {
     // Simulate a non-Anthropic provider (e.g. OpenAI) via env vars.
     // The real isAnthropicProvider() reads from process.env and returns false.
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_API_KEY = 'test-openai-key'
     const { compactConversation, runForkedAgent } = await importCompact({})
 
@@ -1029,12 +1029,12 @@ describe('compactConversation provider gate', () => {
   })
 
   test('uses forked-agent cache-sharing for GitHub Native Anthropic mode', async () => {
-    // CLAUDE_CODE_USE_GITHUB=1 with a Claude model resolves to the "github"
+    // OPENCLAUDE_USE_GITHUB=1 with a Claude model resolves to the "github"
     // provider, so isAnthropicProvider() is false — but it routes through the
     // native Anthropic client where prompt caching works, and the beta gate
     // already treats it as Anthropic-capable. Compaction must do the same and
     // keep cache-sharing on, instead of taking the cold-cache path.
-    process.env.CLAUDE_CODE_USE_GITHUB = '1'
+    process.env.OPENCLAUDE_USE_GITHUB = '1'
     const { compactConversation, runForkedAgent } = await importCompact({})
 
     const messages = [userMessage('Hello'), assistantMessage('Hi there!')]

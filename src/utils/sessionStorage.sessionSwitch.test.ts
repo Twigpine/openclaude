@@ -406,13 +406,13 @@ test('re-appending metadata with persistence disabled writes nothing', async () 
 
   const before = await readFile(getTranscriptPathForSession(FIRST), 'utf8')
   const savedTestPersistence = process.env.TEST_ENABLE_SESSION_PERSISTENCE
-  const savedSkipHistory = process.env.CLAUDE_CODE_SKIP_PROMPT_HISTORY
+  const savedSkipHistory = process.env.OPENCLAUDE_SKIP_PROMPT_HISTORY
   const savedDisabled = isSessionPersistenceDisabled()
   try {
     // Same switches the existing nonpersisted-session test uses: the
     // test-env override must be off for the policy to apply at all.
     process.env.TEST_ENABLE_SESSION_PERSISTENCE = 'false'
-    process.env.CLAUDE_CODE_SKIP_PROMPT_HISTORY = '1'
+    process.env.OPENCLAUDE_SKIP_PROMPT_HISTORY = '1'
     setSessionPersistenceDisabled(true)
     // Drop the pointer, as LRU eviction or a switch would: the re-append
     // must not restore it for an existing transcript while persistence
@@ -423,8 +423,8 @@ test('re-appending metadata with persistence disabled writes nothing', async () 
   } finally {
     if (savedTestPersistence === undefined) delete process.env.TEST_ENABLE_SESSION_PERSISTENCE
     else process.env.TEST_ENABLE_SESSION_PERSISTENCE = savedTestPersistence
-    if (savedSkipHistory === undefined) delete process.env.CLAUDE_CODE_SKIP_PROMPT_HISTORY
-    else process.env.CLAUDE_CODE_SKIP_PROMPT_HISTORY = savedSkipHistory
+    if (savedSkipHistory === undefined) delete process.env.OPENCLAUDE_SKIP_PROMPT_HISTORY
+    else process.env.OPENCLAUDE_SKIP_PROMPT_HISTORY = savedSkipHistory
     setSessionPersistenceDisabled(savedDisabled)
   }
   expect(await readFile(getTranscriptPathForSession(FIRST), 'utf8')).toBe(before)
@@ -604,13 +604,13 @@ test.each(['explicit clear', 'session switch'])(
 )
 
 test('a nonpersisted session does not pass runtime worktree metadata to the next session', async () => {
-  const skipHistory = process.env.CLAUDE_CODE_SKIP_PROMPT_HISTORY
+  const skipHistory = process.env.OPENCLAUDE_SKIP_PROMPT_HISTORY
   const testPersistence = process.env.TEST_ENABLE_SESSION_PERSISTENCE
   try {
     // query(options.env) can disable persistence for one SDK session while
     // its EnterWorktree tool still caches worktree state.
     process.env.TEST_ENABLE_SESSION_PERSISTENCE = 'false'
-    process.env.CLAUDE_CODE_SKIP_PROMPT_HISTORY = '1'
+    process.env.OPENCLAUDE_SKIP_PROMPT_HISTORY = '1'
     switchSession(FIRST as never, null)
     await recordTranscript([message(randomUUID(), 'nonpersisted turn')])
     saveWorktreeState({
@@ -621,8 +621,8 @@ test('a nonpersisted session does not pass runtime worktree metadata to the next
     })
     expect(existsSync(getTranscriptPathForSession(FIRST))).toBe(false)
   } finally {
-    if (skipHistory === undefined) delete process.env.CLAUDE_CODE_SKIP_PROMPT_HISTORY
-    else process.env.CLAUDE_CODE_SKIP_PROMPT_HISTORY = skipHistory
+    if (skipHistory === undefined) delete process.env.OPENCLAUDE_SKIP_PROMPT_HISTORY
+    else process.env.OPENCLAUDE_SKIP_PROMPT_HISTORY = skipHistory
     if (testPersistence === undefined) delete process.env.TEST_ENABLE_SESSION_PERSISTENCE
     else process.env.TEST_ENABLE_SESSION_PERSISTENCE = testPersistence
   }

@@ -80,7 +80,7 @@ export function getDefaultReplPrimitiveNames(
   return resolveReplPrimitiveNames({
     primitiveTools: getReplPrimitiveTools(),
     sessionTools,
-    simpleMode: isEnvTruthy(process.env.CLAUDE_CODE_SIMPLE),
+    simpleMode: isEnvTruthy(process.env.OPENCLAUDE_SIMPLE),
     mainThreadAgent: agents.find(agent => agent.agentType === mainThreadAgentType),
   })
 }

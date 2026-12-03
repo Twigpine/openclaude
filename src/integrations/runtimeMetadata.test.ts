@@ -109,7 +109,7 @@ describe('Z.AI GLM-5.3 descriptor contract', () => {
           resolveModelRuntimeLimits({
             model: expected.id,
             baseUrl: zaiVendor.defaultBaseUrl,
-            processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+            processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
           }),
         ).toEqual({
           contextWindow: expected.contextWindow,
@@ -152,7 +152,7 @@ describe('resolveModelRuntimeLimits', () => {
     const limits = resolveModelRuntimeLimits({
       model: 'gemini-3.5-flash',
       processEnv: {
-        CLAUDE_CODE_USE_GEMINI_VERTEX: '1',
+        OPENCLAUDE_USE_GEMINI_VERTEX: '1',
       },
       activeProfileProvider: 'gemini-vertex',
     })
@@ -186,7 +186,7 @@ describe('resolveModelRuntimeLimits', () => {
         resolveModelRuntimeLimits({
           model: 'litellm-proxy',
           processEnv: {
-            CLAUDE_CODE_USE_OPENAI: '1',
+            OPENCLAUDE_USE_OPENAI: '1',
             OPENAI_BASE_URL: baseUrl,
           },
         }).contextWindow,
@@ -226,7 +226,7 @@ describe('resolveModelRuntimeLimits', () => {
           resolveModelRuntimeLimits({
             model: 'grok-4.7',
             processEnv: {
-              CLAUDE_CODE_USE_OPENAI: '1',
+              OPENCLAUDE_USE_OPENAI: '1',
               OPENAI_BASE_URL: baseUrl,
               XAI_CREDENTIAL_SOURCE: 'oauth',
             },
@@ -247,7 +247,7 @@ describe('resolveModelRuntimeLimits', () => {
     const limits = resolveModelRuntimeLimits({
       model,
       processEnv: {
-        CLAUDE_CODE_USE_OPENAI: '1',
+        OPENCLAUDE_USE_OPENAI: '1',
         OPENAI_BASE_URL: 'https://api.z.ai/api/coding/paas/v4',
       },
     })
@@ -258,7 +258,7 @@ describe('resolveModelRuntimeLimits', () => {
 
   it('does not apply Coding Plan Flash limits on the same-host general Z.AI endpoint', () => {
     const processEnv = {
-      CLAUDE_CODE_USE_OPENAI: '1',
+      OPENCLAUDE_USE_OPENAI: '1',
       OPENAI_BASE_URL: 'https://api.z.ai/api/paas/v4',
     }
 
@@ -277,7 +277,7 @@ describe('resolveModelRuntimeLimits', () => {
     'falls back from invalid OPENAI_BASE_URL %j to OPENAI_API_BASE for route limits',
     invalidPrimary => {
       const processEnv = {
-        CLAUDE_CODE_USE_OPENAI: '1',
+        OPENCLAUDE_USE_OPENAI: '1',
         OPENAI_BASE_URL: invalidPrimary,
         OPENAI_API_BASE: 'https://api.z.ai/api/coding/paas/v4',
       }
@@ -306,7 +306,7 @@ describe('resolveModelRuntimeLimits', () => {
     const limits = resolveModelRuntimeLimits({
       model,
       processEnv: {
-        CLAUDE_CODE_USE_OPENAI: '1',
+        OPENCLAUDE_USE_OPENAI: '1',
         OPENAI_BASE_URL: 'https://api.z.ai/api/coding/paas/v4',
       },
     })
@@ -328,9 +328,9 @@ describe('resolveModelRuntimeLimits', () => {
   })
 
   it.each([
-    ['NVIDIA NIM', 'https://integrate.api.nvidia.com/v1', { CLAUDE_CODE_USE_OPENAI: '1', NVIDIA_NIM: '1' }, 'nvidia-nim'],
-    ['OpenRouter', 'https://openrouter.ai/api/v1', { CLAUDE_CODE_USE_OPENAI: '1' }, 'openrouter'],
-    ['custom endpoint', 'https://proxy.example.test/v1', { CLAUDE_CODE_USE_OPENAI: '1' }, 'custom'],
+    ['NVIDIA NIM', 'https://integrate.api.nvidia.com/v1', { OPENCLAUDE_USE_OPENAI: '1', NVIDIA_NIM: '1' }, 'nvidia-nim'],
+    ['OpenRouter', 'https://openrouter.ai/api/v1', { OPENCLAUDE_USE_OPENAI: '1' }, 'openrouter'],
+    ['custom endpoint', 'https://proxy.example.test/v1', { OPENCLAUDE_USE_OPENAI: '1' }, 'custom'],
   ] as const)('does not leak direct Z.AI GLM-5.3-Flash limits onto %s', (_name, baseUrl, routeEnv, expectedRoute) => {
     const processEnv = {
       ...routeEnv,
@@ -347,9 +347,9 @@ describe('resolveModelRuntimeLimits', () => {
   })
 
   it.each([
-    ['NVIDIA NIM', 'https://integrate.api.nvidia.com/v1', { CLAUDE_CODE_USE_OPENAI: '1', NVIDIA_NIM: '1' }, 'nvidia-nim'],
-    ['OpenRouter', 'https://openrouter.ai/api/v1', { CLAUDE_CODE_USE_OPENAI: '1' }, 'openrouter'],
-    ['custom endpoint', 'https://proxy.example.test/v1', { CLAUDE_CODE_USE_OPENAI: '1' }, 'custom'],
+    ['NVIDIA NIM', 'https://integrate.api.nvidia.com/v1', { OPENCLAUDE_USE_OPENAI: '1', NVIDIA_NIM: '1' }, 'nvidia-nim'],
+    ['OpenRouter', 'https://openrouter.ai/api/v1', { OPENCLAUDE_USE_OPENAI: '1' }, 'openrouter'],
+    ['custom endpoint', 'https://proxy.example.test/v1', { OPENCLAUDE_USE_OPENAI: '1' }, 'custom'],
   ] as const)('does not leak direct Z.AI GLM-5.3 limits onto %s', (_name, baseUrl, routeEnv, expectedRoute) => {
     const processEnv = {
       ...routeEnv,
@@ -370,8 +370,8 @@ describe('resolveModelRuntimeLimits', () => {
         model: 'kimi-k2.6',
         activeProfileProvider: 'opencode',
         processEnv: {
-          CLAUDE_CODE_USE_OPENAI: '1',
-          CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED: '1',
+          OPENCLAUDE_USE_OPENAI: '1',
+          OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED: '1',
           OPENAI_BASE_URL: 'https://proxy.example.test/v1',
         },
       }),
@@ -387,7 +387,7 @@ describe('resolveModelRuntimeLimits', () => {
         resolveModelRuntimeLimits({
           model,
           processEnv: {
-            CLAUDE_CODE_USE_OPENAI: '1',
+            OPENCLAUDE_USE_OPENAI: '1',
             OPENAI_BASE_URL: 'https://openrouter.ai/api/v1',
           },
         }).maxOutputTokens,
@@ -402,7 +402,7 @@ describe('resolveModelRuntimeLimits', () => {
         resolveModelRuntimeLimits({
           model,
           processEnv: {
-            CLAUDE_CODE_USE_OPENAI: '1',
+            OPENCLAUDE_USE_OPENAI: '1',
             OPENAI_BASE_URL: 'https://openrouter.ai/api/v1',
           },
         }).contextWindow,
@@ -435,7 +435,7 @@ describe('resolveModelRuntimeLimits', () => {
         resolveModelRuntimeLimits({
           model: 'pooled-litellm-proxy',
           processEnv: {
-            CLAUDE_CODE_USE_OPENAI: '1',
+            OPENCLAUDE_USE_OPENAI: '1',
             OPENAI_BASE_URL: baseUrl,
             OPENAI_API_KEYS: 'key-a,key-b',
           },
@@ -476,7 +476,7 @@ describe('resolveModelRuntimeLimits', () => {
           resolveModelRuntimeLimits({
             model: 'gpt-5.6-sol',
             processEnv: {
-              CLAUDE_CODE_USE_OPENAI: '1',
+              OPENCLAUDE_USE_OPENAI: '1',
               OPENAI_BASE_URL: baseUrl,
             },
           }).contextWindow,
@@ -508,9 +508,9 @@ describe('resolveModelRuntimeLimits', () => {
         resolveModelRuntimeLimits({
           model: 'my-codex-combo',
           processEnv: {
-            CLAUDE_CODE_USE_OPENAI: '1',
+            OPENCLAUDE_USE_OPENAI: '1',
             OPENAI_BASE_URL: baseUrl,
-            CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS: JSON.stringify({
+            OPENCLAUDE_OPENAI_CONTEXT_WINDOWS: JSON.stringify({
               'my-codex-combo': 1_000_000,
             }),
           },
@@ -521,7 +521,7 @@ describe('resolveModelRuntimeLimits', () => {
 
   it('lets env prefix overrides beat discovery for both context and max-output limits', async () => {
     // CodeRabbit on #2082: exact-key and settings.modelLimits vs discovery are
-    // covered, but not CLAUDE_CODE_OPENAI_* prefix keys. A prefix pin is the
+    // covered, but not OPENCLAUDE_OPENAI_* prefix keys. A prefix pin is the
     // documented way to cover a family of gateway model ids without listing
     // each one, and must sit above the discovery cache for both limits.
     await withTempConfigDir(async () => {
@@ -547,12 +547,12 @@ describe('resolveModelRuntimeLimits', () => {
         resolveModelRuntimeLimits({
           model: 'my-codex-combo-v2',
           processEnv: {
-            CLAUDE_CODE_USE_OPENAI: '1',
+            OPENCLAUDE_USE_OPENAI: '1',
             OPENAI_BASE_URL: baseUrl,
-            CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS: JSON.stringify({
+            OPENCLAUDE_OPENAI_CONTEXT_WINDOWS: JSON.stringify({
               'my-codex-combo': 1_000_000,
             }),
-            CLAUDE_CODE_OPENAI_MAX_OUTPUT_TOKENS: JSON.stringify({
+            OPENCLAUDE_OPENAI_MAX_OUTPUT_TOKENS: JSON.stringify({
               'my-codex-combo': 32_768,
             }),
           },
@@ -569,7 +569,7 @@ describe('LLMTR runtime attribution', () => {
       baseUrl: 'https://llmtr.com/v1?tenant=proxy',
       model: 'proxy-model',
       processEnv: {
-        CLAUDE_CODE_USE_OPENAI: '1',
+        OPENCLAUDE_USE_OPENAI: '1',
         OPENAI_API_FORMAT: 'responses',
       },
     })
@@ -738,7 +738,7 @@ describe('resolveOpenAIShimRuntimeContext - Z.A.I GLM-5.3-Flash', () => {
       model: 'glm-5.3-flash',
       baseUrl: 'https://api.z.ai/api/paas/v4',
       activeProfileProvider: 'zai',
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
     })
 
     expect(result.routeId).toBe('custom')
@@ -795,7 +795,7 @@ describe('resolveOpenAIShimRuntimeContext - Moonshot and Kimi Code catalog metad
       resolveModelRuntimeLimits({
         model: 'kimi-k3',
         baseUrl: 'https://api.moonshot.ai/v1',
-        processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+        processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
       }),
     ).toEqual({ contextWindow: 1_048_576, maxOutputTokens: 32_768 })
 
@@ -803,7 +803,7 @@ describe('resolveOpenAIShimRuntimeContext - Moonshot and Kimi Code catalog metad
       resolveModelRuntimeLimits({
         model: 'kimi-k2.7-code',
         baseUrl: 'https://api.moonshot.ai/v1',
-        processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+        processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
       }),
     ).toEqual({ contextWindow: 262_144, maxOutputTokens: 32_768 })
 
@@ -811,7 +811,7 @@ describe('resolveOpenAIShimRuntimeContext - Moonshot and Kimi Code catalog metad
       resolveModelRuntimeLimits({
         model: 'kimi-k2.6',
         baseUrl: 'https://api.moonshot.ai/v1',
-        processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+        processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
       }),
     ).toEqual({ contextWindow: 262_144, maxOutputTokens: 262_144 })
 
@@ -819,14 +819,14 @@ describe('resolveOpenAIShimRuntimeContext - Moonshot and Kimi Code catalog metad
       resolveModelRuntimeLimits({
         model: 'kimi-k2.5',
         baseUrl: 'https://api.moonshot.ai/v1',
-        processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+        processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
       }),
     ).toEqual({ contextWindow: 262_144, maxOutputTokens: 262_144 })
 
     const result = resolveOpenAIShimRuntimeContext({
       model: 'kimi-k2.7-code',
       baseUrl: 'https://api.moonshot.ai/v1',
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
     })
 
     expect(result.routeId).toBe('moonshot')
@@ -846,7 +846,7 @@ describe('resolveOpenAIShimRuntimeContext - Moonshot and Kimi Code catalog metad
     const qualified = resolveOpenAIShimRuntimeContext({
       model: 'moonshotai/kimi-k2.7-code',
       baseUrl: 'https://api.moonshot.ai/v1',
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
     })
     expect(qualified.routeId).toBe('moonshot')
     expect(qualified.catalogEntry?.id).toBe('kimi-k2.7-code')
@@ -858,14 +858,14 @@ describe('resolveOpenAIShimRuntimeContext - Moonshot and Kimi Code catalog metad
       resolveModelRuntimeLimits({
         model: 'kimi-for-coding',
         baseUrl: 'https://api.kimi.com/coding/v1',
-        processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+        processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
       }),
     ).toEqual({ contextWindow: 262_144, maxOutputTokens: 32_768 })
 
     const result = resolveOpenAIShimRuntimeContext({
       model: 'kimi-for-coding',
       baseUrl: 'https://api.kimi.com/coding/v1',
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
     })
 
     expect(result.routeId).toBe('kimi-code')
@@ -879,7 +879,7 @@ describe('resolveOpenAIShimRuntimeContext - Moonshot and Kimi Code catalog metad
     const k3 = resolveOpenAIShimRuntimeContext({
       model: 'k3',
       baseUrl: 'https://api.kimi.com/coding/v1',
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
     })
     expect(k3.catalogEntry).toMatchObject({
       id: 'k3',
@@ -890,12 +890,12 @@ describe('resolveOpenAIShimRuntimeContext - Moonshot and Kimi Code catalog metad
     expect(resolveModelRuntimeLimits({
       model: 'k3-256k',
       baseUrl: 'https://api.kimi.com/coding/v1',
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
     })).toEqual({ contextWindow: 262_144, maxOutputTokens: 32_768 })
     const highspeed = resolveOpenAIShimRuntimeContext({
       model: 'kimi-for-coding-highspeed',
       baseUrl: 'https://api.kimi.com/coding/v1',
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
     })
     expect(highspeed.catalogEntry).toMatchObject({
       id: 'kimi-for-coding-highspeed',
@@ -913,7 +913,7 @@ describe('resolveOpenAIShimRuntimeContext - Moonshot and Kimi Code catalog metad
     const k27 = resolveOpenAIShimRuntimeContext({
       model: 'kimi-k2.7-code',
       baseUrl: 'https://api.kimi.com/coding/v1',
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
     })
     expect(k27.routeId).toBe('kimi-code')
     expect(k27.catalogEntry?.id).toBe('kimi-k2.7-code')
@@ -922,7 +922,7 @@ describe('resolveOpenAIShimRuntimeContext - Moonshot and Kimi Code catalog metad
     const qualified = resolveOpenAIShimRuntimeContext({
       model: 'moonshotai/kimi-k2.7-code',
       baseUrl: 'https://api.kimi.com/coding/v1',
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
     })
     expect(qualified.routeId).toBe('kimi-code')
     expect(qualified.catalogEntry?.id).toBe('kimi-k2.7-code')
@@ -934,14 +934,14 @@ describe('resolveOpenAIShimRuntimeContext - Moonshot and Kimi Code catalog metad
       resolveModelRuntimeLimits({
         model: 'moonshotai/kimi-k2.7-code',
         baseUrl: 'https://api.atlascloud.ai/v1',
-        processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+        processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
       }),
     ).toEqual({ contextWindow: 262_144, maxOutputTokens: 32_768 })
 
     const result = resolveOpenAIShimRuntimeContext({
       model: 'moonshotai/kimi-k2.7-code',
       baseUrl: 'https://api.atlascloud.ai/v1',
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
     })
 
     expect(result.routeId).toBe('atlas-cloud')
@@ -954,7 +954,7 @@ describe('resolveOpenAIShimRuntimeContext - Moonshot and Kimi Code catalog metad
     const result = resolveOpenAIShimRuntimeContext({
       model: 'grok-build-latest',
       baseUrl: 'https://api.atlascloud.ai/v1',
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
     })
     expect(result.routeId).toBe('atlas-cloud')
     expect(result.catalogEntry?.id).toBe('xai/grok-4.5')
@@ -1117,7 +1117,7 @@ describe('resolveOpenAIShimRuntimeContext - GLM catalog-aware gating', () => {
       const result = resolveOpenAIShimRuntimeContext({
         model: 'zhipuai/glm-5.3',
         baseUrl,
-        processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+        processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
       })
       expect(result.routeId).toBe('openrouter')
       expect(result.catalogEntry?.apiName).toBe('zhipuai/glm-5.3')
@@ -1146,7 +1146,7 @@ describe('resolveOpenAIShimRuntimeContext - GLM catalog-aware gating', () => {
     const result = resolveOpenAIShimRuntimeContext({
       model: 'zai-org/glm-5.2',
       baseUrl: 'https://api.atlascloud.ai/v1',
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
     })
 
     expect(result.routeId).toBe('atlas-cloud')
@@ -1163,7 +1163,7 @@ describe('resolveOpenAIShimRuntimeContext - GLM catalog-aware gating', () => {
     const result = resolveOpenAIShimRuntimeContext({
       model: 'zai-org/GLM-5.2',
       baseUrl: 'https://api.hicap.ai/v1',
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
     })
 
     expect(result.routeId).toBe('hicap')
@@ -1181,7 +1181,7 @@ describe('resolveOpenAIShimRuntimeContext - Hicap catalog metadata', () => {
       resolveModelRuntimeLimits({
         model: 'claude-opus-4.8',
         baseUrl: 'https://api.hicap.ai/v1',
-        processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+        processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
       }),
     ).toEqual({ contextWindow: 1_000_000, maxOutputTokens: 128_000 })
 
@@ -1190,7 +1190,7 @@ describe('resolveOpenAIShimRuntimeContext - Hicap catalog metadata', () => {
         resolveModelRuntimeLimits({
           model,
           baseUrl: 'https://api.hicap.ai/v1',
-          processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+          processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
         }),
       ).toEqual({ contextWindow: 1_000_000, maxOutputTokens: 128_000 })
     }
@@ -1199,7 +1199,7 @@ describe('resolveOpenAIShimRuntimeContext - Hicap catalog metadata', () => {
       resolveModelRuntimeLimits({
         model: 'kimi-k2.7-code',
         baseUrl: 'https://api.hicap.ai/v1',
-        processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+        processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
       }),
     ).toEqual({ contextWindow: 262_144, maxOutputTokens: 262_144 })
 
@@ -1207,14 +1207,14 @@ describe('resolveOpenAIShimRuntimeContext - Hicap catalog metadata', () => {
       resolveModelRuntimeLimits({
         model: 'gpt-5.4',
         baseUrl: 'https://api.hicap.ai/v1',
-        processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+        processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
       }),
     ).toEqual({ contextWindow: 1_050_000, maxOutputTokens: 128_000 })
 
     const glm = resolveOpenAIShimRuntimeContext({
       model: 'glm-5.2',
       baseUrl: 'https://api.hicap.ai/v1',
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
     })
     expect(glm.catalogEntry?.id).toBe('hicap-glm-5.2')
     expect(glm.catalogEntry?.reasoning?.levels).toEqual(['low', 'medium', 'high', 'xhigh'])
@@ -1227,7 +1227,7 @@ describe('resolveOpenAIShimRuntimeContext - Hicap catalog metadata', () => {
       const opus47 = resolveOpenAIShimRuntimeContext({
         model,
         baseUrl: 'https://api.hicap.ai/v1',
-        processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+        processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
       })
       expect(opus47.catalogEntry?.id).toBe('hicap-claude-opus-4.7')
       expect(opus47.catalogEntry?.apiName).toBe('claude-opus-4.7')
@@ -1238,7 +1238,7 @@ describe('resolveOpenAIShimRuntimeContext - Hicap catalog metadata', () => {
     const discoveredGlm = resolveOpenAIShimRuntimeContext({
       model: 'zai-org/GLM-5.2',
       baseUrl: 'https://api.hicap.ai/v1',
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
     })
     expect(discoveredGlm.catalogEntry?.id).toBe('hicap-glm-5.2')
     expect(discoveredGlm.openaiShimConfig.thinkingRequestFormat).toBe('zai-compatible')
@@ -1247,7 +1247,7 @@ describe('resolveOpenAIShimRuntimeContext - Hicap catalog metadata', () => {
     const gpt54 = resolveOpenAIShimRuntimeContext({
       model: 'gpt-5.4',
       baseUrl: 'https://api.hicap.ai/v1',
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
     })
     expect(gpt54.routeId).toBe('hicap')
     expect(gpt54.catalogEntry?.id).toBe('hicap-gpt-5.4')
@@ -1263,7 +1263,7 @@ describe('resolveOpenAIShimRuntimeContext - Hicap catalog metadata', () => {
     const gpt55 = resolveOpenAIShimRuntimeContext({
       model: 'gpt-5.5',
       baseUrl: 'https://api.hicap.ai/v1',
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
     })
     expect(gpt55.routeId).toBe('hicap')
     expect(gpt55.catalogEntry?.id).toBe('hicap-gpt-5.5')
@@ -1279,7 +1279,7 @@ describe('resolveOpenAIShimRuntimeContext - Hicap catalog metadata', () => {
     const grok46 = resolveOpenAIShimRuntimeContext({
       model: 'grok-4.6',
       baseUrl: 'https://api.hicap.ai/v1',
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
     })
     expect(grok46.catalogEntry?.id).toBe('hicap-grok-4.6')
     expect(grok46.catalogEntry?.reasoning?.levels).toEqual([
@@ -1292,21 +1292,21 @@ describe('resolveOpenAIShimRuntimeContext - Hicap catalog metadata', () => {
     const grok46Latest = resolveOpenAIShimRuntimeContext({
       model: 'grok-4.6-latest',
       baseUrl: 'https://api.hicap.ai/v1',
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
     })
     expect(grok46Latest.catalogEntry?.id).toBe('hicap-grok-4.6')
 
     const grokBuildLatest = resolveOpenAIShimRuntimeContext({
       model: 'grok-build-latest',
       baseUrl: 'https://api.hicap.ai/v1',
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
     })
     expect(grokBuildLatest.catalogEntry?.id).toBe('hicap-grok-4.5')
 
     const grok = resolveOpenAIShimRuntimeContext({
       model: 'grok-4.3',
       baseUrl: 'https://api.hicap.ai/v1',
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
     })
     expect(grok.catalogEntry?.reasoning?.levels).toEqual([
       'low',
@@ -1322,14 +1322,14 @@ describe('resolveOpenAIShimRuntimeContext - xAI catalog metadata', () => {
       resolveModelRuntimeLimits({
         model: 'grok-4.6',
         baseUrl: 'https://api.x.ai/v1',
-        processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+        processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
       }),
     ).toEqual({ contextWindow: 500_000 })
 
     const grok46 = resolveOpenAIShimRuntimeContext({
       model: 'grok-4.6-latest',
       baseUrl: 'https://api.x.ai/v1',
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
     })
     expect(grok46.routeId).toBe('xai')
     expect(grok46.catalogEntry?.id).toBe('grok-4.6')
@@ -1344,7 +1344,7 @@ describe('resolveOpenAIShimRuntimeContext - xAI catalog metadata', () => {
       resolveModelRuntimeLimits({
         model: 'grok-4.5',
         baseUrl: 'https://api.x.ai/v1',
-        processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+        processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
       }),
     ).toEqual({ contextWindow: 500_000, maxOutputTokens: 32_768 })
 
@@ -1352,14 +1352,14 @@ describe('resolveOpenAIShimRuntimeContext - xAI catalog metadata', () => {
       resolveModelRuntimeLimits({
         model: 'grok-4.20-0309-reasoning',
         baseUrl: 'https://api.x.ai/v1',
-        processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+        processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
       }),
     ).toEqual({ contextWindow: 1_000_000, maxOutputTokens: 32_768 })
 
     const grok420Reasoning = resolveOpenAIShimRuntimeContext({
       model: 'grok-4.20',
       baseUrl: 'https://api.x.ai/v1',
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
     })
     expect(grok420Reasoning.catalogEntry?.id).toBe('grok-4.20-0309-reasoning')
     expect(grok420Reasoning.openaiShimConfig.endpointPath).toBe('/responses')
@@ -1369,14 +1369,14 @@ describe('resolveOpenAIShimRuntimeContext - xAI catalog metadata', () => {
       resolveModelRuntimeLimits({
         model: 'grok-build-0.1',
         baseUrl: 'https://api.x.ai/v1',
-        processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+        processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
       }),
     ).toEqual({ contextWindow: 256_000, maxOutputTokens: 64_000 })
 
     const grok43 = resolveOpenAIShimRuntimeContext({
       model: 'grok-4',
       baseUrl: 'https://api.x.ai/v1',
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
     })
     expect(grok43.routeId).toBe('xai')
     expect(grok43.catalogEntry?.id).toBe('grok-4.3')
@@ -1389,7 +1389,7 @@ describe('resolveOpenAIShimRuntimeContext - xAI catalog metadata', () => {
     const build = resolveOpenAIShimRuntimeContext({
       model: 'grok-code-fast-1',
       baseUrl: 'https://api.x.ai/v1',
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
     })
     expect(build.routeId).toBe('xai')
     expect(build.catalogEntry?.id).toBe('grok-build-0.1')
@@ -1433,7 +1433,7 @@ describe('resolveOpenAIShimRuntimeContext - provider override route preference',
       baseUrl: 'https://custom.example.test/v1',
       preferBaseUrlRoute: true,
       processEnv: {
-        CLAUDE_CODE_USE_OPENAI: '1',
+        OPENCLAUDE_USE_OPENAI: '1',
         OPENAI_BASE_URL: 'https://api.groq.com/openai/v1',
       },
     })
@@ -1618,7 +1618,7 @@ describe('resolveOpenAIShimRuntimeContext - segment-boundary heuristic', () => {
         model: 'google/gemini-3.1-pro',
         activeProfileProvider: 'custom',
         processEnv: {
-          CLAUDE_CODE_USE_OPENAI: '1',
+          OPENCLAUDE_USE_OPENAI: '1',
           OPENAI_BASE_URL: 'https://example-gateway.test/v1',
         },
       }).contextWindow,
@@ -1629,7 +1629,7 @@ describe('resolveOpenAIShimRuntimeContext - segment-boundary heuristic', () => {
         model: 'moonshotai/kimi-k2.6',
         activeProfileProvider: 'nvidia-nim',
         processEnv: {
-          CLAUDE_CODE_USE_OPENAI: '1',
+          OPENCLAUDE_USE_OPENAI: '1',
           OPENAI_BASE_URL: 'https://integrate.api.nvidia.com/v1',
         },
       }).contextWindow,
@@ -1641,7 +1641,7 @@ describe('resolveOpenAIShimRuntimeContext - segment-boundary heuristic', () => {
       const result = resolveOpenAIShimRuntimeContext({
         baseUrl: 'https://opengateway.gitlawb.com/v1',
         model,
-        processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+        processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
       })
       expect(result.routeId).toBe('gitlawb-opengateway')
       expect(result.openaiShimConfig.maxTokensField).toBe('max_completion_tokens')
@@ -1656,7 +1656,7 @@ describe('resolveOpenAIShimRuntimeContext - segment-boundary heuristic', () => {
     const opengatewayGlm = resolveOpenAIShimRuntimeContext({
       baseUrl: 'https://opengateway.gitlawb.com/v1',
       model: 'z-ai/glm-5.2',
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
     })
     expect(opengatewayGlm.openaiShimConfig.maxTokensField).toBe('max_completion_tokens')
     expect(opengatewayGlm.openaiShimConfig.removeBodyFields).toEqual([
@@ -1670,7 +1670,7 @@ describe('resolveOpenAIShimRuntimeContext - segment-boundary heuristic', () => {
     const atlasGrok = resolveOpenAIShimRuntimeContext({
       baseUrl: 'https://api.atlascloud.ai/v1',
       model: 'xai/grok-build-0.1',
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
     })
     expect(atlasGrok.openaiShimConfig.removeBodyFields).toContain('reasoning_effort')
   })

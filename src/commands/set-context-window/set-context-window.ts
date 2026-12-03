@@ -43,7 +43,7 @@ names the env settings in that file, which this check cannot account for.
 For a permanent override (survives restart), use modelLimits in settings.json
 for custom/discovered models, for example:
   { "modelLimits": { "my-model": { "contextWindow": 1000000 } } }
-For a catalogued model, use an exact CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS entry;
+For a catalogued model, use an exact OPENCLAUDE_OPENAI_CONTEXT_WINDOWS entry;
 catalog values take precedence over modelLimits and prefix env entries.
 See docs/advanced-setup.md (Per-model limit overrides).`
 

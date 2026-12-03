@@ -45,11 +45,11 @@ let savedProjectMcp: ReturnType<typeof getCurrentProjectConfig>['mcpServers']
 beforeEach(async () => {
   await acquireSharedMutationLock('services/mcp/enterpriseMcpBoundary.test.ts')
   savedUserType = process.env.USER_TYPE
-  savedManagedPath = process.env.CLAUDE_CODE_MANAGED_SETTINGS_PATH
+  savedManagedPath = process.env.OPENCLAUDE_MANAGED_SETTINGS_PATH
   savedNodeEnv = process.env.NODE_ENV
   dir = mkdtempSync(join(tmpdir(), 'managed-mcp-boundary-'))
   process.env.USER_TYPE = 'ant'
-  process.env.CLAUDE_CODE_MANAGED_SETTINGS_PATH = dir
+  process.env.OPENCLAUDE_MANAGED_SETTINGS_PATH = dir
   process.env.NODE_ENV = 'test'
   // A disabled scope's servers would be dropped for an unrelated reason; pin the
   // full source set so the assertions isolate the enterprise-exclusive boundary.
@@ -82,8 +82,8 @@ afterEach(() => {
     if (savedUserType === undefined) delete process.env.USER_TYPE
     else process.env.USER_TYPE = savedUserType
     if (savedManagedPath === undefined)
-      delete process.env.CLAUDE_CODE_MANAGED_SETTINGS_PATH
-    else process.env.CLAUDE_CODE_MANAGED_SETTINGS_PATH = savedManagedPath
+      delete process.env.OPENCLAUDE_MANAGED_SETTINGS_PATH
+    else process.env.OPENCLAUDE_MANAGED_SETTINGS_PATH = savedManagedPath
     rmSync(dir, { recursive: true, force: true })
     clearManagedPathCaches()
   } finally {

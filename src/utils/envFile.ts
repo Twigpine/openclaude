@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { canonicalizeEnvKeys } from './envRebrand.js'
 
 const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
 
@@ -32,21 +33,21 @@ const ALLOWED_ENV_FILE_KEYS = new Set([
   'BNKR_API_KEY',
   'BRAVE_API_KEY',
   'CHATGPT_ACCOUNT_ID',
-  'CLAUDE_CODE_DEFAULT_STARTUP_PROVIDER',
-  'CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS',
-  'CLAUDE_CODE_OPENAI_FALLBACK_CONTEXT_WINDOW',
-  'CLAUDE_CODE_OPENAI_MAX_OUTPUT_TOKENS',
-  'CLAUDE_CODE_SKIP_BEDROCK_AUTH',
-  'CLAUDE_CODE_SKIP_FOUNDRY_AUTH',
-  'CLAUDE_CODE_SKIP_VERTEX_AUTH',
-  'CLAUDE_CODE_USE_BEDROCK',
-  'CLAUDE_CODE_USE_FOUNDRY',
-  'CLAUDE_CODE_USE_GEMINI',
-  'CLAUDE_CODE_USE_GEMINI_VERTEX',
-  'CLAUDE_CODE_USE_GITHUB',
-  'CLAUDE_CODE_USE_MISTRAL',
-  'CLAUDE_CODE_USE_OPENAI',
-  'CLAUDE_CODE_USE_VERTEX',
+  'OPENCLAUDE_DEFAULT_STARTUP_PROVIDER',
+  'OPENCLAUDE_OPENAI_CONTEXT_WINDOWS',
+  'OPENCLAUDE_OPENAI_FALLBACK_CONTEXT_WINDOW',
+  'OPENCLAUDE_OPENAI_MAX_OUTPUT_TOKENS',
+  'OPENCLAUDE_SKIP_BEDROCK_AUTH',
+  'OPENCLAUDE_SKIP_FOUNDRY_AUTH',
+  'OPENCLAUDE_SKIP_VERTEX_AUTH',
+  'OPENCLAUDE_USE_BEDROCK',
+  'OPENCLAUDE_USE_FOUNDRY',
+  'OPENCLAUDE_USE_GEMINI',
+  'OPENCLAUDE_USE_GEMINI_VERTEX',
+  'OPENCLAUDE_USE_GITHUB',
+  'OPENCLAUDE_USE_MISTRAL',
+  'OPENCLAUDE_USE_OPENAI',
+  'OPENCLAUDE_USE_VERTEX',
   'CLOUD_ML_REGION',
   'CODEX_ACCOUNT_ID',
   'CODEX_API_KEY',
@@ -384,14 +385,15 @@ export function loadEnvFile(filePath: string): Record<string, string> {
     const content = readFileSync(filePath, 'utf-8')
     const parsed = parseEnvFile(content)
 
-    for (const key of Object.keys(parsed)) {
+    const canonicalized = canonicalizeEnvKeys(parsed)
+    for (const key of Object.keys(canonicalized)) {
       if (!isAllowedEnvFileKey(key)) {
         throw new Error(`Unsupported variable ${key} in --provider-env-file`)
       }
     }
 
     const loaded: Record<string, string> = {}
-    for (const [key, value] of Object.entries(parsed)) {
+    for (const [key, value] of Object.entries(canonicalized)) {
       if (process.env[key] === undefined) {
         process.env[key] = value
         loaded[key] = value

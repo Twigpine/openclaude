@@ -56,7 +56,7 @@ const MAX_ERROR_MESSAGE_LENGTH = 300
 function apiKey(): string | undefined {
   const baseUrl = process.env.OPENAI_BASE_URL?.trim() || process.env.OPENAI_API_BASE?.trim()
   const canonicalBaseUrl = Boolean(baseUrl && isCanonicalAimlapiInferenceBaseUrl(baseUrl))
-  if (process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID === 'aimlapi' && baseUrl && !canonicalBaseUrl) {
+  if (process.env.OPENCLAUDE_PROVIDER_ROUTE_ID === 'aimlapi' && baseUrl && !canonicalBaseUrl) {
     return undefined
   }
   const dedicated = firstUsableCredential(process.env.AIMLAPI_API_KEY)

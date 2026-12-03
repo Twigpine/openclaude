@@ -45,8 +45,8 @@ function resolveAnthropicAttributionAuthTokenSource(
     return 'api_key'
   }
   if (
-    authTokenSource === 'CLAUDE_CODE_OAUTH_TOKEN' ||
-    authTokenSource === 'CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR' ||
+    authTokenSource === 'OPENCLAUDE_OAUTH_TOKEN' ||
+    authTokenSource === 'OPENCLAUDE_OAUTH_TOKEN_FILE_DESCRIPTOR' ||
     authTokenSource === 'CCR_OAUTH_TOKEN_FILE' ||
     authTokenSource === 'claude.ai'
   ) {

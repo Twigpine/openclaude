@@ -226,7 +226,7 @@ export function renderCtxReport(d: RenderInput): string {
   lines.push(`    ${figures.bullet} Context window:    ${chalk.bold(formatNumber(d.contextWindow))} tokens`)
   lines.push(`    ${figures.bullet} Window source:      ${CONTEXT_WINDOW_SOURCE_LABELS[d.contextWindowSource]}`)
   if (d.contextWindowSource === 'fallback') {
-    lines.push(chalk.dim('      Model limit unknown. Set it with /set-context-window, modelLimits in settings, or CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS.'))
+    lines.push(chalk.dim('      Model limit unknown. Set it with /set-context-window, modelLimits in settings, or OPENCLAUDE_OPENAI_CONTEXT_WINDOWS.'))
   }
   lines.push(`    ${figures.bullet} Effective context:  ${chalk.bold(formatNumber(d.effectiveContext))} tokens`)
   lines.push(`    ${figures.bullet} Max output:         ${chalk.bold(formatNumber(d.maxOutput.default))} tokens${d.maxOutput.default !== d.maxOutput.upperLimit ? ` (up to ${formatNumber(d.maxOutput.upperLimit)})` : ''}`)

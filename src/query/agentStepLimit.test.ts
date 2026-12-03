@@ -228,7 +228,7 @@ function gatewayEffort(requestModel: string): string | undefined {
   return resolveProviderRequest({
     model: requestModel,
     processEnv: {
-      CLAUDE_CODE_USE_OPENAI: '1',
+      OPENCLAUDE_USE_OPENAI: '1',
       OPENAI_BASE_URL: 'https://gateway.example/v1',
       OPENAI_API_KEY: 'test-key',
     },
@@ -352,7 +352,7 @@ describe('fork request selection at context boundaries', () => {
     const { tmpdir } = await import('node:os')
     const { join } = await import('node:path')
     const scratch = await mkdtemp(join(tmpdir(), 'query-provider-switch-'))
-    const environment = { CLAUDE_CODE_USE_OPENAI: '1', OPENAI_BASE_URL: 'https://gateway.example/v1', OPENAI_MODEL: 'gateway-only', OPENAI_API_KEY: 'test-key' }
+    const environment = { OPENCLAUDE_USE_OPENAI: '1', OPENAI_BASE_URL: 'https://gateway.example/v1', OPENAI_MODEL: 'gateway-only', OPENAI_API_KEY: 'test-key' }
     // Snapshot exactly the keys the real clear helper removes, plus our inputs.
     const cleared = { ...process.env }
     providerProfiles.clearProviderProfileEnvFromProcessEnv(cleared)
@@ -847,7 +847,7 @@ describe('fork request selection at context boundaries', () => {
 
   test.each(['accepted', 'fresh', 'nested'] as const)('fork model budgets retain concrete identity: %s', async source => {
     const environment = {
-      CLAUDE_CODE_USE_OPENAI: '1',
+      OPENCLAUDE_USE_OPENAI: '1',
       OPENAI_BASE_URL: 'https://gateway.example/v1',
       OPENAI_API_KEY: 'test-key',
       DISABLE_AUTO_COMPACT: '1',
@@ -1184,7 +1184,7 @@ describe('agent step limits', () => {
         const resolved = resolveProviderRequest({
           model: options.requestModel ?? options.model,
           processEnv: {
-            CLAUDE_CODE_USE_OPENAI: '1',
+            OPENCLAUDE_USE_OPENAI: '1',
             OPENAI_BASE_URL: 'https://gateway.example/v1',
             OPENAI_API_KEY: 'test-key',
           },

@@ -256,7 +256,7 @@ export function ConsoleOAuthFlow({
       });
       if (mode === 'setup-token') {
         // For setup-token mode, return the OAuth access token directly (it can be used as an API key)
-        // Don't save to keychain - the token is displayed for manual use with CLAUDE_CODE_OAUTH_TOKEN
+        // Don't save to keychain - the token is displayed for manual use with OPENCLAUDE_OAUTH_TOKEN
         setOAuthStatus({
           state: 'success',
           token: result.accessToken
@@ -350,7 +350,7 @@ export function ConsoleOAuthFlow({
               </Text>
               <Text dimColor>
                 Use this token by setting: export
-                CLAUDE_CODE_OAUTH_TOKEN=&lt;token&gt;
+                OPENCLAUDE_OAUTH_TOKEN=&lt;token&gt;
               </Text>
             </Box>
           </Box>}
@@ -399,7 +399,7 @@ function OAuthStatusMessage({
       // OpenAI-compatible setup the user already has — offer to adopt it as
       // the active provider profile instead of walking them through login for
       // an account they may never have wanted. Env vars alone do NOT activate
-      // the route (resolveActiveRouteIdFromEnv requires CLAUDE_CODE_USE_OPENAI
+      // the route (resolveActiveRouteIdFromEnv requires OPENCLAUDE_USE_OPENAI
       // or a saved profile), so selecting this saves + activates a profile.
       // Endpoint + model gate the option; dedicated-only routes additionally
       // require their route-owned credential so an incomplete env is not saved.

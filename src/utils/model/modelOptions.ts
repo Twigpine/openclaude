@@ -517,7 +517,7 @@ function getModelOptionsBase(fastMode = false): ModelOption[] {
   // route-catalog scope) because users with a local profile active still need
   // the unified `/model` switcher to surface every other configured profile —
   // otherwise they have to round-trip through `/provider` (issue #1119).
-  const profileEnvApplied = process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED === '1'
+  const profileEnvApplied = process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED === '1'
   const profileModelOptions: ModelOption[] = []
   let activeProfileId: string | undefined
   if (profileEnvApplied) {
@@ -918,7 +918,7 @@ function normalizeRouteModelOptionKey(model: string): string {
 }
 
 function getActiveOpenAIRouteId(): string | null {
-  const openAIFlag = process.env.CLAUDE_CODE_USE_OPENAI?.trim().toLowerCase()
+  const openAIFlag = process.env.OPENCLAUDE_USE_OPENAI?.trim().toLowerCase()
   if (!openAIFlag || ['0', 'false', 'no', 'off'].includes(openAIFlag)) {
     return null
   }
@@ -1098,7 +1098,7 @@ export function getModelOptions(fastMode = false): ModelOption[] {
     return filterModelOptionsByAllowlist(getModelOptionsBase(fastMode))
   }
 
-  const activeProfile = process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED === '1'
+  const activeProfile = process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED === '1'
     ? getActiveProviderProfile()
     : undefined
   const configuredOptions = activeProfile

@@ -147,9 +147,9 @@ function buildProfileFixture(
 }
 
 const originalEnv = {
-  CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED:
-    process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED,
-  CLAUDE_CODE_USE_OPENAI: process.env.CLAUDE_CODE_USE_OPENAI,
+  OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED:
+    process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED,
+  OPENCLAUDE_USE_OPENAI: process.env.OPENCLAUDE_USE_OPENAI,
   OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
   OPENAI_MODEL: process.env.OPENAI_MODEL,
   OPENAI_API_KEY: process.env.OPENAI_API_KEY,
@@ -232,7 +232,7 @@ test('a switch option from the base list is a genuine switch', async () => {
     model: 'glm-5.1',
   })
 
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
   try {
     const { isGenuineSwitchProfileValue, modelOptionsModule } =
       await importFreshModelPicker({
@@ -249,7 +249,7 @@ test('a switch option from the base list is a genuine switch', async () => {
     expect(switchOption).toBeDefined()
     expect(isGenuineSwitchProfileValue(switchOption!.value)).toBe(true)
   } finally {
-    delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
+    delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
   }
 })
 
@@ -279,7 +279,7 @@ test('a prefixed value is not genuine without the marker-backed option (profile 
 })
 
 test('a literal custom model id that merely starts with the prefix is not decoded', async () => {
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://openrouter.ai/api/v1'
   process.env.OPENAI_API_KEY = 'sk-test'
   process.env.OPENAI_MODEL = '__switch_profile__:ghost:model'

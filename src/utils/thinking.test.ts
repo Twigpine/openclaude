@@ -11,13 +11,13 @@ const realProvidersModule = await import(
 const realProviders = { ...realProvidersModule }
 
 const ENV_KEYS = [
-  'CLAUDE_CODE_USE_OPENAI',
-  'CLAUDE_CODE_USE_GEMINI',
-  'CLAUDE_CODE_USE_GITHUB',
-  'CLAUDE_CODE_USE_MISTRAL',
-  'CLAUDE_CODE_USE_BEDROCK',
-  'CLAUDE_CODE_USE_VERTEX',
-  'CLAUDE_CODE_USE_FOUNDRY',
+  'OPENCLAUDE_USE_OPENAI',
+  'OPENCLAUDE_USE_GEMINI',
+  'OPENCLAUDE_USE_GITHUB',
+  'OPENCLAUDE_USE_MISTRAL',
+  'OPENCLAUDE_USE_BEDROCK',
+  'OPENCLAUDE_USE_VERTEX',
+  'OPENCLAUDE_USE_FOUNDRY',
   'OPENAI_BASE_URL',
   'OPENAI_API_BASE',
   'OPENAI_MODEL',
@@ -30,7 +30,7 @@ const ENV_KEYS = [
   'ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES',
   'ANTHROPIC_DEFAULT_HAIKU_MODEL',
   'ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES',
-  'CLAUDE_CODE_DISABLE_THINKING',
+  'OPENCLAUDE_DISABLE_THINKING',
   'USER_TYPE',
 ]
 
@@ -77,7 +77,7 @@ async function importFreshThinkingModule() {
 
 describe('modelSupportsThinking — Z.AI GLM', () => {
   test('enables thinking for exact GLM models on api.z.ai', async () => {
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'https://api.z.ai/api/coding/paas/v4'
     const { modelSupportsThinking } = await importFreshThinkingModule()
 
@@ -95,7 +95,7 @@ describe('modelSupportsThinking — Z.AI GLM', () => {
   })
 
   test('does not enable GLM thinking on non-Z.AI OpenAI-compatible endpoints', async () => {
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'https://dashscope.aliyuncs.com/compatible-mode/v1'
     const { modelSupportsThinking } = await importFreshThinkingModule()
 
@@ -104,7 +104,7 @@ describe('modelSupportsThinking — Z.AI GLM', () => {
   })
 
   test('does not match unrelated GLM-looking model names', async () => {
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'https://api.z.ai/api/coding/paas/v4'
     const { modelSupportsThinking } = await importFreshThinkingModule()
 
@@ -112,7 +112,7 @@ describe('modelSupportsThinking — Z.AI GLM', () => {
   })
 
   test('does not reuse stale capability overrides after env changes', async () => {
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'https://dashscope.aliyuncs.com/compatible-mode/v1'
     process.env.ANTHROPIC_DEFAULT_SONNET_MODEL = 'GLM-5.1'
     process.env.ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES = ''
@@ -145,7 +145,7 @@ describe('modelSupportsAdaptiveThinking — Claude 4 allowlist', () => {
 
 describe('shouldUseThinkingForModel — Ollama', () => {
   test('does not use thinking for Ollama models when app-level thinking is enabled', async () => {
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'http://localhost:11434/v1'
     const { shouldUseThinkingForModel } = await importFreshThinkingModule()
     const enabledThinking = { type: 'enabled' as const, budgetTokens: 1024 }

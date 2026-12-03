@@ -141,13 +141,13 @@ function createHeadlessRunOptions(maxTurns: number | undefined) {
 }
 
 describe('headless --print max-turns', () => {
-  const savedSimple = process.env.CLAUDE_CODE_SIMPLE
+  const savedSimple = process.env.OPENCLAUDE_SIMPLE
 
   afterEach(() => {
     if (savedSimple === undefined) {
-      delete process.env.CLAUDE_CODE_SIMPLE
+      delete process.env.OPENCLAUDE_SIMPLE
     } else {
-      process.env.CLAUDE_CODE_SIMPLE = savedSimple
+      process.env.OPENCLAUDE_SIMPLE = savedSimple
     }
   })
 
@@ -186,7 +186,7 @@ describe('headless --print max-turns', () => {
           return unsubscribe
         },
       )
-      process.env.CLAUDE_CODE_SIMPLE = '1'
+      process.env.OPENCLAUDE_SIMPLE = '1'
 
       const shutdownSpy = spyOn(shutdownModule, 'gracefulShutdownSync').mockImplementation(() => {})
       const stdoutSpy = spyOn(processModule, 'writeToStdout').mockImplementation(

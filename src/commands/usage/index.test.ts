@@ -50,7 +50,7 @@ describe('getUsageDescriptor', () => {
     expect(
       resolveActiveUsageId(
         {
-          CLAUDE_CODE_USE_OPENAI: '1',
+          OPENCLAUDE_USE_OPENAI: '1',
           OPENAI_BASE_URL: 'https://openrouter.ai/api/v1',
         } as NodeJS.ProcessEnv,
         { providerCategory: 'openai' },
@@ -68,7 +68,7 @@ describe('getUsageDescriptor', () => {
     expect(
       resolveActiveUsageId(
         {
-          CLAUDE_CODE_USE_OPENAI: '1',
+          OPENCLAUDE_USE_OPENAI: '1',
           OPENAI_BASE_URL: 'https://api.z.ai/api/paas/v4',
         } as NodeJS.ProcessEnv,
         profile,
@@ -77,7 +77,7 @@ describe('getUsageDescriptor', () => {
     expect(
       resolveActiveUsageId(
         {
-          CLAUDE_CODE_USE_OPENAI: '1',
+          OPENCLAUDE_USE_OPENAI: '1',
           OPENAI_BASE_URL: 'https://proxy.example.test/v1',
         } as NodeJS.ProcessEnv,
         profile,
@@ -86,7 +86,7 @@ describe('getUsageDescriptor', () => {
     expect(
       resolveActiveUsageId(
         {
-          CLAUDE_CODE_USE_OPENAI: '1',
+          OPENCLAUDE_USE_OPENAI: '1',
           OPENAI_BASE_URL: profile.activeProfileBaseUrl,
         } as NodeJS.ProcessEnv,
         profile,
@@ -96,7 +96,7 @@ describe('getUsageDescriptor', () => {
     expect(
       resolveActiveUsageId(
         {
-          CLAUDE_CODE_USE_OPENAI: '1',
+          OPENCLAUDE_USE_OPENAI: '1',
           OPENAI_BASE_URL: 'https://proxy.example.test/v1',
         } as NodeJS.ProcessEnv,
         {

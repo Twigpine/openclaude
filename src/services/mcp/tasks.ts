@@ -46,7 +46,7 @@ const MAX_POLL_INTERVAL_MS = 60000
 const RESULT_FETCH_TIMEOUT_MS = 60000
 
 export function isMcpTaskBackgroundingDisabled(): boolean {
-  return isEnvTruthy(process.env.CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND)
+  return isEnvTruthy(process.env.OPENCLAUDE_DISABLE_MCP_TASK_BACKGROUND)
 }
 
 // ---------------------------------------------------------------------------
@@ -458,7 +458,7 @@ function failInputRequiredMcpServerTask(
   const reason = serverMessage
     ? `MCP server task is waiting for input: ${serverMessage}`
     : 'MCP server task is waiting for input that cannot be handled in a background task'
-  const message = `${reason}. Taskified server-initiated requests are not supported; rerun the tool with CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND=1 to use the normal elicitation flow. The server task may keep running until its TTL.`
+  const message = `${reason}. Taskified server-initiated requests are not supported; rerun the tool with OPENCLAUDE_DISABLE_MCP_TASK_BACKGROUND=1 to use the normal elicitation flow. The server task may keep running until its TTL.`
   logForDebugging(`[MCP] ${message}`)
   return finalizeMcpServerTask(localTaskId, 'failed', message)
 }

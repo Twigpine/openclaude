@@ -29,7 +29,7 @@ export function hasAimlapiMcpCredential(
   if (!firstUsableCredential(env.AIMLAPI_API_KEY)) return false
   const baseUrl = env.OPENAI_BASE_URL?.trim() || env.OPENAI_API_BASE?.trim()
   if (
-    env.CLAUDE_CODE_PROVIDER_ROUTE_ID === 'aimlapi' &&
+    env.OPENCLAUDE_PROVIDER_ROUTE_ID === 'aimlapi' &&
     baseUrl &&
     !isCanonicalAimlapiInferenceBaseUrl(baseUrl)
   ) {

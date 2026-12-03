@@ -11,7 +11,7 @@ import type { AssistantMessage } from '../types/message.js'
 
 /**
  * Classify the turn's assistant activity and write job state into
- * `$CLAUDE_JOB_DIR`. Inert: resolves immediately without writing anything.
+ * `$OPENCLAUDE_JOB_DIR`. Inert: resolves immediately without writing anything.
  */
 export async function classifyAndWriteState(
   _jobDir: string,

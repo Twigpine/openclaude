@@ -8,7 +8,7 @@ import { call } from './tui.js'
 
 const noopContext = {} as Parameters<typeof call>[1]
 
-const ENV_KEYS = ['CLAUDE_CODE_NO_FLICKER', 'TMUX', 'TERM_PROGRAM', 'TERM'] as const
+const ENV_KEYS = ['OPENCLAUDE_NO_FLICKER', 'TMUX', 'TERM_PROGRAM', 'TERM'] as const
 const savedEnv = new Map<string, string | undefined>(
   ENV_KEYS.map(k => [k, process.env[k]]),
 )

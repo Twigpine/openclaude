@@ -12,8 +12,8 @@ export function createIdleTimeoutManager(isIdle: () => boolean): {
   start: () => void
   stop: () => void
 } {
-  // Parse CLAUDE_CODE_EXIT_AFTER_STOP_DELAY environment variable
-  const exitAfterStopDelay = process.env.CLAUDE_CODE_EXIT_AFTER_STOP_DELAY
+  // Parse OPENCLAUDE_EXIT_AFTER_STOP_DELAY environment variable
+  const exitAfterStopDelay = process.env.OPENCLAUDE_EXIT_AFTER_STOP_DELAY
   const delayMs = exitAfterStopDelay ? parseInt(exitAfterStopDelay, 10) : null
   const isValidDelay = delayMs && !isNaN(delayMs) && delayMs > 0
 

@@ -79,7 +79,7 @@ async function ensureInboxDir(teamName?: string): Promise<void> {
 /**
  * Read all messages from a teammate's inbox
  * @param agentName - The agent name (not UUID) to read inbox for
- * @param teamName - Optional team name (defaults to CLAUDE_CODE_TEAM_NAME env var or 'default')
+ * @param teamName - Optional team name (defaults to OPENCLAUDE_TEAM_NAME env var or 'default')
  */
 export async function readMailbox(
   agentName: string,
@@ -577,11 +577,11 @@ export type SandboxPermissionRequestMessage = {
   type: 'sandbox_permission_request'
   /** Unique identifier for this request */
   requestId: string
-  /** Worker's CLAUDE_CODE_AGENT_ID */
+  /** Worker's OPENCLAUDE_AGENT_ID */
   workerId: string
-  /** Worker's CLAUDE_CODE_AGENT_NAME */
+  /** Worker's OPENCLAUDE_AGENT_NAME */
   workerName: string
-  /** Worker's CLAUDE_CODE_AGENT_COLOR */
+  /** Worker's OPENCLAUDE_AGENT_COLOR */
   workerColor?: string
   /** The host pattern requesting network access */
   hostPattern: {
@@ -824,7 +824,7 @@ export function createShutdownRejectedMessage(params: {
  * This is the core logic extracted for reuse by both the tool and UI components.
  *
  * @param targetName - Name of the teammate to send shutdown request to
- * @param teamName - Optional team name (defaults to CLAUDE_CODE_TEAM_NAME env var)
+ * @param teamName - Optional team name (defaults to OPENCLAUDE_TEAM_NAME env var)
  * @param reason - Optional reason for the shutdown request
  * @returns The request ID and target name
  */

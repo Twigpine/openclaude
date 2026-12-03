@@ -104,7 +104,7 @@ for (const mode of ['proxy', 'bypass', 'wildcard-bypass', 'direct', 'global', 'g
       for (const key of [
         'HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'NO_PROXY', 'no_proxy',
         'NODE_EXTRA_CA_CERTS', 'NODE_OPTIONS', 'NODE_TLS_REJECT_UNAUTHORIZED',
-        'CLAUDE_CODE_CLIENT_CERT', 'CLAUDE_CODE_CLIENT_KEY', 'CLAUDE_CODE_CLIENT_KEY_PASSPHRASE',
+        'OPENCLAUDE_CLIENT_CERT', 'OPENCLAUDE_CLIENT_KEY', 'OPENCLAUDE_CLIENT_KEY_PASSPHRASE',
       ]) delete env[key]
       const config = {
         mode,
@@ -121,8 +121,8 @@ for (const mode of ['proxy', 'bypass', 'wildcard-bypass', 'direct', 'global', 'g
         const network = await import(pathToFileURL(process.argv[1]));
         const config = JSON.parse(process.argv[2]);
         // Configure after startup so trust comes from our CA loader.
-        process.env.CLAUDE_CODE_CLIENT_CERT = config.cert;
-        process.env.CLAUDE_CODE_CLIENT_KEY = config.key;
+        process.env.OPENCLAUDE_CLIENT_CERT = config.cert;
+        process.env.OPENCLAUDE_CLIENT_KEY = config.key;
         if (config.mode !== 'direct' && config.mode !== 'global-direct') process.env.HTTPS_PROXY = config.proxy;
         if (config.mode === 'bypass') process.env.NO_PROXY = '127.0.0.1';
         if (config.mode === 'wildcard-bypass') process.env.NO_PROXY = 'unused.invalid, *.127.0.0.1';

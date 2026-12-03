@@ -175,7 +175,7 @@ Output <updates>[]</updates> if no updates are needed.`,
 export function initSkillImprovement(): void {
   if (
     feature('SKILL_IMPROVEMENT') &&
-    isEnvTruthy(process.env.CLAUDE_CODE_SKILL_IMPROVEMENT)
+    isEnvTruthy(process.env.OPENCLAUDE_SKILL_IMPROVEMENT)
   ) {
     registerPostSamplingHook(createSkillImprovementHook())
   }

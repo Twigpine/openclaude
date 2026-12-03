@@ -277,11 +277,11 @@ export function buildBackgroundChildProcessConfig(
 ): BackgroundChildProcessConfig {
   const env: NodeJS.ProcessEnv = {
     ...input.processEnv,
-    CLAUDE_CODE_ENTRYPOINT: 'bg',
-    CLAUDE_CODE_SESSION_KIND: 'bg',
-    CLAUDE_CODE_SESSION_LOG: input.stdoutLogPath,
+    OPENCLAUDE_ENTRYPOINT: 'bg',
+    OPENCLAUDE_SESSION_KIND: 'bg',
+    OPENCLAUDE_SESSION_LOG: input.stdoutLogPath,
     ...(input.sessionName
-      ? { CLAUDE_CODE_SESSION_NAME: input.sessionName }
+      ? { OPENCLAUDE_SESSION_NAME: input.sessionName }
       : {}),
     [BACKGROUND_SESSION_ID_ENV]: input.backgroundSessionId,
     [BACKGROUND_SESSION_LAUNCHER_PID_ENV]: String(

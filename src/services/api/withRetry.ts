@@ -101,7 +101,7 @@ function shouldRetry529(querySource: QuerySource | undefined): boolean {
   )
 }
 
-// CLAUDE_CODE_UNATTENDED_RETRY / CLAUDE_CODE_RETRY_WATCHDOG: for unattended
+// OPENCLAUDE_UNATTENDED_RETRY / OPENCLAUDE_RETRY_WATCHDOG: for unattended
 // sessions. Retries 429/529 indefinitely with higher backoff and periodic
 // keep-alive yields so the host environment does not mark the session idle
 // mid-wait.
@@ -112,9 +112,9 @@ const PERSISTENT_RESET_CAP_MS = 6 * 60 * 60 * 1000
 const HEARTBEAT_INTERVAL_MS = 30_000
 const PERSISTENT_MAX_ATTEMPTS = 100
 
-// Watchdog tuning envs: CLAUDE_CODE_RETRY_WATCHDOG_USAGE_LIMIT_RECHECK_MS
+// Watchdog tuning envs: OPENCLAUDE_RETRY_WATCHDOG_USAGE_LIMIT_RECHECK_MS
 // retries a lifted-early usage limit sooner than the advertised reset, and
-// CLAUDE_CODE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS ends the request when a
+// OPENCLAUDE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS ends the request when a
 // limit resets too far out. The recheck interval is clamped to the documented
 // 60s-3h range.
 const RECHECK_MS_MIN = 60_000
@@ -129,7 +129,7 @@ function readPositiveEnvMs(name: string): number | null {
 
 function readWatchdogRecheckMs(): number | null {
   const n = readPositiveEnvMs(
-    'CLAUDE_CODE_RETRY_WATCHDOG_USAGE_LIMIT_RECHECK_MS',
+    'OPENCLAUDE_RETRY_WATCHDOG_USAGE_LIMIT_RECHECK_MS',
   )
   return n === null
     ? null
@@ -137,18 +137,18 @@ function readWatchdogRecheckMs(): number | null {
 }
 
 function readWatchdogMaxWaitMs(): number | null {
-  return readPositiveEnvMs('CLAUDE_CODE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS')
+  return readPositiveEnvMs('OPENCLAUDE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS')
 }
 // Exposed for unit-test assertion only. The persistent retry cap itself is
 // driven by isPersistentRetryEnabled() — there is no runtime override seam
 // (tests must enable UNATTENDED_RETRY via `bun test --feature=UNATTENDED_RETRY`
-// and set CLAUDE_CODE_UNATTENDED_RETRY to exercise this path).
+// and set OPENCLAUDE_UNATTENDED_RETRY to exercise this path).
 export { PERSISTENT_MAX_ATTEMPTS as _PERSISTENT_MAX_ATTEMPTS_FOR_TEST, isPersistentRetryEnabled }
 
 function isPersistentRetryEnabled(): boolean {
   return feature('UNATTENDED_RETRY')
-    ? isEnvTruthy(process.env.CLAUDE_CODE_UNATTENDED_RETRY) ||
-        isEnvTruthy(process.env.CLAUDE_CODE_RETRY_WATCHDOG)
+    ? isEnvTruthy(process.env.OPENCLAUDE_UNATTENDED_RETRY) ||
+        isEnvTruthy(process.env.OPENCLAUDE_RETRY_WATCHDOG)
     : false
 }
 
@@ -861,7 +861,7 @@ function isOAuthTokenRevokedError(error: unknown): boolean {
 }
 
 function isBedrockAuthError(error: unknown): boolean {
-  if (isEnvTruthy(process.env.CLAUDE_CODE_USE_BEDROCK)) {
+  if (isEnvTruthy(process.env.OPENCLAUDE_USE_BEDROCK)) {
     // AWS libs reject without an API call if .aws holds a past Expiration value
     // otherwise, API calls that receive expired tokens give generic 403
     // "The security token included in the request is invalid"
@@ -900,7 +900,7 @@ function isGoogleAuthLibraryCredentialError(error: unknown): boolean {
 }
 
 function isVertexAuthError(error: unknown): boolean {
-  if (isEnvTruthy(process.env.CLAUDE_CODE_USE_VERTEX)) {
+  if (isEnvTruthy(process.env.OPENCLAUDE_USE_VERTEX)) {
     // SDK-level: google-auth-library fails in prepareOptions() before the HTTP call
     if (isGoogleAuthLibraryCredentialError(error)) {
       return true
@@ -978,7 +978,7 @@ function shouldRetry(error: APIError, persistentRetryEnabled: boolean): boolean 
   // credentials. Bypass x-should-retry:false — the server assumes we'd retry
   // the same bad key, but our key is fine.
   if (
-    isEnvTruthy(process.env.CLAUDE_CODE_REMOTE) &&
+    isEnvTruthy(process.env.OPENCLAUDE_REMOTE) &&
     (error.status === 401 || error.status === 403)
   ) {
     return true

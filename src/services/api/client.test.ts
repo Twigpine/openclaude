@@ -66,17 +66,17 @@ const originalFetch = globalThis.fetch
 const originalMacro = (globalThis as Record<string, unknown>).MACRO
 const originalEnv = {
   OPENAI_API_KEYS: process.env.OPENAI_API_KEYS,
-  CLAUDE_CODE_ALWAYS_ENABLE_EFFORT:
-    process.env.CLAUDE_CODE_ALWAYS_ENABLE_EFFORT,
-  CLAUDE_CODE_USE_OPENAI: process.env.CLAUDE_CODE_USE_OPENAI,
-  CLAUDE_CODE_USE_BEDROCK: process.env.CLAUDE_CODE_USE_BEDROCK,
-  CLAUDE_CODE_SKIP_BEDROCK_AUTH: process.env.CLAUDE_CODE_SKIP_BEDROCK_AUTH,
-  CLAUDE_CODE_USE_VERTEX: process.env.CLAUDE_CODE_USE_VERTEX,
-  CLAUDE_CODE_USE_FOUNDRY: process.env.CLAUDE_CODE_USE_FOUNDRY,
-  CLAUDE_CODE_USE_GEMINI: process.env.CLAUDE_CODE_USE_GEMINI,
-  CLAUDE_CODE_USE_GEMINI_VERTEX: process.env.CLAUDE_CODE_USE_GEMINI_VERTEX,
-  CLAUDE_CODE_USE_GITHUB: process.env.CLAUDE_CODE_USE_GITHUB,
-  CLAUDE_CODE_USE_MISTRAL: process.env.CLAUDE_CODE_USE_MISTRAL,
+  OPENCLAUDE_ALWAYS_ENABLE_EFFORT:
+    process.env.OPENCLAUDE_ALWAYS_ENABLE_EFFORT,
+  OPENCLAUDE_USE_OPENAI: process.env.OPENCLAUDE_USE_OPENAI,
+  OPENCLAUDE_USE_BEDROCK: process.env.OPENCLAUDE_USE_BEDROCK,
+  OPENCLAUDE_SKIP_BEDROCK_AUTH: process.env.OPENCLAUDE_SKIP_BEDROCK_AUTH,
+  OPENCLAUDE_USE_VERTEX: process.env.OPENCLAUDE_USE_VERTEX,
+  OPENCLAUDE_USE_FOUNDRY: process.env.OPENCLAUDE_USE_FOUNDRY,
+  OPENCLAUDE_USE_GEMINI: process.env.OPENCLAUDE_USE_GEMINI,
+  OPENCLAUDE_USE_GEMINI_VERTEX: process.env.OPENCLAUDE_USE_GEMINI_VERTEX,
+  OPENCLAUDE_USE_GITHUB: process.env.OPENCLAUDE_USE_GITHUB,
+  OPENCLAUDE_USE_MISTRAL: process.env.OPENCLAUDE_USE_MISTRAL,
   GEMINI_API_KEY: process.env.GEMINI_API_KEY,
   GEMINI_MODEL: process.env.GEMINI_MODEL,
   GEMINI_BASE_URL: process.env.GEMINI_BASE_URL,
@@ -134,10 +134,10 @@ const originalEnv = {
     process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES,
   USER_TYPE: process.env.USER_TYPE,
   USE_STAGING_OAUTH: process.env.USE_STAGING_OAUTH,
-  CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED:
-    process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED,
-  CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID:
-    process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID,
+  OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED:
+    process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED,
+  OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID:
+    process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID,
 }
 
 function restoreEnv(key: string, value: string | undefined): void {
@@ -150,16 +150,16 @@ function restoreEnv(key: string, value: string | undefined): void {
 
 function clearEnvForMiniMaxOnlyTest(): void {
   delete process.env.OPENAI_API_KEYS
-  delete process.env.CLAUDE_CODE_USE_OPENAI
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_SKIP_BEDROCK_AUTH
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID
+  delete process.env.OPENCLAUDE_USE_OPENAI
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_SKIP_BEDROCK_AUTH
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
@@ -200,21 +200,21 @@ function clearEnvForMiniMaxOnlyTest(): void {
 beforeEach(async () => {
   await acquireSharedMutationLock('client.test.ts')
   ;(globalThis as Record<string, unknown>).MACRO = { VERSION: 'test-version' }
-  process.env.CLAUDE_CODE_USE_GEMINI = '1'
+  process.env.OPENCLAUDE_USE_GEMINI = '1'
   process.env.GEMINI_API_KEY = 'gemini-test-key'
   process.env.GEMINI_MODEL = 'gemini-2.0-flash'
   process.env.GEMINI_BASE_URL = 'https://gemini.example/v1beta/openai'
   process.env.GEMINI_AUTH_MODE = 'api-key'
 
-  delete process.env.CLAUDE_CODE_ALWAYS_ENABLE_EFFORT
-  delete process.env.CLAUDE_CODE_USE_OPENAI
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_SKIP_BEDROCK_AUTH
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_GEMINI_VERTEX
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_ALWAYS_ENABLE_EFFORT
+  delete process.env.OPENCLAUDE_USE_OPENAI
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_SKIP_BEDROCK_AUTH
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_GEMINI_VERTEX
+  delete process.env.OPENCLAUDE_USE_MISTRAL
   delete process.env.GEMINI_VERTEX_PROJECT
   delete process.env.GEMINI_VERTEX_LOCATION
   delete process.env.GEMINI_VERTEX_MODEL
@@ -260,29 +260,29 @@ beforeEach(async () => {
   delete process.env.ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES
   delete process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL
   delete process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID
 })
 
 afterEach(() => {
   try {
     ;(globalThis as Record<string, unknown>).MACRO = originalMacro
     restoreEnv(
-      'CLAUDE_CODE_ALWAYS_ENABLE_EFFORT',
-      originalEnv.CLAUDE_CODE_ALWAYS_ENABLE_EFFORT,
+      'OPENCLAUDE_ALWAYS_ENABLE_EFFORT',
+      originalEnv.OPENCLAUDE_ALWAYS_ENABLE_EFFORT,
     )
-    restoreEnv('CLAUDE_CODE_USE_OPENAI', originalEnv.CLAUDE_CODE_USE_OPENAI)
-    restoreEnv('CLAUDE_CODE_USE_BEDROCK', originalEnv.CLAUDE_CODE_USE_BEDROCK)
+    restoreEnv('OPENCLAUDE_USE_OPENAI', originalEnv.OPENCLAUDE_USE_OPENAI)
+    restoreEnv('OPENCLAUDE_USE_BEDROCK', originalEnv.OPENCLAUDE_USE_BEDROCK)
     restoreEnv(
-      'CLAUDE_CODE_SKIP_BEDROCK_AUTH',
-      originalEnv.CLAUDE_CODE_SKIP_BEDROCK_AUTH,
+      'OPENCLAUDE_SKIP_BEDROCK_AUTH',
+      originalEnv.OPENCLAUDE_SKIP_BEDROCK_AUTH,
     )
-    restoreEnv('CLAUDE_CODE_USE_VERTEX', originalEnv.CLAUDE_CODE_USE_VERTEX)
-    restoreEnv('CLAUDE_CODE_USE_FOUNDRY', originalEnv.CLAUDE_CODE_USE_FOUNDRY)
-    restoreEnv('CLAUDE_CODE_USE_GEMINI', originalEnv.CLAUDE_CODE_USE_GEMINI)
-    restoreEnv('CLAUDE_CODE_USE_GEMINI_VERTEX', originalEnv.CLAUDE_CODE_USE_GEMINI_VERTEX)
-    restoreEnv('CLAUDE_CODE_USE_GITHUB', originalEnv.CLAUDE_CODE_USE_GITHUB)
-    restoreEnv('CLAUDE_CODE_USE_MISTRAL', originalEnv.CLAUDE_CODE_USE_MISTRAL)
+    restoreEnv('OPENCLAUDE_USE_VERTEX', originalEnv.OPENCLAUDE_USE_VERTEX)
+    restoreEnv('OPENCLAUDE_USE_FOUNDRY', originalEnv.OPENCLAUDE_USE_FOUNDRY)
+    restoreEnv('OPENCLAUDE_USE_GEMINI', originalEnv.OPENCLAUDE_USE_GEMINI)
+    restoreEnv('OPENCLAUDE_USE_GEMINI_VERTEX', originalEnv.OPENCLAUDE_USE_GEMINI_VERTEX)
+    restoreEnv('OPENCLAUDE_USE_GITHUB', originalEnv.OPENCLAUDE_USE_GITHUB)
+    restoreEnv('OPENCLAUDE_USE_MISTRAL', originalEnv.OPENCLAUDE_USE_MISTRAL)
     restoreEnv('GEMINI_API_KEY', originalEnv.GEMINI_API_KEY)
     restoreEnv('GEMINI_MODEL', originalEnv.GEMINI_MODEL)
     restoreEnv('GEMINI_BASE_URL', originalEnv.GEMINI_BASE_URL)
@@ -354,12 +354,12 @@ afterEach(() => {
     restoreEnv('USER_TYPE', originalEnv.USER_TYPE)
     restoreEnv('USE_STAGING_OAUTH', originalEnv.USE_STAGING_OAUTH)
     restoreEnv(
-      'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED',
-      originalEnv.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED,
+      'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED',
+      originalEnv.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED,
     )
     restoreEnv(
-      'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID',
-      originalEnv.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID,
+      'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID',
+      originalEnv.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID,
     )
     globalThis.fetch = originalFetch
     resetModelStringsForTestingOnly()
@@ -371,18 +371,18 @@ afterEach(() => {
 test('first-party Anthropic requests execute the configured fetch wrapper without runtime symbol errors', async () => {
   let capturedHeaders: Headers | undefined
 
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
   delete process.env.GEMINI_AUTH_MODE
-  delete process.env.CLAUDE_CODE_USE_OPENAI
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_GEMINI_VERTEX
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_OPENAI
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_GEMINI_VERTEX
+  delete process.env.OPENCLAUDE_USE_MISTRAL
   delete process.env.OPENAI_API_KEY
   delete process.env.OPENAI_BASE_URL
   delete process.env.OPENAI_API_BASE
@@ -450,13 +450,13 @@ test('native Anthropic client validates and clamps API_TIMEOUT_MS', async () => 
   // route-selection variable is cleared explicitly so an inherited value cannot
   // divert getAnthropicClient into the shim and silently measure the wrong
   // client's timeout. (The suite's afterEach restores all of these.)
-  delete process.env.CLAUDE_CODE_USE_OPENAI
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_OPENAI
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
@@ -521,13 +521,13 @@ test('routes a custom Anthropic endpoint with ANTHROPIC_AUTH_TOKEN without requi
   let capturedUrl: string | undefined
   let capturedHeaders: Headers | undefined
 
-  delete process.env.CLAUDE_CODE_USE_OPENAI
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_OPENAI
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
   process.env.ANTHROPIC_API_KEY = 'must-not-forward'
   process.env.ANTHROPIC_AUTH_TOKEN = 'custom-anthropic-token'
   process.env.ANTHROPIC_BASE_URL = 'https://anthropic.example/api/v1'
@@ -580,7 +580,7 @@ test('routes a custom Anthropic endpoint with ANTHROPIC_AUTH_TOKEN without requi
 test('does not forward a custom bearer token to the first-party Anthropic endpoint', async () => {
   let capturedHeaders: Headers | undefined
 
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
@@ -618,13 +618,13 @@ test('does not forward a custom bearer token to the first-party Anthropic endpoi
 test('routes a custom Anthropic endpoint with native x-api-key authentication', async () => {
   let capturedHeaders: Headers | undefined
 
-  delete process.env.CLAUDE_CODE_USE_OPENAI
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_OPENAI
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
   delete process.env.ANTHROPIC_AUTH_TOKEN
   process.env.ANTHROPIC_API_KEY = 'custom-anthropic-api-key'
   process.env.ANTHROPIC_BASE_URL = 'https://anthropic.example/api'
@@ -725,10 +725,10 @@ test('routes Gemini Vertex provider requests through the native client', async (
   let capturedHeaders: Headers | undefined
   let capturedBody: Record<string, unknown> | undefined
 
-  delete process.env.CLAUDE_CODE_USE_OPENAI
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  process.env.CLAUDE_CODE_USE_GEMINI_VERTEX = '1'
+  delete process.env.OPENCLAUDE_USE_OPENAI
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  process.env.OPENCLAUDE_USE_GEMINI_VERTEX = '1'
   process.env.GEMINI_VERTEX_PROJECT = 'project-test-1234'
   process.env.GEMINI_VERTEX_LOCATION = 'us-central1'
   // A regional location requires a regionally-available model (gemini-3.5-flash
@@ -788,10 +788,10 @@ test('routes Gemini Vertex provider requests through the native client', async (
 test('Gemini Vertex provider uses GEMINI_VERTEX_MODEL instead of generic OPENAI_MODEL', async () => {
   let capturedUrl: string | undefined
 
-  delete process.env.CLAUDE_CODE_USE_OPENAI
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  process.env.CLAUDE_CODE_USE_GEMINI_VERTEX = '1'
+  delete process.env.OPENCLAUDE_USE_OPENAI
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  process.env.OPENCLAUDE_USE_GEMINI_VERTEX = '1'
   process.env.GEMINI_VERTEX_PROJECT = 'project-test-1234'
   process.env.GEMINI_VERTEX_LOCATION = 'us-central1'
   process.env.GEMINI_VERTEX_MODEL = 'gemini-2.5-flash'
@@ -838,7 +838,7 @@ test('routes env-only MiniMax requests through the Anthropic-compatible API', as
   let capturedBody: Record<string, unknown> | undefined
 
   clearEnvForMiniMaxOnlyTest()
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_API_KEY = 'ambient-openai-key'
   process.env.XAI_API_KEY = 'ambient-xai-key'
   process.env.MINIMAX_API_KEY = 'minimax-test-key'
@@ -894,7 +894,7 @@ test('routes env-only MiniMax requests through the Anthropic-compatible API', as
   expect(capturedBody?.model).toBe('MiniMax-M2.5')
   expect(process.env.ANTHROPIC_BASE_URL).toBe('https://api.minimax.io/anthropic')
   expect(process.env.ANTHROPIC_API_KEY).toBe('minimax-test-key')
-  expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+  expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
   expect(response).toMatchObject({
     role: 'assistant',
     model: 'MiniMax-M2.5',
@@ -911,7 +911,7 @@ for (const host of ['api.minimax.io', 'api.minimaxi.com']) {
           process.env.ANTHROPIC_BASE_URL = `https://${host}/anthropic`
           if (savedModel) process.env.ANTHROPIC_MODEL = savedModel
         } else {
-          process.env.CLAUDE_CODE_USE_OPENAI = '1'
+          process.env.OPENCLAUDE_USE_OPENAI = '1'
           process.env.OPENAI_BASE_URL = `https://${host}/v1`
           if (savedModel) process.env.OPENAI_MODEL = savedModel
         }
@@ -1000,7 +1000,7 @@ for (const baseEnv of ['OPENAI_BASE_URL', 'OPENAI_API_BASE']) {
   for (const credentialEnv of ['MINIMAX_API_KEY', 'OPENAI_API_KEY', 'OPENAI_API_KEYS']) {
     test(`MiniMax China preserves OpenAI requests via ${baseEnv} and ${credentialEnv}`, async () => {
       clearEnvForMiniMaxOnlyTest()
-      process.env.CLAUDE_CODE_USE_OPENAI = '1'
+      process.env.OPENCLAUDE_USE_OPENAI = '1'
       process.env[baseEnv] = 'https://api.minimaxi.com/v1'
       process.env[credentialEnv] = 'china-test-key'
       process.env.OPENAI_MODEL = 'MiniMax-M3'
@@ -1112,20 +1112,20 @@ test('saved OpenAI startup keeps its provider label despite an ambient MiniMax k
 
 test('selected Gemini ignores dormant native MiniMax transport settings', async () => {
   clearEnvForMiniMaxOnlyTest()
-  process.env.CLAUDE_CODE_USE_GEMINI = '1'
+  process.env.OPENCLAUDE_USE_GEMINI = '1'
   process.env.GEMINI_API_KEY = 'gemini-test-key'
   process.env.GEMINI_MODEL = 'gemini-2.5-pro'
   process.env.ANTHROPIC_BASE_URL = 'http://api.minimaxi.com/anthropic'
   process.env.MINIMAX_API_KEY = 'dormant-mini-key'
   process.env.OPENAI_BASE_URL = 'https://unrelated.example/v1'
   await expect(getAnthropicClient({ maxRetries: 0, model: 'gemini-2.5-pro' })).resolves.toBeDefined()
-  expect(process.env.CLAUDE_CODE_USE_GEMINI).toBe('1')
+  expect(process.env.OPENCLAUDE_USE_GEMINI).toBe('1')
   expect(process.env.ANTHROPIC_API_KEY).toBe('must-not-forward')
 })
 
 test('dormant MiniMax China configuration cannot replace an explicit OpenAI route', async () => {
   clearEnvForMiniMaxOnlyTest()
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://openai.example/v1'
   process.env.OPENAI_API_KEY = 'selected-openai-key'
   process.env.ANTHROPIC_BASE_URL = 'https://api.minimaxi.com/anthropic'
@@ -1149,7 +1149,7 @@ test('dormant MiniMax China configuration cannot replace an explicit OpenAI rout
   expect(capturedUrl).toBe('https://openai.example/v1/chat/completions')
   expect(capturedHeaders?.get('authorization')).toBe('Bearer selected-openai-key')
   expect(capturedHeaders?.get('x-api-key')).toBeNull()
-  expect(process.env.CLAUDE_CODE_USE_OPENAI).toBe('1')
+  expect(process.env.OPENCLAUDE_USE_OPENAI).toBe('1')
   const { getModelOptions } = await import('../../utils/model/modelOptions.js')
   const { validateModel } = await import('../../utils/model/validateModel.js')
   expect(getModelOptions().some(option => option.value === 'MiniMax-M3')).toBe(false)
@@ -1159,7 +1159,7 @@ test('dormant MiniMax China configuration cannot replace an explicit OpenAI rout
 for (const baseEnv of ['ANTHROPIC_BASE_URL', 'OPENAI_BASE_URL', 'OPENAI_API_BASE']) {
   test(`MiniMax China rejects HTTP before sending credentials via ${baseEnv}`, async () => {
     clearEnvForMiniMaxOnlyTest()
-    if (baseEnv !== 'ANTHROPIC_BASE_URL') process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    if (baseEnv !== 'ANTHROPIC_BASE_URL') process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env[baseEnv] = 'http://api.minimaxi.com/anthropic'
     process.env.MINIMAX_API_KEY = 'china-test-key'
     let fetchCount = 0
@@ -1313,7 +1313,7 @@ test('env-only MiniMax fallback drops stale OpenAI shim options', async () => {
 })
 
 test('env-only MiniMax fallback replaces stale non-MiniMax model env', async () => {
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
@@ -1327,13 +1327,13 @@ test('env-only MiniMax fallback replaces stale non-MiniMax model env', async () 
     model: 'MiniMax-M2.7',
   })
 
-  expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+  expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
   expect(process.env.ANTHROPIC_MODEL).toBe('MiniMax-M2.7')
   expect(process.env.ANTHROPIC_API_KEY).toBe('minimax-test-key')
 })
 
 test('env-only MiniMax fallback does not override explicit OpenAI credentials', async () => {
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
@@ -1347,14 +1347,14 @@ test('env-only MiniMax fallback does not override explicit OpenAI credentials', 
     model: 'gpt-4o',
   })
 
-  expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+  expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
   expect(process.env.OPENAI_API_KEY).toBe('openai-test-key')
   expect(process.env.OPENAI_BASE_URL).toBeUndefined()
   expect(process.env.OPENAI_MODEL).toBeUndefined()
 })
 
 test('env-only MiniMax fallback ignores non-MiniMax base overrides', async () => {
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
@@ -1369,14 +1369,14 @@ test('env-only MiniMax fallback ignores non-MiniMax base overrides', async () =>
     model: 'MiniMax-M2.7',
   })
 
-  expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+  expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
   expect(process.env.OPENAI_API_KEY).toBeUndefined()
   expect(process.env.OPENAI_BASE_URL).toBe('https://api.openai.com/v1')
   expect(process.env.OPENAI_MODEL).toBe('MiniMax-M2.7')
 })
 
 test('env-only ApiSmart setup withholds its key from a noncanonical same-host URL', async () => {
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
@@ -1386,7 +1386,7 @@ test('env-only ApiSmart setup withholds its key from a noncanonical same-host UR
 
   await getAnthropicClient({ maxRetries: 0, model: 'DEEPSEEK_V4_FLASH' })
 
-  expect(process.env.CLAUDE_CODE_USE_OPENAI).toBe('1')
+  expect(process.env.OPENCLAUDE_USE_OPENAI).toBe('1')
   expect(process.env.OPENAI_BASE_URL).toBe('https://gw.apismart.ai/v1/models')
   expect(process.env.OPENAI_API_KEY).toBeUndefined()
 })
@@ -1396,7 +1396,7 @@ test('routes env-only API Route requests through the OpenAI-compatible shim', as
   let capturedHeaders: Headers | undefined
   let capturedBody: Record<string, unknown> | undefined
 
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
@@ -1464,7 +1464,7 @@ test('routes env-only API Route requests through the OpenAI-compatible shim', as
   )
   expect(capturedHeaders?.get('x-proxy-auth')).toBeNull()
   expect(capturedBody?.model).toBe('claude-sonnet-4-6')
-  expect(process.env.CLAUDE_CODE_USE_OPENAI).toBe('1')
+  expect(process.env.OPENCLAUDE_USE_OPENAI).toBe('1')
   expect(process.env.OPENAI_BASE_URL).toBe('https://global.api-route.com/v1')
   expect(process.env.OPENAI_API_KEY).toBe('api-route-test-key')
   expect(process.env.OPENAI_MODEL).toBe('claude-sonnet-4-6')
@@ -1473,7 +1473,7 @@ test('routes env-only API Route requests through the OpenAI-compatible shim', as
 test('env-only API Route setup prefers API_ROUTE_API_KEY over stale OPENAI_API_KEYS pool', async () => {
   let capturedHeaders: Headers | undefined
 
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
@@ -1533,7 +1533,7 @@ test('env-only API Route setup prefers API_ROUTE_API_KEY over stale OPENAI_API_K
 test('env-only API Route setup withholds its key from a noncanonical URL', async () => {
   let capturedHeaders: Headers | undefined
 
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
@@ -1583,7 +1583,7 @@ test('env-only API Route setup withholds its key from a noncanonical URL', async
   })
 
   expect(capturedHeaders?.get('authorization')).toBeNull()
-  expect(process.env.CLAUDE_CODE_USE_OPENAI).toBe('1')
+  expect(process.env.OPENCLAUDE_USE_OPENAI).toBe('1')
   expect(process.env.OPENAI_BASE_URL).toBe(
     'https://global.api-route.com/v1/models',
   )
@@ -1596,7 +1596,7 @@ test('routes env-only Concentrate requests through the OpenAI-compatible shim', 
   let capturedHeaders: Headers | undefined
   let capturedBody: Record<string, unknown> | undefined
 
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
@@ -1669,7 +1669,7 @@ test('routes env-only Concentrate requests through the OpenAI-compatible shim', 
 })
 
 test('env-only Concentrate setup withholds its key from a noncanonical same-host URL', async () => {
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
@@ -1679,7 +1679,7 @@ test('env-only Concentrate setup withholds its key from a noncanonical same-host
 
   await getAnthropicClient({ maxRetries: 0, model: 'claude-sonnet-5' })
 
-  expect(process.env.CLAUDE_CODE_USE_OPENAI).toBe('1')
+  expect(process.env.OPENCLAUDE_USE_OPENAI).toBe('1')
   expect(process.env.OPENAI_BASE_URL).toBe(
     'https://api.concentrate.ai/v1/models',
   )
@@ -1687,7 +1687,7 @@ test('env-only Concentrate setup withholds its key from a noncanonical same-host
 })
 
 test('generic OpenAI configuration for the canonical Concentrate endpoint retains its key', async () => {
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
@@ -1698,7 +1698,7 @@ test('generic OpenAI configuration for the canonical Concentrate endpoint retain
 
   await getAnthropicClient({ maxRetries: 0, model: 'claude-sonnet-5' })
 
-  expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+  expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
   expect(process.env.OPENAI_BASE_URL).toBe('https://api.concentrate.ai/v1')
   expect(process.env.OPENAI_MODEL).toBe('claude-sonnet-5')
   expect(process.env.OPENAI_API_KEY).toBe('generic-openai-key')
@@ -1709,7 +1709,7 @@ test('routes env-only AI/ML API requests through the OpenAI-compatible shim desp
   let capturedHeaders: Headers | undefined
   let capturedBody: Record<string, unknown> | undefined
 
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
@@ -1774,7 +1774,7 @@ test('routes env-only AI/ML API requests through the OpenAI-compatible shim desp
   expect(capturedHeaders?.get('http-referer')).toBe('OpenClaude')
   expect(capturedHeaders?.get('x-title')).toBe('OpenClaude')
   expect(capturedBody?.model).toBe('gpt-4o')
-  expect(process.env.CLAUDE_CODE_USE_OPENAI).toBe('1')
+  expect(process.env.OPENCLAUDE_USE_OPENAI).toBe('1')
   expect(process.env.OPENAI_BASE_URL).toBe('https://api.aimlapi.com/v1')
   expect(process.env.OPENAI_MODEL).toBe('gpt-4o')
   expect(process.env.OPENAI_API_KEY).toBe('aimlapi-test-key')
@@ -1789,7 +1789,7 @@ test('routes env-only xAI requests through the OpenAI-compatible shim', async ()
   let capturedHeaders: Headers | undefined
   let capturedBody: Record<string, unknown> | undefined
 
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
@@ -1860,7 +1860,7 @@ test('routes env-only xAI requests through the OpenAI-compatible shim', async ()
 })
 
 test('env-only xAI fallback replaces stale OpenAI credentials and model env', async () => {
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
@@ -1874,7 +1874,7 @@ test('env-only xAI fallback replaces stale OpenAI credentials and model env', as
     model: 'grok-4',
   })
 
-  expect(process.env.CLAUDE_CODE_USE_OPENAI).toBe('1')
+  expect(process.env.OPENCLAUDE_USE_OPENAI).toBe('1')
   expect(process.env.OPENAI_MODEL).toBe('grok-4.6')
   expect(process.env.OPENAI_API_KEY).toBe('xai-test-key')
 })
@@ -1882,7 +1882,7 @@ test('env-only xAI fallback replaces stale OpenAI credentials and model env', as
 test('env-only xAI fallback preserves xAI OPENAI_API_BASE host overrides', async () => {
   let capturedUrl: string | undefined
 
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
@@ -1935,7 +1935,7 @@ test('env-only xAI fallback drops unsupported OpenAI shim options', async () => 
   let capturedUrl: string | undefined
   let capturedHeaders: Headers | undefined
 
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
@@ -1994,7 +1994,7 @@ test('env-only xAI fallback drops unsupported OpenAI shim options', async () => 
 })
 
 test('env-only xAI fallback ignores non-xAI base overrides', async () => {
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
@@ -2009,7 +2009,7 @@ test('env-only xAI fallback ignores non-xAI base overrides', async () => {
     model: 'grok-4',
   })
 
-  expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+  expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
   expect(process.env.OPENAI_API_KEY).toBeUndefined()
   expect(process.env.OPENAI_BASE_URL).toBe('https://api.openai.com/v1')
   expect(process.env.OPENAI_MODEL).toBe('grok-4')
@@ -2019,7 +2019,7 @@ test('env-only xAI wins when MiniMax key is also present', async () => {
   let capturedUrl: string | undefined
   let capturedHeaders: Headers | undefined
 
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
@@ -2071,13 +2071,13 @@ test('env-only xAI wins when MiniMax key is also present', async () => {
 })
 
 test('env-only MiniMax fallback yields to explicit Bedrock selection', async () => {
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
   delete process.env.GEMINI_AUTH_MODE
-  process.env.CLAUDE_CODE_USE_BEDROCK = '1'
-  process.env.CLAUDE_CODE_SKIP_BEDROCK_AUTH = '1'
+  process.env.OPENCLAUDE_USE_BEDROCK = '1'
+  process.env.OPENCLAUDE_SKIP_BEDROCK_AUTH = '1'
   process.env.MINIMAX_API_KEY = 'minimax-test-key'
 
   globalThis.fetch = (async () => {
@@ -2089,20 +2089,20 @@ test('env-only MiniMax fallback yields to explicit Bedrock selection', async () 
     model: 'claude-sonnet-4-6',
   })
 
-  expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+  expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
   expect(process.env.OPENAI_BASE_URL).toBeUndefined()
   expect(process.env.OPENAI_MODEL).toBeUndefined()
   expect(process.env.OPENAI_API_KEY).toBeUndefined()
 })
 
 test('env-only xAI fallback yields to explicit Bedrock selection', async () => {
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
   delete process.env.GEMINI_AUTH_MODE
-  process.env.CLAUDE_CODE_USE_BEDROCK = '1'
-  process.env.CLAUDE_CODE_SKIP_BEDROCK_AUTH = '1'
+  process.env.OPENCLAUDE_USE_BEDROCK = '1'
+  process.env.OPENCLAUDE_SKIP_BEDROCK_AUTH = '1'
   process.env.XAI_API_KEY = 'xai-test-key'
 
   globalThis.fetch = (async () => {
@@ -2114,7 +2114,7 @@ test('env-only xAI fallback yields to explicit Bedrock selection', async () => {
     model: 'claude-sonnet-4-6',
   })
 
-  expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+  expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
   expect(process.env.OPENAI_BASE_URL).toBeUndefined()
   expect(process.env.OPENAI_MODEL).toBeUndefined()
   expect(process.env.OPENAI_API_KEY).toBeUndefined()
@@ -2125,7 +2125,7 @@ test('routes env-only Fireworks AI requests through the OpenAI-compatible shim',
   let capturedHeaders: Headers | undefined
   let capturedBody: Record<string, unknown> | undefined
 
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
@@ -2189,7 +2189,7 @@ test('routes env-only Fireworks AI requests through the OpenAI-compatible shim',
 })
 
 test('env-only Fireworks fallback replaces stale OpenAI model env', async () => {
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
@@ -2201,7 +2201,7 @@ test('env-only Fireworks fallback replaces stale OpenAI model env', async () => 
 
   await getAnthropicClient({ maxRetries: 0, model: 'accounts/fireworks/models/deepseek-v3' })
 
-  expect(process.env.CLAUDE_CODE_USE_OPENAI).toBe('1')
+  expect(process.env.OPENCLAUDE_USE_OPENAI).toBe('1')
   expect(process.env.OPENAI_MODEL).toBe(
     'accounts/fireworks/models/llama-v3p1-70b-instruct',
   )
@@ -2211,7 +2211,7 @@ test('env-only Fireworks fallback replaces stale OpenAI model env', async () => 
 test('env-only Fireworks fallback preserves Fireworks OPENAI_API_BASE host overrides', async () => {
   let capturedUrl: string | undefined
 
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
@@ -2276,7 +2276,7 @@ test('env-only Fireworks fallback preserves Fireworks OPENAI_API_BASE host overr
 test('env-only Fireworks fallback drops unsupported OpenAI shim options', async () => {
   let capturedHeaders: Headers | undefined
 
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
@@ -2337,7 +2337,7 @@ test('env-only Fireworks fallback drops unsupported OpenAI shim options', async 
 })
 
 test('env-only Fireworks fallback ignores non-Fireworks base overrides', async () => {
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
@@ -2350,7 +2350,7 @@ test('env-only Fireworks fallback ignores non-Fireworks base overrides', async (
   await getAnthropicClient({ maxRetries: 0, model: 'accounts/fireworks/models/deepseek-v3' })
 
   // ANTHROPIC_API_KEY takes precedence — Fireworks env-only provider does not activate
-  expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+  expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
   expect(process.env.OPENAI_API_KEY).toBeUndefined()
   expect(process.env.OPENAI_BASE_URL).toBe('https://api.openai.com/v1')
   expect(process.env.OPENAI_MODEL).toBe(
@@ -2359,7 +2359,7 @@ test('env-only Fireworks fallback ignores non-Fireworks base overrides', async (
 })
 
 test('env-only Fireworks does not activate when MiniMax key is present', async () => {
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
@@ -2379,20 +2379,20 @@ test('env-only Fireworks does not activate when MiniMax key is present', async (
   })
 
   // MiniMax takes priority over Fireworks
-  expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+  expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
   expect(process.env.OPENAI_BASE_URL).toBeUndefined()
   expect(process.env.OPENAI_MODEL).toBeUndefined()
   expect(process.env.OPENAI_API_KEY).toBeUndefined()
 })
 
 test('env-only Fireworks fallback yields to explicit Bedrock selection', async () => {
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
   delete process.env.GEMINI_AUTH_MODE
-  process.env.CLAUDE_CODE_USE_BEDROCK = '1'
-  process.env.CLAUDE_CODE_SKIP_BEDROCK_AUTH = '1'
+  process.env.OPENCLAUDE_USE_BEDROCK = '1'
+  process.env.OPENCLAUDE_SKIP_BEDROCK_AUTH = '1'
   process.env.FIREWORKS_API_KEY = 'fireworks-test-key'
 
   globalThis.fetch = (async () => {
@@ -2404,7 +2404,7 @@ test('env-only Fireworks fallback yields to explicit Bedrock selection', async (
     model: 'claude-sonnet-4-6',
   })
 
-  expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+  expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
   expect(process.env.OPENAI_BASE_URL).toBeUndefined()
   expect(process.env.OPENAI_MODEL).toBeUndefined()
   expect(process.env.OPENAI_API_KEY).toBeUndefined()
@@ -2413,8 +2413,8 @@ test('env-only Fireworks fallback yields to explicit Bedrock selection', async (
 test('strips Anthropic-specific custom headers before sending OpenAI-compatible shim requests', async () => {
   let capturedHeaders: Headers | undefined
 
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_API_KEY = 'openai-test-key'
   process.env.OPENAI_BASE_URL = 'http://example.test/v1'
   process.env.OPENAI_MODEL = 'gpt-4o'
@@ -2607,9 +2607,9 @@ test('providerOverride OpenAI gpt effort does not fall back to ambient provider'
 
 test('normal OpenAI gpt effort uses catalog metadata', async () => {
   let requestBody: Record<string, unknown> | undefined
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
   process.env.OPENAI_API_KEY = 'test-key'
 
@@ -2635,9 +2635,9 @@ test('normal OpenAI gpt effort uses catalog metadata', async () => {
 
 test('auto-routed Azure gpt-5.4 and gpt-5.5 requests preserve selected effort', async () => {
   const requestBodies: Record<string, unknown>[] = []
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://myres.openai.azure.com/openai/v1'
   process.env.OPENAI_API_KEY = 'test-key'
 
@@ -2668,9 +2668,9 @@ test('auto-routed Azure gpt-5.4 and gpt-5.5 requests preserve selected effort', 
 test('OPENAI_API_BASE gateway omits the GPT-5.6 default but preserves explicit effort', async () => {
   let requestUrl = ''
   const requestBodies: Record<string, unknown>[] = []
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_API_BASE = 'https://gateway.example/v1'
   process.env.OPENAI_API_KEY = 'test-key'
 
@@ -2899,7 +2899,7 @@ test('providerOverride custom shims do not infer native Claude or Gemini effort'
     expect(requestBody.reasoning_effort).toBeUndefined()
   }
 
-  process.env.CLAUDE_CODE_ALWAYS_ENABLE_EFFORT = '1'
+  process.env.OPENCLAUDE_ALWAYS_ENABLE_EFFORT = '1'
   const forceEnabledGemini = (await getAnthropicClient({
     maxRetries: 0,
     effortValue: 'medium',
@@ -2921,7 +2921,7 @@ test('providerOverride custom shims do not infer native Claude or Gemini effort'
 
 test('NVIDIA NIM does not infer native Claude effort from the model name', async () => {
   let requestBody: Record<string, unknown> | undefined
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   process.env.NVIDIA_NIM = '1'
   process.env.NVIDIA_API_KEY = 'nvidia-test-key'
@@ -2970,9 +2970,9 @@ test('OpenCode native endpoints preserve authorized Claude and Gemini effort', a
     url: string
     body: Record<string, unknown>
   }> = []
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_API_KEY = 'opencode-test-key'
   process.env.OPENAI_BASE_URL = 'https://opencode.ai/zen/v1'
 
@@ -3065,9 +3065,9 @@ test('force enable adds effort only for an otherwise unresolved custom shim mode
 
   for (const forceEnabled of [false, true]) {
     if (forceEnabled) {
-      process.env.CLAUDE_CODE_ALWAYS_ENABLE_EFFORT = '1'
+      process.env.OPENCLAUDE_ALWAYS_ENABLE_EFFORT = '1'
     } else {
-      delete process.env.CLAUDE_CODE_ALWAYS_ENABLE_EFFORT
+      delete process.env.OPENCLAUDE_ALWAYS_ENABLE_EFFORT
     }
     const client = (await getAnthropicClient({
       maxRetries: 0,
@@ -3093,8 +3093,8 @@ test('force enable adds effort only for an otherwise unresolved custom shim mode
 
 test('providerOverride third-party false beats force enable under a first-party parent', async () => {
   let requestBody: Record<string, unknown> | undefined
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  process.env.CLAUDE_CODE_ALWAYS_ENABLE_EFFORT = '1'
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  process.env.OPENCLAUDE_ALWAYS_ENABLE_EFFORT = '1'
   process.env.ANTHROPIC_DEFAULT_SONNET_MODEL = 'gateway-custom-model'
   process.env.ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES = ''
 
@@ -3142,7 +3142,7 @@ test('providerOverride third-party false beats force enable under a first-party 
 
 test('force enable respects a shim non-effort contract before request serialization', async () => {
   let requestBody: Record<string, unknown> | undefined
-  process.env.CLAUDE_CODE_ALWAYS_ENABLE_EFFORT = '1'
+  process.env.OPENCLAUDE_ALWAYS_ENABLE_EFFORT = '1'
 
   globalThis.fetch = (async (_input, init) => {
     requestBody = JSON.parse(String(init?.body))
@@ -3776,8 +3776,8 @@ test('providerOverride Groq DeepSeek does not receive stripped effort override',
 test('rejects CRLF-injected custom headers before sending OpenAI-compatible shim requests', async () => {
   let capturedHeaders: Headers | undefined
 
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_API_KEY = 'openai-test-key'
   process.env.OPENAI_BASE_URL = 'http://example.test/v1'
   process.env.OPENAI_MODEL = 'gpt-4o'
@@ -3844,12 +3844,12 @@ test('native Vertex discovers fileless ADC through client refresh and validation
   const resolver = spyOn(geminiAuthModule, 'resolveGeminiCredential').mockImplementation(
     (env, options) => resolveCredential(env, { ...options, createGoogleAuth }),
   )
-  const restore = snapshotEnv(['CLAUDE_CODE_USE_OPENAI', 'CLAUDE_CODE_USE_GEMINI_VERTEX', 'GEMINI_VERTEX_AUTH_MODE'], { clear: true })
+  const restore = snapshotEnv(['OPENCLAUDE_USE_OPENAI', 'OPENCLAUDE_USE_GEMINI_VERTEX', 'GEMINI_VERTEX_AUTH_MODE'], { clear: true })
   try {
     // Direct Gemini retains its prior policy; native callers opt into discovery.
     expect(await resolveCredential({ GEMINI_AUTH_MODE: 'adc' }, { createGoogleAuth })).toEqual({ kind: 'none' })
     expect(discoveries).toBe(0)
-    process.env.CLAUDE_CODE_USE_GEMINI_VERTEX = '1'
+    process.env.OPENCLAUDE_USE_GEMINI_VERTEX = '1'
     process.env.GEMINI_VERTEX_AUTH_MODE = 'adc'
     let authorization: string | null = null
     let url = ''
@@ -3876,7 +3876,7 @@ test('native Vertex discovers fileless ADC through client refresh and validation
 
 
 test.each([false, true])('native factory preserves requested model, refreshed bearer and response metadata (stream=%s)', async stream => {
-  process.env.CLAUDE_CODE_USE_GEMINI_VERTEX = '1'
+  process.env.OPENCLAUDE_USE_GEMINI_VERTEX = '1'
   process.env.GEMINI_VERTEX_PROJECT = 'test-project'
   process.env.GEMINI_VERTEX_LOCATION = 'global'
   process.env.GEMINI_VERTEX_MODEL = 'gemini-2.5-flash'

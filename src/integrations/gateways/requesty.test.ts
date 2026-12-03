@@ -129,7 +129,7 @@ test('sends REQUESTY_API_KEY only to canonical Requesty URLs', async () => {
       'https://proxy.example/v1',
     ])}) {
       for (const openAIKey of [undefined, 'openai-key']) {
-        process.env.CLAUDE_CODE_USE_OPENAI = '1';
+        process.env.OPENCLAUDE_USE_OPENAI = '1';
         process.env.OPENAI_BASE_URL = baseUrl;
         process.env.OPENAI_MODEL = 'openai/gpt-5-mini';
         process.env.REQUESTY_API_KEY = 'requesty-key';

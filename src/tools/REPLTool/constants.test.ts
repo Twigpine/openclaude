@@ -134,14 +134,14 @@ describe('Code Mode source-aware enablement', () => {
 
   test('legacy REPL variables and USER_TYPE=ant do not enable Code Mode', () => {
     expect(resolveCli({
-      CLAUDE_CODE_REPL: '1',
-      CLAUDE_REPL_MODE: '1',
+      OPENCLAUDE_REPL: '1',
+      OPENCLAUDE_REPL_MODE: '1',
       USER_TYPE: 'ant',
     })).toBe(false)
     expect(resolveCli({
       [CODE_MODE_ENV_VAR]: '1',
-      CLAUDE_CODE_REPL: '0',
-      CLAUDE_REPL_MODE: '0',
+      OPENCLAUDE_REPL: '0',
+      OPENCLAUDE_REPL_MODE: '0',
       USER_TYPE: 'ant',
     })).toBe(true)
   })

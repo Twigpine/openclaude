@@ -7,11 +7,11 @@ const USAGE = 'Usage: /scroll-speed <1-20>'
 
 export const call: LocalCommandCall = async args => {
   const input = (args ?? '').trim()
-  const envSpeed = process.env.CLAUDE_CODE_SCROLL_SPEED
+  const envSpeed = process.env.OPENCLAUDE_SCROLL_SPEED
   if (!input) {
     const current = getGlobalConfig().scrollSpeed ?? 1
     const envNote = envSpeed
-      ? ` CLAUDE_CODE_SCROLL_SPEED=${envSpeed} overrides it.`
+      ? ` OPENCLAUDE_SCROLL_SPEED=${envSpeed} overrides it.`
       : ''
     return {
       type: 'text',
@@ -26,7 +26,7 @@ export const call: LocalCommandCall = async args => {
 
   saveGlobalConfig(current => ({ ...current, scrollSpeed: speed }))
   const envNote = envSpeed
-    ? ` Note: CLAUDE_CODE_SCROLL_SPEED=${envSpeed} takes precedence.`
+    ? ` Note: OPENCLAUDE_SCROLL_SPEED=${envSpeed} takes precedence.`
     : ''
   return {
     type: 'text',

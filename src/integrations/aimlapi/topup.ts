@@ -240,7 +240,7 @@ export async function runAimlapiTopup(options: AimlapiTopupOptions): Promise<voi
         OPENAI_API_KEY: provisioned.apiKey,
         AIMLAPI_API_KEY: provisioned.apiKey,
         OPENAI_MODEL: provisioned.model,
-        CLAUDE_CODE_PROVIDER_ROUTE_ID: 'aimlapi',
+        OPENCLAUDE_PROVIDER_ROUTE_ID: 'aimlapi',
       },
       createdAt: new Date().toISOString(),
     })

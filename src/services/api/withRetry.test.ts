@@ -29,11 +29,11 @@ let originalFastModeModule: FastModeModule | undefined
 
 const envKeys = [
   ...PROVIDER_SELECTION_FLAGS,
-  'CLAUDE_CODE_UNATTENDED_RETRY',
-  'CLAUDE_CODE_RETRY_WATCHDOG',
-  'CLAUDE_CODE_RETRY_WATCHDOG_USAGE_LIMIT_RECHECK_MS',
-  'CLAUDE_CODE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS',
-  'CLAUDE_CODE_REMOTE',
+  'OPENCLAUDE_UNATTENDED_RETRY',
+  'OPENCLAUDE_RETRY_WATCHDOG',
+  'OPENCLAUDE_RETRY_WATCHDOG_USAGE_LIMIT_RECHECK_MS',
+  'OPENCLAUDE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS',
+  'OPENCLAUDE_REMOTE',
   'CLAUDE_CODE_MAX_RETRIES',
   'OPENCLAUDE_MAX_RETRIES',
   'OPENCLAUDE_RETRY_DELAY_MS',
@@ -363,7 +363,7 @@ describe('abort retry classification', () => {
 
 describe('OpenAI-compatible retry classification', () => {
   test.each([401, 403])('remote native auth %i still retries despite a no-retry header', async status => {
-    process.env.CLAUDE_CODE_REMOTE = '1'
+    process.env.OPENCLAUDE_REMOTE = '1'
     process.env.OPENCLAUDE_RETRY_DELAY_MS = '1'
     const { withRetry } = await importFreshWithRetryModule('firstParty')
     let attempts = 0
@@ -789,7 +789,7 @@ describe('getRateLimitResetDelayMs - Anthropic (firstParty)', () => {
 
 describe('getRateLimitResetDelayMs - OpenAI provider', () => {
   test('reads x-ratelimit-reset-requests duration string', async () => {
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     const { getRateLimitResetDelayMs } =
       await importFreshWithRetryModule('openai')
     const error = makeError({ 'x-ratelimit-reset-requests': '30s' })
@@ -798,7 +798,7 @@ describe('getRateLimitResetDelayMs - OpenAI provider', () => {
   })
 
   test('reads x-ratelimit-reset-tokens and picks the larger delay', async () => {
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     const { getRateLimitResetDelayMs } =
       await importFreshWithRetryModule('openai')
     const error = makeError({
@@ -811,7 +811,7 @@ describe('getRateLimitResetDelayMs - OpenAI provider', () => {
   })
 
   test('returns null when no openai rate limit headers present', async () => {
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     const { getRateLimitResetDelayMs } =
       await importFreshWithRetryModule('openai')
     const error = makeError({})
@@ -819,7 +819,7 @@ describe('getRateLimitResetDelayMs - OpenAI provider', () => {
   })
 
   test('works for github provider too', async () => {
-    process.env.CLAUDE_CODE_USE_GITHUB = '1'
+    process.env.OPENCLAUDE_USE_GITHUB = '1'
     const { getRateLimitResetDelayMs } =
       await importFreshWithRetryModule('github')
     const error = makeError({ 'x-ratelimit-reset-requests': '5s' })
@@ -829,7 +829,7 @@ describe('getRateLimitResetDelayMs - OpenAI provider', () => {
 
 describe('getRateLimitResetDelayMs - providers without reset headers', () => {
   test('returns null for bedrock', async () => {
-    process.env.CLAUDE_CODE_USE_BEDROCK = '1'
+    process.env.OPENCLAUDE_USE_BEDROCK = '1'
     const { getRateLimitResetDelayMs } =
       await importFreshWithRetryModule('bedrock')
     const error = makeError({ 'anthropic-ratelimit-unified-reset': String(Math.floor(Date.now() / 1000) + 60) })
@@ -838,7 +838,7 @@ describe('getRateLimitResetDelayMs - providers without reset headers', () => {
   })
 
   test('returns null for vertex', async () => {
-    process.env.CLAUDE_CODE_USE_VERTEX = '1'
+    process.env.OPENCLAUDE_USE_VERTEX = '1'
     const { getRateLimitResetDelayMs } =
       await importFreshWithRetryModule('vertex')
     const error = makeError({})
@@ -919,7 +919,7 @@ describe('persistent retry cap', () => {
     // UNATTENDED_RETRY feature must be enabled via `bun test --feature=UNATTENDED_RETRY`
     // (see package.json), and the env var must be truthy, otherwise
     // isPersistentRetryEnabled() returns false and the cap never triggers.
-    process.env.CLAUDE_CODE_UNATTENDED_RETRY = '1'
+    process.env.OPENCLAUDE_UNATTENDED_RETRY = '1'
     const retryModule = await importFreshWithRetryModule('firstParty')
         const { CannotRetryError, withRetry, _PERSISTENT_MAX_ATTEMPTS_FOR_TEST, isPersistentRetryEnabled } = retryModule
     expect(_PERSISTENT_MAX_ATTEMPTS_FOR_TEST).toBe(100)
@@ -946,7 +946,7 @@ describe('persistent retry cap', () => {
     await expect(runRetries()).rejects.toBeInstanceOf(CannotRetryError)
     // isPersistentRetryEnabled() checks the real Bun compile-time feature gate.
     // Without --feature=UNATTENDED_RETRY, it returns false and only 1 call is made.
-    // With the flag and CLAUDE_CODE_UNATTENDED_RETRY=1, the cap triggers after 101 calls.
+    // With the flag and OPENCLAUDE_UNATTENDED_RETRY=1, the cap triggers after 101 calls.
     const expectedCalls = isPersistentRetryEnabled() ? 101 : 1
     expect(operation).toHaveBeenCalledTimes(expectedCalls)
   })
@@ -965,18 +965,18 @@ describe('watchdog env tuning', () => {
     })
   }
 
-  test('CLAUDE_CODE_RETRY_WATCHDOG enables persistent retry', async () => {
-    process.env.CLAUDE_CODE_UNATTENDED_RETRY = '1'
+  test('OPENCLAUDE_RETRY_WATCHDOG enables persistent retry', async () => {
+    process.env.OPENCLAUDE_UNATTENDED_RETRY = '1'
     const m = await importFreshWithRetryModule('firstParty')
     const baseline = m.isPersistentRetryEnabled()
-    delete process.env.CLAUDE_CODE_UNATTENDED_RETRY
-    process.env.CLAUDE_CODE_RETRY_WATCHDOG = '1'
+    delete process.env.OPENCLAUDE_UNATTENDED_RETRY
+    process.env.OPENCLAUDE_RETRY_WATCHDOG = '1'
     expect(m.isPersistentRetryEnabled()).toBe(baseline)
   })
 
   test('MAX_USAGE_LIMIT_WAIT_MS ends a limit that resets too far out', async () => {
-    process.env.CLAUDE_CODE_UNATTENDED_RETRY = '1'
-    process.env.CLAUDE_CODE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS = '60000'
+    process.env.OPENCLAUDE_UNATTENDED_RETRY = '1'
+    process.env.OPENCLAUDE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS = '60000'
     const m = await importFreshWithRetryModule('firstParty')
     if (!m.isPersistentRetryEnabled()) return
 
@@ -1000,8 +1000,8 @@ describe('watchdog env tuning', () => {
   test.each([['60000'], ['5000']])(
     'USAGE_LIMIT_RECHECK_MS=%s caps the wait before retrying',
     async raw => {
-      process.env.CLAUDE_CODE_UNATTENDED_RETRY = '1'
-      process.env.CLAUDE_CODE_RETRY_WATCHDOG_USAGE_LIMIT_RECHECK_MS = raw
+      process.env.OPENCLAUDE_UNATTENDED_RETRY = '1'
+      process.env.OPENCLAUDE_RETRY_WATCHDOG_USAGE_LIMIT_RECHECK_MS = raw
       const sleepCalls: number[] = []
       const m = await importFreshWithRetryModule('firstParty', {
         captureSleep: sleepCalls,
@@ -1030,10 +1030,10 @@ describe('watchdog env tuning', () => {
   )
 
   test('MAX_USAGE_LIMIT_WAIT_MS compares against the uncapped advertised reset', async () => {
-    process.env.CLAUDE_CODE_UNATTENDED_RETRY = '1'
+    process.env.OPENCLAUDE_UNATTENDED_RETRY = '1'
     // 7h max wait, 8h reset: the 6h per-attempt cap must not make this
     // acceptable by shrinking the comparison delay below the limit.
-    process.env.CLAUDE_CODE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS = String(
+    process.env.OPENCLAUDE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS = String(
       7 * 3_600_000,
     )
     const m = await importFreshWithRetryModule('firstParty')
@@ -1057,8 +1057,8 @@ describe('watchdog env tuning', () => {
   })
 
   test('early rechecks do not exhaust the persistent retry budget', async () => {
-    process.env.CLAUDE_CODE_UNATTENDED_RETRY = '1'
-    process.env.CLAUDE_CODE_RETRY_WATCHDOG_USAGE_LIMIT_RECHECK_MS = '60000'
+    process.env.OPENCLAUDE_UNATTENDED_RETRY = '1'
+    process.env.OPENCLAUDE_RETRY_WATCHDOG_USAGE_LIMIT_RECHECK_MS = '60000'
     const m = await importFreshWithRetryModule('firstParty')
     if (!m.isPersistentRetryEnabled()) return
 
@@ -1082,8 +1082,8 @@ describe('watchdog env tuning', () => {
   })
 
   test('recheck budget compares against a fixed advertised window', async () => {
-    process.env.CLAUDE_CODE_UNATTENDED_RETRY = '1'
-    process.env.CLAUDE_CODE_RETRY_WATCHDOG_USAGE_LIMIT_RECHECK_MS = '60000'
+    process.env.OPENCLAUDE_UNATTENDED_RETRY = '1'
+    process.env.OPENCLAUDE_RETRY_WATCHDOG_USAGE_LIMIT_RECHECK_MS = '60000'
     // The sleep mock is instant; advance a fake clock by each sleep so the
     // per-response reset delay actually shrinks across polls.
     const clock = { now: Date.now() }

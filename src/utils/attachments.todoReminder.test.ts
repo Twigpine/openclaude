@@ -205,15 +205,15 @@ describe('reminder attachment thresholds', () => {
     wasInteractive = getIsInteractive()
     restoreConsumerEnv = snapshotEnv([
       'OPENCLAUDE_CONFIG_DIR',
-      'CLAUDE_CODE_TASK_LIST_ID',
-      'CLAUDE_CODE_ENABLE_TASKS',
-      'CLAUDE_CODE_DISABLE_ATTACHMENTS',
-      'CLAUDE_CODE_SIMPLE',
+      'OPENCLAUDE_TASK_LIST_ID',
+      'OPENCLAUDE_ENABLE_TASKS',
+      'OPENCLAUDE_DISABLE_ATTACHMENTS',
+      'OPENCLAUDE_SIMPLE',
       'USER_TYPE',
     ], { clear: true })
     configDir = mkdtempSync(join(tmpdir(), 'todo-reminder-test-'))
     process.env.OPENCLAUDE_CONFIG_DIR = configDir
-    process.env.CLAUDE_CODE_TASK_LIST_ID = 'todo-reminder-test'
+    process.env.OPENCLAUDE_TASK_LIST_ID = 'todo-reminder-test'
   })
 
   afterEach(() => {

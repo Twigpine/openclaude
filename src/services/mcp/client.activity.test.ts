@@ -19,7 +19,7 @@ import type { McpServerTaskState } from '../../tasks/McpServerTask/McpServerTask
 describe('MCP tool activity', () => {
   let restoreEnv: (() => void) | undefined
   beforeEach(() => {
-    restoreEnv = snapshotEnv(['CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND'], {
+    restoreEnv = snapshotEnv(['OPENCLAUDE_DISABLE_MCP_TASK_BACKGROUND'], {
       clear: true,
     })
   })

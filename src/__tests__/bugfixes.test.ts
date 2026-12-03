@@ -514,14 +514,14 @@ describe('Gemini Vertex provider drift guards', () => {
       authContent, 'export function is1PApiCustomer', 'export function getOauthAccountInfo',
     )
 
-    expect(apiCustomerSection).toContain('CLAUDE_CODE_USE_GEMINI_VERTEX')
+    expect(apiCustomerSection).toContain('OPENCLAUDE_USE_GEMINI_VERTEX')
 
     const providerFlagContent = await file('utils/providerFlag.ts').text()
     const modelFlagSection = sectionBetween(
       providerFlagContent, 'export function applyModelFlagFromArgs', 'export function applyProviderFlag',
     )
 
-    expect(modelFlagSection).toContain('CLAUDE_CODE_USE_GEMINI_VERTEX')
+    expect(modelFlagSection).toContain('OPENCLAUDE_USE_GEMINI_VERTEX')
     expect(modelFlagSection).toContain('GEMINI_VERTEX_MODEL')
 
     const startupScreenContent = await file('components/StartupScreen.ts').text()
@@ -529,7 +529,7 @@ describe('Gemini Vertex provider drift guards', () => {
       startupScreenContent, 'export function detectProvider', 'export function printStartupScreen',
     )
 
-    expect(detectProviderSection).toContain('CLAUDE_CODE_USE_GEMINI_VERTEX')
+    expect(detectProviderSection).toContain('OPENCLAUDE_USE_GEMINI_VERTEX')
     expect(detectProviderSection).toContain('Gemini Vertex')
   })
 
@@ -539,7 +539,7 @@ describe('Gemini Vertex provider drift guards', () => {
       logContent, 'Cloud providers', 'process.env.DISABLE_ERROR_REPORTING',
     )
 
-    expect(errorReportingSection).toContain('CLAUDE_CODE_USE_GEMINI_VERTEX')
+    expect(errorReportingSection).toContain('OPENCLAUDE_USE_GEMINI_VERTEX')
 
     const onboardGithubContent = await file(
       'commands/onboard-github/onboard-github.tsx',
@@ -548,7 +548,7 @@ describe('Gemini Vertex provider drift guards', () => {
       onboardGithubContent, 'PROVIDER_SPECIFIC_KEYS', '])',
     )
 
-    expect(providerKeysSection).toContain('CLAUDE_CODE_USE_GEMINI_VERTEX')
+    expect(providerKeysSection).toContain('OPENCLAUDE_USE_GEMINI_VERTEX')
   })
 
   test('auth treats Gemini Vertex as a third-party provider', async () => {
@@ -559,7 +559,7 @@ describe('Gemini Vertex provider drift guards', () => {
 
     expect(is3PSection).toContain('hasAnyTruthyProviderSelectionFlag')
     const { PROVIDER_SELECTION_FLAGS } = await import('../utils/providerSelectionFlags.js')
-    expect(PROVIDER_SELECTION_FLAGS).toContain('CLAUDE_CODE_USE_GEMINI_VERTEX')
+    expect(PROVIDER_SELECTION_FLAGS).toContain('OPENCLAUDE_USE_GEMINI_VERTEX')
   })
 
   test('API preconnect skips Gemini Vertex routing', async () => {
@@ -568,7 +568,7 @@ describe('Gemini Vertex provider drift guards', () => {
       content, '// Skip if using a cloud provider', '// Skip if proxy/mTLS/unix',
     )
 
-    expect(cloudSkipSection).toContain('CLAUDE_CODE_USE_GEMINI_VERTEX')
+    expect(cloudSkipSection).toContain('OPENCLAUDE_USE_GEMINI_VERTEX')
   })
 })
 

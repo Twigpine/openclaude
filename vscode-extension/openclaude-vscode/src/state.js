@@ -354,36 +354,41 @@ function describeSavedProfile(profile) {
   }
 }
 
+function isProviderFlagEnabled(env, name) {
+  const legacyName = `CLAUDE_CODE_${name.slice('OPENCLAUDE_'.length)}`
+  return isEnvTruthy(env[name]) || isEnvTruthy(env[legacyName])
+}
+
 function describeProviderState({ shimEnabled, env, profile }) {
   if (profile) {
     return describeSavedProfile(profile);
   }
 
-  if (isEnvTruthy(env.CLAUDE_CODE_USE_GEMINI)) {
+  if (isProviderFlagEnabled(env, 'OPENCLAUDE_USE_GEMINI')) {
     return buildProviderState('Gemini', getDetail(env, 'from environment'), 'env');
   }
 
-  if (isEnvTruthy(env.CLAUDE_CODE_USE_MISTRAL)) {
+  if (isProviderFlagEnabled(env, 'OPENCLAUDE_USE_MISTRAL')) {
     return buildProviderState('Mistral', getDetail(env, 'from environment'), 'env');
   }
 
-  if (isEnvTruthy(env.CLAUDE_CODE_USE_GITHUB)) {
+  if (isProviderFlagEnabled(env, 'OPENCLAUDE_USE_GITHUB')) {
     return buildProviderState('GitHub Models', getDetail(env, 'from environment'), 'env');
   }
 
-  if (isEnvTruthy(env.CLAUDE_CODE_USE_BEDROCK)) {
+  if (isProviderFlagEnabled(env, 'OPENCLAUDE_USE_BEDROCK')) {
     return buildProviderState('Bedrock', 'from environment', 'env');
   }
 
-  if (isEnvTruthy(env.CLAUDE_CODE_USE_VERTEX)) {
+  if (isProviderFlagEnabled(env, 'OPENCLAUDE_USE_VERTEX')) {
     return buildProviderState('Vertex AI', 'from environment', 'env');
   }
 
-  if (isEnvTruthy(env.CLAUDE_CODE_USE_FOUNDRY)) {
+  if (isProviderFlagEnabled(env, 'OPENCLAUDE_USE_FOUNDRY')) {
     return buildProviderState('Foundry', 'from environment', 'env');
   }
 
-  if (isEnvTruthy(env.CLAUDE_CODE_USE_OPENAI)) {
+  if (isProviderFlagEnabled(env, 'OPENCLAUDE_USE_OPENAI')) {
     return describeOpenAICompatible(env, 'env');
   }
 

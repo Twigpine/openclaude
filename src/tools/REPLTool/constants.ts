@@ -55,7 +55,7 @@ export function isReplModeEnabled(): boolean {
  * Accepted sources are exactly the original process environment and user-level
  * settings env. Project and local settings are filtered before this point and
  * are never accepted. An explicitly falsy value in either accepted source wins
- * over a truthy value in the other. Legacy CLAUDE_CODE_REPL, CLAUDE_REPL_MODE,
+ * over a truthy value in the other. Legacy OPENCLAUDE_REPL, OPENCLAUDE_REPL_MODE,
  * and USER_TYPE=ant intentionally have no effect.
  */
 export function resolveCodeModeEnablement(input: {

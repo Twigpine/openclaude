@@ -42,10 +42,10 @@ const startupTool = createToolFixture(z.object({}), {
 describe('interactive tool pool after a Code Mode resume', () => {
   if (feature('COORDINATOR_MODE')) {
     test.each([false, true])('retains the direct worker launcher in coordinator mode with simple mode %s', simple => {
-      const restore = snapshotEnv(['CLAUDE_CODE_COORDINATOR_MODE', 'CLAUDE_CODE_SIMPLE'], { clear: true })
+      const restore = snapshotEnv(['OPENCLAUDE_COORDINATOR_MODE', 'OPENCLAUDE_SIMPLE'], { clear: true })
       try {
-        process.env.CLAUDE_CODE_COORDINATOR_MODE = '1'
-        if (simple) process.env.CLAUDE_CODE_SIMPLE = '1'
+        process.env.OPENCLAUDE_COORDINATOR_MODE = '1'
+        if (simple) process.env.OPENCLAUDE_SIMPLE = '1'
         const context = getDefaultAppState().toolPermissionContext
         const resolve = (permissionContext = context) =>
           resolveInteractiveToolPool([], [], permissionContext).tools.map(tool => tool.name)

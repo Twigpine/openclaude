@@ -3,8 +3,8 @@ import memoize from 'lodash-es/memoize.js'
 // This ensures you get the LOCAL date in ISO format
 export function getLocalISODate(): string {
   // Check for internal-only date override
-  if (process.env.CLAUDE_CODE_OVERRIDE_DATE) {
-    return process.env.CLAUDE_CODE_OVERRIDE_DATE
+  if (process.env.OPENCLAUDE_OVERRIDE_DATE) {
+    return process.env.OPENCLAUDE_OVERRIDE_DATE
   }
 
   const now = new Date()
@@ -26,8 +26,8 @@ export const getSessionStartDate = memoize(getLocalISODate)
 // Returns "Month YYYY" (e.g. "February 2026") in the user's local timezone.
 // Changes monthly, not daily — used in tool prompts to minimize cache busting.
 export function getLocalMonthYear(): string {
-  const date = process.env.CLAUDE_CODE_OVERRIDE_DATE
-    ? new Date(process.env.CLAUDE_CODE_OVERRIDE_DATE)
+  const date = process.env.OPENCLAUDE_OVERRIDE_DATE
+    ? new Date(process.env.OPENCLAUDE_OVERRIDE_DATE)
     : new Date()
   return date.toLocaleString('en-US', { month: 'long', year: 'numeric' })
 }
