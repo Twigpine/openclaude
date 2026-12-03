@@ -1875,7 +1875,7 @@ test('a task created in input_required fails closed before the first poll', asyn
     assert.equal(task.notified, true)
     assert.ok(task.endTime)
     assert.match(task.statusMessage ?? '', /Waiting for approval/)
-    assert.match(task.statusMessage ?? '', /CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND/)
+    assert.match(task.statusMessage ?? '', /OPENCLAUDE_DISABLE_MCP_TASK_BACKGROUND/)
     const notifications = getCommandQueue().filter(c => c.mode === 'task-notification')
     assert.equal(notifications.length, 1)
     const notification = String(notifications[0]!.value)
