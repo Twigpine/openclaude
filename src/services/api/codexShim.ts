@@ -992,6 +992,12 @@ function determineStopReason(
   return 'end_turn'
 }
 
+function createCodexStreamError(payload: CodexEventData | undefined): APIError {
+  const message =
+    payload?.message ?? payload?.error?.message ?? 'Codex stream error'
+  return APIError.generate(500, undefined, message, new Headers())
+}
+
 export async function collectCodexCompletedResponse(
   response: Response,
   signal?: AbortSignal,
@@ -1003,6 +1009,10 @@ export async function collectCodexCompletedResponse(
       const msg = event.data?.response?.error?.message ??
         event.data?.error?.message ?? 'Codex response failed'
       throw APIError.generate(500, undefined, msg, new Headers())
+    }
+
+    if (event.event === 'error') {
+      throw createCodexStreamError(event.data)
     }
 
     if (
@@ -1280,9 +1290,7 @@ async function* codexStreamToAnthropicWithReadOptions(
 
       if (event.event === 'error') {
         providerTerminalObserved = true
-        const msg = payload?.message ??
-          payload?.error?.message ?? 'Codex stream error'
-        throw APIError.generate(500, undefined, msg, new Headers())
+        throw createCodexStreamError(payload)
       }
 
       ignoredParsedFrameCount++
