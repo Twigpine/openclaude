@@ -203,7 +203,7 @@ export function Onboarding({
     isActive: currentStep?.id === 'terminal-setup'
   });
   return <Box flexDirection="column">
-      {currentStep?.id !== 'agreement' && currentStep?.id !== 'theme' && <WelcomeTitle />}
+      {currentStep?.id !== 'agreement' && currentStep?.id !== 'theme' && (currentStep?.id === 'oauth' ? <Text>OpenClaude <Text color="claude">v{MACRO.DISPLAY_VERSION ?? MACRO.VERSION}</Text> is here. <Text color="claude">1 more step</Text> to go.</Text> : <WelcomeTitle />)}
       <Box flexDirection="column" marginTop={1}>
         {currentStep?.component}
         {exitState.pending && <Box padding={1}>

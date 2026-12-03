@@ -13,6 +13,7 @@ import { getOauthAccountInfo, validateForceLoginOrg } from '../utils/auth.js';
 import { logError } from '../utils/log.js';
 import { getEnvProviderOption } from '../utils/envProviderOption.js';
 import { getLocalOpenAICompatibleProviderLabel } from '../utils/providerDiscovery.js';
+import { isBareMode } from '../utils/envUtils.js';
 import { type ProviderProfile } from '../utils/config.js';
 import {
   addProviderProfile,
@@ -44,6 +45,7 @@ type OAuthStatus = {
 } // Initial state, waiting to select login method
 | {
   state: 'platform_setup';
+  initialScreen?: 'select-preset' | 'codex-oauth';
 } // Show third-party provider setup flow
 | {
   state: 'platform_setup_complete';
@@ -391,9 +393,7 @@ function OAuthStatusMessage({
 }: OAuthStatusMessageProps) {
   switch (oauthStatus.state) {
     case 'idle': {
-      const promptText =
-        startingMessage ||
-        'OpenClaude can be used with your Claude subscription or billed based on API usage through your Console account.'
+      const promptText = startingMessage || 'Please select a brain for your Assistant.'
 
       // OPENAI_BASE_URL/OPENAI_MODEL in the environment signal an
       // OpenAI-compatible setup the user already has — offer to adopt it as
@@ -453,6 +453,20 @@ function OAuthStatusMessage({
           ),
           value: 'console' as const,
         },
+        ...(!isBareMode()
+          ? [
+              {
+                label: (
+                  <Text>
+                    Codex account with subscription ·{' '}
+                    <Text dimColor>Free, Plus, Pro, Business</Text>
+                    {'\n'}
+                  </Text>
+                ),
+                value: 'codex' as const,
+              },
+            ]
+          : []),
         {
           label: (
             <Text>
@@ -547,6 +561,11 @@ function OAuthStatusMessage({
                   setOAuthStatus({ state: 'platform_setup' })
                   return
                 }
+                if (value === 'codex') {
+                  logEvent('tengu_oauth_codex_selected', {})
+                  setOAuthStatus({ state: 'platform_setup', initialScreen: 'codex-oauth' })
+                  return
+                }
 
                 setOAuthStatus({ state: 'ready_to_start' })
                 if (value === 'claudeai') {
@@ -567,6 +586,7 @@ function OAuthStatusMessage({
       return (
         <ProviderManager
           mode="first-run"
+          initialScreen={oauthStatus.initialScreen}
           onDone={result => {
             if (!result || result.action !== 'saved' || !result.message) {
               setOAuthStatus({ state: 'idle' })

@@ -140,6 +140,7 @@ export type ProviderManagerResult = {
 type Props = {
   mode: 'first-run' | 'manage'
   onDone: (result?: ProviderManagerResult) => void
+  initialScreen?: 'select-preset' | 'codex-oauth'
 }
 
 type Screen =
@@ -937,7 +938,7 @@ function AimlapiTopupForm({
   )
 }
 
-export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
+export function ProviderManager({ mode, onDone, initialScreen }: Props): React.ReactNode {
   const { columns: terminalColumns } = useTerminalSize()
   const inputColumns = Math.max(20, Math.min(80, terminalColumns - 4))
   const setAppState = useSetAppState()
@@ -963,7 +964,7 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
   const githubRefreshEpochRef = React.useRef(0)
   const codexRefreshEpochRef = React.useRef(0)
   const [screen, setScreen] = React.useState<Screen>(
-    mode === 'first-run' ? 'select-preset' : 'menu',
+    mode === 'first-run' ? (initialScreen ?? 'select-preset') : 'menu',
   )
   const [editingProfileId, setEditingProfileId] = React.useState<string | null>(null)
   const [draftProvider, setDraftProvider] = React.useState<ProviderProfile['provider']>(
