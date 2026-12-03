@@ -43,6 +43,7 @@ describe('first-party env namespace', () => {
     'CLAUDE_MAX_TURNS',
     'CLAUDE_CODE_MAX_RETRIES',
     'CLAUDE_MAX_RETRIES',
+    'CLAUDE_CODE_SUBPROCESS_ENV_SCRUB',
     'CLAUDE_FEATURE_FLAGS_FILE',
     'CLAUDE_RETRY_DELAY_MS',
   ])
@@ -133,6 +134,21 @@ describe('canonicalizeEnvEntries', () => {
       ['OPENAI_API_KEY', 'key'],
       ['OPENCLAUDE_USE_OPENAI', undefined],
     ])
+  })
+
+  test('prefers CLAUDE_CODE_* over CLAUDE_* on a collision', () => {
+    expect(
+      canonicalizeEnvEntries([
+        ['CLAUDE_TMPDIR', '/tmp/generic'],
+        ['CLAUDE_CODE_TMPDIR', '/tmp/code-specific'],
+      ]),
+    ).toEqual([['OPENCLAUDE_TMPDIR', '/tmp/code-specific']])
+    expect(
+      canonicalizeEnvEntries([
+        ['CLAUDE_CODE_TMPDIR', '/tmp/code-specific'],
+        ['CLAUDE_TMPDIR', '/tmp/generic'],
+      ]),
+    ).toEqual([['OPENCLAUDE_TMPDIR', '/tmp/code-specific']])
   })
 
   test('canonicalizeEnvEntryKey maps only known legacy names', () => {

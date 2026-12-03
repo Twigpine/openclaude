@@ -1,4 +1,6 @@
 // @ts-nocheck
+// Mirror legacy CLAUDE_* env names before provider env is read.
+import '../src/utils/envRebrandBootstrap.ts'
 
 import {
   applyBenchmarkLatency,
