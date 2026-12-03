@@ -26,4 +26,41 @@ describe('subprocessEnv', () => {
       restore()
     }
   })
+
+  test('honors the legacy scrub flag at the read site', () => {
+    const keys = [
+      'OPENCLAUDE_SUBPROCESS_ENV_SCRUB',
+      'CLAUDE_CODE_SUBPROCESS_ENV_SCRUB',
+      'ANTHROPIC_API_KEY',
+    ]
+    const restore = snapshotEnv(keys, { clear: true })
+    try {
+      process.env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB = '1'
+      process.env.ANTHROPIC_API_KEY = 'secret'
+
+      const env = subprocessEnv()
+
+      expect(env.ANTHROPIC_API_KEY).toBeUndefined()
+    } finally {
+      restore()
+    }
+  })
+
+  test('does not scrub when neither flag is set', () => {
+    const keys = [
+      'OPENCLAUDE_SUBPROCESS_ENV_SCRUB',
+      'CLAUDE_CODE_SUBPROCESS_ENV_SCRUB',
+      'ANTHROPIC_API_KEY',
+    ]
+    const restore = snapshotEnv(keys, { clear: true })
+    try {
+      process.env.ANTHROPIC_API_KEY = 'secret'
+
+      const env = subprocessEnv()
+
+      expect(env.ANTHROPIC_API_KEY).toBe('secret')
+    } finally {
+      restore()
+    }
+  })
 })

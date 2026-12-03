@@ -64,24 +64,31 @@ export function canonicalizeEnvEntryKey(name: string): string {
  * Canonicalize env entries without losing which value wins. Canonical-named
  * entries are applied first and legacy aliases only fill gaps, so a legacy
  * spelling appearing later in the object cannot override an explicit
- * canonical value. `undefined` values are preserved (SDK "unset" semantics).
+ * canonical value. Legacy aliases follow the same CLAUDE_CODE_*-before-CLAUDE_*
+ * priority as applyLegacyEnvAliases. `undefined` values are preserved (SDK
+ * "unset" semantics).
  */
 export function canonicalizeEnvEntries<T>(
   entries: Iterable<readonly [string, T]>,
 ): Array<readonly [string, T]> {
   const result: Array<readonly [string, T]> = []
-  const legacy: Array<readonly [string, T]> = []
+  const legacyCode: Array<readonly [string, T]> = []
+  const legacyGeneric: Array<readonly [string, T]> = []
   const seen = new Set<string>()
   for (const [name, value] of entries) {
     const canonical = toCanonicalEnvName(name.toUpperCase())
     if (canonical === undefined) {
       result.push([name, value])
       seen.add(name)
+    } else if (name.toUpperCase().startsWith(CLAUDE_CODE_PREFIX)) {
+      legacyCode.push([canonical, value])
     } else {
-      legacy.push([canonical, value])
+      legacyGeneric.push([canonical, value])
     }
   }
-  for (const [name, value] of legacy) {
+  // CLAUDE_CODE_* is the more specific legacy prefix and wins over CLAUDE_*
+  // when both map to the same canonical name, regardless of insertion order.
+  for (const [name, value] of [...legacyCode, ...legacyGeneric]) {
     if (!seen.has(name)) {
       result.push([name, value])
       seen.add(name)
