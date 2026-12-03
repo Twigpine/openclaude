@@ -46,6 +46,7 @@ type OAuthStatus = {
 | {
   state: 'platform_setup';
   initialScreen?: 'select-preset' | 'codex-oauth';
+  presetSelection?: 'third-party' | 'custom';
 } // Show third-party provider setup flow
 | {
   state: 'platform_setup_complete';
@@ -477,6 +478,15 @@ function OAuthStatusMessage({
           ),
           value: 'platform' as const,
         },
+        {
+          label: (
+            <Text>
+              Custom provider · <Text dimColor>manual configuration</Text>
+              {'\n'}
+            </Text>
+          ),
+          value: 'custom-provider' as const,
+        },
       ]
 
       return (
@@ -557,7 +567,18 @@ function OAuthStatusMessage({
                 }
                 if (value === 'platform') {
                   logEvent('tengu_oauth_platform_selected', {})
-                  setOAuthStatus({ state: 'platform_setup' })
+                  setOAuthStatus({
+                    state: 'platform_setup',
+                    presetSelection: 'third-party',
+                  })
+                  return
+                }
+                if (value === 'custom-provider') {
+                  logEvent('tengu_oauth_custom_provider_selected', {})
+                  setOAuthStatus({
+                    state: 'platform_setup',
+                    presetSelection: 'custom',
+                  })
                   return
                 }
                 if (value === 'codex') {
@@ -586,6 +607,7 @@ function OAuthStatusMessage({
         <ProviderManager
           mode="first-run"
           initialScreen={oauthStatus.initialScreen}
+          presetSelection={oauthStatus.presetSelection}
           onDone={result => {
             if (!result || result.action !== 'saved' || !result.message) {
               setOAuthStatus({ state: 'idle' })

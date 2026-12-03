@@ -144,6 +144,7 @@ type Props = {
   mode: 'first-run' | 'manage'
   onDone: (result?: ProviderManagerResult) => void
   initialScreen?: 'select-preset' | 'codex-oauth'
+  presetSelection?: 'third-party' | 'custom'
 }
 
 type Screen =
@@ -969,7 +970,12 @@ function AimlapiTopupForm({
   )
 }
 
-export function ProviderManager({ mode, onDone, initialScreen }: Props): React.ReactNode {
+export function ProviderManager({
+  mode,
+  onDone,
+  initialScreen,
+  presetSelection = 'third-party',
+}: Props): React.ReactNode {
   const { columns: terminalColumns } = useTerminalSize()
   const inputColumns = Math.max(20, Math.min(80, terminalColumns - 4))
   const setAppState = useSetAppState()
@@ -2492,9 +2498,16 @@ export function ProviderManager({ mode, onDone, initialScreen }: Props): React.R
   })
 
   function renderPresetSelection(): React.ReactNode {
-    const canUseCodexOAuth = !isBareMode()
-    const canUseXaiOAuth = !isBareMode()
-    const options: OptionWithDescription<string>[] = ORDERED_PROVIDER_PRESETS.map(preset => {
+    const isCustomSelection = mode === 'first-run' && presetSelection === 'custom'
+    const presets = ORDERED_PROVIDER_PRESETS.filter(preset => {
+      if (mode !== 'first-run') return true
+      return isCustomSelection
+        ? preset === 'custom' || preset === 'custom-anthropic'
+        : preset !== 'custom' && preset !== 'custom-anthropic'
+    })
+    const canUseCodexOAuth = !isCustomSelection && !isBareMode()
+    const canUseXaiOAuth = !isCustomSelection && !isBareMode()
+    const options: OptionWithDescription<string>[] = presets.map(preset => {
       const metadata = getProviderPresetUiMetadata(preset)
       return {
         value: preset,
@@ -2562,6 +2575,25 @@ export function ProviderManager({ mode, onDone, initialScreen }: Props): React.R
     }
 
     if (mode === 'first-run') {
+      if (isCustomSelection) {
+        return (
+          <Box flexDirection="column" gap={1}>
+            <Text color="permission" bold>
+              Select your custom provider below:
+            </Text>
+            <Select
+              options={options}
+              onChange={handlePresetSelect}
+              onCancel={() => closeWithCancelled('Provider setup skipped')}
+              visibleOptionCount={options.length}
+            />
+            <Text dimColor>
+              ↑/↓ to navigate · Enter to select · Esc to cancel
+            </Text>
+          </Box>
+        )
+      }
+
       const query = presetSearchQuery.trim().toLowerCase()
       const filteredOptions = query
         ? options
@@ -2591,7 +2623,11 @@ export function ProviderManager({ mode, onDone, initialScreen }: Props): React.R
 
       return (
         <FuzzyPicker
-          title="Select your third-party provider below:"
+          title={
+            isCustomSelection
+              ? 'Select your custom provider below:'
+              : 'Select your third-party provider below:'
+          }
           placeholder="Search providers…"
           items={filteredOptions}
           getKey={option => option.value}
