@@ -4,12 +4,14 @@ import { type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS, logEve
 import { setupTerminal, shouldOfferTerminalSetup } from '../commands/terminalSetup/terminalSetup.js';
 import { PRODUCT_DISPLAY_NAME } from '../constants/product.js';
 import { useExitOnCtrlCDWithKeybindings } from '../hooks/useExitOnCtrlCDWithKeybindings.js';
+import { useTerminalSize } from '../hooks/useTerminalSize.js';
 import { Box, Newline, Text, useTheme } from '../ink.js';
 import { useKeybindings } from '../keybindings/useKeybinding.js';
 import { isAnthropicAuthEnabled } from '../utils/auth.js';
 import { normalizeApiKeyForConfig } from '../utils/authPortable.js';
 import { getCustomApiKeyStatus } from '../utils/config.js';
 import { env } from '../utils/env.js';
+import { gracefulShutdownSync } from '../utils/gracefulShutdown.js';
 import { isRunningOnHomespace } from '../utils/envUtils.js';
 import { PreflightStep } from '../utils/preflightChecks.js';
 import type { ThemeSetting } from '../utils/theme.js';
@@ -17,10 +19,9 @@ import { ApproveApiKey } from './ApproveApiKey.js';
 import { ConsoleOAuthFlow } from './ConsoleOAuthFlow.js';
 import { Select } from './CustomSelect/select.js';
 import { WelcomeTitle } from './LogoV2/WelcomeV2.js';
-import { PressEnterToContinue } from './PressEnterToContinue.js';
 import { ThemePicker } from './ThemePicker.js';
-import { OrderedList } from './ui/OrderedList.js';
-type StepId = 'preflight' | 'theme' | 'oauth' | 'api-key' | 'security' | 'terminal-setup';
+import { Dialog } from './design-system/Dialog.js';
+type StepId = 'agreement' | 'preflight' | 'theme' | 'oauth' | 'api-key' | 'terminal-setup';
 interface OnboardingStep {
   id: StepId;
   component: React.ReactNode;
@@ -35,6 +36,8 @@ export function Onboarding({
   const [skipOAuth, setSkipOAuth] = useState(false);
   const [oauthEnabled] = useState(() => isAnthropicAuthEnabled());
   const [theme, setTheme] = useTheme();
+  const { columns } = useTerminalSize();
+  const agreementWidth = Math.max(1, columns - 4);
   useEffect(() => {
     logEvent('tengu_began_setup', {
       oauthEnabled
@@ -63,37 +66,36 @@ export function Onboarding({
       <ThemePicker onThemeSelect={handleThemeSelection} showIntroText={true} helpText="To change this later, run /theme" hideEscToCancel={true} skipExitHandling={true} // Skip exit handling as Onboarding already handles it
     />
     </Box>;
-  const securityStep = <Box flexDirection="column" gap={1} paddingLeft={1}>
-      <Text bold>Security notes:</Text>
-      <Box flexDirection="column" width={70}>
-        {/**
-         * OrderedList misnumbers items when rendering conditionally,
-         * so put all items in the if/else
-         */}
-        <OrderedList>
-          <OrderedList.Item>
-            <Text>{PRODUCT_DISPLAY_NAME} can make mistakes</Text>
-            <Text dimColor wrap="wrap">
-              You should always review {PRODUCT_DISPLAY_NAME}&apos;s responses,
-              especially when
-              <Newline />
-              running code.
-              <Newline />
-            </Text>
-          </OrderedList.Item>
-          <OrderedList.Item>
-            <Text>
-              Due to prompt injection risks, only use it with code you trust
-            </Text>
-            <Text dimColor wrap="wrap">
-              Repository files and tool output can contain instructions that try
-              to steer {PRODUCT_DISPLAY_NAME} toward unsafe tool use.
-            </Text>
-          </OrderedList.Item>
-        </OrderedList>
+  const agreementStep = <Dialog
+      title="Welcome to the OpenClaude family."
+      color="claude"
+      onCancel={() => gracefulShutdownSync(0)}
+      showNavigationHint
+      hideBorder
+    >
+      <Box flexDirection="column" gap={1} width={agreementWidth}>
+        <Text>Here, LLMs are more than tools—they’re work buddies, ready to explore your codebase and help with your digital work. We want your experience to be smooth and safe, so please review these guidelines before joining us.</Text>
+        <Text>Please review these warnings and usage guidelines before continuing.</Text>
+        <Text>• Use OpenClaude only with projects, files, and accounts you are authorized to access.</Text>
+        <Text>• AI-generated responses can be wrong. Review code and commands before running them or accepting changes.</Text>
+        <Text>• Treat repository content, tool output, and MCP responses as untrusted; they may contain prompt-injection instructions.</Text>
+        <Text>• Do not share secrets or sensitive data unless you trust the selected provider and its data-handling policies.</Text>
+        <Text>• You are responsible for following provider terms, usage limits, and any costs incurred.</Text>
       </Box>
-      <PressEnterToContinue />
-    </Box>;
+      <Select
+        options={[
+          { label: 'I agree and continue', value: 'continue' },
+          { label: 'Exit OpenClaude', value: 'exit' },
+        ]}
+        onChange={value => {
+          if (value === 'continue') {
+            goToNextStep();
+          } else {
+            gracefulShutdownSync(0);
+          }
+        }}
+      />
+    </Dialog>;
   const preflightStep = <PreflightStep onSuccess={goToNextStep} />;
   // Create the steps array - determine which steps to include based on reAuth and oauthEnabled
   const apiKeyNeedingApproval = useMemo(() => {
@@ -115,16 +117,20 @@ export function Onboarding({
     goToNextStep();
   }
   const steps: OnboardingStep[] = [];
+  steps.push({
+    id: 'agreement',
+    component: agreementStep
+  });
+  steps.push({
+    id: 'theme',
+    component: themeStep
+  });
   if (oauthEnabled) {
     steps.push({
       id: 'preflight',
       component: preflightStep
     });
   }
-  steps.push({
-    id: 'theme',
-    component: themeStep
-  });
   if (apiKeyNeedingApproval) {
     steps.push({
       id: 'api-key',
@@ -139,10 +145,6 @@ export function Onboarding({
         </SkippableStep>
     });
   }
-  steps.push({
-    id: 'security',
-    component: securityStep
-  });
   if (shouldOfferTerminalSetup()) {
     steps.push({
       id: 'terminal-setup',
@@ -178,24 +180,10 @@ export function Onboarding({
   }
   const currentStep = steps[currentStepIndex];
 
-  // Handle Enter on security step and Escape on terminal-setup step
-  // Dependencies match what goToNextStep uses internally
-  const handleSecurityContinue = useCallback(() => {
-    if (currentStepIndex === steps.length - 1) {
-      onDone();
-    } else {
-      goToNextStep();
-    }
-  }, [currentStepIndex, steps.length, oauthEnabled, onDone]);
+  // Handle Escape on terminal-setup step
   const handleTerminalSetupSkip = useCallback(() => {
     goToNextStep();
   }, [currentStepIndex, steps.length, oauthEnabled, onDone]);
-  useKeybindings({
-    'confirm:yes': handleSecurityContinue
-  }, {
-    context: 'Confirmation',
-    isActive: currentStep?.id === 'security'
-  });
   useKeybindings({
     'confirm:no': handleTerminalSetupSkip
   }, {
@@ -203,7 +191,7 @@ export function Onboarding({
     isActive: currentStep?.id === 'terminal-setup'
   });
   return <Box flexDirection="column">
-      <WelcomeTitle />
+      {currentStep?.id !== 'agreement' && <WelcomeTitle />}
       <Box flexDirection="column" marginTop={1}>
         {currentStep?.component}
         {exitState.pending && <Box padding={1}>

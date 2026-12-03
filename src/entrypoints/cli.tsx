@@ -656,14 +656,16 @@ export async function main(
 
   // Print the gradient startup screen before the Ink UI loads. Plain CLI
   // management subcommands should stay script-friendly and avoid the banner.
-  // First-run onboarding has its own welcome screen, so keep the startup
-  // banner and provider box out of the way until onboarding is complete.
+  // First-run onboarding shows the logo as a welcome banner, without provider
+  // details until onboarding is complete.
   if (args[0] !== 'skills') {
     const { getGlobalConfig } = await importers.config()
     const config = getGlobalConfig()
+    const { printStartupScreen } = await importers.startupScreen()
     if (config.theme && config.hasCompletedOnboarding) {
-      const { printStartupScreen } = await importers.startupScreen()
       printStartupScreen(earlyModelFlag)
+    } else {
+      printStartupScreen(earlyModelFlag, { logoOnly: true })
     }
   }
 

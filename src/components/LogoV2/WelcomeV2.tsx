@@ -3,8 +3,8 @@ import React from 'react';
 import { Box, Text, useTheme } from 'src/ink.js';
 import { env } from '../../utils/env.js';
 const WELCOME_V2_WIDTH = 58;
-export function WelcomeTitle(): React.ReactNode {
-  return <Text><Text color="claude">{"Welcome to OpenClaude"} </Text><Text dimColor={true}>v{MACRO.DISPLAY_VERSION ?? MACRO.VERSION} </Text></Text>;
+export function WelcomeTitle({ showVersion = true }: { showVersion?: boolean } = {}): React.ReactNode {
+  return <Text><Text color="claude">{"Welcome to OpenClaude"} </Text>{showVersion && <Text dimColor={true}>v{MACRO.DISPLAY_VERSION ?? MACRO.VERSION} </Text>}</Text>;
 }
 export function WelcomeV2() {
   const $ = _c(35);

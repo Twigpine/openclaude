@@ -191,7 +191,10 @@ function boxRow(content: string, width: number, rawLen: number, border: RGB): st
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
-export function printStartupScreen(modelOverride?: string): void {
+export function printStartupScreen(
+  modelOverride?: string,
+  options?: { logoOnly?: boolean },
+): void {
   // Skip in non-interactive / CI / print mode
   if (process.env.CI || !process.stdout.isTTY) return
 
@@ -238,6 +241,12 @@ export function printStartupScreen(modelOverride?: string): void {
     } else {
       out.push(logoLines[i].pad + paintLine(logoLines[i].text, GRAD, t))
     }
+  }
+
+  if (options?.logoOnly) {
+    out.push('')
+    process.stdout.write(out.join('\n') + '\n')
+    return
   }
 
   out.push('')
