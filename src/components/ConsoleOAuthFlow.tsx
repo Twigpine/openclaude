@@ -393,7 +393,7 @@ function OAuthStatusMessage({
 }: OAuthStatusMessageProps) {
   switch (oauthStatus.state) {
     case 'idle': {
-      const promptText = startingMessage || 'Please select a brain for your Assistant.'
+      const promptText = startingMessage || 'Please select a brain for your Assistant:'
 
       // OPENAI_BASE_URL/OPENAI_MODEL in the environment signal an
       // OpenAI-compatible setup the user already has — offer to adopt it as
@@ -482,7 +482,6 @@ function OAuthStatusMessage({
       return (
         <Box flexDirection="column" gap={1} marginTop={1}>
           <Text bold>{promptText}</Text>
-          <Text>Select login method:</Text>
           <Box>
             <Select
               options={loginOptions}
