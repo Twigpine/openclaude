@@ -197,6 +197,11 @@ export type ToolUseContext = {
     thinkingConfig: ThinkingConfig
     mcpClients: MCPServerConnection[]
     mcpResources: Record<string, ServerResource[]>
+    /** Host-owned MCP inventory shared with ordinary delegated agents. */
+    mcpInventory?: {
+      get: () => Pick<AppState['mcp'], 'clients' | 'tools'>
+      requireAuthentication: (client: MCPServerConnection) => void
+    }
     isNonInteractiveSession: boolean
     /** Whether unresolved agent permission requests can reach a parent prompt. */
     canShowPermissionPrompts?: boolean

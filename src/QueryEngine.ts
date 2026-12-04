@@ -143,6 +143,7 @@ export type QueryEngineConfig = {
   commands: Command[]
   mcpClients: MCPServerConnection[]
   refreshTools?: ToolUseContext['options']['refreshTools']
+  mcpInventory?: ToolUseContext['options']['mcpInventory']
   agents: AgentDefinition[]
   canUseTool: CanUseToolFn
   getAppState: () => AppState
@@ -423,6 +424,7 @@ export class QueryEngine {
         thinkingConfig: initialThinkingConfig,
         mcpClients,
         mcpResources: {},
+        mcpInventory: this.config.mcpInventory,
         ideInstallationStatus: null,
         isNonInteractiveSession: true,
         customSystemPrompt,
@@ -579,6 +581,7 @@ export class QueryEngine {
         thinkingConfig: initialThinkingConfig,
         mcpClients,
         mcpResources: {},
+        mcpInventory: this.config.mcpInventory,
         ideInstallationStatus: null,
         isNonInteractiveSession: true,
         customSystemPrompt,

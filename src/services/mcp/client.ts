@@ -43,6 +43,7 @@ import memoize from 'lodash-es/memoize.js'
 import zipObject from 'lodash-es/zipObject.js'
 import pMap from 'p-map'
 import { getOriginalCwd, getSessionId } from '../../bootstrap/state.js'
+import { isWorkspaceTrusted } from '../../utils/config.js'
 import type { Command } from '../../commands.js'
 import { getOauthConfig } from '../../constants/oauth.js'
 import { PRODUCT_URL } from '../../constants/product.js'
@@ -1831,6 +1832,13 @@ const connectToServerMemoized = memoize(
         transport = clientTransport
         logMCPDebug(name, `In-process Computer Use MCP server started`)
       } else if (serverRef.type === 'stdio' || !serverRef.type) {
+        if (
+          serverRef.workingDirectory !== undefined &&
+          !isWorkspaceTrusted(serverRef.workingDirectory)
+        ) {
+          stopConnectAbort()
+          throw new Error('Trust the workspace before starting a stdio MCP server in it')
+        }
         // Split the prefix into separate args so we hand a real array to the
         // MCP SDK's stdio transport.  Joining the server command + its args
         // into one string and putting that single string inside a one-element

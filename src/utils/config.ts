@@ -936,6 +936,12 @@ export function isPathTrusted(dir: string): boolean {
   }
 }
 
+/** Persisted trust for a selected workspace, including its canonical Git project. */
+export function isWorkspaceTrusted(directory: string): boolean {
+  return getCurrentProjectConfig(directory).hasTrustDialogAccepted === true ||
+    isPathTrusted(directory)
+}
+
 // We have to put this test code here because Jest doesn't support mocking ES modules :O
 // Use function accessors backed by `var` so cyclic test-only module graphs
 // never trip TDZ while config.ts is still evaluating.

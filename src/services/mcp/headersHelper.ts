@@ -2,8 +2,7 @@ import { getIsNonInteractiveSession } from '../../bootstrap/state.js'
 import { resolveAimlapiMcpHeaders } from '../../integrations/aimlapi/config.js'
 import {
   checkHasTrustDialogAccepted,
-  getCurrentProjectConfig,
-  isPathTrusted,
+  isWorkspaceTrusted,
 } from '../../utils/config.js'
 import { logAntError } from '../../utils/debug.js'
 import { errorMessage } from '../../utils/errors.js'
@@ -35,26 +34,20 @@ export async function getMcpHeadersFromHelper(
     return null
   }
 
-  // Security check for project/local settings
-  // A workspace selected by a peer did not opt into the CLI's
-  // non-interactive trust shortcut.
-  if (
-    (config.scope === 'project' || config.scope === 'local') &&
-    (config.workingDirectory !== undefined || !getIsNonInteractiveSession())
-  ) {
-    // Check if trust has been established for this project
-    const cwd = config.workingDirectory
-    const hasTrust = cwd === undefined
-      ? checkHasTrustDialogAccepted()
-      : getCurrentProjectConfig(cwd).hasTrustDialogAccepted || isPathTrusted(cwd)
-    if (!hasTrust) {
-      const error = new Error(
-        `Security: headersHelper for MCP server '${serverName}' executed before workspace trust is confirmed. If you see this message, post in ${MACRO.FEEDBACK_CHANNEL}.`,
-      )
-      logAntError('MCP headersHelper invoked before trust check', error)
-      logEvent('tengu_mcp_headersHelper_missing_trust', {})
-      return null
-    }
+  // Helpers can execute relative files in the selected workspace, even
+  // when the helper is configured at user scope.
+  const cwd = config.workingDirectory
+  const needsTrust = cwd === undefined
+    ? (config.scope === 'project' || config.scope === 'local') &&
+      !getIsNonInteractiveSession() && !checkHasTrustDialogAccepted()
+    : !isWorkspaceTrusted(cwd)
+  if (needsTrust) {
+    const error = new Error(
+      `Security: headersHelper for MCP server '${serverName}' executed before workspace trust is confirmed. If you see this message, post in ${MACRO.FEEDBACK_CHANNEL}.`,
+    )
+    logAntError('MCP headersHelper invoked before trust check', error)
+    logEvent('tengu_mcp_headersHelper_missing_trust', {})
+    return null
   }
 
   try {
