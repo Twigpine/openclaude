@@ -190,3 +190,120 @@ test('a call the client cancelled while the MCP servers connect starts no engine
     submit.mockRestore()
   }
 })
+
+test('concurrent streams for the same working directory share one in-flight MCP load and retry', async () => {
+  const project = mkdtempSync(join(tmpdir(), 'grpc-mcp-concurrent-'))
+  const up = { name: 'up', type: 'connected' } as unknown as MCPServerConnection
+  const down = {
+    name: 'down',
+    type: 'failed',
+    config: { type: 'http', url: 'https://down.invalid/mcp', scope: 'project' },
+  } as unknown as MCPServerConnection
+  const tool = (name: string, serverName: string) =>
+    ({ name, mcpInfo: { serverName, toolName: name } }) as unknown as Tool
+
+  let loadStarted!: () => void
+  const onLoadStarted = new Promise<void>(resolve => {
+    loadStarted = resolve
+  })
+  let finishLoading!: () => void
+  const loading = new Promise<void>(resolve => {
+    finishLoading = resolve
+  })
+  const load = spyOn(mcpEntrypoint, 'loadReexposedMcpTools').mockImplementation(async () => {
+    loadStarted()
+    await loading
+    return { mcpClients: [up, down], mcpTools: [tool('mcp__up__a', 'up')] }
+  })
+
+  let holdReconnect = false
+  let reconnectStarted!: () => void
+  const onReconnectStarted = new Promise<void>(resolve => {
+    reconnectStarted = resolve
+  })
+  let finishReconnect!: () => void
+  const reconnecting = new Promise<void>(resolve => {
+    finishReconnect = resolve
+  })
+  const reconnected: string[] = []
+  const reconnect = spyOn(mcpClient, 'reconnectMcpServerImpl').mockImplementation(async name => {
+    reconnected.push(name)
+    if (holdReconnect) {
+      reconnectStarted()
+      await reconnecting
+    }
+    return {
+      client: { name, type: 'connected' } as unknown as MCPServerConnection,
+      tools: [tool(`mcp__${name}__b`, name)],
+      commands: [],
+    }
+  })
+
+  const captured: EngineConfig[] = []
+  let onNextCapture: (() => void) | null = null
+  const waitForCount = (count: number) =>
+    new Promise<void>(resolve => {
+      const check = () => {
+        if (captured.length >= count) {
+          onNextCapture = null
+          resolve()
+        }
+      }
+      onNextCapture = check
+      check()
+    })
+  const submit = spyOn(QueryEngine.prototype, 'submitMessage').mockImplementation(
+    async function* (this: QueryEngine) {
+      captured.push((this as unknown as { config: EngineConfig }).config)
+      onNextCapture?.()
+    },
+  )
+
+  try {
+    const server = new GrpcServer()
+    const startChat = () => {
+      const call = new FakeCall()
+      ;(server as unknown as { handleChat(call: FakeCall): void }).handleChat(call)
+      call.emit('data', { request: { message: 'hi', working_directory: project, model: 'sonnet' } })
+      return call
+    }
+
+    // Two concurrent streams arrive during the initial cold load.
+    const bothFirstDone = waitForCount(2)
+    startChat()
+    await onLoadStarted
+    startChat()
+    await Promise.resolve()
+    finishLoading()
+    await bothFirstDone
+
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(reconnected).toEqual([])
+    expect(captured[0]!.mcpClients).toEqual(captured[1]!.mcpClients)
+    expect(captured[0]!.tools.map(t => t.name)).toEqual(captured[1]!.tools.map(t => t.name))
+
+    // Two concurrent streams arrive after settlement while the failed server reconnects.
+    holdReconnect = true
+    const bothRetryDone = waitForCount(4)
+    startChat()
+    await onReconnectStarted
+    startChat()
+    await Promise.resolve()
+    finishReconnect()
+    await bothRetryDone
+
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(reconnected).toEqual(['down'])
+    expect(captured[2]!.mcpClients.map(c => `${c.name}:${c.type}`)).toEqual(['up:connected', 'down:connected'])
+    expect(captured[3]!.mcpClients).toEqual(captured[2]!.mcpClients)
+    expect(captured[2]!.tools.map(t => t.name)).toContain('mcp__down__b')
+    expect(captured[3]!.tools.map(t => t.name)).toEqual(captured[2]!.tools.map(t => t.name))
+  } finally {
+    finishLoading()
+    finishReconnect()
+    load.mockRestore()
+    reconnect.mockRestore()
+    submit.mockRestore()
+    rmSync(project, { recursive: true, force: true })
+  }
+})

@@ -113,13 +113,19 @@ function toolResultContentToString(content: ToolResultBlock['content']): string 
 
 const RETRIED_MCP_STATES: ReadonlySet<MCPServerConnection['type']> = new Set(['failed', 'needs-auth'])
 
+type McpLoadResult = Awaited<ReturnType<typeof loadReexposedMcpTools>>
+type McpByCwdEntry = {
+  inFlight: Promise<McpLoadResult> | null
+  settled: McpLoadResult | null
+}
+
 export class GrpcServer {
   private server: grpc.Server
   private sessions: Map<string, Message[]> = new Map()
   // The configured MCP servers, connected once per working directory for the life of the server,
   // as the CLI connects them once per session. Which servers apply depends on the directory
   // (.mcp.json, project and local scopes), so each chat gets those of its working_directory.
-  private mcpByCwd = new Map<string, ReturnType<typeof loadReexposedMcpTools>>()
+  private mcpByCwd = new Map<string, McpByCwdEntry>()
 
   constructor() {
     this.server = new grpc.Server()
@@ -142,16 +148,48 @@ export class GrpcServer {
     )
   }
 
-  private mcpFor(cwd: string): ReturnType<typeof loadReexposedMcpTools> {
-    const cached = this.mcpByCwd.get(cwd)
-    const loaded = cached
-      ? cached.then(current => this.reconnectFailed(cwd, current))
-      : runWithCwdOverride(cwd, () => loadReexposedMcpTools())
+  private mcpFor(cwd: string): Promise<McpLoadResult> {
+    const existing = this.mcpByCwd.get(cwd)
+    // Concurrent waiters on an in-flight load or reconnect share the exact same promise so
+    // two streams for the same directory never receive divergent MCP client/tool snapshots.
+    if (existing?.inFlight) {
+      return existing.inFlight
+    }
+
+    if (existing?.settled) {
+      if (!existing.settled.mcpClients.some(client => RETRIED_MCP_STATES.has(client.type))) {
+        return Promise.resolve(existing.settled)
+      }
+      const retrying = this.reconnectFailed(cwd, existing.settled).then(
+        next => {
+          existing.settled = next
+          existing.inFlight = null
+          return next
+        },
+        err => {
+          existing.inFlight = null
+          throw err
+        },
+      )
+      existing.inFlight = retrying
+      return retrying
+    }
+
+    const entry: McpByCwdEntry = { inFlight: null, settled: null }
     // A load that throws is tried again in full by the next chat in that directory.
-    loaded.catch(() => {
-      if (this.mcpByCwd.get(cwd) === loaded) this.mcpByCwd.delete(cwd)
-    })
-    this.mcpByCwd.set(cwd, loaded)
+    const loaded = runWithCwdOverride(cwd, () => loadReexposedMcpTools()).then(
+      result => {
+        entry.settled = result
+        entry.inFlight = null
+        return result
+      },
+      err => {
+        if (this.mcpByCwd.get(cwd) === entry) this.mcpByCwd.delete(cwd)
+        throw err
+      },
+    )
+    entry.inFlight = loaded
+    this.mcpByCwd.set(cwd, entry)
     return loaded
   }
 
