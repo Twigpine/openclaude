@@ -104,6 +104,7 @@ test('a reconnected server replaces only its own tools; one still signed out kee
   const config = (url: string) => ({ type: 'http', url, scope: 'project' })
   const up = { name: 'up', type: 'connected' } as unknown as MCPServerConnection
   const down = { name: 'down', type: 'failed', config: config('https://down.invalid/mcp') } as unknown as MCPServerConnection
+  const signedIn = { name: 'signedIn', type: 'needs-auth', config: config('https://signedin.invalid/mcp') } as unknown as MCPServerConnection
   const locked = { name: 'locked', type: 'needs-auth', config: config('https://locked.invalid/mcp') } as unknown as MCPServerConnection
   // Shares the failed server's tool-name prefix (mcp__down__) but is a healthy server of its own.
   const neighbour = { name: 'down__beta', type: 'connected' } as unknown as MCPServerConnection
@@ -111,9 +112,10 @@ test('a reconnected server replaces only its own tools; one still signed out kee
     ({ name, ...(serverName ? { mcpInfo: { serverName, toolName: name } } : {}) }) as unknown as Tool
   const shared = [tool('ListMcpResourcesTool'), tool('ReadMcpResourceTool')]
   const load = spyOn(mcpEntrypoint, 'loadReexposedMcpTools').mockImplementation(async () => ({
-    mcpClients: [up, down, locked, neighbour],
+    mcpClients: [up, down, signedIn, locked, neighbour],
     mcpTools: [
       tool('mcp__up__a', 'up'),
+      tool('mcp__signedIn__authenticate', 'signedIn'),
       tool('mcp__locked__authenticate', 'locked'),
       tool('mcp__down__beta__c', 'down__beta'),
       ...shared,
@@ -136,25 +138,33 @@ test('a reconnected server replaces only its own tools; one still signed out kee
   try {
     const server = new GrpcServer()
     const first = await configFor(server, project)
-    expect(first.mcpClients).toEqual([up, down, locked, neighbour])
+    expect(first.mcpClients).toEqual([up, down, signedIn, locked, neighbour])
 
     const second = await configFor(server, project)
     expect(second.mcpClients.map(c => `${c.name}:${c.type}`)).toEqual([
       'up:connected',
       'down:connected',
+      'signedIn:connected',
       'locked:needs-auth',
       'down__beta:connected',
     ])
     const names = second.tools.map(t => t.name)
     expect(names).toEqual(
-      expect.arrayContaining(['mcp__up__a', 'mcp__down__b', 'mcp__down__beta__c', 'mcp__locked__authenticate']),
+      expect.arrayContaining([
+        'mcp__up__a',
+        'mcp__down__b',
+        'mcp__signedIn__b',
+        'mcp__down__beta__c',
+        'mcp__locked__authenticate',
+      ]),
     )
+    expect(names).not.toContain('mcp__signedIn__authenticate')
     expect(names.filter(n => n === 'ListMcpResourcesTool')).toHaveLength(1)
     expect(names.filter(n => n === 'ReadMcpResourceTool')).toHaveLength(1)
 
     await configFor(server, project)
     expect(load).toHaveBeenCalledTimes(1)
-    expect(reconnected.sort()).toEqual(['down', 'locked', 'locked'])
+    expect(reconnected.sort()).toEqual(['down', 'locked', 'locked', 'signedIn'])
   } finally {
     load.mockRestore()
     reconnect.mockRestore()
@@ -303,6 +313,59 @@ test('concurrent streams for the same working directory share one in-flight MCP 
     finishReconnect()
     load.mockRestore()
     reconnect.mockRestore()
+    submit.mockRestore()
+    rmSync(project, { recursive: true, force: true })
+  }
+})
+
+test('a rejected MCP load does not write to an already-cancelled stream, while a live stream still gets INTERNAL', async () => {
+  const project = mkdtempSync(join(tmpdir(), 'grpc-mcp-reject-'))
+  let loadStarted!: () => void
+  const onLoadStarted = new Promise<void>(resolve => {
+    loadStarted = resolve
+  })
+  let failLoading!: (err: Error) => void
+  const firstLoad = new Promise<never>((_, reject) => {
+    failLoading = reject
+  })
+  let attempt = 0
+  const load = spyOn(mcpEntrypoint, 'loadReexposedMcpTools').mockImplementation(async () => {
+    attempt += 1
+    if (attempt === 1) {
+      loadStarted()
+      return await firstLoad
+    }
+    throw new Error('mcp load failed')
+  })
+  const submit = spyOn(QueryEngine.prototype, 'submitMessage').mockImplementation(async function* () {})
+  try {
+    const server = new GrpcServer()
+
+    const cancelledCall = new FakeCall()
+    ;(server as unknown as { handleChat(call: FakeCall): void }).handleChat(cancelledCall)
+    cancelledCall.emit('data', { request: { message: 'hi', working_directory: project, model: 'sonnet' } })
+    await onLoadStarted
+    cancelledCall.emit('data', { cancel: {} })
+    failLoading(new Error('mcp load failed'))
+    await Bun.sleep(20)
+
+    expect(cancelledCall.writes).toEqual([])
+    expect(submit).not.toHaveBeenCalled()
+
+    // Evicted on failure, so a subsequent live chat retries and still receives INTERNAL on error.
+    const liveCall = new FakeCall()
+    ;(server as unknown as { handleChat(call: FakeCall): void }).handleChat(liveCall)
+    liveCall.emit('data', { request: { message: 'hi', working_directory: project, model: 'sonnet' } })
+    for (let i = 0; i < 200 && liveCall.writes.length === 0; i++) await Bun.sleep(5)
+
+    expect(load).toHaveBeenCalledTimes(2)
+    expect(liveCall.writes).toEqual([
+      { error: { message: 'mcp load failed', code: 'INTERNAL' } },
+    ])
+  } finally {
+    failLoading(new Error('cleanup'))
+    firstLoad.catch(() => {})
+    load.mockRestore()
     submit.mockRestore()
     rmSync(project, { recursive: true, force: true })
   }
