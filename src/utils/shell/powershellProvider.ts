@@ -116,7 +116,6 @@ export function createPowerShellProvider(shellPath: string): ShellProvider {
         // PowerShell on Linux/macOS honors TMPDIR for [System.IO.Path]::GetTempPath()
         env.TMPDIR = currentSandboxTmpDir
         env.OPENCLAUDE_TMPDIR = currentSandboxTmpDir
-        env.OPENCLAUDE_TMPDIR = currentSandboxTmpDir
       }
       return env
     },
