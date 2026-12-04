@@ -7,41 +7,45 @@
 ; The C++ grammar is a superset of C, so .h files are parsed with it and the C
 ; shapes (structs, unions, enums, typedefs, prototypes) are captured here too.
 
-; A specifier with a body declares the type. A bodyless specifier is only a
-; forward declaration, and one that appears inside a field or parameter is a
-; reference to a type defined elsewhere, so neither is a definition here.
-(class_specifier
-  name: (type_identifier) @name.definition.class
-  body: (field_declaration_list)) @definition.class
-
-(struct_specifier
-  name: (type_identifier) @name.definition.class
-  body: (field_declaration_list)) @definition.class
-
-(union_specifier
-  name: (type_identifier) @name.definition.class
-  body: (field_declaration_list)) @definition.class
-
-; Class, struct and union specializations share a field_declaration_list body.
-; Capture the template's base name so it matches type references.
+; Class, struct and union definitions share a field_declaration_list body.
+; Capture the terminal type_identifier for bare, specialized and qualified
+; names (up to three scopes) so it matches type references.
 (_
   name: [
+    (type_identifier) @name.definition.class
     (template_type name: (type_identifier) @name.definition.class)
     (qualified_identifier
       name: [
+        (type_identifier) @name.definition.class
         (template_type name: (type_identifier) @name.definition.class)
         (qualified_identifier
           name: [
+            (type_identifier) @name.definition.class
             (template_type name: (type_identifier) @name.definition.class)
             (qualified_identifier
-              name: (template_type name: (type_identifier) @name.definition.class))
+              name: [
+                (type_identifier) @name.definition.class
+                (template_type name: (type_identifier) @name.definition.class)
+              ])
           ])
       ])
   ]
   body: (field_declaration_list)) @definition.class
 
+; Enums use an enumerator_list body and their own definition kind.
 (enum_specifier
-  name: (type_identifier) @name.definition.enum
+  name: [
+    (type_identifier) @name.definition.enum
+    (qualified_identifier
+      name: [
+        (type_identifier) @name.definition.enum
+        (qualified_identifier
+          name: [
+            (type_identifier) @name.definition.enum
+            (qualified_identifier name: (type_identifier) @name.definition.enum)
+          ])
+      ])
+  ]
   body: (enumerator_list)) @definition.enum
 
 (namespace_definition

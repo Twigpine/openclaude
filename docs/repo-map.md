@@ -49,7 +49,7 @@ operators, and conversion operators. Both queries capture direct calls and
 member calls such as `object->method()`. C++ also captures qualified calls
 and explicit template calls such as `helper<int>(1)`. The C++ query follows
 up to three levels of `::` qualification in calls, function declarators, and
-type specializations, as in `app::detail::Store::count`.
+type definitions, as in `app::detail::Store::count`.
 
 `.h` is ambiguous between C and C++. It is parsed with the C++ grammar, which is
 a superset of C, so C headers parse correctly while C++ headers keep their

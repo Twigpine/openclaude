@@ -1206,6 +1206,45 @@ describe('symbol extraction', () => {
     }
   })
 
+  test('renders qualified C++ type definitions using terminal names as tags', async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), 'repomap-cpp-qualified-types-'))
+    try {
+      const signatures = [
+        'struct Widget::Impl { int value; };',
+        'class app::Widget::State {};',
+        'union app::detail::Widget::Storage { int value; };',
+        'enum class app::detail::Widget::Mode { Fast };',
+      ]
+      const reference = 'struct Widget::Impl *impl;'
+      writeFileSync(
+        join(tempDir, 'widget.cpp'),
+        ['#include "widget.hpp"', ...signatures, reference].join('\n'),
+      )
+
+      const result = await extractTags('widget.cpp', tempDir)
+      const defs = result?.tags.filter(tag => tag.kind === 'def')
+      expect(defs?.map(({ name, subKind }) => [name, subKind])).toEqual([
+        ['Impl', 'class'],
+        ['State', 'class'],
+        ['Storage', 'class'],
+        ['Mode', 'enum'],
+      ])
+      expect(result?.tags).toContainEqual(
+        expect.objectContaining({ kind: 'ref', name: 'Impl', signature: reference }),
+      )
+
+      const { map } = await buildRepoMap({ root: tempDir })
+      expect(map).toContain('widget.cpp:')
+      for (const signature of signatures) {
+        expect(map).toContain(signature)
+      }
+      expect(map).not.toContain(reference)
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true })
+      invalidateCache(tempDir)
+    }
+  })
+
   test('renders C++ function specializations using terminal names as tags', async () => {
     const tempDir = mkdtempSync(join(tmpdir(), 'repomap-cpp-specialized-functions-'))
     try {
