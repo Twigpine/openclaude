@@ -284,5 +284,13 @@ describe('TrustDialog utils — canonical paths from source-of-truth', () => {
       const { getDangerousEnvVarsSources } = await freshUtils()
       expect(getDangerousEnvVarsSources()).toEqual([])
     })
+
+    test('getDangerousEnvVarsSources — legacy spelling of a safe var produces nothing', async () => {
+      settingsState.projectSettings = settings({
+        env: { CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: '1' },
+      })
+      const { getDangerousEnvVarsSources } = await freshUtils()
+      expect(getDangerousEnvVarsSources()).toEqual([])
+    })
   })
 })

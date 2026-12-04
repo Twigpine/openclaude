@@ -105,19 +105,25 @@ export function canonicalizeEnvKeys(
   env: Record<string, string | undefined> | undefined,
 ): Record<string, string> {
   const out: Record<string, string> = {}
-  const legacy: Array<[string, string]> = []
+  const codeAliases: Array<[string, string]> = []
+  const claudeAliases: Array<[string, string]> = []
   for (const [key, value] of Object.entries(env ?? {})) {
     if (value === undefined) continue
     // Settings env keys preserve user casing; match legacy prefixes
     // case-insensitively, as other settings-env allowlists do.
-    const canonical = toCanonicalEnvName(key.toUpperCase())
+    const upper = key.toUpperCase()
+    const canonical = toCanonicalEnvName(upper)
     if (canonical === undefined) {
       out[key] = value
+    } else if (upper.startsWith(CLAUDE_CODE_PREFIX)) {
+      codeAliases.push([canonical, value])
     } else {
-      legacy.push([canonical, value])
+      claudeAliases.push([canonical, value])
     }
   }
-  for (const [canonical, value] of legacy) {
+  // CLAUDE_CODE_* is the more specific legacy prefix and wins a collision,
+  // matching applyLegacyEnvAliases and canonicalizeEnvEntries.
+  for (const [canonical, value] of [...codeAliases, ...claudeAliases]) {
     if (out[canonical] === undefined) out[canonical] = value
   }
   return out

@@ -171,6 +171,22 @@ describe('canonicalizeEnvKeys', () => {
     ).toEqual({ OPENCLAUDE_USE_OPENAI: '0' })
   })
 
+  test('prefers CLAUDE_CODE_* aliases over CLAUDE_* aliases in either order', () => {
+    const expected = { OPENCLAUDE_TMPDIR: '/tmp/code-specific' }
+    expect(
+      canonicalizeEnvKeys({
+        CLAUDE_TMPDIR: '/tmp/generic',
+        CLAUDE_CODE_TMPDIR: '/tmp/code-specific',
+      }),
+    ).toEqual(expected)
+    expect(
+      canonicalizeEnvKeys({
+        CLAUDE_CODE_TMPDIR: '/tmp/code-specific',
+        CLAUDE_TMPDIR: '/tmp/generic',
+      }),
+    ).toEqual(expected)
+  })
+
   test('matches legacy prefixes case-insensitively', () => {
     expect(canonicalizeEnvKeys({ claude_code_shell_prefix: 'zsh' })).toEqual({
       OPENCLAUDE_SHELL_PREFIX: 'zsh',

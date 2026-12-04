@@ -1,3 +1,4 @@
+import { canonicalizeEnvKeys } from '../../utils/envRebrand.js'
 import {
   CODE_MODE_ENV_VAR,
   getOriginalProcessEnvBeforeSettings,
@@ -67,15 +68,19 @@ export function resolveCodeModeEnablement(input: {
 }): boolean {
   if (!input.isInteractive || input.entrypoint !== 'cli') return false
 
-  const { platform = process.platform, userSettingsEnv } = input
+  const { platform = process.platform } = input
+  // User settings saved before the env rename may still spell the code-mode
+  // key as CLAUDE_CODE_EXPERIMENTAL_CODE_MODE. Canonicalize it the same way
+  // managedEnv.ts does before applying settings env.
+  const canonicalUserSettingsEnv = canonicalizeEnvKeys(input.userSettingsEnv)
   // Windows applies differently cased aliases in settings order, so the
   // final matching key supplies the value for the existing opt-out rule.
   const userSettingsKey = platform === 'win32'
-    ? Object.keys(userSettingsEnv ?? {}).findLast(isCodeModeEnvKey) ?? CODE_MODE_ENV_VAR
+    ? Object.keys(canonicalUserSettingsEnv).findLast(isCodeModeEnvKey) ?? CODE_MODE_ENV_VAR
     : CODE_MODE_ENV_VAR
   const acceptedValues = [
     input.originalProcessEnv?.[CODE_MODE_ENV_VAR],
-    userSettingsEnv?.[userSettingsKey],
+    canonicalUserSettingsEnv[userSettingsKey],
   ]
   if (acceptedValues.some(isEnvDefinedFalsy)) return false
   return acceptedValues.some(isEnvTruthy)

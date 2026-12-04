@@ -1,4 +1,5 @@
 import { getGeminiVertexProjectId, geminiVertexAdcWillResolveProject } from './geminiAuth.js'
+import { canonicalizeEnvKeys } from './envRebrand.js'
 import { createHash, createHmac } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -382,7 +383,10 @@ function readProfileFile(filePath: string): ProfileFile | null {
 
     return {
       profile: parsed.profile,
-      env: parsed.env,
+      // Profiles saved before the env rename used CLAUDE_* / CLAUDE_CODE_*
+      // keys; canonicalize on load so route guards and startup rebuild see
+      // the same values as before the rename.
+      env: canonicalizeEnvKeys(parsed.env),
       createdAt:
         typeof parsed.createdAt === 'string'
           ? parsed.createdAt
