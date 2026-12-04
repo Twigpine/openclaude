@@ -277,6 +277,10 @@ export function convertToSandboxRuntimeConfig(
   }
   // Protect more than settings.json when an explicit config home is set.
   // Match the settings resolver's NFC normalization without changing the default.
+  // getClaudeTempDir() can fall back to <config home>/tmp, and the sandbox
+  // runtime applies denyWrite over allowWrite, so that fallback directory is
+  // then not writable inside the sandbox. To avoid the fallback, point
+  // CLAUDE_CODE_TMPDIR at a writable directory outside the config home.
   const configDirEnv = process.env.OPENCLAUDE_CONFIG_DIR
   if (configDirEnv) {
     denyWrite.push(resolve(resolveClaudeConfigHomeDir({ configDirEnv })))
