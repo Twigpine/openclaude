@@ -267,6 +267,9 @@ export class GrpcServer {
           let mcp: Awaited<ReturnType<typeof loadReexposedMcpTools>>
           try {
             mcp = await this.mcpFor(cwd)
+          } catch (err) {
+            if (interrupted || call.cancelled) return
+            throw err
           } finally {
             connectingMcp = false
           }
