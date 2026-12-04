@@ -3,13 +3,13 @@ import { feature } from 'bun:bundle'
 import { mkdtemp, rm } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join, sep } from 'path'
-import { getAutoMemPath } from '../../memdir/paths.js'
-import { getTeamMemPath } from '../../memdir/teamMemPaths.js'
+import { getAutoMemPath } from '../../../memdir/paths.js'
+import { getTeamMemPath } from '../../../memdir/teamMemPaths.js'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
-} from '../../test/sharedMutationLock.js'
-import { checkTeamMemSecrets } from './teamMemSecretGuard.js'
+} from '../../../test/sharedMutationLock.js'
+import { checkTeamMemSecrets } from '.././teamMemSecretGuard.js'
 
 // The guard is compiled in only when the TEAMMEM build flag is on (it is on in
 // release builds, see scripts/build.ts). The default `bun run test` invocation

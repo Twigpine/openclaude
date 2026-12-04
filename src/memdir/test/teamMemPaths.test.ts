@@ -3,24 +3,24 @@ import { feature } from 'bun:bundle'
 import { mkdtemp, rm } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import * as realSyncModule from '../services/teamMemorySync/index.js'
+import * as realSyncModule from '../../services/teamMemorySync/index.js'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
-} from '../test/sharedMutationLock.js'
-import * as git from '../utils/git.js'
-import { getClaudeMds } from '../utils/claudemd.js'
+} from '../../test/sharedMutationLock.js'
+import * as git from '../../utils/git.js'
+import { getClaudeMds } from '../../utils/claudemd.js'
 import {
   getClaudeConfigHomeDirOverrideForTesting,
   setClaudeConfigHomeDirForTesting,
-} from '../utils/envUtils.js'
-import { loadMemoryPrompt } from './memdir.js'
-import { getAutoMemPath } from './paths.js'
+} from '../../utils/envUtils.js'
+import { loadMemoryPrompt } from '.././memdir.js'
+import { getAutoMemPath } from '.././paths.js'
 import {
   _resetTeamMemorySyncAvailabilityForTesting,
   isTeamMemoryEnabled,
   isTeamMemorySyncEnabledForSession,
-} from './teamMemPaths.js'
+} from '.././teamMemPaths.js'
 
 // Snapshot the real sync module before mock.module() overrides it.
 // mock.module() is process-global and mock.restore() does not undo it, so the
@@ -31,7 +31,7 @@ let syncAvailable = false
 let availabilityChecks = 0
 
 function installSyncMock(): void {
-  mock.module('../services/teamMemorySync/index.js', () => ({
+  mock.module('../../services/teamMemorySync/index.js', () => ({
     ...realSync,
     isTeamMemorySyncAvailable: () => {
       availabilityChecks++
@@ -67,7 +67,7 @@ beforeEach(() => {
 afterEach(() => {
   mock.restore()
   _resetTeamMemorySyncAvailabilityForTesting()
-  mock.module('../services/teamMemorySync/index.js', () => realSync)
+  mock.module('../../services/teamMemorySync/index.js', () => realSync)
 })
 
 afterAll(async () => {
