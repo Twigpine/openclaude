@@ -1048,6 +1048,8 @@ describe('symbol extraction', () => {
           '',
           'app::Store::operator bool() const { return size_ != 0; }',
           '',
+          'namespace app::detail {}',
+          '',
         ].join('\n'),
       )
 
@@ -1059,6 +1061,7 @@ describe('symbol extraction', () => {
       const refs = refTags.map(tag => tag.name)
 
       expect(defs.find(tag => tag.name === 'app')?.subKind).toBe('module')
+      expect(defs.find(tag => tag.name === 'app::detail')?.subKind).toBe('module')
       expect(defs.find(tag => tag.name === 'Store')?.subKind).toBe('class')
       expect(defs.find(tag => tag.name === 'StorePtr')?.subKind).toBe('type')
       // Array typedefs are captured; function-pointer typedefs stay excluded.
@@ -1099,6 +1102,7 @@ describe('symbol extraction', () => {
         maxTokens: 2048,
       })
       expect(map).toContain('app::Store::operator bool() const')
+      expect(map).toContain('namespace app::detail')
 
       // s->count(), helper(3) and app::helper(4) all name their callee. The
       // qualified call must produce its own reference at its own source line.
@@ -1148,6 +1152,88 @@ describe('symbol extraction', () => {
             tag.signature.trim() === 'app::helper<int>(6);',
         ),
       ).toBeDefined()
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true })
+      invalidateCache(tempDir)
+    }
+  })
+
+  test('renders C++ type specializations with bodies and skips forwards', async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), 'repomap-cpp-specialized-types-'))
+    try {
+      const signatures = [
+        'template <> struct Box<int> { int value; };',
+        'template <typename T> class Holder<T*> {};',
+        'template <> union Slot<int> { int value; };',
+        'template <> class app::detail::storage::Bucket<int> {};',
+      ]
+      writeFileSync(
+        join(tempDir, 'types.hpp'),
+        [
+          '#include "templates.hpp"',
+          ...signatures,
+          'template <> struct Box<double>;',
+          'template <> class app::detail::storage::Bucket<double>;',
+        ].join('\n'),
+      )
+
+      const result = await extractTags('types.hpp', tempDir)
+      const defs = result?.tags.filter(tag => tag.kind === 'def')
+      expect(defs?.map(({ name, subKind }) => [name, subKind])).toEqual([
+        ['Box', 'class'],
+        ['Holder', 'class'],
+        ['Slot', 'class'],
+        ['Bucket', 'class'],
+      ])
+      expect(result?.tags).toContainEqual(
+        expect.objectContaining({
+          kind: 'ref',
+          name: 'Box',
+          signature: 'template <> struct Box<double>;',
+        }),
+      )
+
+      const { map } = await buildRepoMap({ root: tempDir })
+      expect(map).toContain('types.hpp:')
+      for (const signature of signatures) {
+        expect(map).toContain(signature)
+      }
+      expect(map).not.toContain('Box<double>')
+      expect(map).not.toContain('Bucket<double>')
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true })
+      invalidateCache(tempDir)
+    }
+  })
+
+  test('renders C++ function specializations using terminal names as tags', async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), 'repomap-cpp-specialized-functions-'))
+    try {
+      const signatures = [
+        'template <> int identity<int>(int v) { return v; }',
+        'template <> int* app::fetch<int>() { return nullptr; }',
+        'template <> int app::detail::select<int>() { return 1; }',
+        'template <> int app::detail::Store::read<int>() { return 1; }',
+      ]
+      writeFileSync(
+        join(tempDir, 'functions.cpp'),
+        ['#include "templates.hpp"', ...signatures].join('\n'),
+      )
+
+      const result = await extractTags('functions.cpp', tempDir)
+      const defs = result?.tags.filter(tag => tag.kind === 'def')
+      expect(defs?.map(({ name, subKind }) => [name, subKind])).toEqual([
+        ['identity', 'function'],
+        ['fetch', 'method'],
+        ['select', 'method'],
+        ['read', 'method'],
+      ])
+
+      const { map } = await buildRepoMap({ root: tempDir })
+      expect(map).toContain('functions.cpp:')
+      for (const signature of signatures) {
+        expect(map).toContain(signature)
+      }
     } finally {
       rmSync(tempDir, { recursive: true, force: true })
       invalidateCache(tempDir)

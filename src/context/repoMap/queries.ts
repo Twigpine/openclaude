@@ -404,12 +404,30 @@ const CPP_TAGS = `; Adapted from Aider's tree-sitter language queries.
   name: (type_identifier) @name.definition.class
   body: (field_declaration_list)) @definition.class
 
+; Class, struct and union specializations share a field_declaration_list body.
+; Capture the template's base name so it matches type references.
+(_
+  name: [
+    (template_type name: (type_identifier) @name.definition.class)
+    (qualified_identifier
+      name: [
+        (template_type name: (type_identifier) @name.definition.class)
+        (qualified_identifier
+          name: [
+            (template_type name: (type_identifier) @name.definition.class)
+            (qualified_identifier
+              name: (template_type name: (type_identifier) @name.definition.class))
+          ])
+      ])
+  ]
+  body: (field_declaration_list)) @definition.class
+
 (enum_specifier
   name: (type_identifier) @name.definition.enum
   body: (enumerator_list)) @definition.enum
 
 (namespace_definition
-  name: (namespace_identifier) @name.definition.module) @definition.module
+  name: [(namespace_identifier) (nested_namespace_specifier)] @name.definition.module) @definition.module
 
 ; using X = Y; aliases, plus the C typedef shapes.
 (alias_declaration
@@ -429,28 +447,33 @@ const CPP_TAGS = `; Adapted from Aider's tree-sitter language queries.
 ; definitions, constructors, destructors and operators, which wrap the name in
 ; a qualified_identifier. Nested qualification (app::Store::count) puts another
 ; qualified_identifier in the name field, so the alternatives below cover up to
-; three scopes. Matching the declarator keeps pointer- and reference-returning
-; signatures in scope, where it sits under a pointer_declarator or
-; reference_declarator.
+; three scopes. Explicit template arguments wrap the terminal identifier in
+; template_function. Matching the declarator keeps pointer- and
+; reference-returning signatures in scope, where it sits under a
+; pointer_declarator or reference_declarator.
 (function_declarator
   declarator: [
     (identifier) @name.definition.function
+    (template_function name: (identifier) @name.definition.function)
     (field_identifier) @name.definition.method
     (destructor_name) @name.definition.method
     (operator_name) @name.definition.function
     (qualified_identifier
       name: [
         (identifier) @name.definition.method
+        (template_function name: (identifier) @name.definition.method)
         (destructor_name) @name.definition.method
         (operator_name) @name.definition.method
         (qualified_identifier
           name: [
             (identifier) @name.definition.method
+            (template_function name: (identifier) @name.definition.method)
             (destructor_name) @name.definition.method
             (operator_name) @name.definition.method
             (qualified_identifier
               name: [
                 (identifier) @name.definition.method
+                (template_function name: (identifier) @name.definition.method)
                 (destructor_name) @name.definition.method
                 (operator_name) @name.definition.method
               ])
