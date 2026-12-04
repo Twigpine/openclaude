@@ -38,6 +38,15 @@ function makeOpenAIChunk(
   }
 }
 
+// Every message_delta carries a usage object — SDK consumers read
+// event.usage unguarded, matching real Claude Code's protocol.
+const ZERO_USAGE = {
+  input_tokens: 0,
+  output_tokens: 0,
+  cache_creation_input_tokens: 0,
+  cache_read_input_tokens: 0,
+}
+
 async function collect(
   generator: AsyncGenerator<AnthropicStreamEvent>,
 ): Promise<AnthropicStreamEvent[]> {
@@ -269,6 +278,7 @@ test('preserves incomplete structured Bash arguments at max_tokens', async () =>
   expect(events).toContainEqual({
     type: 'message_delta',
     delta: { stop_reason: 'max_tokens', stop_sequence: null },
+    usage: ZERO_USAGE,
   })
 })
 
@@ -311,17 +321,12 @@ test('emits usage supplied by a final empty-choices chunk', async () => {
         'text_delta' &&
       (event.delta as { text?: string } | undefined)?.text === 'done',
   )
-  const firstStopIndex = events.findIndex(
-    event =>
-      event.type === 'message_delta' &&
-      (event.delta as { stop_reason?: string } | undefined)?.stop_reason ===
-        'end_turn',
-  )
-  const usageIndex = events.indexOf(usageEvents[0]!)
+  const deltaIndex = events.findIndex(event => event.type === 'message_delta')
   const messageStopIndex = events.findIndex(event => event.type === 'message_stop')
-  expect(textIndex).toBeLessThan(firstStopIndex)
-  expect(firstStopIndex).toBeLessThan(usageIndex)
-  expect(usageIndex).toBeLessThan(messageStopIndex)
+  expect(textIndex).toBeLessThan(deltaIndex)
+  expect(deltaIndex).toBeLessThan(messageStopIndex)
+  // Single terminal delta: no usage-less message_delta before it.
+  expect(events.filter(event => event.type === 'message_delta')).toHaveLength(1)
 })
 
 test('emits terminal usage when the provider repeats finish_reason', async () => {
@@ -408,10 +413,11 @@ test('completes normally when a stream does not report usage', async () => {
     events.filter(
       event => event.type === 'message_delta' && event.usage !== undefined,
     ),
-  ).toHaveLength(0)
+  ).toHaveLength(1)
   expect(events).toContainEqual({
     type: 'message_delta',
     delta: { stop_reason: 'end_turn', stop_sequence: null },
+    usage: ZERO_USAGE,
   })
   expect(events.at(-1)).toEqual({ type: 'message_stop' })
 })
@@ -469,6 +475,7 @@ test('converts buffered raw tool-call text into tool_use events', async () => {
   expect(events).toContainEqual({
     type: 'message_delta',
     delta: { stop_reason: 'tool_use', stop_sequence: null },
+    usage: ZERO_USAGE,
   })
   const emittedText = events
     .filter(event =>
@@ -579,6 +586,7 @@ test('generic converter finalizes content before a [DONE] marker without finish_
   expect(events).toContainEqual({
     type: 'message_delta',
     delta: { stop_reason: 'end_turn', stop_sequence: null },
+    usage: ZERO_USAGE,
   })
 })
 
