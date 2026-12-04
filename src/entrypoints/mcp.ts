@@ -53,7 +53,7 @@ export function getCombinedTools(
   return [...mcpTools, ...deduplicatedBuiltins]
 }
 
-export async function loadReexposedMcpTools(): Promise<{
+export async function loadReexposedMcpTools(workingDirectory?: string): Promise<{
   mcpClients: MCPServerConnection[]
   mcpTools: InternalTool[]
 }> {
@@ -64,7 +64,7 @@ export async function loadReexposedMcpTools(): Promise<{
   await getMcpToolsCommandsAndResources(({ client, tools: clientTools }) => {
     mcpClients.push(client)
     mcpTools.push(...clientTools)
-  })
+  }, undefined, workingDirectory)
 
   return { mcpClients, mcpTools }
 }

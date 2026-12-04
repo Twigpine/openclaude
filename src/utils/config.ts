@@ -2028,27 +2028,19 @@ function getConfig<A>(
   }
 }
 
-// Memoized function to get the project path for config lookup
-export const getProjectPathForConfig = memoize((): string => {
-  const originalCwd = getOriginalCwd()
-  const gitRoot = findCanonicalGitRoot(originalCwd)
+function projectConfigKey(cwd: string): string {
+  return normalizePathForConfigKey(findCanonicalGitRoot(cwd) ?? resolve(cwd))
+}
 
-  if (gitRoot) {
-    // Normalize for consistent JSON keys (forward slashes on all platforms)
-    // This ensures paths like C:\Users\... and C:/Users/... map to the same key
-    return normalizePathForConfigKey(gitRoot)
-  }
+// The CLI keeps the same project identity even when its working directory changes.
+export const getProjectPathForConfig = memoize(() => projectConfigKey(getOriginalCwd()))
 
-  // Not in a git repo
-  return normalizePathForConfigKey(resolve(originalCwd))
-})
-
-export function getCurrentProjectConfig(): ProjectConfig {
-  if (process.env.NODE_ENV === 'test') {
+export function getCurrentProjectConfig(cwd?: string): ProjectConfig {
+  if (process.env.NODE_ENV === 'test' && cwd === undefined) {
     return getTestProjectConfigForTesting()
   }
 
-  const absolutePath = getProjectPathForConfig()
+  const absolutePath = cwd === undefined ? getProjectPathForConfig() : projectConfigKey(cwd)
   const config = getGlobalConfig()
 
   if (!config.projects) {

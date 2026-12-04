@@ -213,6 +213,7 @@ export type ToolUseContext = {
     /** Refresh the visible pool and its Code Mode primitive contract together. */
     refreshTools?: (options?: { forceDirectToolInventory?: boolean }) => {
       tools: Tools
+      mcpClients?: MCPServerConnection[]
       replPrimitiveToolNames?: readonly string[]
     }
     /** Per-agent provider override from agentRouting config */

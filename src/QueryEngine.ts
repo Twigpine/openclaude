@@ -142,6 +142,7 @@ export type QueryEngineConfig = {
   tools: Tools
   commands: Command[]
   mcpClients: MCPServerConnection[]
+  refreshTools?: ToolUseContext['options']['refreshTools']
   agents: AgentDefinition[]
   canUseTool: CanUseToolFn
   getAppState: () => AppState
@@ -416,6 +417,7 @@ export class QueryEngine {
         commands,
         debug: false, // we use stdout, so don't want to clobber it
         tools,
+        refreshTools: this.config.refreshTools,
         verbose,
         mainLoopModel: initialMainLoopModel,
         thinkingConfig: initialThinkingConfig,
@@ -571,6 +573,7 @@ export class QueryEngine {
         commands,
         debug: false,
         tools,
+        refreshTools: this.config.refreshTools,
         verbose,
         mainLoopModel,
         thinkingConfig: initialThinkingConfig,
