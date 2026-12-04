@@ -727,7 +727,15 @@ function setSettingsLoadInProgress(value: boolean): void {
  * Load settings from disk without using cache
  * This is the original implementation that actually reads from files
  */
-function loadSettingsFromDisk(projectDirectory?: string): SettingsWithErrors {
+type WorkspaceSettingsFilter = (
+  settings: SettingsJson,
+  source: 'projectSettings' | 'localSettings',
+) => SettingsJson
+
+function loadSettingsFromDisk(
+  projectDirectory?: string,
+  filterWorkspaceSettings?: WorkspaceSettingsFilter,
+): SettingsWithErrors {
   // Prevent recursive calls to loadSettingsFromDisk
   if (isSettingsLoadInProgress()) {
     return { settings: {}, errors: [] }
@@ -843,9 +851,13 @@ function loadSettingsFromDisk(projectDirectory?: string): SettingsWithErrors {
           }
 
           if (settings) {
+            const sourceSettings = filterWorkspaceSettings &&
+              (source === 'projectSettings' || source === 'localSettings')
+              ? filterWorkspaceSettings(settings, source)
+              : settings
             mergedSettings = mergeWith(
               mergedSettings,
-              settings,
+              sourceSettings,
               settingsMergeCustomizer,
             )
           }
@@ -900,8 +912,11 @@ export function getInitialSettings(): SettingsJson {
 }
 
 /** Resolve another project's settings without reusing or replacing the session's merged settings. */
-export function getSettingsForProject(projectDirectory: string): SettingsJson {
-  return loadSettingsFromDisk(projectDirectory).settings ?? {}
+export function getSettingsForProject(
+  projectDirectory: string,
+  filterWorkspaceSettings?: WorkspaceSettingsFilter,
+): SettingsJson {
+  return loadSettingsFromDisk(projectDirectory, filterWorkspaceSettings).settings ?? {}
 }
 
 /**

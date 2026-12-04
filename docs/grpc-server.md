@@ -27,8 +27,11 @@ the client stream, and approved tools use the server operator's credentials.
 
 Chats load MCP configuration and project approvals for their
 `working_directory`, which defaults to the server's current directory.
-Project `.mcp.json` servers require explicit approval in settings.
-Stdio MCP servers start in the chat directory. Connections are reused for later
+Project `.mcp.json` servers require explicit approval through user, flag,
+managed, or trusted workspace-local settings. Shared project settings can
+reject servers. Trust the workspace through the CLI before running stdio
+MCP servers or MCP header helpers in the chat directory.
+Connections are reused for later
 chats in the same directory. After MCP sign-in completes, the chat can use
 the server's tools on its next model step.
 

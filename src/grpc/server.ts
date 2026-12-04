@@ -14,7 +14,7 @@ import { runWithCwdOverride } from '../utils/cwd.js'
 import { reconnectMcpServerImpl } from '../services/mcp/client.js'
 import { mcpInfoFromString } from '../services/mcp/mcpStringUtils.js'
 import type { MCPServerConnection } from '../services/mcp/types.js'
-import type { Tool } from '../Tool.js'
+import type { Tool, ToolUseContext } from '../Tool.js'
 import { createMcpAuthTool } from '../tools/McpAuthTool/McpAuthTool.js'
 import type { Message } from '../types/message.js'
 import { applyPermissionRulesToPermissionContext } from '../utils/permissions/permissions.js'
@@ -308,40 +308,56 @@ export class GrpcServer {
           if (interrupted || call.cancelled) return
 
           const entry = this.mcpByCwd.get(cwd)!
-          const getAppState = () => {
-            const snapshot = entry.settled ?? mcp
-            if (appState.mcp.clients !== snapshot.mcpClients || appState.mcp.tools !== snapshot.mcpTools) {
-              appState = {
-                ...appState,
-                mcp: { ...appState.mcp, clients: snapshot.mcpClients, tools: snapshot.mcpTools },
-              }
-            }
-            return appState
-          }
           const mcpDenyRules = loadAllPermissionRulesFromDisk(cwd).filter(
             ({ ruleBehavior, ruleValue }) =>
               ruleBehavior === 'deny' &&
               ruleValue.ruleContent === undefined &&
               mcpInfoFromString(ruleValue.toolName) !== null,
           )
-          const assembleTools = () => assembleToolPool(
-            applyPermissionRulesToPermissionContext(appState.toolPermissionContext, mcpDenyRules),
-            appState.mcp.tools,
-          )
-          let permissionContext = appState.toolPermissionContext
-          let { tools: mcpTools, clients: mcpClients } = getAppState().mcp
-          let tools = assembleTools()
+          const getMcpInventory = () => {
+            const snapshot = entry.settled ?? mcp
+            return { clients: snapshot.mcpClients, tools: snapshot.mcpTools }
+          }
+          const mcpInventory: NonNullable<ToolUseContext['options']['mcpInventory']> = {
+            get: getMcpInventory,
+            requireAuthentication: active => {
+              if (active.type !== 'connected' || !entry.settled?.mcpClients.includes(active)) return
+              const client = { type: 'needs-auth' as const, name: active.name, config: active.config }
+              this.replaceMcpServers(entry, new Map([
+                [client.name, { client, tools: [this.mcpSignInTool(entry, client)] }],
+              ]))
+            },
+          }
+          // Keep disk rules in this request's view. A background agent can
+          // retain the view even after the stream switches directories.
+          let basePermissions = appState.toolPermissionContext
+          let permissionContext = applyPermissionRulesToPermissionContext(basePermissions, mcpDenyRules)
+          const getAppState = (): AppState => {
+            if (basePermissions !== appState.toolPermissionContext) {
+              basePermissions = appState.toolPermissionContext
+              permissionContext = applyPermissionRulesToPermissionContext(basePermissions, mcpDenyRules)
+            }
+            return {
+              ...appState,
+              toolPermissionContext: permissionContext,
+              mcp: { ...appState.mcp, ...getMcpInventory() },
+            }
+          }
+          let toolPermissions = permissionContext
+          let { tools: mcpTools, clients: mcpClients } = getMcpInventory()
+          let tools = assembleToolPool(toolPermissions, mcpTools)
           engine = new QueryEngine({
             cwd,
             tools,
             commands: [], // Slash commands
             mcpClients,
+            mcpInventory,
             refreshTools: () => {
               const state = getAppState()
-              if (permissionContext !== state.toolPermissionContext || mcpTools !== state.mcp.tools) {
-                permissionContext = state.toolPermissionContext
+              if (toolPermissions !== state.toolPermissionContext || mcpTools !== state.mcp.tools) {
+                toolPermissions = state.toolPermissionContext
                 mcpTools = state.mcp.tools
-                tools = assembleTools()
+                tools = assembleToolPool(toolPermissions, mcpTools)
               }
               mcpClients = state.mcp.clients
               return { tools, mcpClients }
@@ -397,22 +413,19 @@ export class GrpcServer {
             getAppState,
             setAppState: updater => {
               const previous = getAppState()
-              appState = updater(previous)
-              if (appState.mcp.clients === previous.mcp.clients) return
-              // Tool execution reports an expired credential as needs-auth.
-              // Only downgrade the connection belonging to this query's pool.
-              const replacements = new Map<string, { client: MCPServerConnection; tools: Tool[] }>()
-              for (const client of appState.mcp.clients) {
-                const active = mcpClients.find(active => active.name === client.name)
-                if (
-                  client.type === 'needs-auth' &&
-                  active?.type === 'connected' &&
-                  entry.settled?.mcpClients.includes(active)
-                ) {
-                  replacements.set(client.name, { client, tools: [this.mcpSignInTool(entry, client)] })
-                }
+              const next = updater(previous)
+              if (next === previous) return
+              appState = {
+                ...next,
+                toolPermissionContext: next.toolPermissionContext === permissionContext
+                  ? basePermissions
+                  : {
+                      ...next.toolPermissionContext,
+                      alwaysDenyRules: next.toolPermissionContext.alwaysDenyRules === permissionContext.alwaysDenyRules
+                        ? basePermissions.alwaysDenyRules
+                        : next.toolPermissionContext.alwaysDenyRules,
+                    },
               }
-              this.replaceMcpServers(entry, replacements)
             },
             readFileCache: fileCache,
             userSpecifiedModel: req.model,

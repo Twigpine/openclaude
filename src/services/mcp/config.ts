@@ -10,6 +10,7 @@ import { isClaudeInChromeMCPServer } from '../../utils/claudeInChrome/common.js'
 import {
   getCurrentProjectConfig,
   getGlobalConfig,
+  isWorkspaceTrusted,
   saveCurrentProjectConfig,
   saveGlobalConfig,
 } from '../../utils/config.js'
@@ -20,7 +21,10 @@ import { getFsImplementation } from '../../utils/fsOperations.js'
 import { safeParseJSON } from '../../utils/json.js'
 import { logError } from '../../utils/log.js'
 import { getPluginMcpServers } from '../../utils/plugins/mcpPluginIntegration.js'
-import { loadAllPluginsCacheOnly } from '../../utils/plugins/pluginLoader.js'
+import {
+  loadAllPluginsCacheOnly,
+  loadWorkspacePluginsCacheOnly,
+} from '../../utils/plugins/pluginLoader.js'
 import { isSettingSourceEnabled } from '../../utils/settings/constants.js'
 import { getManagedFilePath } from '../../utils/settings/managedPath.js'
 import { isRestrictedToPluginOnly } from '../../utils/settings/pluginOnlyPolicy.js'
@@ -289,13 +293,14 @@ export function dedupPluginMcpServers(
 export function dedupClaudeAiMcpServers(
   claudeAiServers: Record<string, ScopedMcpServerConfig>,
   manualServers: Record<string, ScopedMcpServerConfig>,
+  projectDirectory?: string,
 ): {
   servers: Record<string, ScopedMcpServerConfig>
   suppressed: Array<{ name: string; duplicateOf: string }>
 } {
   const manualSigs = new Map<string, string>()
   for (const [name, config] of Object.entries(manualServers)) {
-    if (isMcpServerDisabled(name)) continue
+    if (isMcpServerDisabled(name, projectDirectory)) continue
     const sig = getMcpServerSignature(config)
     if (sig && !manualSigs.has(sig)) manualSigs.set(sig, name)
   }
@@ -1248,7 +1253,9 @@ export async function getClaudeCodeMcpConfigs(
   // Load plugin MCP servers
   const pluginMcpServers: Record<string, ScopedMcpServerConfig> = {}
 
-  const pluginResult = await loadAllPluginsCacheOnly()
+  const pluginResult = await (project
+    ? loadWorkspacePluginsCacheOnly(project)
+    : loadAllPluginsCacheOnly())
 
   // Collect MCP-specific errors during server loading
   const mcpErrors: PluginError[] = []
@@ -1393,9 +1400,19 @@ export async function getAllMcpConfigs(projectDirectory?: string): Promise<{
   servers: Record<string, ScopedMcpServerConfig>
   errors: PluginError[]
 }> {
-  const project = projectDirectory === undefined
-    ? undefined
-    : { directory: projectDirectory, settings: getSettingsForProject(projectDirectory) }
+  const project = projectDirectory === undefined ? undefined : {
+    directory: projectDirectory,
+    settings: getSettingsForProject(projectDirectory, (settings, source) => {
+      // Shared settings may reject entries but cannot grant approval. Use
+      // the local approval file only after the operator has trusted the
+      // workspace that supplied it.
+      if (source === 'localSettings' && isWorkspaceTrusted(projectDirectory)) return settings
+      const { enableAllProjectMcpServers, enabledMcpjsonServers: _enabled, ...rest } = settings
+      return enableAllProjectMcpServers === false
+        ? { ...rest, enableAllProjectMcpServers }
+        : rest
+    }),
+  }
   // In enterprise mode, don't load claude.ai servers (enterprise has exclusive control)
   if (doesEnterpriseMcpConfigExist()) {
     return getClaudeCodeMcpConfigs(undefined, undefined, project)
@@ -1420,6 +1437,7 @@ export async function getAllMcpConfigs(projectDirectory?: string): Promise<{
   const { servers: dedupedClaudeAi } = dedupClaudeAiMcpServers(
     claudeaiMcpServers,
     claudeCodeServers,
+    projectDirectory,
   )
 
   // Merge with claude.ai having lowest precedence
