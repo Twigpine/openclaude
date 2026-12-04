@@ -4,16 +4,22 @@ import path from 'path'
 import { randomUUID } from 'crypto'
 import uniqBy from 'lodash-es/uniqBy.js'
 import { QueryEngine } from '../QueryEngine.js'
-import { getTools } from '../tools.js'
+import { assembleToolPool } from '../tools.js'
 import { getDefaultAppState } from '../state/AppStateStore.js'
 import { AppState } from '../state/AppState.js'
 import { FileStateCache, READ_FILE_STATE_CACHE_SIZE } from '../utils/fileStateCache.js'
 import { getBuiltInAgents } from '../tools/AgentTool/builtInAgents.js'
-import { getCombinedTools, loadReexposedMcpTools } from '../entrypoints/mcp.js'
+import { loadReexposedMcpTools } from '../entrypoints/mcp.js'
 import { runWithCwdOverride } from '../utils/cwd.js'
 import { reconnectMcpServerImpl } from '../services/mcp/client.js'
+import { mcpInfoFromString } from '../services/mcp/mcpStringUtils.js'
 import type { MCPServerConnection } from '../services/mcp/types.js'
+import type { Tool } from '../Tool.js'
+import { createMcpAuthTool } from '../tools/McpAuthTool/McpAuthTool.js'
 import type { Message } from '../types/message.js'
+import { applyPermissionRulesToPermissionContext } from '../utils/permissions/permissions.js'
+import { loadAllPermissionRulesFromDisk } from '../utils/permissions/permissionsLoader.js'
+import { getFsImplementation } from '../utils/fsOperations.js'
 
 const PROTO_PATH = path.resolve(import.meta.dirname, '../proto/openclaude.proto')
 
@@ -157,31 +163,29 @@ export class GrpcServer {
     }
 
     if (existing?.settled) {
-      if (!existing.settled.mcpClients.some(client => RETRIED_MCP_STATES.has(client.type))) {
-        return Promise.resolve(existing.settled)
-      }
-      const retrying = this.reconnectFailed(cwd, existing.settled).then(
-        next => {
-          existing.settled = next
-          existing.inFlight = null
-          return next
-        },
-        err => {
-          existing.inFlight = null
-          throw err
-        },
-      )
-      existing.inFlight = retrying
-      return retrying
+      const retry = existing.settled.mcpClients.filter(client => RETRIED_MCP_STATES.has(client.type))
+      return retry.length > 0
+        ? this.reconnectMcp(existing, retry)
+        : Promise.resolve(existing.settled)
     }
 
     const entry: McpByCwdEntry = { inFlight: null, settled: null }
     // A load that throws is tried again in full by the next chat in that directory.
-    const loaded = runWithCwdOverride(cwd, () => loadReexposedMcpTools()).then(
+    const loaded = runWithCwdOverride(cwd, () => loadReexposedMcpTools(cwd)).then(
       result => {
-        entry.settled = result
+        const signedOut = new Map(
+          result.mcpClients.filter(client => client.type === 'needs-auth')
+            .map(client => [client.name, client]),
+        )
+        entry.settled = {
+          mcpClients: result.mcpClients,
+          mcpTools: result.mcpTools.map(tool => {
+            const client = tool.isMcpAuthTool && signedOut.get(tool.mcpInfo?.serverName ?? '')
+            return client ? this.mcpSignInTool(entry, client) : tool
+          }),
+        }
         entry.inFlight = null
-        return result
+        return entry.settled
       },
       err => {
         if (this.mcpByCwd.get(cwd) === entry) this.mcpByCwd.delete(cwd)
@@ -193,36 +197,60 @@ export class GrpcServer {
     return loaded
   }
 
-  // A server that could not connect (offline, say) or that waited for sign-in is reconnected by
-  // the next chat in that directory until it connects; the others keep their connections. The
-  // reconnect clears the connector's memo for that server, which still holds the old result.
-  // Only a reconnect that connected replaces anything: a server still signed out keeps its
-  // sign-in tool. Tools belong to a server by mcpInfo.serverName, not by name prefix (server
-  // names can contain `__`), and a reconnect re-adds the shared resource tools, so the merged
-  // list is deduplicated by name.
-  private async reconnectFailed(
-    cwd: string,
-    current: Awaited<ReturnType<typeof loadReexposedMcpTools>>,
-  ): ReturnType<typeof loadReexposedMcpTools> {
-    const retry = current.mcpClients.filter(client => RETRIED_MCP_STATES.has(client.type))
-    if (retry.length === 0) return current
-    const results = await runWithCwdOverride(cwd, () =>
-      Promise.all(retry.map(client => reconnectMcpServerImpl(client.name, client.config))),
-    )
-    const connected = new Map(
-      results.filter(result => result.client.type === 'connected').map(result => [result.client.name, result]),
-    )
-    if (connected.size === 0) return current
-    return {
-      mcpClients: current.mcpClients.map(client => connected.get(client.name)?.client ?? client),
+  private mcpSignInTool(entry: McpByCwdEntry, { name, config }: MCPServerConnection) {
+    return createMcpAuthTool(name, config, {
+      onAuthenticated: async () => {
+        // Let an existing retry publish before deciding if sign-in still
+        // requires a new connection. Both routes write through one cache.
+        while (entry.inFlight) await entry.inFlight
+        const client = entry.settled?.mcpClients.find(client => client.name === name)
+        if (client && RETRIED_MCP_STATES.has(client.type)) {
+          await this.reconnectMcp(entry, [client])
+        }
+      },
+    })
+  }
+
+  private reconnectMcp(entry: McpByCwdEntry, retry: MCPServerConnection[]): Promise<McpLoadResult> {
+    const reconnecting = Promise.all(
+      retry.map(client => reconnectMcpServerImpl(client.name, client.config)),
+    ).then(results => {
+      const replacements = new Map<string, { client: MCPServerConnection; tools: Tool[] }>()
+      for (const [index, result] of results.entries()) {
+        const { client } = result
+        if (client.type === 'connected') {
+          replacements.set(client.name, result)
+        } else if (client.type === 'needs-auth' && retry[index]?.type === 'failed') {
+          replacements.set(client.name, { ...result, tools: [this.mcpSignInTool(entry, client)] })
+        }
+      }
+      return this.replaceMcpServers(entry, replacements)
+    }).finally(() => {
+      entry.inFlight = null
+    })
+    entry.inFlight = reconnecting
+    return reconnecting
+  }
+
+  private replaceMcpServers(
+    entry: McpByCwdEntry,
+    replacements: ReadonlyMap<string, { client: MCPServerConnection; tools: Tool[] }>,
+  ): McpLoadResult {
+    const current = entry.settled!
+    if (replacements.size === 0) return current
+    // Replace by exact server ownership and deduplicate resource tools,
+    // which may be present in both the original pool and the reconnect.
+    entry.settled = {
+      mcpClients: current.mcpClients.map(client => replacements.get(client.name)?.client ?? client),
       mcpTools: uniqBy(
         [
-          ...current.mcpTools.filter(tool => !connected.has(tool.mcpInfo?.serverName ?? '')),
-          ...[...connected.values()].flatMap(result => result.tools),
+          ...current.mcpTools.filter(tool => !replacements.has(tool.mcpInfo?.serverName ?? '')),
+          ...[...replacements.values()].flatMap(result => result.tools),
         ],
-        tool => tool.name,
+        'name',
       ),
     }
+    return entry.settled
   }
 
   private handleChat(call: grpc.ServerDuplexStream<ClientMessage, unknown>) {
@@ -262,9 +290,11 @@ export class GrpcServer {
           }
 
           const toolNameById = new Map<string, string>()
-          const cwd = req.working_directory || process.cwd()
+          // QueryEngine uses the physical directory too. Resolve it before
+          // MCP walks parent directories or looks up project approvals.
+          const cwd = getFsImplementation().realpathSync(path.resolve(req.working_directory || process.cwd()))
           connectingMcp = true
-          let mcp: Awaited<ReturnType<typeof loadReexposedMcpTools>>
+          let mcp: McpLoadResult
           try {
             mcp = await this.mcpFor(cwd)
           } catch (err) {
@@ -277,11 +307,45 @@ export class GrpcServer {
           // sets call.cancelled and sends neither) while the servers were connecting.
           if (interrupted || call.cancelled) return
 
+          const entry = this.mcpByCwd.get(cwd)!
+          const getAppState = () => {
+            const snapshot = entry.settled ?? mcp
+            if (appState.mcp.clients !== snapshot.mcpClients || appState.mcp.tools !== snapshot.mcpTools) {
+              appState = {
+                ...appState,
+                mcp: { ...appState.mcp, clients: snapshot.mcpClients, tools: snapshot.mcpTools },
+              }
+            }
+            return appState
+          }
+          const mcpDenyRules = loadAllPermissionRulesFromDisk(cwd).filter(
+            ({ ruleBehavior, ruleValue }) =>
+              ruleBehavior === 'deny' &&
+              ruleValue.ruleContent === undefined &&
+              mcpInfoFromString(ruleValue.toolName) !== null,
+          )
+          const assembleTools = () => assembleToolPool(
+            applyPermissionRulesToPermissionContext(appState.toolPermissionContext, mcpDenyRules),
+            appState.mcp.tools,
+          )
+          let permissionContext = appState.toolPermissionContext
+          let { tools: mcpTools, clients: mcpClients } = getAppState().mcp
+          let tools = assembleTools()
           engine = new QueryEngine({
             cwd,
-            tools: getCombinedTools(getTools(appState.toolPermissionContext), mcp.mcpTools),
+            tools,
             commands: [], // Slash commands
-            mcpClients: mcp.mcpClients,
+            mcpClients,
+            refreshTools: () => {
+              const state = getAppState()
+              if (permissionContext !== state.toolPermissionContext || mcpTools !== state.mcp.tools) {
+                permissionContext = state.toolPermissionContext
+                mcpTools = state.mcp.tools
+                tools = assembleTools()
+              }
+              mcpClients = state.mcp.clients
+              return { tools, mcpClients }
+            },
             // Register OpenClaude's built-in agents (general-purpose,
             // statusline-setup, optional code-guide). Without this the Agent
             // tool throws "Agent type 'general-purpose' not found" the moment
@@ -330,8 +394,26 @@ export class GrpcServer {
                 })
               })
             },
-            getAppState: () => appState,
-            setAppState: (updater) => { appState = updater(appState) },
+            getAppState,
+            setAppState: updater => {
+              const previous = getAppState()
+              appState = updater(previous)
+              if (appState.mcp.clients === previous.mcp.clients) return
+              // Tool execution reports an expired credential as needs-auth.
+              // Only downgrade the connection belonging to this query's pool.
+              const replacements = new Map<string, { client: MCPServerConnection; tools: Tool[] }>()
+              for (const client of appState.mcp.clients) {
+                const active = mcpClients.find(active => active.name === client.name)
+                if (
+                  client.type === 'needs-auth' &&
+                  active?.type === 'connected' &&
+                  entry.settled?.mcpClients.includes(active)
+                ) {
+                  replacements.set(client.name, { client, tools: [this.mcpSignInTool(entry, client)] })
+                }
+              }
+              this.replaceMcpServers(entry, replacements)
+            },
             readFileCache: fileCache,
             userSpecifiedModel: req.model,
             fallbackModel: req.model,

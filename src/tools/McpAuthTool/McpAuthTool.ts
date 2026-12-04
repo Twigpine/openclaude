@@ -122,6 +122,8 @@ export type McpAuthToolOptions = {
    * opening a client the session would never use or clean up.
    */
   realToolsInCurrentContext?: boolean
+  /** A host with a shared MCP inventory owns the reconnect and its publication. */
+  onAuthenticated?: () => Promise<void>
   /**
    * Captures the environment a call runs in, for the part of the
    * sign-in that runs after the call has returned: the user's return from the
@@ -339,12 +341,16 @@ export function createMcpAuthTool(
       // Background continuation: once OAuth completes, reconnect and swap
       // the real tools into appState. Prefix-based replacement removes this
       // pseudo-tool since it shares the mcp__<server>__ prefix.
-      void oauthPromise
+      const completion = oauthPromise
         .then(async () => {
           // Drop the needs-auth cache either way, so the next connection —
           // here or in a new session — tries the stored tokens. The cache
           // file lives in the config home the flow began in.
           await resumeIn(credentialScope, async () => clearMcpAuthCache())
+          if (options.onAuthenticated) {
+            await options.onAuthenticated()
+            return
+          }
           if (!realToolsInCurrentContext) {
             // Nothing here would use a reconnected client, and the session's
             // cleanup would never close it. A new session connects instead —
@@ -424,6 +430,9 @@ export function createMcpAuthTool(
           }
         }
 
+        // Silent OAuth can finish before this tool returns. Let the host
+        // publish the refreshed inventory before the agent continues.
+        if (options.onAuthenticated) await completion
         return {
           data: {
             status: 'auth_url' as const,

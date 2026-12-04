@@ -1,6 +1,10 @@
 import { getIsNonInteractiveSession } from '../../bootstrap/state.js'
 import { resolveAimlapiMcpHeaders } from '../../integrations/aimlapi/config.js'
-import { checkHasTrustDialogAccepted } from '../../utils/config.js'
+import {
+  checkHasTrustDialogAccepted,
+  getCurrentProjectConfig,
+  isPathTrusted,
+} from '../../utils/config.js'
 import { logAntError } from '../../utils/debug.js'
 import { errorMessage } from '../../utils/errors.js'
 import { execFileNoThrowWithCwd } from '../../utils/execFileNoThrow.js'
@@ -14,15 +18,8 @@ import type {
   ScopedMcpServerConfig,
 } from './types.js'
 
-/**
- * Check if the MCP server config comes from project settings (projectSettings or localSettings)
- * This is important for security checks
- */
-function isMcpServerFromProjectOrLocalSettings(
-  config: ScopedMcpServerConfig,
-): boolean {
-  return config.scope === 'project' || config.scope === 'local'
-}
+type HeaderConfig = (McpSSEServerConfig | McpHTTPServerConfig | McpWebSocketServerConfig) &
+  Partial<Pick<ScopedMcpServerConfig, 'scope' | 'workingDirectory'>>
 
 /**
  * Get dynamic headers for an MCP server using the headersHelper script
@@ -32,21 +29,24 @@ function isMcpServerFromProjectOrLocalSettings(
  */
 export async function getMcpHeadersFromHelper(
   serverName: string,
-  config: McpSSEServerConfig | McpHTTPServerConfig | McpWebSocketServerConfig,
+  config: HeaderConfig,
 ): Promise<Record<string, string> | null> {
   if (!config.headersHelper) {
     return null
   }
 
   // Security check for project/local settings
-  // Skip trust check in non-interactive mode (e.g., CI/CD, automation)
+  // A workspace selected by a peer did not opt into the CLI's
+  // non-interactive trust shortcut.
   if (
-    'scope' in config &&
-    isMcpServerFromProjectOrLocalSettings(config as ScopedMcpServerConfig) &&
-    !getIsNonInteractiveSession()
+    (config.scope === 'project' || config.scope === 'local') &&
+    (config.workingDirectory !== undefined || !getIsNonInteractiveSession())
   ) {
     // Check if trust has been established for this project
-    const hasTrust = checkHasTrustDialogAccepted()
+    const cwd = config.workingDirectory
+    const hasTrust = cwd === undefined
+      ? checkHasTrustDialogAccepted()
+      : getCurrentProjectConfig(cwd).hasTrustDialogAccepted || isPathTrusted(cwd)
     if (!hasTrust) {
       const error = new Error(
         `Security: headersHelper for MCP server '${serverName}' executed before workspace trust is confirmed. If you see this message, post in ${MACRO.FEEDBACK_CHANNEL}.`,
@@ -63,6 +63,7 @@ export async function getMcpHeadersFromHelper(
     // not accept a shell option, so none is passed here.
     const execResult = await execFileNoThrowWithCwd(config.headersHelper, [], {
       timeout: 10000,
+      cwd: config.workingDirectory,
       // Pass server context so one helper script can serve multiple MCP servers
       // (git credential-helper style). See deshaw/anthropic-issues#28.
       env: {
@@ -126,7 +127,7 @@ export async function getMcpHeadersFromHelper(
  */
 export async function getMcpServerHeaders(
   serverName: string,
-  config: McpSSEServerConfig | McpHTTPServerConfig | McpWebSocketServerConfig,
+  config: HeaderConfig,
 ): Promise<Record<string, string>> {
   const staticHeaders = config.headers || {}
   const dynamicHeaders =

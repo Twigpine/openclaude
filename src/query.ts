@@ -3216,10 +3216,11 @@ async function* queryLoop(
 
     // Refresh tools between turns so newly-connected MCP servers become available
     if (updatedToolUseContext.options.refreshTools) {
-      const { tools, replPrimitiveToolNames } =
+      const { tools, mcpClients = updatedToolUseContext.options.mcpClients, replPrimitiveToolNames } =
         updatedToolUseContext.options.refreshTools()
       if (
         tools !== updatedToolUseContext.options.tools ||
+        mcpClients !== updatedToolUseContext.options.mcpClients ||
         replPrimitiveToolNames !== updatedToolUseContext.options.replPrimitiveToolNames
       ) {
         // A provider can also switch during the tool. Preserve that transition
@@ -3231,6 +3232,7 @@ async function* queryLoop(
           options: {
             ...updatedToolUseContext.options,
             tools,
+            mcpClients,
             replPrimitiveToolNames,
           },
         }

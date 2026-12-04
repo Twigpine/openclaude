@@ -19,7 +19,18 @@ npm run dev:grpc
 | Variable | Default | Description |
 |-----------|-------------|------------------------------------------------|
 | `GRPC_PORT` | `50051` | Port the gRPC server listens on |
-| `GRPC_HOST` | `localhost` | Bind address. Use `0.0.0.0` to expose on all interfaces (not recommended without authentication) |
+| `GRPC_HOST` | `localhost` | Bind address. Restrict access to authorized peers. |
+
+The gRPC listener does not authenticate clients. Use it in an environment
+where only authorized peers can reach it. Tool confirmation occurs over
+the client stream, and approved tools use the server operator's credentials.
+
+Chats load MCP configuration and project approvals for their
+`working_directory`, which defaults to the server's current directory.
+Project `.mcp.json` servers require explicit approval in settings.
+Stdio MCP servers start in the chat directory. Connections are reused for later
+chats in the same directory. After MCP sign-in completes, the chat can use
+the server's tools on its next model step.
 
 ## 2. Run the test CLI client
 

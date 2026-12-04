@@ -291,6 +291,7 @@ const isComputerUseMCPServer = feature('CHICAGO_MCP')
 
 import { mkdir, readFile, unlink, writeFile } from 'fs/promises'
 import { dirname, join } from 'path'
+import { pathToFileURL } from 'url'
 import { getClaudeConfigHomeDir } from '../../utils/envUtils.js'
 /* eslint-enable @typescript-eslint/no-require-imports */
 import { jsonParse, jsonStringify } from '../../utils/slowOperations.js'
@@ -398,7 +399,9 @@ function handleRemoteAuthFailure(
     name,
     `Authentication required for ${label[transportType]} server`,
   )
-  setMcpAuthCacheEntry(name)
+  // The persisted hint is keyed by name alone. Workspace hosts can connect
+  // unrelated servers under the same name and must use their own connection state.
+  if (serverRef.workingDirectory === undefined) setMcpAuthCacheEntry(name)
   return { name, type: 'needs-auth', config: serverRef }
 }
 
@@ -1842,6 +1845,7 @@ const connectToServerMemoized = memoize(
         transport = createMcpStdioClientTransport({
           command: finalCommand,
           args: finalArgs,
+          cwd: serverRef.workingDirectory,
           env: {
             ...subprocessEnv(),
             ...serverRef.env,
@@ -1907,7 +1911,9 @@ const connectToServerMemoized = memoize(
         return {
           roots: [
             {
-              uri: `file://${getOriginalCwd()}`,
+              uri: serverRef.workingDirectory === undefined
+                ? `file://${getOriginalCwd()}`
+                : pathToFileURL(serverRef.workingDirectory).href,
             },
           ],
         }
@@ -3834,18 +3840,19 @@ export async function getMcpToolsCommandsAndResources(
     resources?: ServerResource[]
   }) => void,
   mcpConfigs?: Record<string, ScopedMcpServerConfig>,
+  workingDirectory?: string,
 ): Promise<void> {
   let resourceToolsAdded = false
 
   const allConfigEntries = Object.entries(
-    mcpConfigs ?? (await getAllMcpConfigs()).servers,
+    mcpConfigs ?? (await getAllMcpConfigs(workingDirectory)).servers,
   )
 
   // Partition into disabled and active entries — disabled servers should
   // never generate HTTP connections or flow through batch processing
   const configEntries: typeof allConfigEntries = []
   for (const entry of allConfigEntries) {
-    if (isMcpServerDisabled(entry[0])) {
+    if (isMcpServerDisabled(entry[0], workingDirectory)) {
       onConnectionAttempt({
         client: { name: entry[0], type: 'disabled', config: entry[1] },
         tools: [],
@@ -3882,13 +3889,18 @@ export async function getMcpToolsCommandsAndResources(
     wsIdeCount,
   }
 
-  const processServer = async ([name, config]: [
+  const processServer = async ([name, serverConfig]: [
     string,
     ScopedMcpServerConfig,
   ]): Promise<void> => {
+    // Store the directory in the connection identity so reconnects, tool
+    // calls and server-initiated requests use it outside this load.
+    const config = workingDirectory === undefined
+      ? serverConfig
+      : { ...serverConfig, workingDirectory }
     try {
       // Check if server is disabled - if so, just add it to state without connecting
-      if (isMcpServerDisabled(name)) {
+      if (isMcpServerDisabled(name, workingDirectory)) {
         onConnectionAttempt({
           client: {
             name,
@@ -3911,7 +3923,7 @@ export async function getMcpToolsCommandsAndResources(
         (config.type === 'claudeai-proxy' ||
           config.type === 'http' ||
           config.type === 'sse') &&
-        ((await isMcpAuthCached(name)) ||
+        ((workingDirectory === undefined && (await isMcpAuthCached(name))) ||
           ((config.type === 'http' || config.type === 'sse') &&
             hasMcpDiscoveryButNoToken(name, config)))
       ) {
