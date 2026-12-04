@@ -988,6 +988,8 @@ describe('symbol extraction', () => {
           '    Store(int size);',
           '    ~Store();',
           '    int count() const;',
+          '    explicit operator bool() const;',
+          '    operator int() const { return size_; }',
           'private:',
           '    int size_;',
           '};',
@@ -1044,6 +1046,8 @@ describe('symbol extraction', () => {
           '    return 0;',
           '}',
           '',
+          'app::Store::operator bool() const { return size_ != 0; }',
+          '',
         ].join('\n'),
       )
 
@@ -1075,6 +1079,26 @@ describe('symbol extraction', () => {
       expect(defs.find(tag => tag.name === 'get')?.subKind).toBe('method')
       expect(defs.find(tag => tag.name === 'run')?.subKind).toBe('function')
       expect(defs.find(tag => tag.name === 'identity')?.subKind).toBe('function')
+
+      const conversionSignatures = defs
+        .filter(
+          tag => tag.subKind === 'method' && tag.name === 'operator bool() const',
+        )
+        .map(tag => tag.signature.trim())
+      expect(conversionSignatures).toContain('explicit operator bool() const;')
+      expect(conversionSignatures).toContain(
+        'app::Store::operator bool() const { return size_ != 0; }',
+      )
+      expect(defs.find(tag => tag.name === 'operator int() const')?.subKind).toBe(
+        'method',
+      )
+
+      const { map } = await buildRepoMap({
+        root: tempDir,
+        files: ['store.cpp'],
+        maxTokens: 2048,
+      })
+      expect(map).toContain('app::Store::operator bool() const')
 
       // s->count(), helper(3) and app::helper(4) all name their callee. The
       // qualified call must produce its own reference at its own source line.
