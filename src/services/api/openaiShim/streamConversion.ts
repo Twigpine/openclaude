@@ -1248,7 +1248,6 @@ export async function* openaiStreamToAnthropic(
         delta: { stop_reason: lastStopReason, stop_sequence: null },
         usage: lastStreamUsage ?? ZERO_USAGE,
       }
-      hasEmittedFinalUsage = true
     }
     yield* finalizeIncompleteStream()
   } catch (error) {
