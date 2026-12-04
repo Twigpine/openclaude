@@ -182,6 +182,13 @@ describe('convertToSandboxRuntimeConfig', () => {
     expect(config.filesystem.denyWrite).toContain(resolve(configDir))
   })
 
+  test('denies OpenClaude config from OPENCLAUDE_CONFIG_DIR', () => {
+    const config = convertToSandboxRuntimeConfig({} as SettingsJson)
+    const configDir = process.env.OPENCLAUDE_CONFIG_DIR!
+
+    expect(config.filesystem.denyWrite).toContain(resolve(configDir))
+  })
+
   test('root deny covers non-settings legacy Claude state', () => {
     const config = convertToSandboxRuntimeConfig({} as SettingsJson)
 

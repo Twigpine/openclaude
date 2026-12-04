@@ -2125,6 +2125,35 @@ test('loadProfileFile keeps project-local files as a legacy fallback', async () 
   }
 })
 
+test('loadProfileFile canonicalizes legacy env keys in saved profiles', async () => {
+  const configDir = mkdtempSync(join(tmpdir(), 'openclaude-legacy-profile-env-'))
+  const filePath = join(configDir, PROFILE_FILE_NAME)
+  const saved = createProfileFile('openai', {
+    CLAUDE_CODE_PROVIDER_ROUTE_ID: 'apismart',
+    CLAUDE_CODE_USE_OPENAI: '1',
+    OPENAI_BASE_URL: 'https://proxy.example.com/v1',
+    OPENAI_MODEL: 'DEEPSEEK_V4_FLASH',
+  } as unknown as Parameters<typeof createProfileFile>[1])
+
+  try {
+    writeFileSync(filePath, JSON.stringify(saved, null, 2), 'utf8')
+    const persisted = loadProfileFile({ filePath })
+
+    assert.equal(persisted?.env.OPENCLAUDE_PROVIDER_ROUTE_ID, 'apismart')
+    assert.equal(
+      (persisted?.env as Record<string, string | undefined> | undefined)
+        ?.OPENCLAUDE_USE_OPENAI,
+      '1',
+    )
+
+    const env = await buildStartupEnvFromProfile({ persisted, processEnv: {} })
+    assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, 'apismart')
+    assert.equal(env.OPENAI_BASE_URL, 'https://proxy.example.com/v1')
+  } finally {
+    rmSync(configDir, { recursive: true, force: true })
+  }
+})
+
 test('loadProfileFile does not fall back when user config profile is invalid', async () => {
   const cwd = mkdtempSync(join(tmpdir(), 'openclaude-invalid-profile-'))
   const configDir = mkdtempSync(join(tmpdir(), 'openclaude-invalid-config-profile-'))

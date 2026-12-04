@@ -274,6 +274,9 @@ export function convertToSandboxRuntimeConfig(
   if (process.env.CLAUDE_CONFIG_DIR) {
     denyWrite.push(resolve(process.env.CLAUDE_CONFIG_DIR))
   }
+  if (process.env.OPENCLAUDE_CONFIG_DIR) {
+    denyWrite.push(resolve(process.env.OPENCLAUDE_CONFIG_DIR))
+  }
   if (cwd !== originalCwd) {
     denyWrite.push(...getCurrentCwdSettingsDenyWritePaths(cwd))
     denyWrite.push(...getLegacyClaudeConfigDenyWritePaths(cwd))

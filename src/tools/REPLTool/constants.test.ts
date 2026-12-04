@@ -67,6 +67,15 @@ describe('Code Mode source-aware enablement', () => {
     expect(resolveCli({}, { [CODE_MODE_ENV_VAR]: '1' })).toBe(true)
   })
 
+  test('legacy user settings env activates the interactive CLI', () => {
+    expect(resolveCli({}, { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '1' })).toBe(true)
+    expect(resolveCli({}, { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '0' })).toBe(false)
+    expect(resolveCli(
+      {},
+      { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '1', [CODE_MODE_ENV_VAR]: '0' },
+    )).toBe(false)
+  })
+
   test('Windows user settings match the Code Mode key case-insensitively', () => {
     const lowercaseKey = CODE_MODE_ENV_VAR.toLowerCase()
 
