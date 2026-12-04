@@ -76,6 +76,9 @@
       ])
   ]) @definition.function
 
+; Conversion operators use a separate declarator, even when qualified.
+(operator_cast) @name.definition.method @definition.function
+
 ; Calls name their callee in the function field. Direct calls use identifier,
 ; member calls wrap the field in field_expression, and explicit template
 ; arguments wrap the name in template_function or template_method. Qualified
