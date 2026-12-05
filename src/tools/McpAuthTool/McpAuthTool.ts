@@ -36,7 +36,7 @@ import type { PermissionDecision } from '../../utils/permissions/PermissionResul
 const inputSchema = lazySchema(() => z.object({}))
 type InputSchema = ReturnType<typeof inputSchema>
 
-// SDK tools are rebuilt per session, but registrations share a credential
+// Tools can differ by session or workspace while using the same credential
 // entry. Keep only active attempts; abort and settlement both release them.
 const pendingSdkSignIns = new Map<string, AbortController>()
 
@@ -102,7 +102,8 @@ export function registerSdkSignIn(entryKeys: string[], attempt: AbortController)
  * replacement (useManageMCPConnections.updateServer wipes anything matching
  * mcp__<server>__*, so this pseudo-tool is removed automatically).
  *
- * That last step only happens where appState feeds the tool pool — the CLI.
+ * A live host can publish the reconnect through its own inventory callback.
+ * The interactive CLI publishes it through appState.
  * A v2 SDK session connects its MCP servers once and does not re-read the
  * pool after a reconnect, so `realToolsInCurrentContext` lets that caller
  * tell the model the truth instead of promising tools the session cannot
@@ -123,7 +124,7 @@ export type McpAuthToolOptions = {
    */
   realToolsInCurrentContext?: boolean
   /** A host with a shared MCP inventory owns the reconnect and its publication. */
-  onAuthenticated?: () => Promise<void>
+  onAuthenticated?: (signal: AbortSignal) => Promise<void>
   /**
    * Captures the environment a call runs in, for the part of the
    * sign-in that runs after the call has returned: the user's return from the
@@ -152,6 +153,7 @@ export function createMcpAuthTool(
   const transport = config.type ?? 'stdio'
   const location = url ? `${transport} at ${url}` : transport
   const realToolsInCurrentContext = options.realToolsInCurrentContext ?? true
+  const coordinateSignIn = !realToolsInCurrentContext || options.onAuthenticated !== undefined
 
   const afterAuth = realToolsInCurrentContext
     ? `Once the user completes authorization in their browser, the server's real tools will become available automatically.`
@@ -173,8 +175,8 @@ export function createMcpAuthTool(
    * cli/print.ts does for mcp_authenticate.
    */
   function beginSessionSignIn(
-    toolSignal: AbortSignal,
     serverConfig: McpSSEServerConfig | McpHTTPServerConfig,
+    toolSignal?: AbortSignal,
     resultSignal?: AbortSignal,
   ) {
     const sessionSignal = options.sessionSignal ?? toolSignal
@@ -200,24 +202,22 @@ export function createMcpAuthTool(
     pendingSignIn = attempt
     let releaseSharedSignIn: () => void = () => {}
     const register = async (scope: CredentialScope | undefined) => {
-      releaseSharedSignIn = await resumeIn(scope, () => {
+      await resumeIn(scope, async () => {
         // An abort that lands while the scope waits on the mutex must
         // not register: it would supersede another session's pending
         // sign-in for the same entry.
         if (attempt.signal.aborted) throw new AuthenticationCancelledError()
-        return Promise.resolve(
-          registerSdkSignIn(getSdkSignInEntryKeys(serverName, serverConfig), attempt),
-        )
+        releaseSharedSignIn = registerSdkSignIn(getSdkSignInEntryKeys(serverName, serverConfig), attempt)
       })
     }
     const stop = () => attempt.abort()
-    const separateToolSignal = toolSignal !== sessionSignal && toolSignal !== resultSignal
+    const separateToolSignal = toolSignal && toolSignal !== sessionSignal && toolSignal !== resultSignal
     // A completed tool hands background ownership to the session/result.
     const returnedUrl = () => {
       if (separateToolSignal) toolSignal.removeEventListener('abort', stop)
     }
     const release = () => {
-      sessionSignal.removeEventListener('abort', stop)
+      sessionSignal?.removeEventListener('abort', stop)
       resultSignal?.removeEventListener('abort', stop)
       returnedUrl()
       attempt.signal.removeEventListener('abort', release)
@@ -225,10 +225,10 @@ export function createMcpAuthTool(
       releaseSharedSignIn()
     }
     attempt.signal.addEventListener('abort', release, { once: true })
-    sessionSignal.addEventListener('abort', stop, { once: true })
+    sessionSignal?.addEventListener('abort', stop, { once: true })
     resultSignal?.addEventListener('abort', stop, { once: true })
     if (separateToolSignal) toolSignal.addEventListener('abort', stop, { once: true })
-    if (sessionSignal.aborted || toolSignal.aborted || resultSignal?.aborted) stop()
+    if (sessionSignal?.aborted || toolSignal?.aborted || resultSignal?.aborted) stop()
     return { signal: attempt.signal, release, returnedUrl, register }
   }
 
@@ -297,13 +297,16 @@ export function createMcpAuthTool(
         resolveAuthUrl = resolve
       })
 
-      // The CLI's flow outlives the turn that started it, so nothing aborts it
-      // but its own timeout. The SDK supplies its root owner so a completed
-      // tool's callback survives sibling failures, while close/interrupt and
-      // intentional discard still shut it down.
-      const signIn = realToolsInCurrentContext
-        ? { signal: new AbortController().signal, release: () => {}, returnedUrl: () => {}, register: async () => {} }
-        : beginSessionSignIn(context.abortController.signal, sseOrHttpConfig, context.toolResultAbortSignal)
+      // A live host can publish a sign-in after the turn that started it.
+      // Sessions that need a new engine retain their existing cancellation
+      // ownership, while both hosts coordinate writes to the credential entry.
+      const signIn = coordinateSignIn
+        ? beginSessionSignIn(
+            sseOrHttpConfig,
+            realToolsInCurrentContext ? undefined : context.abortController.signal,
+            realToolsInCurrentContext ? undefined : context.toolResultAbortSignal,
+          )
+        : { signal: new AbortController().signal, release: () => {}, returnedUrl: () => {}, register: async () => {} }
       const { setAppState } = context
       // Captured now, inside the call: the flow's reads and writes after the
       // user's browser comes back belong here, however the environment has
@@ -312,7 +315,7 @@ export function createMcpAuthTool(
       // queueing behind the turn that holds the mutex.
       const credentialScope = options.captureCredentialScope?.(signIn.signal)
 
-      if (!realToolsInCurrentContext) {
+      if (coordinateSignIn) {
         // Register the shared sign-in entry inside the same frozen scope
         // the flow's credentials use — never from ambient env (see
         // beginSessionSignIn). A registration that fails (aborted while
@@ -348,7 +351,7 @@ export function createMcpAuthTool(
           // file lives in the config home the flow began in.
           await resumeIn(credentialScope, async () => clearMcpAuthCache())
           if (options.onAuthenticated) {
-            await options.onAuthenticated()
+            if (!signIn.signal.aborted) await options.onAuthenticated(signIn.signal)
             return
           }
           if (!realToolsInCurrentContext) {
@@ -416,6 +419,7 @@ export function createMcpAuthTool(
         ])
 
         if (authUrl) {
+          if (signIn.signal.aborted) throw new AuthenticationCancelledError()
           signIn.returnedUrl()
           return {
             data: {
@@ -432,7 +436,10 @@ export function createMcpAuthTool(
 
         // Silent OAuth can finish before this tool returns. Let the host
         // publish the refreshed inventory before the agent continues.
-        if (options.onAuthenticated) await completion
+        if (options.onAuthenticated) {
+          await completion
+          if (signIn.signal.aborted) throw new AuthenticationCancelledError()
+        }
         return {
           data: {
             status: 'auth_url' as const,

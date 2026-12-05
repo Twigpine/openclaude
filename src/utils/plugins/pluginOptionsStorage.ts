@@ -21,6 +21,7 @@ import {
   getSettings_DEPRECATED,
   updateSettingsForSource,
 } from '../settings/settings.js'
+import type { SettingsJson } from '../settings/types.js'
 import {
   type UserConfigSchema,
   type UserConfigValues,
@@ -54,27 +55,19 @@ export function getPluginStorageId(plugin: LoadedPlugin): string {
  * `clearPluginOptionsCache` when settings change or plugins reload.
  */
 export const loadPluginOptions = memoize(
-  (pluginId: string): PluginOptionValues => {
-    const settings = getSettings_DEPRECATED()
-    const nonSensitive =
-      settings.pluginConfigs?.[pluginId]?.options ?? ({} as PluginOptionValues)
-
-    // NOTE: storage.read() spawns `security find-generic-password` on macOS
-    // (~50-100ms, synchronous). Mitigated by the memoize above (per-pluginId,
-    // session-lifetime) + keychain's own 30s TTL cache — so one blocking spawn
-    // per session per plugin-with-options. /reload-plugins clears the memoize
-    // and the next hook/MCP-load after that eats a fresh spawn.
-    const storage = getSecureStorage()
-    const sensitive =
-      storage.read()?.pluginSecrets?.[pluginId] ??
-      ({} as Record<string, string>)
-
-    // secureStorage wins on collision — schema determines destination so
-    // collision shouldn't happen, but if a user hand-edits settings.json we
-    // trust the more secure source.
-    return { ...nonSensitive, ...sensitive }
-  },
+  (pluginId: string): PluginOptionValues =>
+    loadPluginOptionsFromSettings(pluginId, getSettings_DEPRECATED()),
 )
+
+/** Resolve options for a supplied workspace without using the session memo. */
+export function loadPluginOptionsFromSettings(
+  pluginId: string,
+  settings: SettingsJson,
+): PluginOptionValues {
+  const nonSensitive = settings.pluginConfigs?.[pluginId]?.options
+  const sensitive = getSecureStorage().read()?.pluginSecrets?.[pluginId]
+  return { ...nonSensitive, ...sensitive }
+}
 
 export function clearPluginOptionsCache(): void {
   loadPluginOptions.cache?.clear?.()

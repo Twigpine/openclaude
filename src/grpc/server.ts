@@ -11,13 +11,12 @@ import { FileStateCache, READ_FILE_STATE_CACHE_SIZE } from '../utils/fileStateCa
 import { getBuiltInAgents } from '../tools/AgentTool/builtInAgents.js'
 import { loadReexposedMcpTools } from '../entrypoints/mcp.js'
 import { runWithCwdOverride } from '../utils/cwd.js'
-import { reconnectMcpServerImpl } from '../services/mcp/client.js'
+import { reconnectMcpServerImpl, releaseUnownedMcpClient } from '../services/mcp/client.js'
 import { mcpInfoFromString } from '../services/mcp/mcpStringUtils.js'
 import type { MCPServerConnection } from '../services/mcp/types.js'
 import type { Tool, ToolUseContext } from '../Tool.js'
 import { createMcpAuthTool } from '../tools/McpAuthTool/McpAuthTool.js'
 import type { Message } from '../types/message.js'
-import { applyPermissionRulesToPermissionContext } from '../utils/permissions/permissions.js'
 import { loadAllPermissionRulesFromDisk } from '../utils/permissions/permissionsLoader.js'
 import { getFsImplementation } from '../utils/fsOperations.js'
 
@@ -199,22 +198,27 @@ export class GrpcServer {
 
   private mcpSignInTool(entry: McpByCwdEntry, { name, config }: MCPServerConnection) {
     return createMcpAuthTool(name, config, {
-      onAuthenticated: async () => {
+      onAuthenticated: async signal => {
         // Let an existing retry publish before deciding if sign-in still
         // requires a new connection. Both routes write through one cache.
         while (entry.inFlight) await entry.inFlight
+        if (signal.aborted) return
         const client = entry.settled?.mcpClients.find(client => client.name === name)
         if (client && RETRIED_MCP_STATES.has(client.type)) {
-          await this.reconnectMcp(entry, [client])
+          await this.reconnectMcp(entry, [client], signal)
         }
       },
     })
   }
 
-  private reconnectMcp(entry: McpByCwdEntry, retry: MCPServerConnection[]): Promise<McpLoadResult> {
+  private reconnectMcp(entry: McpByCwdEntry, retry: MCPServerConnection[], signal?: AbortSignal): Promise<McpLoadResult> {
     const reconnecting = Promise.all(
-      retry.map(client => reconnectMcpServerImpl(client.name, client.config)),
-    ).then(results => {
+      retry.map(client => reconnectMcpServerImpl(client.name, client.config, signal)),
+    ).then(async results => {
+      if (signal?.aborted) {
+        await Promise.all(results.map(({ client }) => releaseUnownedMcpClient(client.name, client.config, client)))
+        return entry.settled!
+      }
       const replacements = new Map<string, { client: MCPServerConnection; tools: Tool[] }>()
       for (const [index, result] of results.entries()) {
         const { client } = result
@@ -331,11 +335,11 @@ export class GrpcServer {
           // Keep disk rules in this request's view. A background agent can
           // retain the view even after the stream switches directories.
           let basePermissions = appState.toolPermissionContext
-          let permissionContext = applyPermissionRulesToPermissionContext(basePermissions, mcpDenyRules)
+          let permissionContext = { ...basePermissions, workspaceDenyRules: mcpDenyRules }
           const getAppState = (): AppState => {
             if (basePermissions !== appState.toolPermissionContext) {
               basePermissions = appState.toolPermissionContext
-              permissionContext = applyPermissionRulesToPermissionContext(basePermissions, mcpDenyRules)
+              permissionContext = { ...basePermissions, workspaceDenyRules: mcpDenyRules }
             }
             return {
               ...appState,
@@ -343,7 +347,7 @@ export class GrpcServer {
               mcp: { ...appState.mcp, ...getMcpInventory() },
             }
           }
-          let toolPermissions = permissionContext
+          let toolPermissions: AppState['toolPermissionContext'] = permissionContext
           let { tools: mcpTools, clients: mcpClients } = getMcpInventory()
           let tools = assembleToolPool(toolPermissions, mcpTools)
           engine = new QueryEngine({
@@ -415,16 +419,12 @@ export class GrpcServer {
               const previous = getAppState()
               const next = updater(previous)
               if (next === previous) return
+              const { workspaceDenyRules: _workspaceDenyRules, ...baseContext } = next.toolPermissionContext
               appState = {
                 ...next,
                 toolPermissionContext: next.toolPermissionContext === permissionContext
                   ? basePermissions
-                  : {
-                      ...next.toolPermissionContext,
-                      alwaysDenyRules: next.toolPermissionContext.alwaysDenyRules === permissionContext.alwaysDenyRules
-                        ? basePermissions.alwaysDenyRules
-                        : next.toolPermissionContext.alwaysDenyRules,
-                    },
+                  : baseContext,
               }
             },
             readFileCache: fileCache,

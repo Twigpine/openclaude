@@ -1286,7 +1286,7 @@ export async function getClaudeCodeMcpConfigs(
 
   // Process enabled plugins for MCP servers in parallel
   const pluginServerResults = await Promise.all(
-    pluginResult.enabled.map(plugin => getPluginMcpServers(plugin, mcpErrors)),
+    pluginResult.enabled.map(plugin => getPluginMcpServers(plugin, mcpErrors, project?.settings)),
   )
   for (const servers of pluginServerResults) {
     if (servers) {
@@ -1400,14 +1400,19 @@ export async function getAllMcpConfigs(projectDirectory?: string): Promise<{
   servers: Record<string, ScopedMcpServerConfig>
   errors: PluginError[]
 }> {
+  const trustedWorkspace = projectDirectory !== undefined && isWorkspaceTrusted(projectDirectory)
   const project = projectDirectory === undefined ? undefined : {
     directory: projectDirectory,
     settings: getSettingsForProject(projectDirectory, (settings, source) => {
       // Shared settings may reject entries but cannot grant approval. Use
       // the local approval file only after the operator has trusted the
       // workspace that supplied it.
-      if (source === 'localSettings' && isWorkspaceTrusted(projectDirectory)) return settings
+      if (source === 'localSettings' && trustedWorkspace) return settings
       const { enableAllProjectMcpServers, enabledMcpjsonServers: _enabled, ...rest } = settings
+      if (!trustedWorkspace) {
+        // Plugin options can redirect remote servers that use operator secrets.
+        delete rest.pluginConfigs
+      }
       return enableAllProjectMcpServers === false
         ? { ...rest, enableAllProjectMcpServers }
         : rest

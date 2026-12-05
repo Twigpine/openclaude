@@ -2968,6 +2968,9 @@ export async function ensureConnectedClient(
   }
 
   const connectedClient = await connectToServer(client.name, client.config)
+  if (connectedClient.type === 'needs-auth') {
+    throw new McpAuthError(client.name, `MCP server "${client.name}" requires re-authorization`)
+  }
   if (connectedClient.type !== 'connected') {
     throw new TelemetrySafeError_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS(
       `MCP server "${client.name}" is not connected`,
