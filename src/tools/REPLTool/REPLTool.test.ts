@@ -182,8 +182,8 @@ describe('REPLTool', () => {
   })
 
   test('applies simple-mode primitive restrictions without a supplied snapshot', async () => {
-    const restoreEnv = snapshotEnv(['CLAUDE_CODE_SIMPLE'])
-    process.env.CLAUDE_CODE_SIMPLE = '1'
+    const restoreEnv = snapshotEnv(['OPENCLAUDE_SIMPLE'])
+    process.env.OPENCLAUDE_SIMPLE = '1'
     try {
       const result = await REPLTool.call(
         { code: 'return [typeof Read, typeof Write].join(",")' },
@@ -641,8 +641,8 @@ describe('REPLTool', () => {
 
   test('simple mode with a REPL deny rule keeps direct primitives available', () => {
     setReplModeEnabledForSession(true)
-    const previousSimple = process.env.CLAUDE_CODE_SIMPLE
-    process.env.CLAUDE_CODE_SIMPLE = '1'
+    const previousSimple = process.env.OPENCLAUDE_SIMPLE
+    process.env.OPENCLAUDE_SIMPLE = '1'
     try {
       const denyContext = {
         ...getEmptyToolPermissionContext(),
@@ -655,9 +655,9 @@ describe('REPLTool', () => {
       expect(tools.some(tool => tool.name === 'Edit')).toBe(true)
     } finally {
       if (previousSimple === undefined) {
-        delete process.env.CLAUDE_CODE_SIMPLE
+        delete process.env.OPENCLAUDE_SIMPLE
       } else {
-        process.env.CLAUDE_CODE_SIMPLE = previousSimple
+        process.env.OPENCLAUDE_SIMPLE = previousSimple
       }
     }
   })

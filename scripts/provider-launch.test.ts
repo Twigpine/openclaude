@@ -32,7 +32,7 @@ describe('provider-launch OpenAI credential validation', () => {
   test('accepts a dedicated Command Code credential on its selected route', () => {
     expect(
       hasUsableOpenAILaunchCredential({
-        CLAUDE_CODE_USE_OPENAI: '1',
+        OPENCLAUDE_USE_OPENAI: '1',
         OPENAI_BASE_URL: 'https://api.commandcode.ai/provider/v1',
         CMD_API_KEY: 'cmd-key',
       } as NodeJS.ProcessEnv),
@@ -42,7 +42,7 @@ describe('provider-launch OpenAI credential validation', () => {
   test('accepts the Command Code fallback credential on its selected route', () => {
     expect(
       hasUsableOpenAILaunchCredential({
-        CLAUDE_CODE_USE_OPENAI: '1',
+        OPENCLAUDE_USE_OPENAI: '1',
         OPENAI_BASE_URL: 'https://api.commandcode.ai/provider/v1',
         COMMANDCODE_API_KEY: 'fallback-key',
       } as NodeJS.ProcessEnv),
@@ -52,7 +52,7 @@ describe('provider-launch OpenAI credential validation', () => {
   test('rejects a generic credential for the dedicated-only Command Code route', () => {
     expect(
       hasUsableOpenAILaunchCredential({
-        CLAUDE_CODE_USE_OPENAI: '1',
+        OPENCLAUDE_USE_OPENAI: '1',
         OPENAI_BASE_URL: 'https://api.commandcode.ai/provider/v1',
         OPENAI_API_KEY: 'generic-key',
       } as NodeJS.ProcessEnv),
@@ -68,7 +68,7 @@ describe('provider-launch OpenAI credential validation', () => {
     credentialEnvVar => {
       expect(
         hasUsableOpenAILaunchCredential({
-          CLAUDE_CODE_USE_OPENAI: '1',
+          OPENCLAUDE_USE_OPENAI: '1',
           OPENAI_BASE_URL: 'https://api.commandcode.ai/provider/v1',
           [credentialEnvVar]: 'SUA_CHAVE',
         } as NodeJS.ProcessEnv),
@@ -79,7 +79,7 @@ describe('provider-launch OpenAI credential validation', () => {
   test('reports Command Code credential guidance for its selected route', () => {
     expect(
       getOpenAILaunchCredentialError({
-        CLAUDE_CODE_USE_OPENAI: '1',
+        OPENCLAUDE_USE_OPENAI: '1',
         OPENAI_BASE_URL: 'https://api.commandcode.ai/provider/v1',
       } as NodeJS.ProcessEnv),
     ).toBe(
@@ -90,7 +90,7 @@ describe('provider-launch OpenAI credential validation', () => {
   test('preserves generic OpenAI credential guidance outside Command Code', () => {
     expect(
       getOpenAILaunchCredentialError({
-        CLAUDE_CODE_USE_OPENAI: '1',
+        OPENCLAUDE_USE_OPENAI: '1',
         OPENAI_BASE_URL: 'https://api.openai.com/v1',
       } as NodeJS.ProcessEnv),
     ).toBe(
@@ -100,6 +100,23 @@ describe('provider-launch OpenAI credential validation', () => {
 })
 
 describe('development process launches', () => {
+  test('installs the env bridge so legacy provider flags resolve as canonical', () => {
+    const result = captureSync(process.execPath, ['-e', `
+      await import(${JSON.stringify(import.meta.dir + '/provider-launch.ts')})
+      process.exit(process.env.OPENCLAUDE_USE_OPENAI === '1' ? 0 : 9)
+    `], {
+      env: {
+        PATH: process.env.PATH,
+        HOME: process.env.HOME,
+        OPENCLAUDE_CONFIG_DIR: process.env.OPENCLAUDE_CONFIG_DIR,
+        CLAUDE_CODE_USE_OPENAI: '1',
+      } as NodeJS.ProcessEnv,
+      timeout: 5000,
+    })
+    expect(result.error).toBeUndefined()
+    expect(result.status).toBe(0)
+  })
+
   test('propagates nonzero exits and launch failures', async () => {
     expect(await runProcess(process.execPath, ['-e', 'process.exit(7)'], process.env)).toBe(7)
     expect(await runProcess('missing-development-command-l2', [], process.env)).toBe(1)

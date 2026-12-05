@@ -15,7 +15,7 @@ type DebugSpy = ReturnType<
 >
 
 const originalEnv = {
-  CLAUDE_DEBUG: process.env.CLAUDE_DEBUG,
+  OPENCLAUDE_DEBUG: process.env.OPENCLAUDE_DEBUG,
   NODE_ENV: process.env.NODE_ENV,
   USER_TYPE: process.env.USER_TYPE,
 }
@@ -34,7 +34,7 @@ function restoreEnv(key: string, value: string | undefined): void {
 
 beforeEach(async () => {
   await acquireSharedMutationLock('warningHandler.test.ts')
-  process.env.CLAUDE_DEBUG = '1'
+  process.env.OPENCLAUDE_DEBUG = '1'
   process.env.NODE_ENV = 'development'
   delete process.env.USER_TYPE
 })
@@ -43,7 +43,7 @@ afterEach(() => {
   try {
     resetImportedWarningHandler?.()
     resetImportedWarningHandler = undefined
-    restoreEnv('CLAUDE_DEBUG', originalEnv.CLAUDE_DEBUG)
+    restoreEnv('OPENCLAUDE_DEBUG', originalEnv.OPENCLAUDE_DEBUG)
     restoreEnv('NODE_ENV', originalEnv.NODE_ENV)
     restoreEnv('USER_TYPE', originalEnv.USER_TYPE)
     mock.restore()

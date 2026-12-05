@@ -131,7 +131,7 @@ beforeEach(async () => {
   originalNodeEnv = process.env.NODE_ENV
   originalTestPersistence = process.env.TEST_ENABLE_SESSION_PERSISTENCE
   originalPersistence = process.env.ENABLE_SESSION_PERSISTENCE
-  originalDiagnosticsFile = process.env.CLAUDE_CODE_DIAGNOSTICS_FILE
+  originalDiagnosticsFile = process.env.OPENCLAUDE_DIAGNOSTICS_FILE
   process.env.NODE_ENV = 'development'
   process.env.TEST_ENABLE_SESSION_PERSISTENCE = 'true'
   process.env.ENABLE_SESSION_PERSISTENCE = 'true'
@@ -162,9 +162,9 @@ afterEach(async () => {
       process.env.ENABLE_SESSION_PERSISTENCE = originalPersistence
     }
     if (originalDiagnosticsFile === undefined) {
-      delete process.env.CLAUDE_CODE_DIAGNOSTICS_FILE
+      delete process.env.OPENCLAUDE_DIAGNOSTICS_FILE
     } else {
-      process.env.CLAUDE_CODE_DIAGNOSTICS_FILE = originalDiagnosticsFile
+      process.env.OPENCLAUDE_DIAGNOSTICS_FILE = originalDiagnosticsFile
     }
     await rm(testRoot, { recursive: true, force: true })
   } finally {
@@ -756,7 +756,7 @@ test('empty foreground hydration preserves an existing transcript', async () => 
 test('CCR subagent transcripts commit independently and suppress full-success diagnostics', async () => {
   const transcriptPath = await prepareHydration()
   const diagnosticsPath = join(testRoot, 'diagnostics.jsonl')
-  process.env.CLAUDE_CODE_DIAGNOSTICS_FILE = diagnosticsPath
+  process.env.OPENCLAUDE_DIAGNOSTICS_FILE = diagnosticsPath
   const agentA = 'agent-a'
   const agentB = 'agent-b'
   setInternalEventReader(
@@ -790,7 +790,7 @@ test('CCR subagent transcripts commit independently and suppress full-success di
 test('CCR distinguishes failed subagent fetch from a successful empty fetch', async () => {
   const transcriptPath = await prepareHydration()
   const diagnosticsPath = join(testRoot, 'subagent-read-diagnostics.jsonl')
-  process.env.CLAUDE_CODE_DIAGNOSTICS_FILE = diagnosticsPath
+  process.env.OPENCLAUDE_DIAGNOSTICS_FILE = diagnosticsPath
   setInternalEventReader(
     async () => [{ payload: message(KEEP_1, 'foreground') as never }],
     async () => null,

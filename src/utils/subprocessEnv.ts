@@ -15,6 +15,8 @@ import { isEnvTruthy } from './envUtils.js'
 const GHA_SUBPROCESS_SCRUB = [
   // Anthropic auth — claude re-reads these per-request, subprocesses don't need them
   'ANTHROPIC_API_KEY',
+  'OPENCLAUDE_OAUTH_TOKEN',
+  // Legacy spelling can still be present during the env-name migration.
   'CLAUDE_CODE_OAUTH_TOKEN',
   'ANTHROPIC_AUTH_TOKEN',
   'ANTHROPIC_FOUNDRY_API_KEY',
@@ -57,7 +59,8 @@ const GHA_SUBPROCESS_SCRUB = [
  * spawning subprocesses (Bash tool, shell snapshot, MCP stdio servers, LSP
  * servers, shell hooks).
  *
- * Gated on CLAUDE_CODE_SUBPROCESS_ENV_SCRUB. claude-code-action sets this
+ * Gated on OPENCLAUDE_SUBPROCESS_ENV_SCRUB (or the legacy
+ * CLAUDE_CODE_SUBPROCESS_ENV_SCRUB). claude-code-action sets this
  * automatically when `allowed_non_write_users` is configured — the flag that
  * exposes a workflow to untrusted content (prompt injection surface).
  */
@@ -83,7 +86,13 @@ export function subprocessEnv(): NodeJS.ProcessEnv {
   // CCR containers.
   const proxyEnv = _getUpstreamProxyEnv?.() ?? {}
 
-  if (!isEnvTruthy(process.env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB)) {
+  // Honor the legacy flag at the read site too: claude-code-action still sets
+  // CLAUDE_CODE_SUBPROCESS_ENV_SCRUB, and callers may not have run the
+  // import-time bootstrap yet.
+  const scrubEnabled =
+    isEnvTruthy(process.env.OPENCLAUDE_SUBPROCESS_ENV_SCRUB) ||
+    isEnvTruthy(process.env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB)
+  if (!scrubEnabled) {
     return Object.keys(proxyEnv).length > 0
       ? { ...process.env, ...proxyEnv }
       : process.env

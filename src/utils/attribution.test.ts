@@ -44,17 +44,17 @@ let testSettings: SettingsJson = {}
 
 const originalEnv = {
   ANTHROPIC_MODEL: process.env.ANTHROPIC_MODEL,
-  CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED:
-    process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED,
-  CLAUDE_CODE_USE_BEDROCK: process.env.CLAUDE_CODE_USE_BEDROCK,
-  CLAUDE_CODE_USE_FOUNDRY: process.env.CLAUDE_CODE_USE_FOUNDRY,
-  CLAUDE_CODE_USE_GEMINI: process.env.CLAUDE_CODE_USE_GEMINI,
-  CLAUDE_CODE_USE_GITHUB: process.env.CLAUDE_CODE_USE_GITHUB,
-  CLAUDE_CODE_USE_MISTRAL: process.env.CLAUDE_CODE_USE_MISTRAL,
-  CLAUDE_CODE_USE_OPENAI: process.env.CLAUDE_CODE_USE_OPENAI,
-  CLAUDE_CODE_USE_VERTEX: process.env.CLAUDE_CODE_USE_VERTEX,
-  CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID:
-    process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID,
+  OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED:
+    process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED,
+  OPENCLAUDE_USE_BEDROCK: process.env.OPENCLAUDE_USE_BEDROCK,
+  OPENCLAUDE_USE_FOUNDRY: process.env.OPENCLAUDE_USE_FOUNDRY,
+  OPENCLAUDE_USE_GEMINI: process.env.OPENCLAUDE_USE_GEMINI,
+  OPENCLAUDE_USE_GITHUB: process.env.OPENCLAUDE_USE_GITHUB,
+  OPENCLAUDE_USE_MISTRAL: process.env.OPENCLAUDE_USE_MISTRAL,
+  OPENCLAUDE_USE_OPENAI: process.env.OPENCLAUDE_USE_OPENAI,
+  OPENCLAUDE_USE_VERTEX: process.env.OPENCLAUDE_USE_VERTEX,
+  OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID:
+    process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID,
   NVIDIA_NIM: process.env.NVIDIA_NIM,
   OPENAI_MODEL: process.env.OPENAI_MODEL,
   OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
@@ -77,7 +77,7 @@ const originalEnv = {
   BNKR_API_KEY: process.env.BNKR_API_KEY,
   OPENCLAUDE_DISABLE_CO_AUTHORED_BY:
     process.env.OPENCLAUDE_DISABLE_CO_AUTHORED_BY,
-  CLAUDE_CODE_REMOTE_SESSION_ID: process.env.CLAUDE_CODE_REMOTE_SESSION_ID,
+  OPENCLAUDE_REMOTE_SESSION_ID: process.env.OPENCLAUDE_REMOTE_SESSION_ID,
   SESSION_INGRESS_URL: process.env.SESSION_INGRESS_URL,
   USER_TYPE: process.env.USER_TYPE,
 }
@@ -109,14 +109,14 @@ beforeEach(async () => {
   testSettings = {}
   setClientType('cli')
   setMainLoopModelOverride(undefined)
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID
   delete process.env.NVIDIA_NIM
   delete process.env.OPENAI_BASE_URL
   delete process.env.OPENAI_API_BASE
@@ -134,11 +134,11 @@ beforeEach(async () => {
   delete process.env.VENICE_API_KEY
   delete process.env.MIMO_API_KEY
   delete process.env.BNKR_API_KEY
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_MODEL = 'gpt-5.5'
   setMainLoopModelOverride('gpt-5.5')
   delete process.env.OPENCLAUDE_DISABLE_CO_AUTHORED_BY
-  delete process.env.CLAUDE_CODE_REMOTE_SESSION_ID
+  delete process.env.OPENCLAUDE_REMOTE_SESSION_ID
   delete process.env.SESSION_INGRESS_URL
   delete process.env.USER_TYPE
 
@@ -375,7 +375,7 @@ describe('getAttributionTexts', () => {
 
   it('preserves remote session attribution separately from local git attribution defaults', () => {
     setClientType('remote')
-    process.env.CLAUDE_CODE_REMOTE_SESSION_ID = 'session_remote_123'
+    process.env.OPENCLAUDE_REMOTE_SESSION_ID = 'session_remote_123'
     useSettings({})
 
     expect(getAttributionTexts()).toEqual({

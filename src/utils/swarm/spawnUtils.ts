@@ -118,8 +118,8 @@ const TEAMMATE_ENV_VARS = [
   'ORCAROUTER_API_KEY',
   'RUNCRATE_API_KEY',
   // Preserve saved-key origin across panes for subsequent keyless selection.
-  'CLAUDE_CODE_PROVIDER_PROFILE_ORCAROUTER_KEY_SHA256',
-  'CLAUDE_CODE_PROVIDER_PROFILE_RUNCRATE_KEY_SHA256',
+  'OPENCLAUDE_PROVIDER_PROFILE_ORCAROUTER_KEY_SHA256',
+  'OPENCLAUDE_PROVIDER_PROFILE_RUNCRATE_KEY_SHA256',
   'OPENAI_BASE_URL',
   'OPENAI_API_BASE',
   'OPENAI_MODEL',
@@ -150,11 +150,11 @@ const TEAMMATE_ENV_VARS = [
   // CCR marker — teammates need this for CCR-aware code paths. Auth finds
   // its own way via /home/claude/.claude/remote/.oauth_token regardless;
   // the FD env var wouldn't help (pipe FDs don't cross tmux).
-  'CLAUDE_CODE_REMOTE',
+  'OPENCLAUDE_REMOTE',
   // Auto-memory gate (memdir/paths.ts) checks REMOTE && !MEMORY_DIR to
   // disable memory on ephemeral CCR filesystems. Forwarding REMOTE alone
   // would flip teammates to memory-off when the parent has it on.
-  'CLAUDE_CODE_REMOTE_MEMORY_DIR',
+  'OPENCLAUDE_REMOTE_MEMORY_DIR',
   // Upstream proxy — the parent's MITM relay is reachable from teammates
   // (same container network). Forward the proxy vars so teammates route
   // customer-configured upstream traffic through the relay for credential
@@ -176,16 +176,16 @@ const TEAMMATE_ENV_VARS = [
 
 /**
  * Builds the `env KEY=VALUE ...` string for teammate spawn commands.
- * Always includes CLAUDECODE=1 and CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1,
+ * Always includes CLAUDECODE=1 and OPENCLAUDE_EXPERIMENTAL_AGENT_TEAMS=1,
  * plus any provider/config env vars that are set in the current process.
  */
 export function buildInheritedEnvVars(): string {
   const envVars = [
     'CLAUDECODE=1',
-    'CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1',
+    'OPENCLAUDE_EXPERIMENTAL_AGENT_TEAMS=1',
     // Teammates should inherit the leader-selected provider route instead of
     // replaying persisted ~/.claude or settings.env provider defaults.
-    'CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST=1',
+    'OPENCLAUDE_PROVIDER_MANAGED_BY_HOST=1',
   ]
 
   for (const key of TEAMMATE_ENV_VARS) {

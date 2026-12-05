@@ -16,15 +16,15 @@ import {
 // startup because loadMarkdownFiles spawned one readFile per file via
 // `Promise.all`, opening thousands of fds and burning the event loop on
 // parseFrontmatter. The fix batches reads to 32 at a time and skips files
-// over CLAUDE_CODE_MAX_MARKDOWN_FILE_SIZE_BYTES (default 256 KiB) so that
+// over OPENCLAUDE_MAX_MARKDOWN_FILE_SIZE_BYTES (default 256 KiB) so that
 // vault notes dragged in via symlink don't load multi-MB blobs into memory.
 
 const SAVED_ENV = {
   CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR,
-  CLAUDE_CODE_USE_NATIVE_FILE_SEARCH:
-    process.env.CLAUDE_CODE_USE_NATIVE_FILE_SEARCH,
-  CLAUDE_CODE_MAX_MARKDOWN_FILE_SIZE_BYTES:
-    process.env.CLAUDE_CODE_MAX_MARKDOWN_FILE_SIZE_BYTES,
+  OPENCLAUDE_USE_NATIVE_FILE_SEARCH:
+    process.env.OPENCLAUDE_USE_NATIVE_FILE_SEARCH,
+  OPENCLAUDE_MAX_MARKDOWN_FILE_SIZE_BYTES:
+    process.env.OPENCLAUDE_MAX_MARKDOWN_FILE_SIZE_BYTES,
 }
 
 let tempDir: string
@@ -42,8 +42,8 @@ beforeEach(async () => {
   await acquireSharedMutationLock('markdownConfigLoader.scaling.test.ts')
   tempDir = await mkdtemp(join(tmpdir(), 'openclaude-md-scaling-'))
   process.env.CLAUDE_CONFIG_DIR = join(tempDir, '.openclaude')
-  process.env.CLAUDE_CODE_USE_NATIVE_FILE_SEARCH = '1'
-  delete process.env.CLAUDE_CODE_MAX_MARKDOWN_FILE_SIZE_BYTES
+  process.env.OPENCLAUDE_USE_NATIVE_FILE_SEARCH = '1'
+  delete process.env.OPENCLAUDE_MAX_MARKDOWN_FILE_SIZE_BYTES
   loadMarkdownFilesForSubdir.cache.clear?.()
   clearOversizedMarkdownSkipsForTesting()
 })
@@ -52,8 +52,8 @@ afterEach(async () => {
   try {
     await rm(tempDir, { recursive: true, force: true })
     restore('CLAUDE_CONFIG_DIR')
-    restore('CLAUDE_CODE_USE_NATIVE_FILE_SEARCH')
-    restore('CLAUDE_CODE_MAX_MARKDOWN_FILE_SIZE_BYTES')
+    restore('OPENCLAUDE_USE_NATIVE_FILE_SEARCH')
+    restore('OPENCLAUDE_MAX_MARKDOWN_FILE_SIZE_BYTES')
     loadMarkdownFilesForSubdir.cache.clear?.()
     clearOversizedMarkdownSkipsForTesting()
   } finally {
@@ -91,7 +91,7 @@ describe('loadMarkdownFilesForSubdir (#769 scaling)', () => {
 
   test('skips files exceeding the max size and keeps small siblings', async () => {
     const agentsDir = join(process.env.CLAUDE_CONFIG_DIR!, 'agents')
-    process.env.CLAUDE_CODE_MAX_MARKDOWN_FILE_SIZE_BYTES = '1024'
+    process.env.OPENCLAUDE_MAX_MARKDOWN_FILE_SIZE_BYTES = '1024'
     loadMarkdownFilesForSubdir.cache.clear?.()
 
     await writeAgent(agentsDir, 'tiny')
@@ -107,7 +107,7 @@ describe('loadMarkdownFilesForSubdir (#769 scaling)', () => {
 
   test('records skipped oversized files and emits one stderr warning', async () => {
     const agentsDir = join(process.env.CLAUDE_CONFIG_DIR!, 'agents')
-    process.env.CLAUDE_CODE_MAX_MARKDOWN_FILE_SIZE_BYTES = '1024'
+    process.env.OPENCLAUDE_MAX_MARKDOWN_FILE_SIZE_BYTES = '1024'
     loadMarkdownFilesForSubdir.cache.clear?.()
 
     const captured: string[] = []
@@ -134,7 +134,7 @@ describe('loadMarkdownFilesForSubdir (#769 scaling)', () => {
       )
       expect(warnings.length).toBe(1)
       expect(warnings[0]).toContain(
-        'CLAUDE_CODE_MAX_MARKDOWN_FILE_SIZE_BYTES',
+        'OPENCLAUDE_MAX_MARKDOWN_FILE_SIZE_BYTES',
       )
     } finally {
       ;(process.stderr.write as unknown) = origWrite
@@ -143,7 +143,7 @@ describe('loadMarkdownFilesForSubdir (#769 scaling)', () => {
 
   test('size cap is overridable via env var', async () => {
     const agentsDir = join(process.env.CLAUDE_CONFIG_DIR!, 'agents')
-    process.env.CLAUDE_CODE_MAX_MARKDOWN_FILE_SIZE_BYTES = '65536'
+    process.env.OPENCLAUDE_MAX_MARKDOWN_FILE_SIZE_BYTES = '65536'
     loadMarkdownFilesForSubdir.cache.clear?.()
 
     await writeAgent(agentsDir, 'roomy', 'y'.repeat(8 * 1024))

@@ -13,7 +13,7 @@ const originalEnv = {
   OPENAI_API_KEY: process.env.OPENAI_API_KEY,
   OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
   OPENAI_API_BASE: process.env.OPENAI_API_BASE,
-  CLAUDE_CODE_PROVIDER_ROUTE_ID: process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID,
+  OPENCLAUDE_PROVIDER_ROUTE_ID: process.env.OPENCLAUDE_PROVIDER_ROUTE_ID,
   WEB_SEARCH_TIMEOUT_SEC: process.env.WEB_SEARCH_TIMEOUT_SEC,
 }
 
@@ -68,7 +68,7 @@ beforeEach(() => {
   delete process.env.OPENAI_API_KEY
   delete process.env.OPENAI_BASE_URL
   delete process.env.OPENAI_API_BASE
-  delete process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID
+  delete process.env.OPENCLAUDE_PROVIDER_ROUTE_ID
 })
 
 afterEach(() => {
@@ -113,7 +113,7 @@ describe('aimlapiProvider isConfigured', () => {
 
   test.each(['OPENAI_BASE_URL', 'OPENAI_API_BASE'])('withholds a proxy-marked key when %s is noncanonical', async baseEnv => {
     // A proxy-marked environment must not share its credential with the Toolbox.
-    process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID = 'aimlapi'
+    process.env.OPENCLAUDE_PROVIDER_ROUTE_ID = 'aimlapi'
     process.env[baseEnv] = 'https://proxy.example.com/v1'
     process.env.AIMLAPI_API_KEY = 'proxy-credential'
     process.env.OPENAI_API_KEY = 'proxy-credential'
@@ -132,7 +132,7 @@ describe('aimlapiProvider isConfigured', () => {
     ['https://api.aimlapi.com/v1', 'https://proxy.example.com/v1', true],
     ['https://proxy.example.com/v1', 'https://api.aimlapi.com/v1', false],
   ] as const)('keeps primary base %s ahead of alias %s', async (primary, alias, configured) => {
-    process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID = 'aimlapi'
+    process.env.OPENCLAUDE_PROVIDER_ROUTE_ID = 'aimlapi'
     process.env.OPENAI_BASE_URL = primary
     process.env.OPENAI_API_BASE = alias
     expect(aimlapiProvider.isConfigured()).toBe(configured)

@@ -15,7 +15,7 @@ import {
 } from './responseAdapters.js'
 
 const originalTrace = process.env.OPENCLAUDE_INTERRUPT_TRACE
-const originalIdleTimeout = process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS
+const originalIdleTimeout = process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS
 
 beforeAll(async () => {
   await acquireSharedMutationLock('providerStreamInterruptionTrace.test.ts')
@@ -24,9 +24,9 @@ beforeAll(async () => {
 
 afterEach(() => {
   if (originalIdleTimeout === undefined) {
-    delete process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS
+    delete process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS
   } else {
-    process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS = originalIdleTimeout
+    process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS = originalIdleTimeout
   }
 })
 
@@ -35,9 +35,9 @@ afterAll(() => {
   if (originalTrace === undefined) delete process.env.OPENCLAUDE_INTERRUPT_TRACE
   else process.env.OPENCLAUDE_INTERRUPT_TRACE = originalTrace
   if (originalIdleTimeout === undefined) {
-    delete process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS
+    delete process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS
   } else {
-    process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS = originalIdleTimeout
+    process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS = originalIdleTimeout
   }
   releaseSharedMutationLock()
 })
@@ -235,7 +235,7 @@ test('Anthropic terminal consumer closure cancels an open response body', async 
 })
 
 test('all non-Codex readers report a failure after terminal evidence then timeout', async () => {
-  process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS = '20'
+  process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS = '20'
   const cases = [
     {
       transport: 'openai_chat_completions',
@@ -327,7 +327,7 @@ test('all non-Codex readers distinguish transport EOF from protocol completion',
 })
 
 test('all non-Codex reader idle errors carry the provider timeout causal event', async () => {
-  process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS = '20'
+  process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS = '20'
   const cases = [
     {
       transport: 'openai_chat_completions',

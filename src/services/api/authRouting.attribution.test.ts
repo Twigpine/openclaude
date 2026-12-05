@@ -28,16 +28,16 @@ if (needsChild) {
     'ANTHROPIC_AUTH_TOKEN',
     'ANTHROPIC_BASE_URL',
     'ANTHROPIC_MODEL',
-    'CLAUDE_CODE_ENTRYPOINT',
-    'CLAUDE_CODE_OAUTH_TOKEN',
-    'CLAUDE_CODE_REMOTE',
-    'CLAUDE_CODE_USE_BEDROCK',
-    'CLAUDE_CODE_USE_FOUNDRY',
-    'CLAUDE_CODE_USE_GEMINI',
-    'CLAUDE_CODE_USE_GITHUB',
-    'CLAUDE_CODE_USE_MISTRAL',
-    'CLAUDE_CODE_USE_OPENAI',
-    'CLAUDE_CODE_USE_VERTEX',
+    'OPENCLAUDE_ENTRYPOINT',
+    'OPENCLAUDE_OAUTH_TOKEN',
+    'OPENCLAUDE_REMOTE',
+    'OPENCLAUDE_USE_BEDROCK',
+    'OPENCLAUDE_USE_FOUNDRY',
+    'OPENCLAUDE_USE_GEMINI',
+    'OPENCLAUDE_USE_GITHUB',
+    'OPENCLAUDE_USE_MISTRAL',
+    'OPENCLAUDE_USE_OPENAI',
+    'OPENCLAUDE_USE_VERTEX',
     'MINIMAX_API_KEY',
     'OPENAI_BASE_URL',
     'OPENAI_MODEL',
@@ -73,7 +73,7 @@ if (needsChild) {
         expect(
           resolveAnthropicAttributionAuthFromSources({
             apiKeySource,
-            authTokenSource: 'CLAUDE_CODE_OAUTH_TOKEN',
+            authTokenSource: 'OPENCLAUDE_OAUTH_TOKEN',
             bareMode: false,
             isSubscriber: true,
             managedOAuthContext: true,
@@ -115,7 +115,7 @@ if (needsChild) {
       expect(
         resolveAnthropicAttributionAuthFromSources({
           apiKeySource: 'none',
-          authTokenSource: 'CLAUDE_CODE_OAUTH_TOKEN',
+          authTokenSource: 'OPENCLAUDE_OAUTH_TOKEN',
           bareMode: false,
           isSubscriber: false,
           managedOAuthContext: true,
@@ -124,12 +124,12 @@ if (needsChild) {
     })
 
     for (const [label, envKey, envValue] of [
-      ['remote', 'CLAUDE_CODE_REMOTE', '1'],
-      ['Claude Desktop', 'CLAUDE_CODE_ENTRYPOINT', 'claude-desktop'],
+      ['remote', 'OPENCLAUDE_REMOTE', '1'],
+      ['Claude Desktop', 'OPENCLAUDE_ENTRYPOINT', 'claude-desktop'],
     ] as const) {
       test(`uses the effective OAuth credential for ${label} sessions`, () => {
         process.env[envKey] = envValue
-        process.env.CLAUDE_CODE_OAUTH_TOKEN = 'oauth-test-token'
+        process.env.OPENCLAUDE_OAUTH_TOKEN = 'oauth-test-token'
 
         expect(
           resolveCurrentAnthropicAttributionPolicy({
@@ -144,9 +144,9 @@ if (needsChild) {
     }
 
     for (const [label, envKey] of [
-      ['Bedrock', 'CLAUDE_CODE_USE_BEDROCK'],
-      ['Vertex', 'CLAUDE_CODE_USE_VERTEX'],
-      ['Foundry', 'CLAUDE_CODE_USE_FOUNDRY'],
+      ['Bedrock', 'OPENCLAUDE_USE_BEDROCK'],
+      ['Vertex', 'OPENCLAUDE_USE_VERTEX'],
+      ['Foundry', 'OPENCLAUDE_USE_FOUNDRY'],
     ] as const) {
       test(`does not emit first-party metadata on ${label}`, () => {
         process.env[envKey] = '1'

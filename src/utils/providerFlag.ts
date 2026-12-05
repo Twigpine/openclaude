@@ -47,7 +47,10 @@ import {
   argsBeforeModelOwningSubcommand,
   parseRootOptionValue,
 } from './printFlag.js'
-import { PROVIDER_SELECTION_FLAGS } from './providerSelectionFlags.js'
+import {
+  PROVIDER_SELECTION_FLAGS,
+  clearProviderSelectionFlags,
+} from './providerSelectionFlags.js'
 import { isEnvTruthy } from './envUtils.js'
 
 const PREFERRED_PROVIDER_ORDER = [
@@ -104,7 +107,7 @@ let rememberedProviderFlag:
     }
   | null = null
 
-const PROFILE_ENV_APPLIED_ID = 'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID'
+const PROFILE_ENV_APPLIED_ID = 'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID'
 
 let rememberedModelFlag:
   | {
@@ -308,7 +311,7 @@ function usableProviderModelEnvValue(
  * provider-specific *_MODEL env var directly.
  *
  * Routes the value to the env var matching the already-active provider
- * (detected from CLAUDE_CODE_USE_* vars set by saved profile or env). Returns
+ * (detected from OPENCLAUDE_USE_* vars set by saved profile or env). Returns
  * undefined when --model is absent or --provider is present (that path is
  * handled by applyProviderFlagFromArgs).
  */
@@ -339,7 +342,7 @@ export function applyModelFlagFromArgs(
     // Only saved profiles need replay to undo their model being restored by
     // settings merges. An absent ID cannot identify an env-only provider.
     rememberedModelFlag = profileId &&
-      process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED === '1'
+      process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED === '1'
       ? { model: effectiveModel, profileId, routeIdentity: getModelFlagRouteIdentity() }
       : null
   }
@@ -355,7 +358,7 @@ export function reapplyRememberedModelFlag(): void {
   if (!rememberedModelFlag) return
   const profileId = process.env[PROFILE_ENV_APPLIED_ID]?.trim() || undefined
   if (
-    process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED !== '1' ||
+    process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED !== '1' ||
     profileId !== rememberedModelFlag.profileId ||
     getModelFlagRouteIdentity() !== rememberedModelFlag.routeIdentity
   ) return
@@ -387,11 +390,11 @@ export function clearRememberedModelFlagForTests(): void {
 }
 
 function applyModelToActiveProviderEnv(effectiveModel: string): void {
-  const useGeminiVertex = isEnvTruthy(process.env.CLAUDE_CODE_USE_GEMINI_VERTEX)
-  const useGemini = isEnvTruthy(process.env.CLAUDE_CODE_USE_GEMINI)
-  const useMistral = isEnvTruthy(process.env.CLAUDE_CODE_USE_MISTRAL)
-  const useOpenAI = isEnvTruthy(process.env.CLAUDE_CODE_USE_OPENAI)
-  const useGithub = isEnvTruthy(process.env.CLAUDE_CODE_USE_GITHUB)
+  const useGeminiVertex = isEnvTruthy(process.env.OPENCLAUDE_USE_GEMINI_VERTEX)
+  const useGemini = isEnvTruthy(process.env.OPENCLAUDE_USE_GEMINI)
+  const useMistral = isEnvTruthy(process.env.OPENCLAUDE_USE_MISTRAL)
+  const useOpenAI = isEnvTruthy(process.env.OPENCLAUDE_USE_OPENAI)
+  const useGithub = isEnvTruthy(process.env.OPENCLAUDE_USE_GITHUB)
 
   if (useGeminiVertex) {
     process.env.GEMINI_VERTEX_MODEL = effectiveModel
@@ -408,7 +411,7 @@ function applyModelToActiveProviderEnv(effectiveModel: string): void {
 
 /**
  * Apply a provider name to process.env.
- * Sets the required CLAUDE_CODE_USE_* flag and any provider-specific
+ * Sets the required OPENCLAUDE_USE_* flag and any provider-specific
  * defaults (Ollama base URL, model routing). Preserves explicit custom
  * endpoint env vars for descriptor-backed defaults, while replacing stale
  * known provider endpoints when the user explicitly chooses a different
@@ -541,12 +544,11 @@ export function applyProviderFlag(
                       ? 'cloudflare'
                       : null
 
-  // Clear every provider-selection flag so switching providers never leaves
-  // a stale selection behind (includes CLAUDE_CODE_USE_FOUNDRY, which the
-  // hardcoded list used to miss).
-  for (const flag of PROVIDER_SELECTION_FLAGS) {
-    delete process.env[flag]
-  }
+  // Clear every provider-selection flag — canonical and legacy — so switching
+  // providers never leaves a stale selection behind. Legacy CLAUDE_CODE_USE_*
+  // names remain valid during the migration, so a canonical-only delete would
+  // leave them truthy for subprocesses and the VS Code Control Center.
+  clearProviderSelectionFlags(process.env)
   delete process.env.NVIDIA_NIM
   if (copiedOpenAIKeyProvider && provider !== copiedOpenAIKeyProvider) {
     delete process.env.OPENAI_API_KEY
@@ -604,7 +606,7 @@ export function applyProviderFlag(
       break
 
     case 'openai':
-      process.env.CLAUDE_CODE_USE_OPENAI = '1'
+      process.env.OPENCLAUDE_USE_OPENAI = '1'
       // An explicit generic OpenAI selection must not be reclassified as a
       // dedicated env-only gateway during client startup. Replace a previous
       // known gateway endpoint, but preserve a user-supplied custom endpoint.
@@ -617,35 +619,35 @@ export function applyProviderFlag(
       break
 
     case 'gemini':
-      process.env.CLAUDE_CODE_USE_GEMINI = '1'
+      process.env.OPENCLAUDE_USE_GEMINI = '1'
       if (model) process.env.GEMINI_MODEL = model
       break
 
     case 'mistral':
-      process.env.CLAUDE_CODE_USE_MISTRAL = '1'
+      process.env.OPENCLAUDE_USE_MISTRAL = '1'
       if (model) process.env.MISTRAL_MODEL = model
       break
 
     case 'github':
-      process.env.CLAUDE_CODE_USE_GITHUB = '1'
+      process.env.OPENCLAUDE_USE_GITHUB = '1'
       if (model) process.env.OPENAI_MODEL = model
       break
 
     case 'bedrock':
-      process.env.CLAUDE_CODE_USE_BEDROCK = '1'
+      process.env.OPENCLAUDE_USE_BEDROCK = '1'
       break
 
     case 'vertex':
-      process.env.CLAUDE_CODE_USE_VERTEX = '1'
+      process.env.OPENCLAUDE_USE_VERTEX = '1'
       break
 
     case 'gemini-vertex':
-      process.env.CLAUDE_CODE_USE_GEMINI_VERTEX = '1'
+      process.env.OPENCLAUDE_USE_GEMINI_VERTEX = '1'
       if (model) process.env.GEMINI_VERTEX_MODEL = model
       break
 
     case 'ollama':
-      process.env.CLAUDE_CODE_USE_OPENAI = '1'
+      process.env.OPENCLAUDE_USE_OPENAI = '1'
       applyOpenAIBaseUrlDefault(
         provider,
         defaultBaseUrl ?? 'http://localhost:11434/v1',
@@ -657,7 +659,7 @@ export function applyProviderFlag(
       break
 
     case 'nvidia-nim':
-      process.env.CLAUDE_CODE_USE_OPENAI = '1'
+      process.env.OPENCLAUDE_USE_OPENAI = '1'
       applyOpenAIBaseUrlDefault(
         provider,
         defaultBaseUrl ?? 'https://integrate.api.nvidia.com/v1',
@@ -671,7 +673,7 @@ export function applyProviderFlag(
       break
 
     case 'bankr':
-      process.env.CLAUDE_CODE_USE_OPENAI = '1'
+      process.env.OPENCLAUDE_USE_OPENAI = '1'
       applyOpenAIBaseUrlDefault(
         provider,
         defaultBaseUrl ?? 'https://llm.bankr.bot/v1',
@@ -704,7 +706,7 @@ export function applyProviderFlag(
       break
 
     case 'gitlawb-opengateway':
-      process.env.CLAUDE_CODE_USE_OPENAI = '1'
+      process.env.OPENCLAUDE_USE_OPENAI = '1'
       if (process.env.OPENGATEWAY_BASE_URL?.trim()) {
         process.env.OPENAI_BASE_URL = process.env.OPENGATEWAY_BASE_URL.trim()
       } else {
@@ -721,7 +723,7 @@ export function applyProviderFlag(
       break
 
     case 'nearai':
-      process.env.CLAUDE_CODE_USE_OPENAI = '1'
+      process.env.OPENCLAUDE_USE_OPENAI = '1'
       applyOpenAIBaseUrlDefault(provider, defaultBaseUrl)
       if (defaultModel) {
         process.env.OPENAI_MODEL ??= defaultModel
@@ -735,7 +737,7 @@ export function applyProviderFlag(
       break
 
     case 'xai':
-      process.env.CLAUDE_CODE_USE_OPENAI = '1'
+      process.env.OPENCLAUDE_USE_OPENAI = '1'
       applyOpenAIBaseUrlDefault(provider, defaultBaseUrl ?? 'https://api.x.ai/v1')
       process.env.OPENAI_MODEL ??= defaultModel ?? 'grok-4.6'
       if (model) process.env.OPENAI_MODEL = model
@@ -745,7 +747,7 @@ export function applyProviderFlag(
       break
 
     case 'xiaomi-mimo':
-      process.env.CLAUDE_CODE_USE_OPENAI = '1'
+      process.env.OPENCLAUDE_USE_OPENAI = '1'
       applyOpenAIBaseUrlDefault(
         provider,
         defaultBaseUrl ?? 'https://api.xiaomimimo.com/v1',
@@ -758,7 +760,7 @@ export function applyProviderFlag(
       break
 
     case 'xiaomi-mimo-token':
-      process.env.CLAUDE_CODE_USE_OPENAI = '1'
+      process.env.OPENCLAUDE_USE_OPENAI = '1'
       applyOpenAIBaseUrlDefault(
         provider,
         defaultBaseUrl ?? 'https://token-plan-sgp.xiaomimimo.com/v1',
@@ -771,7 +773,7 @@ export function applyProviderFlag(
       break
 
     case 'venice':
-      process.env.CLAUDE_CODE_USE_OPENAI = '1'
+      process.env.OPENCLAUDE_USE_OPENAI = '1'
       applyOpenAIBaseUrlDefault(
         provider,
         defaultBaseUrl ?? 'https://api.venice.ai/api/v1',
@@ -784,7 +786,7 @@ export function applyProviderFlag(
       break
 
     case 'atlas-cloud':
-      process.env.CLAUDE_CODE_USE_OPENAI = '1'
+      process.env.OPENCLAUDE_USE_OPENAI = '1'
       applyOpenAIBaseUrlDefault(
         provider,
         defaultBaseUrl ?? 'https://api.atlascloud.ai/v1',
@@ -803,7 +805,7 @@ export function applyProviderFlag(
       break
 
     case 'gmi-cloud':
-      process.env.CLAUDE_CODE_USE_OPENAI = '1'
+      process.env.OPENCLAUDE_USE_OPENAI = '1'
       // GMI Cloud is Bearer-only chat completions: drop an API format or
       // custom auth header left over from another provider.
       clearUnsupportedOpenAIShimSettings('gmi-cloud')
@@ -838,7 +840,7 @@ export function applyProviderFlag(
       break
 
     case 'apismart':
-      process.env.CLAUDE_CODE_USE_OPENAI = '1'
+      process.env.OPENCLAUDE_USE_OPENAI = '1'
       // Keep provider-flag selection on the same descriptor-declared wire
       // contract as env-only setup and saved profiles. ApiSmart does not
       // support alternate API formats or custom auth headers.
@@ -881,7 +883,7 @@ export function applyProviderFlag(
       break
 
     case 'concentrate':
-      process.env.CLAUDE_CODE_USE_OPENAI = '1'
+      process.env.OPENCLAUDE_USE_OPENAI = '1'
       // Concentrate uses the standard OpenAI-compatible wire contract with no
       // alternate API formats or custom auth headers.
       clearUnsupportedOpenAIShimSettings('concentrate')
@@ -937,7 +939,7 @@ export function applyProviderFlag(
       break
 
     case 'fireworks':
-      process.env.CLAUDE_CODE_USE_OPENAI = '1'
+      process.env.OPENCLAUDE_USE_OPENAI = '1'
       applyOpenAIBaseUrlDefault(provider, defaultBaseUrl)
       if (defaultModel) {
         process.env.OPENAI_MODEL ??= defaultModel
@@ -951,7 +953,7 @@ export function applyProviderFlag(
       break
 
     case 'longcat':
-      process.env.CLAUDE_CODE_USE_OPENAI = '1'
+      process.env.OPENCLAUDE_USE_OPENAI = '1'
       // LongCat only implements its documented chat-completions endpoint and
       // Bearer authentication. Do not let stale OpenAI-compatible settings
       // from a previously selected provider change that wire contract.
@@ -979,7 +981,7 @@ export function applyProviderFlag(
       break
 
     case 'cloudflare':
-      process.env.CLAUDE_CODE_USE_OPENAI = '1'
+      process.env.OPENCLAUDE_USE_OPENAI = '1'
       // applyOpenAIBaseUrlDefault skips unresolved `<...>` placeholder
       // endpoints (the Cloudflare default carries `<ACCOUNT_ID>`), so the
       // user must export a real account-scoped base URL.
@@ -1017,7 +1019,7 @@ export function applyProviderFlag(
       break
 
     default:
-      process.env.CLAUDE_CODE_USE_OPENAI = '1'
+      process.env.OPENCLAUDE_USE_OPENAI = '1'
       applyOpenAIBaseUrlDefault(provider, defaultBaseUrl)
       if (
         (provider === 'merge-gateway' &&

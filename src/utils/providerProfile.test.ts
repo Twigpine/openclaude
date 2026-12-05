@@ -29,6 +29,7 @@ import {
   buildLaunchEnv,
   buildOllamaProfileEnv,
   buildOpenAIProfileEnv,
+  clearManagedProfileEnv,
   createProfileFile,
   DEFAULT_STARTUP_PROVIDER_ENV_VAR,
   deleteProfileFile,
@@ -90,7 +91,7 @@ test('matching persisted ollama env is reused for ollama launch', async () => {
 
   assert.equal(env.OPENAI_BASE_URL, 'http://127.0.0.1:11435/v1')
   assert.equal(env.OPENAI_MODEL, 'mistral:7b-instruct')
-  assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, 'ollama')
+  assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, 'ollama')
 })
 
 test('ollama launch ignores mismatched persisted openai env and shell model fallback', async () => {
@@ -115,7 +116,7 @@ test('ollama launch ignores mismatched persisted openai env and shell model fall
 
   assert.equal(env.OPENAI_BASE_URL, 'http://localhost:11434/v1')
   assert.equal(env.OPENAI_MODEL, 'qwen2.5-coder:7b')
-  assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, 'ollama')
+  assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, 'ollama')
   assert.equal(env.OPENAI_API_KEY, undefined)
   assert.equal(env.CODEX_API_KEY, undefined)
   assert.equal(env.CHATGPT_ACCOUNT_ID, undefined)
@@ -172,6 +173,27 @@ test('openai profile switch clears stale plural credential pool before applying 
   )
 })
 
+test('clearManagedProfileEnv drops legacy provider-selection aliases', () => {
+  // A shell launch can still carry the pre-rename CLAUDE_CODE_USE_* spellings.
+  // Clearing a profile must drop them alongside the canonical flags, or the
+  // stale legacy selector re-selects the old provider after the switch.
+  const env: NodeJS.ProcessEnv = {
+    OPENCLAUDE_USE_OPENAI: '1',
+    CLAUDE_CODE_USE_OPENAI: '1',
+    CLAUDE_CODE_USE_GEMINI_VERTEX: '1',
+    OPENAI_BASE_URL: 'https://api.openai.com/v1',
+    KEEP_ME: '1',
+  }
+
+  clearManagedProfileEnv(env)
+
+  assert.equal(env.OPENCLAUDE_USE_OPENAI, undefined)
+  assert.equal(env.CLAUDE_CODE_USE_OPENAI, undefined)
+  assert.equal(env.CLAUDE_CODE_USE_GEMINI_VERTEX, undefined)
+  assert.equal(env.OPENAI_BASE_URL, undefined)
+  assert.equal(env.KEEP_ME, '1')
+})
+
 test('anthropic launch preserves unmanaged process env values', async () => {
   const env = await buildLaunchEnv({
     profile: 'anthropic',
@@ -223,7 +245,7 @@ test('github-enterprise launch does not derive Enterprise URL from public Copilo
     processEnv: {},
   })
 
-  assert.equal(env.CLAUDE_CODE_USE_GITHUB, '1')
+  assert.equal(env.OPENCLAUDE_USE_GITHUB, '1')
   assert.equal(env.OPENAI_BASE_URL, 'https://api.githubcopilot.com')
   assert.equal(env.GITHUB_ENTERPRISE_URL, undefined)
 })
@@ -240,7 +262,7 @@ test('github-enterprise launch preserves persisted direct Copilot key', async ()
     processEnv: {},
   })
 
-  assert.equal(env.CLAUDE_CODE_USE_GITHUB, '1')
+  assert.equal(env.OPENCLAUDE_USE_GITHUB, '1')
   assert.equal(env.GITHUB_ENTERPRISE_URL, 'https://github.mycompany.com')
   assert.equal(env.GITHUB_COPILOT_KEY, 'enterprise-profile-key')
 })
@@ -308,7 +330,7 @@ for (const { baseUrl, routeId } of [
       persisted: profile('openai', {
         OPENAI_BASE_URL: baseUrl,
         OPENAI_MODEL: 'MiniMax-M2.5',
-        ...(routeId ? { CLAUDE_CODE_PROVIDER_ROUTE_ID: routeId } : {}),
+        ...(routeId ? { OPENCLAUDE_PROVIDER_ROUTE_ID: routeId } : {}),
         OPENAI_API_KEY: 'minimax-secret-key',
         MINIMAX_API_KEY: 'minimax-secret-key',
       }),
@@ -319,8 +341,8 @@ for (const { baseUrl, routeId } of [
     assert.equal(env.OPENAI_BASE_URL, baseUrl)
     assert.equal(env.MINIMAX_API_KEY, 'minimax-secret-key')
     // Provider identity and wire protocol are separate contracts.
-    assert.equal(env.CLAUDE_CODE_USE_OPENAI, '1')
-    assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, 'minimax')
+    assert.equal(env.OPENCLAUDE_USE_OPENAI, '1')
+    assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, 'minimax')
   })
 }
 
@@ -336,7 +358,7 @@ for (const [routeId, key] of [
       persisted: profile('openai', {
         OPENAI_BASE_URL: baseUrl,
         OPENAI_MODEL: 'configured-model',
-        CLAUDE_CODE_PROVIDER_ROUTE_ID: routeId,
+        OPENCLAUDE_PROVIDER_ROUTE_ID: routeId,
         OPENAI_API_KEY: 'saved-key',
         [key]: 'saved-key',
       }),
@@ -344,8 +366,8 @@ for (const [routeId, key] of [
       processEnv: {},
     })
     assert.equal(env.OPENAI_BASE_URL, baseUrl)
-    assert.equal(env.CLAUDE_CODE_USE_OPENAI, '1')
-    assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, routeId)
+    assert.equal(env.OPENCLAUDE_USE_OPENAI, '1')
+    assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, routeId)
     assert.equal(env[key], 'saved-key')
   })
 }
@@ -403,7 +425,7 @@ test('openai launch preserves persisted ApiSmart dedicated credentials across re
   assert.equal(env.OPENAI_MODEL, 'DEEPSEEK_V4_FLASH')
   assert.equal(env.OPENAI_API_KEY, 'apismart-secret-key')
   assert.equal(env.APISMART_API_KEY, 'apismart-secret-key')
-  assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, 'apismart')
+  assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, 'apismart')
 })
 
 test('openai launch prefers dedicated ApiSmart credentials over a legacy generic mirror', async () => {
@@ -437,7 +459,7 @@ test('openai launch backfills APISMART_API_KEY from a legacy OpenAI-shaped ApiSm
     processEnv: {},
   })
 
-  assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, 'apismart')
+  assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, 'apismart')
   assert.equal(env.OPENAI_API_KEY, 'apismart-secret-key')
   assert.equal(env.APISMART_API_KEY, 'apismart-secret-key')
   assert.equal(
@@ -456,7 +478,7 @@ test('openai launch never promotes an ambient generic key to an ApiSmart credent
     persisted: profile('openai', {
       OPENAI_BASE_URL: 'https://gw.apismart.ai/v1',
       OPENAI_MODEL: 'DEEPSEEK_V4_FLASH',
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'apismart',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'apismart',
     }),
     goal: 'coding',
     processEnv: {
@@ -520,7 +542,7 @@ test('buildApismartProfileEnv prefers APISMART_MODEL over OPENAI_MODEL', () => {
 
   assert.ok(env)
   assert.equal(env?.OPENAI_MODEL, 'KIMI_K3')
-  assert.equal(env?.CLAUDE_CODE_PROVIDER_ROUTE_ID, 'apismart')
+  assert.equal(env?.OPENCLAUDE_PROVIDER_ROUTE_ID, 'apismart')
 })
 
 test('buildApismartProfileEnv refuses to copy the dedicated credential to a custom endpoint', () => {
@@ -553,7 +575,7 @@ test('openai launch withholds ambient ApiSmart credentials from a keyless proxy 
   const env = await buildLaunchEnv({
     profile: 'openai',
     persisted: profile('openai', {
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'apismart',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'apismart',
       OPENAI_BASE_URL: 'https://proxy.example.com/v1',
       OPENAI_MODEL: 'DEEPSEEK_V4_FLASH',
     }),
@@ -565,14 +587,14 @@ test('openai launch withholds ambient ApiSmart credentials from a keyless proxy 
     },
   })
 
-  assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, 'apismart')
+  assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, 'apismart')
   assert.equal(env.OPENAI_API_KEY, undefined)
   assert.equal(env.APISMART_API_KEY, undefined)
 
   const canonical = await buildLaunchEnv({
     profile: 'openai',
     persisted: profile('openai', {
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'apismart',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'apismart',
       OPENAI_BASE_URL: 'https://gw.apismart.ai/v1',
       OPENAI_MODEL: 'DEEPSEEK_V4_FLASH',
     }),
@@ -721,7 +743,7 @@ test('openai launch lets live base URL override persisted AIMLAPI route marker',
   const env = await buildLaunchEnv({
     profile: 'openai',
     persisted: profile('openai', {
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'aimlapi',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'aimlapi',
       OPENAI_BASE_URL: 'https://proxy.example.com/v1',
       OPENAI_MODEL: 'gpt-4o',
       OPENAI_API_KEY: 'persisted-aimlapi-key',
@@ -740,7 +762,7 @@ test('openai launch lets live base URL override persisted AIMLAPI route marker',
   assert.equal(env.AIMLAPI_API_KEY, undefined)
   // The stale aimlapi route marker must be cleared entirely, not just
   // swapped to a different route value.
-  assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, undefined)
+  assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, undefined)
 })
 
 test('openai launch withholds the ambient AIMLAPI key from a keyless proxy profile on restart', async () => {
@@ -750,7 +772,7 @@ test('openai launch withholds the ambient AIMLAPI key from a keyless proxy profi
   const env = await buildLaunchEnv({
     profile: 'openai',
     persisted: profile('openai', {
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'aimlapi',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'aimlapi',
       OPENAI_BASE_URL: 'https://proxy.example.com/v1',
       OPENAI_MODEL: 'gpt-4o',
     }),
@@ -762,7 +784,7 @@ test('openai launch withholds the ambient AIMLAPI key from a keyless proxy profi
   })
 
   // Still recognized as the aimlapi route...
-  assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, 'aimlapi')
+  assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, 'aimlapi')
   // ...but the ambient canonical credential is withheld from the proxy host.
   assert.equal(env.AIMLAPI_API_KEY, undefined)
 
@@ -770,7 +792,7 @@ test('openai launch withholds the ambient AIMLAPI key from a keyless proxy profi
   const canonical = await buildLaunchEnv({
     profile: 'openai',
     persisted: profile('openai', {
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'aimlapi',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'aimlapi',
       OPENAI_BASE_URL: 'https://api.aimlapi.com/v1',
       OPENAI_MODEL: 'gpt-4o',
     }),
@@ -794,7 +816,7 @@ test('openai launch withholds the ambient generic OpenAI credential from a keyle
     const env = await buildLaunchEnv({
       profile: 'openai',
       persisted: profile('openai', {
-        CLAUDE_CODE_PROVIDER_ROUTE_ID: 'aimlapi',
+        OPENCLAUDE_PROVIDER_ROUTE_ID: 'aimlapi',
         OPENAI_BASE_URL: 'https://proxy.example.com/v1',
         OPENAI_MODEL: 'gpt-4o',
       }),
@@ -804,7 +826,7 @@ test('openai launch withholds the ambient generic OpenAI credential from a keyle
         ...ambient,
       },
     })
-    assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, 'aimlapi')
+    assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, 'aimlapi')
     assert.equal(env.OPENAI_API_KEY, undefined)
     assert.equal(env.OPENAI_API_KEYS, undefined)
   }
@@ -813,7 +835,7 @@ test('openai launch withholds the ambient generic OpenAI credential from a keyle
   const canonical = await buildLaunchEnv({
     profile: 'openai',
     persisted: profile('openai', {
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'aimlapi',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'aimlapi',
       OPENAI_BASE_URL: 'https://api.aimlapi.com/v1',
       OPENAI_MODEL: 'gpt-4o',
     }),
@@ -832,7 +854,7 @@ test('openai launch keeps a keyed proxy aimlapi profile own OpenAI credential', 
   const env = await buildLaunchEnv({
     profile: 'openai',
     persisted: profile('openai', {
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'aimlapi',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'aimlapi',
       OPENAI_BASE_URL: 'https://proxy.example.com/v1',
       OPENAI_MODEL: 'gpt-4o',
       OPENAI_API_KEY: 'profile-own-key',
@@ -858,7 +880,7 @@ test('openai launch keeps the proxy aimlapi guard across equivalent base URL spe
     const env = await buildLaunchEnv({
       profile: 'openai',
       persisted: profile('openai', {
-        CLAUDE_CODE_PROVIDER_ROUTE_ID: 'aimlapi',
+        OPENCLAUDE_PROVIDER_ROUTE_ID: 'aimlapi',
         OPENAI_BASE_URL: 'https://proxy.example.com/v1',
         OPENAI_MODEL: 'gpt-4o',
       }),
@@ -870,7 +892,7 @@ test('openai launch keeps the proxy aimlapi guard across equivalent base URL spe
       },
     })
 
-    assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, 'aimlapi')
+    assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, 'aimlapi')
     assert.equal(env.OPENAI_API_KEY, undefined)
     assert.equal(env.AIMLAPI_API_KEY, undefined)
   }
@@ -888,7 +910,7 @@ test('openai launch does not let a distinct proxy target inherit the saved aimla
     const env = await buildLaunchEnv({
       profile: 'openai',
       persisted: profile('openai', {
-        CLAUDE_CODE_PROVIDER_ROUTE_ID: 'aimlapi',
+        OPENCLAUDE_PROVIDER_ROUTE_ID: 'aimlapi',
         OPENAI_BASE_URL: persistedBaseUrl,
         OPENAI_MODEL: 'gpt-4o',
         OPENAI_API_KEY: 'profile-own-tenant-key',
@@ -904,7 +926,7 @@ test('openai launch does not let a distinct proxy target inherit the saved aimla
       },
     })
 
-    assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, undefined)
+    assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, undefined)
     // The dedicated aimlapi credential rides on the route identity, so a target
     // that cannot inherit the identity never receives it.
     assert.equal(env.AIMLAPI_API_KEY, undefined)
@@ -924,7 +946,7 @@ test('openai launch withholds ambient custom headers from a keyless proxy aimlap
   const env = await buildLaunchEnv({
     profile: 'openai',
     persisted: profile('openai', {
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'aimlapi',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'aimlapi',
       OPENAI_BASE_URL: 'https://proxy.example.com/v1',
       OPENAI_MODEL: 'gpt-4o',
     }),
@@ -935,7 +957,7 @@ test('openai launch withholds ambient custom headers from a keyless proxy aimlap
     },
   })
 
-  assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, 'aimlapi')
+  assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, 'aimlapi')
   assert.equal(env.ANTHROPIC_CUSTOM_HEADERS, undefined)
 
   // Headers the profile itself persisted are the user's own configuration for
@@ -943,7 +965,7 @@ test('openai launch withholds ambient custom headers from a keyless proxy aimlap
   const owned = await buildLaunchEnv({
     profile: 'openai',
     persisted: profile('openai', {
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'aimlapi',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'aimlapi',
       OPENAI_BASE_URL: 'https://proxy.example.com/v1',
       OPENAI_MODEL: 'gpt-4o',
       ANTHROPIC_CUSTOM_HEADERS: 'X-Proxy-Auth: profile-own-proxy-secret',
@@ -963,7 +985,7 @@ test('openai launch withholds ambient custom headers from a keyless proxy aimlap
   const canonical = await buildLaunchEnv({
     profile: 'openai',
     persisted: profile('openai', {
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'aimlapi',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'aimlapi',
       OPENAI_BASE_URL: 'https://api.aimlapi.com/v1',
       OPENAI_MODEL: 'gpt-4o',
     }),
@@ -983,7 +1005,7 @@ test('openai launch withholds ambient credentials from a look-alike canonical pa
   const env = await buildLaunchEnv({
     profile: 'openai',
     persisted: profile('openai', {
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'aimlapi',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'aimlapi',
       OPENAI_BASE_URL: 'https://api.aimlapi.com/v1',
       OPENAI_MODEL: 'gpt-4o',
     }),
@@ -1008,7 +1030,7 @@ test('openai launch withholds ambient custom auth from a keyless proxy aimlapi p
   const env = await buildLaunchEnv({
     profile: 'openai',
     persisted: profile('openai', {
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'aimlapi',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'aimlapi',
       OPENAI_BASE_URL: 'https://proxy.example.com/v1',
       OPENAI_MODEL: 'gpt-4o',
     }),
@@ -1021,7 +1043,7 @@ test('openai launch withholds ambient custom auth from a keyless proxy aimlapi p
     },
   })
 
-  assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, 'aimlapi')
+  assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, 'aimlapi')
   assert.equal(env.OPENAI_AUTH_HEADER, undefined)
   assert.equal(env.OPENAI_AUTH_SCHEME, undefined)
   assert.equal(env.OPENAI_AUTH_HEADER_VALUE, undefined)
@@ -1031,7 +1053,7 @@ test('openai launch withholds ambient custom auth from a keyless proxy aimlapi p
   const owned = await buildLaunchEnv({
     profile: 'openai',
     persisted: profile('openai', {
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'aimlapi',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'aimlapi',
       OPENAI_BASE_URL: 'https://proxy.example.com/v1',
       OPENAI_MODEL: 'gpt-4o',
       OPENAI_AUTH_HEADER: 'X-Proxy-Auth',
@@ -1052,7 +1074,7 @@ test('openai launch withholds ambient custom auth from a keyless proxy aimlapi p
   const canonical = await buildLaunchEnv({
     profile: 'openai',
     persisted: profile('openai', {
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'aimlapi',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'aimlapi',
       OPENAI_BASE_URL: 'https://api.aimlapi.com/v1',
       OPENAI_MODEL: 'gpt-4o',
     }),
@@ -1076,7 +1098,7 @@ test('xai launch uses descriptor defaults and persisted xAI key', async () => {
     processEnv: {},
   })
 
-  assert.equal(env.CLAUDE_CODE_USE_OPENAI, '1')
+  assert.equal(env.OPENCLAUDE_USE_OPENAI, '1')
   assert.equal(env.OPENAI_BASE_URL, 'https://api.x.ai/v1')
   assert.equal(env.OPENAI_MODEL, 'grok-4.6')
   assert.equal(env.OPENAI_API_KEY, 'xai-persisted-key')
@@ -1096,7 +1118,7 @@ test('xai launch lets shell xAI key override persisted xAI key', async () => {
     },
   })
 
-  assert.equal(env.CLAUDE_CODE_USE_OPENAI, '1')
+  assert.equal(env.OPENCLAUDE_USE_OPENAI, '1')
   assert.equal(env.OPENAI_BASE_URL, 'https://api.x.ai/v1')
   assert.equal(env.OPENAI_MODEL, 'grok-3')
   assert.equal(env.OPENAI_API_KEY, 'xai-shell-key')
@@ -1145,7 +1167,7 @@ test('buildStartupEnvFromProfile defaults fresh installs to Twigpine OpenGateway
     processEnv: {},
   })
 
-  assert.equal(env.CLAUDE_CODE_USE_OPENAI, '1')
+  assert.equal(env.OPENCLAUDE_USE_OPENAI, '1')
   assert.equal(env.OPENAI_BASE_URL, 'https://api.twigpine.com/v1')
   assert.equal(env.OPENAI_MODEL, 'auto')
   assert.equal(isDefaultStartupProviderEnv(env), true)
@@ -1219,7 +1241,7 @@ test('applyStartupEnvFromProfile still warns when a genuinely saved profile fail
 
 test('applyStartupEnvFromProfile warns for a saved Opengateway-shaped profile even when the default-startup marker leaks in from a parent process', async () => {
   // Collision guard: a persisted profile's launch env spreads processEnv, so
-  // a CLAUDE_CODE_DEFAULT_STARTUP_PROVIDER marker inherited from a parent CLI
+  // an OPENCLAUDE_DEFAULT_STARTUP_PROVIDER marker inherited from a parent CLI
   // process can make the saved profile's env indistinguishable from the
   // injected fresh-install default by marker-sniffing alone. Provenance
   // (persisted !== null) must win: this saved-but-invalid profile warns.
@@ -1262,7 +1284,7 @@ test('applyStartupEnvFromProfile applies valid startup env (issue #1651)', async
 
   assert.equal(error, null)
   assert.deepEqual(warnings, [])
-  assert.equal(processEnv.CLAUDE_CODE_USE_OPENAI, '1')
+  assert.equal(processEnv.OPENCLAUDE_USE_OPENAI, '1')
   assert.equal(processEnv.OPENAI_BASE_URL, 'https://api.twigpine.com/v1')
   assert.equal(processEnv.OPENAI_MODEL, 'auto')
   assert.equal(processEnv.OPENGATEWAY_API_KEY, 'test-key')
@@ -1329,7 +1351,7 @@ test('applyStartupEnvFromProfile overlays a root model before validating a saved
     persisted: {
       profile: 'openai',
       env: {
-        CLAUDE_CODE_PROVIDER_ROUTE_ID: 'commandcode',
+        OPENCLAUDE_PROVIDER_ROUTE_ID: 'commandcode',
         OPENAI_BASE_URL: 'https://api.commandcode.ai/provider/v1',
         OPENAI_MODEL: 'anthropic/claude-sonnet-4-6',
         CMD_API_KEY: 'cmd-key',
@@ -1341,7 +1363,7 @@ test('applyStartupEnvFromProfile overlays a root model before validating a saved
   })
 
   assert.equal(error, null)
-  assert.equal(processEnv.CLAUDE_CODE_PROVIDER_ROUTE_ID, 'commandcode')
+  assert.equal(processEnv.OPENCLAUDE_PROVIDER_ROUTE_ID, 'commandcode')
   assert.equal(processEnv.OPENAI_MODEL, 'deepseek/deepseek-v4-flash')
   assert.equal(processEnv.CMD_API_KEY, 'cmd-key')
 })
@@ -1353,7 +1375,7 @@ test('applyStartupEnvFromProfile resolves the reserved default model for Command
     persisted: {
       profile: 'openai',
       env: {
-        CLAUDE_CODE_PROVIDER_ROUTE_ID: 'commandcode',
+        OPENCLAUDE_PROVIDER_ROUTE_ID: 'commandcode',
         OPENAI_BASE_URL: 'https://api.commandcode.ai/provider/v1',
         OPENAI_MODEL: 'anthropic/claude-sonnet-4-6',
         CMD_API_KEY: 'cmd-key',
@@ -1372,14 +1394,14 @@ test('buildStartupEnvFromProfile preserves explicit OpenAI-compatible env withou
   const env = await buildStartupEnvFromProfile({
     persisted: null,
     processEnv: {
-      CLAUDE_CODE_USE_OPENAI: '1',
+      OPENCLAUDE_USE_OPENAI: '1',
       OPENAI_API_KEY: 'sk-live',
       OPENAI_BASE_URL: 'http://common.example.com/v1',
       OPENAI_MODEL: 'gemma-4-31B-it',
     },
   })
 
-  assert.equal(env.CLAUDE_CODE_USE_OPENAI, '1')
+  assert.equal(env.OPENCLAUDE_USE_OPENAI, '1')
   assert.equal(env.OPENAI_API_KEY, 'sk-live')
   assert.equal(env.OPENAI_BASE_URL, 'http://common.example.com/v1')
   assert.equal(env.OPENAI_MODEL, 'gemma-4-31B-it')
@@ -1406,8 +1428,8 @@ test('buildStartupEnvFromProfile preserves concrete env-only NIM setup over stal
   })
 
   assert.notEqual(env, processEnv)
-  assert.equal(env.CLAUDE_CODE_USE_OPENAI, '1')
-  assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, 'nvidia-nim')
+  assert.equal(env.OPENCLAUDE_USE_OPENAI, '1')
+  assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, 'nvidia-nim')
   assert.equal(env.OPENAI_MODEL, 'qwen/qwen3.5-397b-a17b')
   assert.equal(env.OPENAI_BASE_URL, 'https://integrate.api.nvidia.com/v1')
   assert.equal(env.NVIDIA_API_KEY, 'nvapi-live')
@@ -1444,8 +1466,8 @@ test('buildStartupEnvFromProfile does not activate non-NIM env-only OpenAI-compa
     },
   })
 
-  assert.equal(env.CLAUDE_CODE_USE_OPENAI, '1')
-  assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, undefined)
+  assert.equal(env.OPENCLAUDE_USE_OPENAI, '1')
+  assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, undefined)
   assert.equal(env.OPENAI_BASE_URL, 'https://api.twigpine.com/v1')
   assert.equal(env.OPENAI_MODEL, 'auto')
   assert.equal(env.OPENAI_API_KEY, undefined)
@@ -1469,9 +1491,9 @@ test('buildStartupEnvFromProfile documents no-flag Gemini env does not beat conc
   })
 
   assert.notEqual(env, processEnv)
-  assert.equal(env.CLAUDE_CODE_USE_OPENAI, '1')
-  assert.equal(env.CLAUDE_CODE_USE_GEMINI, undefined)
-  assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, 'nvidia-nim')
+  assert.equal(env.OPENCLAUDE_USE_OPENAI, '1')
+  assert.equal(env.OPENCLAUDE_USE_GEMINI, undefined)
+  assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, 'nvidia-nim')
   assert.equal(env.GEMINI_API_KEY, undefined)
   assert.equal(env.OPENAI_MODEL, 'qwen/qwen3.5-397b-a17b')
   assert.equal(resolveActiveRouteIdFromEnv(env), 'nvidia-nim')
@@ -1479,7 +1501,7 @@ test('buildStartupEnvFromProfile documents no-flag Gemini env does not beat conc
 
 test('buildStartupEnvFromProfile preserves explicit OpenAI opt-out over concrete env-only NIM setup', async () => {
   const processEnv: NodeJS.ProcessEnv = {
-    CLAUDE_CODE_USE_OPENAI: '0',
+    OPENCLAUDE_USE_OPENAI: '0',
     OPENAI_BASE_URL: 'https://integrate.api.nvidia.com/v1',
     OPENAI_MODEL: 'qwen/qwen3.5-397b-a17b',
     NVIDIA_API_KEY: 'nvapi-live',
@@ -1492,14 +1514,14 @@ test('buildStartupEnvFromProfile preserves explicit OpenAI opt-out over concrete
   })
 
   assert.equal(env, processEnv)
-  assert.equal(env.CLAUDE_CODE_USE_OPENAI, '0')
-  assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, undefined)
+  assert.equal(env.OPENCLAUDE_USE_OPENAI, '0')
+  assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, undefined)
   assert.equal(isDefaultStartupProviderEnv(env), false)
 })
 
 test('buildStartupEnvFromProfile preserves explicit Gemini selection over concrete env-only NIM setup', async () => {
   const processEnv: NodeJS.ProcessEnv = {
-    CLAUDE_CODE_USE_GEMINI: '1',
+    OPENCLAUDE_USE_GEMINI: '1',
     GEMINI_API_KEY: 'gemini-live',
     GEMINI_MODEL: 'gemini-2.5-flash',
     OPENAI_BASE_URL: 'https://integrate.api.nvidia.com/v1',
@@ -1514,24 +1536,24 @@ test('buildStartupEnvFromProfile preserves explicit Gemini selection over concre
   })
 
   assert.equal(env, processEnv)
-  assert.equal(env.CLAUDE_CODE_USE_GEMINI, '1')
-  assert.equal(env.CLAUDE_CODE_USE_OPENAI, undefined)
-  assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, undefined)
+  assert.equal(env.OPENCLAUDE_USE_GEMINI, '1')
+  assert.equal(env.OPENCLAUDE_USE_OPENAI, undefined)
+  assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, undefined)
   assert.equal(resolveActiveRouteIdFromEnv(env), 'gemini')
   assert.equal(isDefaultStartupProviderEnv(env), false)
 })
 
-test('buildStartupEnvFromProfile respects an explicit CLAUDE_CODE_USE_OPENAI=0 opt-out (issue #1245)', async () => {
+test('buildStartupEnvFromProfile respects an explicit OPENCLAUDE_USE_OPENAI=0 opt-out (issue #1245)', async () => {
   const env = await buildStartupEnvFromProfile({
     persisted: null,
     processEnv: {
-      CLAUDE_CODE_USE_OPENAI: '0',
+      OPENCLAUDE_USE_OPENAI: '0',
     },
   })
 
   // The explicit opt-out must be preserved and the default Opengateway
   // profile must NOT be injected over it.
-  assert.equal(env.CLAUDE_CODE_USE_OPENAI, '0')
+  assert.equal(env.OPENCLAUDE_USE_OPENAI, '0')
   assert.equal(env.OPENAI_BASE_URL, undefined)
   assert.equal(env.OPENAI_MODEL, undefined)
   assert.equal(isDefaultStartupProviderEnv(env), false)
@@ -1551,7 +1573,7 @@ test('buildStartupEnvFromProfile preserves env-only Fireworks setup without a sa
 
   // Must NOT fall through to Twigpine OpenGateway default
   assert.equal(env.FIREWORKS_API_KEY, 'fw-key')
-  assert.equal(env.CLAUDE_CODE_USE_OPENAI, undefined)
+  assert.equal(env.OPENCLAUDE_USE_OPENAI, undefined)
   assert.equal(
     env.OPENAI_BASE_URL,
     undefined,
@@ -1641,8 +1663,8 @@ test('matching persisted gemini env is reused for gemini launch', async () => {
     processEnv: {},
   })
 
-  assert.equal(env.CLAUDE_CODE_USE_GEMINI, '1')
-  assert.equal(env.CLAUDE_CODE_USE_OPENAI, undefined)
+  assert.equal(env.OPENCLAUDE_USE_GEMINI, '1')
+  assert.equal(env.OPENCLAUDE_USE_OPENAI, undefined)
   assert.equal(env.GEMINI_MODEL, 'gemini-2.5-flash')
   assert.equal(env.GEMINI_API_KEY, 'gem-persisted')
   assert.equal(env.GEMINI_BASE_URL, 'https://example.test/v1beta/openai')
@@ -1665,12 +1687,12 @@ test('openai env variables take precedence over gemini', async () => {
       OPENAI_MODEL: 'gpt-4o-mini',
       CODEX_API_KEY: 'codex-live',
       CHATGPT_ACCOUNT_ID: 'acct_live',
-      CLAUDE_CODE_USE_OPENAI: '1',
+      OPENCLAUDE_USE_OPENAI: '1',
     },
   })
 
-  assert.equal(env.CLAUDE_CODE_USE_GEMINI, undefined) 
-  assert.equal(env.CLAUDE_CODE_USE_OPENAI, '1')
+  assert.equal(env.OPENCLAUDE_USE_GEMINI, undefined)
+  assert.equal(env.OPENCLAUDE_USE_OPENAI, '1')
   assert.equal(env.GEMINI_MODEL, undefined)
   assert.equal(env.GEMINI_API_KEY, undefined)
   assert.equal(
@@ -1806,7 +1828,7 @@ test('ollama profiles never persist openai api keys', () => {
   assert.deepEqual(env, {
     OPENAI_BASE_URL: 'http://localhost:11434/v1',
     OPENAI_MODEL: 'llama3.1:8b',
-    CLAUDE_CODE_PROVIDER_ROUTE_ID: 'ollama',
+    OPENCLAUDE_PROVIDER_ROUTE_ID: 'ollama',
   })
   assert.equal('OPENAI_API_KEY' in env, false)
 })
@@ -2125,6 +2147,35 @@ test('loadProfileFile keeps project-local files as a legacy fallback', async () 
   }
 })
 
+test('loadProfileFile canonicalizes legacy env keys in saved profiles', async () => {
+  const configDir = mkdtempSync(join(tmpdir(), 'openclaude-legacy-profile-env-'))
+  const filePath = join(configDir, PROFILE_FILE_NAME)
+  const saved = createProfileFile('openai', {
+    CLAUDE_CODE_PROVIDER_ROUTE_ID: 'apismart',
+    CLAUDE_CODE_USE_OPENAI: '1',
+    OPENAI_BASE_URL: 'https://proxy.example.com/v1',
+    OPENAI_MODEL: 'DEEPSEEK_V4_FLASH',
+  } as unknown as Parameters<typeof createProfileFile>[1])
+
+  try {
+    writeFileSync(filePath, JSON.stringify(saved, null, 2), 'utf8')
+    const persisted = loadProfileFile({ filePath })
+
+    assert.equal(persisted?.env.OPENCLAUDE_PROVIDER_ROUTE_ID, 'apismart')
+    assert.equal(
+      (persisted?.env as Record<string, string | undefined> | undefined)
+        ?.OPENCLAUDE_USE_OPENAI,
+      '1',
+    )
+
+    const env = await buildStartupEnvFromProfile({ persisted, processEnv: {} })
+    assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, 'apismart')
+    assert.equal(env.OPENAI_BASE_URL, 'https://proxy.example.com/v1')
+  } finally {
+    rmSync(configDir, { recursive: true, force: true })
+  }
+})
+
 test('loadProfileFile does not fall back when user config profile is invalid', async () => {
   const cwd = mkdtempSync(join(tmpdir(), 'openclaude-invalid-profile-'))
   const configDir = mkdtempSync(join(tmpdir(), 'openclaude-invalid-config-profile-'))
@@ -2379,8 +2430,8 @@ test('buildStartupEnvFromProfile applies persisted gemini settings when no provi
     processEnv: {},
   })
 
-  assert.equal(env.CLAUDE_CODE_USE_GEMINI, '1')
-  assert.equal(env.CLAUDE_CODE_USE_OPENAI, undefined)
+  assert.equal(env.OPENCLAUDE_USE_GEMINI, '1')
+  assert.equal(env.OPENCLAUDE_USE_OPENAI, undefined)
   assert.equal(env.GEMINI_API_KEY, 'gem-test')
   assert.equal(env.GEMINI_MODEL, 'gemini-2.5-flash')
 })
@@ -2426,7 +2477,7 @@ test('buildStartupEnvFromProfile preserves explicit custom Anthropic environment
   const env = await buildStartupEnvFromProfile({ persisted: null, processEnv })
 
   assert.equal(env, processEnv)
-  assert.equal(env.CLAUDE_CODE_USE_OPENAI, undefined)
+  assert.equal(env.OPENCLAUDE_USE_OPENAI, undefined)
   assert.equal(env.ANTHROPIC_AUTH_TOKEN, 'env-proxy-token')
 })
 
@@ -2439,7 +2490,7 @@ test('buildStartupEnvFromProfile preserves custom Anthropic x-api-key setup', as
   const env = await buildStartupEnvFromProfile({ persisted: null, processEnv })
 
   assert.equal(env, processEnv)
-  assert.equal(env.CLAUDE_CODE_USE_OPENAI, undefined)
+  assert.equal(env.OPENCLAUDE_USE_OPENAI, undefined)
   assert.equal(env.ANTHROPIC_API_KEY, 'env-proxy-key')
 })
 
@@ -2453,7 +2504,7 @@ test('buildStartupEnvFromProfile rehydrates stored Gemini access token for acces
     readGeminiAccessToken: () => 'token-live',
   })
 
-  assert.equal(env.CLAUDE_CODE_USE_GEMINI, '1')
+  assert.equal(env.OPENCLAUDE_USE_GEMINI, '1')
   assert.equal(env.GEMINI_AUTH_MODE, 'access-token')
   assert.equal(env.GEMINI_ACCESS_TOKEN, 'token-live')
   assert.equal(env.GEMINI_API_KEY, undefined)
@@ -2470,7 +2521,7 @@ test('buildStartupEnvFromProfile does not inject stored access token for adc pro
     readGeminiAccessToken: () => 'token-live',
   })
 
-  assert.equal(env.CLAUDE_CODE_USE_GEMINI, '1')
+  assert.equal(env.OPENCLAUDE_USE_GEMINI, '1')
   assert.equal(env.GEMINI_AUTH_MODE, 'adc')
   assert.equal(env.GEMINI_ACCESS_TOKEN, undefined)
   assert.equal(env.GEMINI_API_KEY, undefined)
@@ -2478,7 +2529,7 @@ test('buildStartupEnvFromProfile does not inject stored access token for adc pro
 
 test('buildStartupEnvFromProfile leaves explicit provider selections untouched', async () => {
   const processEnv: NodeJS.ProcessEnv = {
-    CLAUDE_CODE_USE_GEMINI: '1',
+    OPENCLAUDE_USE_GEMINI: '1',
     GEMINI_API_KEY: 'gem-live',
     GEMINI_MODEL: 'gemini-2.0-flash',
   }
@@ -2491,7 +2542,7 @@ test('buildStartupEnvFromProfile leaves explicit provider selections untouched',
     processEnv,
   })
 
-  assert.equal(env.CLAUDE_CODE_USE_GEMINI, '1')
+  assert.equal(env.OPENCLAUDE_USE_GEMINI, '1')
   assert.equal(env.GEMINI_API_KEY, 'gem-live')
   assert.equal(env.GEMINI_MODEL, 'gemini-2.0-flash')
   assert.equal(env.GEMINI_BASE_URL, undefined)
@@ -2521,7 +2572,7 @@ test('legacy openai saved profiles still deserialize and rebuild startup env', a
       processEnv: {},
     })
 
-    assert.equal(env.CLAUDE_CODE_USE_OPENAI, '1')
+    assert.equal(env.OPENCLAUDE_USE_OPENAI, '1')
     assert.equal(env.OPENAI_BASE_URL, 'https://api.openai.com/v1')
     assert.equal(env.OPENAI_MODEL, 'gpt-4o')
     assert.equal(env.OPENAI_API_KEY, 'sk-legacy-live')
@@ -2552,7 +2603,7 @@ test('legacy openai saved profiles preserve OPENAI_API_KEYS during startup rebui
       processEnv: {},
     })
 
-    assert.equal(env.CLAUDE_CODE_USE_OPENAI, '1')
+    assert.equal(env.OPENCLAUDE_USE_OPENAI, '1')
     assert.equal(env.OPENAI_BASE_URL, 'https://api.openai.com/v1')
     assert.equal(env.OPENAI_MODEL, 'gpt-4o')
     assert.equal(env.OPENAI_API_KEYS, 'key-a,key-b')
@@ -2637,7 +2688,7 @@ test('legacy anthropic saved profiles still deserialize and rebuild startup env'
       processEnv: {},
     })
 
-    assert.equal(env.CLAUDE_CODE_USE_OPENAI, undefined)
+    assert.equal(env.OPENCLAUDE_USE_OPENAI, undefined)
     assert.equal(env.ANTHROPIC_BASE_URL, 'https://api.anthropic.com')
     assert.equal(env.ANTHROPIC_MODEL, 'claude-sonnet-4-6')
     assert.equal(env.ANTHROPIC_API_KEY, 'sk-ant-live')
@@ -2667,13 +2718,13 @@ test('bedrock persisted profiles load and rebuild the dedicated startup env', as
       processEnv: {},
     })
 
-    assert.equal(env.CLAUDE_CODE_USE_BEDROCK, '1')
+    assert.equal(env.OPENCLAUDE_USE_BEDROCK, '1')
     assert.equal(env.ANTHROPIC_MODEL, 'claude-sonnet-4-6')
     assert.equal(
       env.ANTHROPIC_BEDROCK_BASE_URL,
       'https://bedrock-proxy.example',
     )
-    assert.equal(env.CLAUDE_CODE_USE_OPENAI, undefined)
+    assert.equal(env.OPENCLAUDE_USE_OPENAI, undefined)
   } finally {
     rmSync(tempDir, { recursive: true, force: true })
   }
@@ -2681,7 +2732,7 @@ test('bedrock persisted profiles load and rebuild the dedicated startup env', as
 
 test('buildStartupEnvFromProfile preserves explicit GitHub provider settings when the legacy file is stale', async () => {
   const processEnv: NodeJS.ProcessEnv = {
-    CLAUDE_CODE_USE_GITHUB: '1',
+    OPENCLAUDE_USE_GITHUB: '1',
     OPENAI_MODEL: 'github:copilot',
   }
 
@@ -2695,9 +2746,9 @@ test('buildStartupEnvFromProfile preserves explicit GitHub provider settings whe
   })
 
   assert.equal(env, processEnv)
-  assert.equal(env.CLAUDE_CODE_USE_GITHUB, '1')
+  assert.equal(env.OPENCLAUDE_USE_GITHUB, '1')
   assert.equal(env.OPENAI_MODEL, 'github:copilot')
-  assert.equal(env.CLAUDE_CODE_USE_OPENAI, undefined)
+  assert.equal(env.OPENCLAUDE_USE_OPENAI, undefined)
   assert.equal(env.OPENAI_API_KEY, undefined)
   assert.equal(env.OPENAI_BASE_URL, undefined)
 })
@@ -2705,7 +2756,7 @@ test('buildStartupEnvFromProfile preserves explicit GitHub provider settings whe
 test('applySavedProfileToCurrentSession can switch away from GitHub provider env', async () => {
   const { applySavedProfileToCurrentSession } = await importFreshProviderProfileModule()
   const processEnv: NodeJS.ProcessEnv = {
-    CLAUDE_CODE_USE_GITHUB: '1',
+    OPENCLAUDE_USE_GITHUB: '1',
     OPENAI_MODEL: 'github:copilot',
   }
 
@@ -2718,8 +2769,8 @@ test('applySavedProfileToCurrentSession can switch away from GitHub provider env
   })
 
   assert.equal(error, null)
-  assert.equal(processEnv.CLAUDE_CODE_USE_GITHUB, undefined)
-  assert.equal(processEnv.CLAUDE_CODE_USE_OPENAI, '1')
+  assert.equal(processEnv.OPENCLAUDE_USE_GITHUB, undefined)
+  assert.equal(processEnv.OPENCLAUDE_USE_OPENAI, '1')
   assert.equal(processEnv.OPENAI_BASE_URL, 'http://localhost:11434/v1')
   assert.equal(processEnv.OPENAI_MODEL, 'llama3.1:8b')
   assert.equal(Object.hasOwn(processEnv, 'OPENAI_API_KEY'), false)
@@ -2728,9 +2779,9 @@ test('applySavedProfileToCurrentSession can switch away from GitHub provider env
 test('applySavedProfileToCurrentSession replaces empty active OpenAI key for Codex OAuth', async () => {
   const { applySavedProfileToCurrentSession } = await importFreshProviderProfileModule()
   const processEnv: NodeJS.ProcessEnv = {
-    CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED: '1',
-    CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID: 'provider_codex_oauth',
-    CLAUDE_CODE_USE_OPENAI: '1',
+    OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED: '1',
+    OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID: 'provider_codex_oauth',
+    OPENCLAUDE_USE_OPENAI: '1',
     OPENAI_BASE_URL: DEFAULT_CODEX_BASE_URL,
     OPENAI_MODEL: 'codexplan',
     OPENAI_API_KEY: '',
@@ -2747,7 +2798,7 @@ test('applySavedProfileToCurrentSession replaces empty active OpenAI key for Cod
   })
 
   assert.equal(error, null)
-  assert.equal(processEnv.CLAUDE_CODE_USE_OPENAI, '1')
+  assert.equal(processEnv.OPENCLAUDE_USE_OPENAI, '1')
   assert.equal(processEnv.OPENAI_BASE_URL, DEFAULT_CODEX_BASE_URL)
   assert.equal(processEnv.OPENAI_MODEL, 'codexplan')
   assert.equal(Object.hasOwn(processEnv, 'OPENAI_API_KEY'), false)
@@ -2761,13 +2812,13 @@ test('buildStartupEnvFromProfile preserves plural-profile env when the legacy fi
   // so the legacy file retains whatever it had from an earlier setup (e.g.
   // OpenAI defaults). At startup, applyActiveProviderProfileFromConfig()
   // correctly applies the active plural profile (Moonshot) first, marking
-  // env with CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED=1. The legacy-file
+  // env with OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED=1. The legacy-file
   // load must NOT overwrite that env — it previously did, surfacing as
   // "banner shows the wrong provider / model".
   const processEnv = {
-    CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED: '1',
-    CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID: 'saved_moonshot',
-    CLAUDE_CODE_USE_OPENAI: '1',
+    OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED: '1',
+    OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID: 'saved_moonshot',
+    OPENCLAUDE_USE_OPENAI: '1',
     OPENAI_BASE_URL: 'https://api.moonshot.ai/v1',
     OPENAI_MODEL: 'kimi-k2.6',
   }
@@ -2788,13 +2839,13 @@ test('buildStartupEnvFromProfile preserves plural-profile env when the legacy fi
   assert.equal(env.OPENAI_MODEL, 'kimi-k2.6')
   // Plural markers are retained — downstream code uses them to verify the
   // env still belongs to the profile it was applied from.
-  assert.equal(env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED, '1')
-  assert.equal(env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID, 'saved_moonshot')
+  assert.equal(env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED, '1')
+  assert.equal(env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID, 'saved_moonshot')
 })
 
 test('buildStartupEnvFromProfile ignores the legacy file when startup already has concrete env', async () => {
   const processEnv: NodeJS.ProcessEnv = {
-    CLAUDE_CODE_USE_OPENAI: '1',
+    OPENCLAUDE_USE_OPENAI: '1',
     OPENAI_BASE_URL: 'https://api.moonshot.ai/v1',
     OPENAI_MODEL: 'kimi-k2.6',
   }
@@ -2819,7 +2870,7 @@ test('buildStartupEnvFromProfile falls back to legacy file when plural system ha
   // active profile yet). The legacy file is the correct source, so the
   // load must proceed as before.
   const processEnv = {
-    CLAUDE_CODE_USE_OPENAI: '1',
+    OPENCLAUDE_USE_OPENAI: '1',
   }
 
   const env = await buildStartupEnvFromProfile({
@@ -2839,7 +2890,7 @@ test('buildStartupEnvFromProfile falls back to legacy file when plural system ha
 
 test('buildStartupEnvFromProfile falls back to the legacy file when startup env is incomplete', async () => {
   const processEnv = {
-    CLAUDE_CODE_USE_OPENAI: '1',
+    OPENCLAUDE_USE_OPENAI: '1',
   }
 
   const env = await buildStartupEnvFromProfile({
@@ -2859,7 +2910,7 @@ test('buildStartupEnvFromProfile falls back to the legacy file when startup env 
 
 test('buildStartupEnvFromProfile ignores falsey provider flags when deciding whether startup env is concrete', async () => {
   const processEnv = {
-    CLAUDE_CODE_USE_OPENAI: '0',
+    OPENCLAUDE_USE_OPENAI: '0',
     OPENAI_BASE_URL: 'https://api.stale.example/v1',
     OPENAI_MODEL: 'stale-model',
   }
@@ -2879,7 +2930,7 @@ test('buildStartupEnvFromProfile ignores falsey provider flags when deciding whe
 
 test('buildStartupEnvFromProfile treats explicit falsey provider flags as user intent', async () => {
   const processEnv = {
-    CLAUDE_CODE_USE_OPENAI: '0',
+    OPENCLAUDE_USE_OPENAI: '0',
   }
 
   const env = await buildStartupEnvFromProfile({
@@ -2890,8 +2941,8 @@ test('buildStartupEnvFromProfile treats explicit falsey provider flags as user i
     processEnv,
   })
 
-  assert.equal(env.CLAUDE_CODE_USE_OPENAI, undefined)
-  assert.equal(env.CLAUDE_CODE_USE_GEMINI, '1')
+  assert.equal(env.OPENCLAUDE_USE_OPENAI, undefined)
+  assert.equal(env.OPENCLAUDE_USE_GEMINI, '1')
   assert.equal(env.GEMINI_API_KEY, 'gem-persisted')
   assert.equal(env.GEMINI_MODEL, 'gemini-2.5-flash')
   assert.equal(env.GEMINI_BASE_URL, 'https://generativelanguage.googleapis.com/v1beta/openai')
@@ -3182,7 +3233,7 @@ test('startup env ignores poisoned persisted openai model and base url', async (
     processEnv: {},
   })
 
-  assert.equal(env.CLAUDE_CODE_USE_OPENAI, '1')
+  assert.equal(env.OPENCLAUDE_USE_OPENAI, '1')
   assert.equal(env.OPENAI_API_KEY, 'sk-live')
   assert.equal(env.OPENAI_MODEL, 'gpt-5.5')
   assert.equal(env.OPENAI_BASE_URL, 'https://api.openai.com/v1')
@@ -3198,7 +3249,7 @@ test('startup env normalizes a semicolon-separated persisted openai model list',
     processEnv: {},
   })
 
-  assert.equal(env.CLAUDE_CODE_USE_OPENAI, '1')
+  assert.equal(env.OPENCLAUDE_USE_OPENAI, '1')
   assert.equal(env.OPENAI_API_KEY, 'sk-live')
   assert.equal(env.OPENAI_MODEL, 'gpt-5.4')
   assert.equal(env.OPENAI_BASE_URL, 'https://api.openai.com/v1')
@@ -3211,15 +3262,15 @@ test('startup env preserves persisted openai context-window override', async () 
       OPENAI_API_KEY: 'sk-live',
       OPENAI_MODEL: 'gpt-4o',
       OPENAI_BASE_URL: 'https://api.openai.com/v1',
-      CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS: override,
+      OPENCLAUDE_OPENAI_CONTEXT_WINDOWS: override,
     }),
     processEnv: {},
   })
 
-  assert.equal(env.CLAUDE_CODE_USE_OPENAI, '1')
+  assert.equal(env.OPENCLAUDE_USE_OPENAI, '1')
   assert.equal(env.OPENAI_MODEL, 'gpt-4o')
   assert.equal(env.OPENAI_BASE_URL, 'https://api.openai.com/v1')
-  assert.equal(env.CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS, override)
+  assert.equal(env.OPENCLAUDE_OPENAI_CONTEXT_WINDOWS, override)
 })
 
 test('auto profile falls back to openai when no viable ollama model exists', () => {
@@ -3313,7 +3364,7 @@ test('openai launch preserves persisted Concentrate dedicated credentials across
   assert.equal(env.OPENAI_MODEL, 'deepseek-v4-flash-0731')
   assert.equal(env.OPENAI_API_KEY, 'concentrate-secret-key')
   assert.equal(env.CONCENTRATE_API_KEY, 'concentrate-secret-key')
-  assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, 'concentrate')
+  assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, 'concentrate')
 })
 
 test('legacy generic OpenAI Concentrate profiles keep their credential generic', async () => {
@@ -3328,7 +3379,7 @@ test('legacy generic OpenAI Concentrate profiles keep their credential generic',
     processEnv: {},
   })
 
-  assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, 'concentrate')
+  assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, 'concentrate')
   assert.equal(env.OPENAI_API_KEY, 'concentrate-secret-key')
   assert.equal(env.CONCENTRATE_API_KEY, undefined)
   assert.equal(
@@ -3347,7 +3398,7 @@ test('openai launch keeps a generic Concentrate credential generic', async () =>
     persisted: profile('openai', {
       OPENAI_BASE_URL: 'https://api.concentrate.ai/v1',
       OPENAI_MODEL: 'deepseek-v4-flash-0731',
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'concentrate',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'concentrate',
     }),
     goal: 'coding',
     processEnv: {
@@ -3396,7 +3447,7 @@ test('openai launch withholds ambient Concentrate credentials from a keyless pro
   const env = await buildLaunchEnv({
     profile: 'openai',
     persisted: profile('openai', {
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'concentrate',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'concentrate',
       OPENAI_BASE_URL: 'https://proxy.example.com/v1',
       OPENAI_MODEL: 'deepseek-v4-flash-0731',
     }),
@@ -3408,14 +3459,14 @@ test('openai launch withholds ambient Concentrate credentials from a keyless pro
     },
   })
 
-  assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, 'concentrate')
+  assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, 'concentrate')
   assert.equal(env.OPENAI_API_KEY, undefined)
   assert.equal(env.CONCENTRATE_API_KEY, undefined)
 
   const canonical = await buildLaunchEnv({
     profile: 'openai',
     persisted: profile('openai', {
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'concentrate',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'concentrate',
       OPENAI_BASE_URL: 'https://api.concentrate.ai/v1',
       OPENAI_MODEL: 'deepseek-v4-flash-0731',
     }),
@@ -3434,7 +3485,7 @@ test('openai launch withholds ambient LLMTR credentials from a keyless proxy pro
   const env = await buildLaunchEnv({
     profile: 'openai',
     persisted: profile('openai', {
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'llmtr',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'llmtr',
       OPENAI_BASE_URL: 'https://proxy.example.com/v1',
       OPENAI_MODEL: 'proxy-model',
     }),
@@ -3446,14 +3497,14 @@ test('openai launch withholds ambient LLMTR credentials from a keyless proxy pro
     },
   })
 
-  assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, 'llmtr')
+  assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, 'llmtr')
   assert.equal(env.OPENAI_API_KEY, undefined)
   assert.equal(env.LLMTR_API_KEY, undefined)
 
   const canonical = await buildLaunchEnv({
     profile: 'openai',
     persisted: profile('openai', {
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'llmtr',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'llmtr',
       OPENAI_BASE_URL: 'https://llmtr.com/v1',
       OPENAI_MODEL: 'deepseek/deepseek-v4-flash',
     }),
@@ -3472,7 +3523,7 @@ test('openai launch withholds ambient Command Code credentials from a keyless pr
   const env = await buildLaunchEnv({
     profile: 'openai',
     persisted: profile('openai', {
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'commandcode',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'commandcode',
       OPENAI_BASE_URL: 'https://proxy.example.com/v1',
       OPENAI_MODEL: 'proxy-model',
     }),
@@ -3484,14 +3535,14 @@ test('openai launch withholds ambient Command Code credentials from a keyless pr
     },
   })
 
-  assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, 'commandcode')
+  assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, 'commandcode')
   assert.equal(env.OPENAI_API_KEY, undefined)
   assert.equal(env.CMD_API_KEY, undefined)
 
   const canonical = await buildLaunchEnv({
     profile: 'openai',
     persisted: profile('openai', {
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'commandcode',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'commandcode',
       OPENAI_BASE_URL: 'https://api.commandcode.ai/provider/v1',
       OPENAI_MODEL: 'deepseek/deepseek-v4-flash',
     }),
@@ -3512,7 +3563,7 @@ test('openai launch preserves a canonical Command Code route supplied through OP
     persisted: null,
     goal: 'coding',
     processEnv: {
-      CLAUDE_CODE_USE_OPENAI: '1',
+      OPENCLAUDE_USE_OPENAI: '1',
       OPENAI_API_BASE: 'https://api.commandcode.ai/provider/v1',
       OPENAI_MODEL: 'deepseek/deepseek-v4-flash',
       CMD_API_KEY: 'live-commandcode-key',
@@ -3523,7 +3574,7 @@ test('openai launch preserves a canonical Command Code route supplied through OP
     env.OPENAI_BASE_URL,
     'https://api.commandcode.ai/provider/v1',
   )
-  assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, 'commandcode')
+  assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, 'commandcode')
   assert.equal(env.CMD_API_KEY, 'live-commandcode-key')
 })
 
@@ -3531,7 +3582,7 @@ test('openai launch preserves distinct persisted Command Code credentials', asyn
   const env = await buildLaunchEnv({
     profile: 'openai',
     persisted: profile('openai', {
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'commandcode',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'commandcode',
       OPENAI_BASE_URL: 'https://api.commandcode.ai/provider/v1',
       OPENAI_MODEL: 'deepseek/deepseek-v4-flash',
       CMD_API_KEY: 'primary-commandcode-key',
@@ -3551,7 +3602,7 @@ test('openai launch accepts the official Command Code credential variable', asyn
     persisted: null,
     goal: 'coding',
     processEnv: {
-      CLAUDE_CODE_USE_OPENAI: '1',
+      OPENCLAUDE_USE_OPENAI: '1',
       OPENAI_BASE_URL: 'https://api.commandcode.ai/provider/v1',
       OPENAI_MODEL: 'deepseek/deepseek-v4-flash',
       COMMAND_CODE_API_KEY: 'official-command-code-key',
@@ -3601,7 +3652,7 @@ test('openai launch removes a legacy persisted Concentrate key from a noncanonic
   const env = await buildLaunchEnv({
     profile: 'openai',
     persisted: profile('openai', {
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'concentrate',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'concentrate',
       OPENAI_BASE_URL: 'https://api.concentrate.ai/staging/v1',
       OPENAI_MODEL: 'deepseek-v4-flash-0731',
       CONCENTRATE_API_KEY: 'legacy-concentrate-key',
@@ -3610,7 +3661,7 @@ test('openai launch removes a legacy persisted Concentrate key from a noncanonic
     processEnv: {},
   })
 
-  assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, 'concentrate')
+  assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, 'concentrate')
   assert.equal(env.OPENAI_API_KEY, undefined)
   assert.equal(env.CONCENTRATE_API_KEY, undefined)
 })
@@ -3623,7 +3674,7 @@ test('openai launch removes legacy generic credentials from a noncanonical Conce
     const env = await buildLaunchEnv({
       profile: 'openai',
       persisted: profile('openai', {
-        CLAUDE_CODE_PROVIDER_ROUTE_ID: 'concentrate',
+        OPENCLAUDE_PROVIDER_ROUTE_ID: 'concentrate',
         OPENAI_BASE_URL: 'https://api.concentrate.ai/staging/v1',
         OPENAI_MODEL: 'deepseek-v4-flash-0731',
         [credentialEnvVar]: credential,
@@ -3642,7 +3693,7 @@ test('API Route saved profile relaunch uses persisted generic key/model over amb
   const env = await buildLaunchEnv({
     profile: 'openai',
     persisted: profile('openai', {
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'api-route',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'api-route',
       OPENAI_BASE_URL: 'https://global.api-route.com/v1',
       OPENAI_MODEL: 'saved-api-route-model',
       OPENAI_API_KEY: 'saved-api-route-key',
@@ -3746,7 +3797,7 @@ test('buildConcentrateProfileEnv prefers CONCENTRATE_MODEL over OPENAI_MODEL', (
 
   assert.ok(env)
   assert.equal(env?.OPENAI_MODEL, 'claude-sonnet-5')
-  assert.equal(env?.CLAUDE_CODE_PROVIDER_ROUTE_ID, 'concentrate')
+  assert.equal(env?.OPENCLAUDE_PROVIDER_ROUTE_ID, 'concentrate')
 })
 
 test('buildConcentrateProfileEnv reads CONCENTRATE_BASE_URL override', () => {
@@ -3793,7 +3844,7 @@ test('openai launch withholds ambient API Route credentials from a keyless proxy
     const env = await buildLaunchEnv({
       profile: 'openai',
       persisted: profile('openai', {
-        CLAUDE_CODE_PROVIDER_ROUTE_ID: 'api-route',
+        OPENCLAUDE_PROVIDER_ROUTE_ID: 'api-route',
         OPENAI_BASE_URL: 'https://proxy.example.com/v1',
         OPENAI_MODEL: 'claude-sonnet-4-6',
       }),
@@ -3804,7 +3855,7 @@ test('openai launch withholds ambient API Route credentials from a keyless proxy
       },
     })
 
-    assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, 'api-route')
+    assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, 'api-route')
     assert.equal(env.OPENAI_API_KEY, undefined)
     assert.equal(env.OPENAI_API_KEYS, undefined)
   }
@@ -3812,7 +3863,7 @@ test('openai launch withholds ambient API Route credentials from a keyless proxy
   const canonical = await buildLaunchEnv({
     profile: 'openai',
     persisted: profile('openai', {
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'api-route',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'api-route',
       OPENAI_BASE_URL: 'https://global.api-route.com/v1',
       OPENAI_MODEL: 'claude-sonnet-4-6',
     }),
@@ -3833,7 +3884,7 @@ test('buildStartupEnvFromProfile applies saved API Route proxy profile even when
 
   const env = await buildStartupEnvFromProfile({
     persisted: profile('openai', {
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'api-route',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'api-route',
       OPENAI_BASE_URL: 'https://proxy.example.com/v1',
       OPENAI_MODEL: 'claude-sonnet-4-6',
     }),
@@ -3841,7 +3892,7 @@ test('buildStartupEnvFromProfile applies saved API Route proxy profile even when
   })
 
   assert.equal(env.OPENAI_BASE_URL, 'https://proxy.example.com/v1')
-  assert.equal(env.CLAUDE_CODE_PROVIDER_ROUTE_ID, 'api-route')
+  assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, 'api-route')
   assert.equal(env.OPENAI_API_KEY, undefined)
   assert.equal(env.OPENAI_API_KEYS, undefined)
 })

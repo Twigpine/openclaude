@@ -134,7 +134,7 @@ export function initializeWarningHandler(): void {
       })
 
       // In debug mode, show all warnings with context
-      if (isEnvTruthy(process.env.CLAUDE_DEBUG)) {
+      if (isEnvTruthy(process.env.OPENCLAUDE_DEBUG)) {
         logForDebugging(formatDebugWarning(warning, isInternal), {
           level: 'warn',
         })

@@ -416,8 +416,8 @@ test('getModelOptionsBase: 3P path includes inactive profile options when env ap
     model: 'glm-5.1',
   })
 
-  const previousFlag = process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  const previousFlag = process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
   try {
     const { getModelOptions, parseSwitchProfileValue } =
       await importFreshModelOptionsModule({
@@ -439,9 +439,9 @@ test('getModelOptionsBase: 3P path includes inactive profile options when env ap
     })
   } finally {
     if (previousFlag === undefined) {
-      delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
+      delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
     } else {
-      process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = previousFlag
+      process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = previousFlag
     }
   }
 })
@@ -465,8 +465,8 @@ test('getModelOptionsBase: local OpenAI-compatible scope still appends inactive 
     model: 'glm-5.1',
   })
 
-  const previousFlag = process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  const previousFlag = process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
   // Force the local OpenAI-compatible branch by pinning the scope getter to
   // an `openai:` value (via the gated override installed at module load, which
   // keeps the rest of providerConfig real so it can't leak into other suites).
@@ -492,9 +492,9 @@ test('getModelOptionsBase: local OpenAI-compatible scope still appends inactive 
     })
   } finally {
     if (previousFlag === undefined) {
-      delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
+      delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
     } else {
-      process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = previousFlag
+      process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = previousFlag
     }
   }
 })
@@ -518,8 +518,8 @@ test.each(['llama3.2', 'minimax-m3.1-flash:cloud', 'minimax-m3:cloud', 'minimax-
     model: 'glm-5.1',
   })
 
-  const previousFlag = process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  const previousFlag = process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
   // Force the Ollama branch with a non-empty cached-model list so it takes the
   // `[default, ...ollamaModels, ...inactiveProfileOptions]` return path.
   activeOllamaOverride = {
@@ -548,9 +548,9 @@ test.each(['llama3.2', 'minimax-m3.1-flash:cloud', 'minimax-m3:cloud', 'minimax-
     expect(parsed).toEqual({ profileId: 'profile_remote', model: 'glm-5.1' })
   } finally {
     if (previousFlag === undefined) {
-      delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
+      delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
     } else {
-      process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = previousFlag
+      process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = previousFlag
     }
   }
 })
@@ -561,7 +561,7 @@ test.each([
   ['atomic-chat', 'http://127.0.0.1:1337/v1'],
   ['custom', 'http://localhost:8080/v1'],
 ])('getModelOptions appends scoped %s discoveries when the prefetch cache is empty', async (provider, baseUrl) => {
-  const restoreEnv = snapshotEnv(['CLAUDE_CODE_USE_OPENAI', 'OPENAI_BASE_URL', 'OPENAI_API_BASE', 'OPENAI_MODEL', 'OLLAMA_BASE_URL'])
+  const restoreEnv = snapshotEnv(['OPENCLAUDE_USE_OPENAI', 'OPENAI_BASE_URL', 'OPENAI_API_BASE', 'OPENAI_MODEL', 'OLLAMA_BASE_URL'])
   const { getGlobalConfig, saveGlobalConfig } = await import('../config.js')
   const previousOptions = getGlobalConfig().additionalModelOptionsCache
   const previousScope = getGlobalConfig().additionalModelOptionsCacheScope
@@ -569,7 +569,7 @@ test.each([
   if (provider === 'ollama') activeOllamaOverride = { cachedModels: [] }
   activeCacheScopeOverride = `openai:${baseUrl}:fixture`
   try {
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = baseUrl
     process.env.OPENAI_MODEL = 'qwen3:latest'
     delete process.env.OPENAI_API_BASE
@@ -633,8 +633,8 @@ test('getModelOptionsBase: 3P path omits inactive profile options when env NOT a
     name: 'GLM',
     model: 'glm-5.1',
   })
-  const previousFlag = process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
+  const previousFlag = process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
   try {
     const { getModelOptions } = await importFreshModelOptionsModule({
       getProviderProfiles: () => [inactive],
@@ -647,7 +647,7 @@ test('getModelOptionsBase: 3P path omits inactive profile options when env NOT a
     expect(options.every(o => o.switchToProfileId === undefined)).toBe(true)
   } finally {
     if (previousFlag !== undefined) {
-      process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = previousFlag
+      process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = previousFlag
     }
   }
 })
@@ -685,8 +685,8 @@ test('getModelOptions: allowlist filters cross-profile options by the decoded ta
     availableModels: ['kimi-k2.6', 'glm-5.1'],
   } as SettingsJson
 
-  const previousFlag = process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  const previousFlag = process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
   try {
     const { getModelOptions } = await importFreshModelOptionsModule({
       getProviderProfiles: () => [active, allowedInactive, deniedInactive],
@@ -706,9 +706,9 @@ test('getModelOptions: allowlist filters cross-profile options by the decoded ta
     expect(switchTargets).not.toContain('profile_denied')
   } finally {
     if (previousFlag === undefined) {
-      delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
+      delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
     } else {
-      process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = previousFlag
+      process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = previousFlag
     }
   }
 })
@@ -732,15 +732,15 @@ function activeAndInactivePair() {
 }
 
 async function withProfileEnvApplied(run: () => Promise<void>) {
-  const previousFlag = process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  const previousFlag = process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
   try {
     await run()
   } finally {
     if (previousFlag === undefined) {
-      delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
+      delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
     } else {
-      process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = previousFlag
+      process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = previousFlag
     }
   }
 }
@@ -872,11 +872,11 @@ test.each([
   ['https://opencode.ai/zen/go/v1', 'glm-5.3', 'minimax-m3'],
 ])('getModelOptions retains available MiniMax gateway choices on %s', async (baseUrl, model, miniMaxModel) => {
   const restoreEnv = snapshotEnv([
-    'CLAUDE_CODE_USE_OPENAI', 'OPENAI_BASE_URL', 'OPENAI_API_BASE', 'OPENAI_MODEL',
-    'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED', 'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID',
+    'OPENCLAUDE_USE_OPENAI', 'OPENAI_BASE_URL', 'OPENAI_API_BASE', 'OPENAI_MODEL',
+    'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED', 'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID',
   ], { clear: true })
   try {
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = baseUrl
     process.env.OPENAI_MODEL = model
     const { getModelOptions } = await importFreshModelOptionsModule({
@@ -1096,15 +1096,15 @@ test('getModelOptionsBase: excludes Codex models for Foundry with an unapplied s
     model: 'gpt-5.5',
   })
   const restoreEnv = snapshotEnv([
-    ...Object.keys(process.env).filter(key => key.startsWith('CLAUDE_CODE_USE_')),
-    'CLAUDE_CODE_USE_FOUNDRY',
-    'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED',
+    ...Object.keys(process.env).filter(key => key.startsWith('OPENCLAUDE_USE_')),
+    'OPENCLAUDE_USE_FOUNDRY',
+    'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED',
     'ANTHROPIC_BASE_URL',
     'OPENAI_BASE_URL',
     'OPENAI_API_BASE',
     'USER_TYPE',
   ], { clear: true })
-  process.env.CLAUDE_CODE_USE_FOUNDRY = '1'
+  process.env.OPENCLAUDE_USE_FOUNDRY = '1'
   try {
     // Keep the real runtime's Foundry selection while the existing harness
     // supplies the saved-but-unapplied profile to the picker.
@@ -1263,8 +1263,8 @@ test('getModelOptionsBase: keeps hardcoded Codex models for the Codex backend (#
 test('getModelOptionsBase: keeps hardcoded Codex models with no profile configured (env-only fallback, #1119)', async () => {
   // No provider profile: preserve today's env-only behaviour for users who
   // haven't migrated to provider profiles yet.
-  const previousFlag = process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
+  const previousFlag = process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
   try {
     const { getModelOptions } = await importFreshModelOptionsModule({
       getProviderProfiles: () => [],
@@ -1274,7 +1274,7 @@ test('getModelOptionsBase: keeps hardcoded Codex models with no profile configur
     expectCodexModels(values)
   } finally {
     if (previousFlag !== undefined) {
-      process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = previousFlag
+      process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = previousFlag
     }
   }
 })
@@ -1293,11 +1293,11 @@ test('getModelOptionsBase: keeps hardcoded Codex models for an env-only endpoint
     baseUrl: 'https://api.example.com/v1',
     model: 'example-model',
   })
-  const previousFlag = process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-  const previousUseOpenAI = process.env.CLAUDE_CODE_USE_OPENAI
+  const previousFlag = process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+  const previousUseOpenAI = process.env.OPENCLAUDE_USE_OPENAI
   const previousBaseUrl = process.env.OPENAI_BASE_URL
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://api.example.com/v1'
   try {
     const { getModelOptions } = await importFreshModelOptionsModule({
@@ -1313,14 +1313,14 @@ test('getModelOptionsBase: keeps hardcoded Codex models for an env-only endpoint
     expectCodexModels(values)
   } finally {
     if (previousFlag === undefined) {
-      delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
+      delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
     } else {
-      process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = previousFlag
+      process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = previousFlag
     }
     if (previousUseOpenAI === undefined) {
-      delete process.env.CLAUDE_CODE_USE_OPENAI
+      delete process.env.OPENCLAUDE_USE_OPENAI
     } else {
-      process.env.CLAUDE_CODE_USE_OPENAI = previousUseOpenAI
+      process.env.OPENCLAUDE_USE_OPENAI = previousUseOpenAI
     }
     if (previousBaseUrl === undefined) {
       delete process.env.OPENAI_BASE_URL
@@ -1345,11 +1345,11 @@ test('getModelOptionsBase: suppresses hardcoded Codex models for a custom endpoi
     baseUrl: 'https://api.example.com/v1',
     model: 'example-model',
   })
-  const previousFlag = process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-  const previousUseOpenAI = process.env.CLAUDE_CODE_USE_OPENAI
+  const previousFlag = process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+  const previousUseOpenAI = process.env.OPENCLAUDE_USE_OPENAI
   const previousBaseUrl = process.env.OPENAI_BASE_URL
-  process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://api.example.com/v1'
   try {
     const { getModelOptions } = await importFreshModelOptionsModule({
@@ -1364,14 +1364,14 @@ test('getModelOptionsBase: suppresses hardcoded Codex models for a custom endpoi
     expect(values).toContain('example-model')
   } finally {
     if (previousFlag === undefined) {
-      delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
+      delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
     } else {
-      process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = previousFlag
+      process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = previousFlag
     }
     if (previousUseOpenAI === undefined) {
-      delete process.env.CLAUDE_CODE_USE_OPENAI
+      delete process.env.OPENCLAUDE_USE_OPENAI
     } else {
-      process.env.CLAUDE_CODE_USE_OPENAI = previousUseOpenAI
+      process.env.OPENCLAUDE_USE_OPENAI = previousUseOpenAI
     }
     if (previousBaseUrl === undefined) {
       delete process.env.OPENAI_BASE_URL

@@ -35,15 +35,15 @@ function mockSources(sources: SourceFixture[]): void {
 
 beforeEach(() => {
   _originalEnv = {
-    CLAUDE_CODE_DISABLE_AUTO_MEMORY: process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY,
-    CLAUDE_CODE_SIMPLE: process.env.CLAUDE_CODE_SIMPLE,
-    CLAUDE_CODE_REMOTE: process.env.CLAUDE_CODE_REMOTE,
-    CLAUDE_CODE_REMOTE_MEMORY_DIR: process.env.CLAUDE_CODE_REMOTE_MEMORY_DIR,
+    OPENCLAUDE_DISABLE_AUTO_MEMORY: process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY,
+    OPENCLAUDE_SIMPLE: process.env.OPENCLAUDE_SIMPLE,
+    OPENCLAUDE_REMOTE: process.env.OPENCLAUDE_REMOTE,
+    OPENCLAUDE_REMOTE_MEMORY_DIR: process.env.OPENCLAUDE_REMOTE_MEMORY_DIR,
   }
-  delete process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY
-  delete process.env.CLAUDE_CODE_SIMPLE
-  delete process.env.CLAUDE_CODE_REMOTE
-  delete process.env.CLAUDE_CODE_REMOTE_MEMORY_DIR
+  delete process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY
+  delete process.env.OPENCLAUDE_SIMPLE
+  delete process.env.OPENCLAUDE_REMOTE
+  delete process.env.OPENCLAUDE_REMOTE_MEMORY_DIR
 
   _sources = []
   // Auto-memory defaults off for non-interactive (-p) sessions; these tests
@@ -143,7 +143,7 @@ test('a parent autoMemoryEnabled: false is not re-enabled by a narrower memory.a
 })
 
 test('env var still overrides settings', () => {
-  process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '1'
+  process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY = '1'
   mockSources([
     { source: 'projectSettings', settings: { memory: { autoWrite: true } } },
   ])

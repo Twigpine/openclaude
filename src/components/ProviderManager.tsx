@@ -117,7 +117,11 @@ import {
 import { clearStartupProviderOverrides } from '../utils/providerStartupOverrides.js'
 import { redactSensitiveInfo, redactUrlForDisplay } from '../utils/redaction.js'
 import { registerCleanup } from '../utils/cleanupRegistry.js'
-import { PROVIDER_SELECTION_FLAGS } from '../utils/providerSelectionFlags.js'
+import {
+  PROVIDER_SELECTION_FLAGS,
+  clearProviderSelectionFlags,
+  legacyProviderSelectionFlag,
+} from '../utils/providerSelectionFlags.js'
 import { updateSettingsForSource } from '../utils/settings/settings.js'
 import {
   type OptionWithDescription,
@@ -412,7 +416,7 @@ function isGithubProviderAvailable(
   credentialSource: GithubCredentialSource,
   processEnv: NodeJS.ProcessEnv = process.env,
 ): boolean {
-  if (isEnvTruthy(processEnv.CLAUDE_CODE_USE_GITHUB)) {
+  if (isEnvTruthy(processEnv.OPENCLAUDE_USE_GITHUB)) {
     return true
   }
   return credentialSource !== 'none'
@@ -421,7 +425,7 @@ function isGithubProviderAvailable(
 function getGithubProviderModel(
   processEnv: NodeJS.ProcessEnv = process.env,
 ): string {
-  if (isEnvTruthy(processEnv.CLAUDE_CODE_USE_GITHUB)) {
+  if (isEnvTruthy(processEnv.OPENCLAUDE_USE_GITHUB)) {
     return processEnv.OPENAI_MODEL?.trim() || GITHUB_PROVIDER_DEFAULT_MODEL
   }
   return GITHUB_PROVIDER_DEFAULT_MODEL
@@ -942,7 +946,7 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
   const inputColumns = Math.max(20, Math.min(80, terminalColumns - 4))
   const setAppState = useSetAppState()
   const initialGithubCredentialSource = getGithubCredentialSourceFromEnv()
-  const initialIsGithubActive = isEnvTruthy(process.env.CLAUDE_CODE_USE_GITHUB)
+  const initialIsGithubActive = isEnvTruthy(process.env.OPENCLAUDE_USE_GITHUB)
   const initialHasGithubCredential = initialGithubCredentialSource !== 'none'
 
   // Deferred initialization: useState initializers run synchronously during
@@ -1221,7 +1225,7 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
 
   const refreshGithubProviderState = React.useCallback((): void => {
     const envCredentialSource = getGithubCredentialSourceFromEnv()
-    const githubActive = isEnvTruthy(process.env.CLAUDE_CODE_USE_GITHUB)
+    const githubActive = isEnvTruthy(process.env.OPENCLAUDE_USE_GITHUB)
     const canResolveFromEnv = githubActive || envCredentialSource !== 'none'
 
     if (canResolveFromEnv) {
@@ -1243,7 +1247,7 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
 
       setGithubCredentialSource(credentialSource)
       setGithubProviderAvailable(isGithubProviderAvailable(credentialSource))
-      setIsGithubActive(isEnvTruthy(process.env.CLAUDE_CODE_USE_GITHUB))
+      setIsGithubActive(isEnvTruthy(process.env.OPENCLAUDE_USE_GITHUB))
       setIsGithubCredentialSourceResolved(true)
     })()
   }, [])
@@ -1578,13 +1582,13 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
         // profiles for later re-selection (#1426).
         clearActiveProviderProfile()
         // clearActiveProviderProfile clears the managed provider flags (e.g.
-        // CLAUDE_CODE_USE_GITHUB) but not a GitHub Models token hydrated into the
+        // OPENCLAUDE_USE_GITHUB) but not a GitHub Models token hydrated into the
         // session from secure storage. Drop that hydrated token + marker so the
         // built-in Anthropic session does not keep a GitHub credential around,
         // mirroring the GitHub delete path; a user-supplied token is preserved.
         clearHydratedGithubModelsTokenFromEnv(readGithubModelsToken())
         // Clear any startup provider override persisted in user settings
-        // (CLAUDE_CODE_USE_OPENAI, OPENAI_BASE_URL, provider API keys, ...) so a
+        // (OPENCLAUDE_USE_OPENAI, OPENAI_BASE_URL, provider API keys, ...) so a
         // restart does not replay the third-party provider. The saved-profile
         // and GitHub activation paths perform the same cleanup; surface any
         // failure as a warning the same way the saved-profile path does.
@@ -1718,14 +1722,22 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     // Clear every provider-selection flag except GitHub from the central list
     // so a previously selected provider (e.g. Gemini Vertex, checked before the
     // GitHub branch in getAnthropicClient) can't keep routing after switching.
+    // Include the legacy CLAUDE_CODE_USE_* aliases: they stay valid during the
+    // rename, so a settings/env entry left in that spelling would re-select the
+    // old provider on the next read.
     const clearedSelectionFlags = Object.fromEntries(
-      PROVIDER_SELECTION_FLAGS.filter(
-        flag => flag !== 'CLAUDE_CODE_USE_GITHUB',
-      ).map(flag => [flag, undefined]),
+      [
+        ...PROVIDER_SELECTION_FLAGS.filter(
+          flag => flag !== 'OPENCLAUDE_USE_GITHUB',
+        ),
+        ...PROVIDER_SELECTION_FLAGS.filter(
+          flag => flag !== 'OPENCLAUDE_USE_GITHUB',
+        ).map(legacyProviderSelectionFlag),
+      ].map(flag => [flag, undefined]),
     )
     const { error } = updateSettingsForSource('userSettings', {
       env: {
-        CLAUDE_CODE_USE_GITHUB: '1',
+        OPENCLAUDE_USE_GITHUB: '1',
         OPENAI_MODEL: GITHUB_PROVIDER_DEFAULT_MODEL,
         // `undefined` instructs the merge to clear these keys from saved
         // settings. EnvironmentVariablesSchema coerces to string, so we route
@@ -1744,7 +1756,7 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
       return error.message
     }
 
-    process.env.CLAUDE_CODE_USE_GITHUB = '1'
+    process.env.OPENCLAUDE_USE_GITHUB = '1'
     process.env.OPENAI_MODEL = GITHUB_PROVIDER_DEFAULT_MODEL
     delete process.env.OPENAI_API_KEYS
     delete process.env.OPENAI_API_KEY
@@ -1753,11 +1765,11 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     delete process.env.OPENAI_ORGANIZATION
     delete process.env.OPENAI_BASE_URL
     delete process.env.OPENAI_API_BASE
-    for (const flag of PROVIDER_SELECTION_FLAGS) {
-      if (flag !== 'CLAUDE_CODE_USE_GITHUB') delete process.env[flag]
-    }
-    delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-    delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID
+    // Clear every provider-selection flag except GitHub (canonical and legacy
+    // spellings) so a stale CLAUDE_CODE_USE_* shell export can't keep routing.
+    clearProviderSelectionFlags(process.env, 'OPENCLAUDE_USE_GITHUB')
+    delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+    delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID
     delete process.env[GITHUB_MODELS_HYDRATED_ENV_MARKER]
 
     hydrateGithubModelsTokenFromSecureStorage()
@@ -1773,7 +1785,9 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
 
     const { error } = updateSettingsForSource('userSettings', {
       env: {
-        CLAUDE_CODE_USE_GITHUB: undefined as unknown as string,
+        OPENCLAUDE_USE_GITHUB: undefined as unknown as string,
+        [legacyProviderSelectionFlag('OPENCLAUDE_USE_GITHUB')]:
+          undefined as unknown as string,
         OPENAI_MODEL: undefined as unknown as string,
         OPENAI_BASE_URL: undefined as unknown as string,
         OPENAI_API_BASE: undefined as unknown as string,
@@ -1783,7 +1797,8 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
       return error.message
     }
 
-    delete process.env.CLAUDE_CODE_USE_GITHUB
+    delete process.env.OPENCLAUDE_USE_GITHUB
+    delete process.env[legacyProviderSelectionFlag('OPENCLAUDE_USE_GITHUB')]
     // Undo any GitHub Models token hydrated into the session from secure
     // storage and drop the marker. Use the shared helper so both hydration
     // modes are reverted: GITHUB_TOKEN and the copilot_key blob's

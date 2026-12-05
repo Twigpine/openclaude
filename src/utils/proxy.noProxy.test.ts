@@ -137,7 +137,7 @@ test.each([
     for (const name of [
       'HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'NO_PROXY', 'no_proxy',
       'NODE_OPTIONS', 'NODE_EXTRA_CA_CERTS', 'NODE_TLS_REJECT_UNAUTHORIZED',
-      'CLAUDE_CODE_CLIENT_CERT', 'CLAUDE_CODE_CLIENT_KEY', 'CLAUDE_CODE_CLIENT_KEY_PASSPHRASE',
+      'OPENCLAUDE_CLIENT_CERT', 'OPENCLAUDE_CLIENT_KEY', 'OPENCLAUDE_CLIENT_KEY_PASSPHRASE',
     ]) delete env[name]
     const config = {
       mode, caPath, certPath, keyPath,
@@ -173,8 +173,8 @@ test.each([
         await update({
           NODE_EXTRA_CA_CERTS: config.caPath,
           ...(config.mode !== 'proxy-clear-ca' && {
-            CLAUDE_CODE_CLIENT_CERT: config.certPath,
-            CLAUDE_CODE_CLIENT_KEY: config.keyPath,
+            OPENCLAUDE_CLIENT_CERT: config.certPath,
+            OPENCLAUDE_CLIENT_KEY: config.keyPath,
           }),
           ...(config.mode !== 'certificate-only' && { no_proxy: 'unused.invalid' }),
         });
@@ -232,8 +232,8 @@ test.each(['TLS/proxy settings', 'unrelated session token'] as const)(
     const env = { ...process.env }
     for (const name of [
       'HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'NO_PROXY', 'no_proxy',
-      'NODE_OPTIONS', 'NODE_EXTRA_CA_CERTS', 'CLAUDE_CODE_PROXY_RESOLVES_HOSTS',
-      'CLAUDE_CODE_CLIENT_CERT', 'CLAUDE_CODE_CLIENT_KEY', 'CLAUDE_CODE_CLIENT_KEY_PASSPHRASE',
+      'NODE_OPTIONS', 'NODE_EXTRA_CA_CERTS', 'OPENCLAUDE_PROXY_RESOLVES_HOSTS',
+      'OPENCLAUDE_CLIENT_CERT', 'OPENCLAUDE_CLIENT_KEY', 'OPENCLAUDE_CLIENT_KEY_PASSPHRASE',
     ]) delete env[name]
     const { stdout } = await run('node', ['--input-type=module', '-e', `
       import assert from 'node:assert/strict';
@@ -245,16 +245,16 @@ test.each(['TLS/proxy settings', 'unrelated session token'] as const)(
       const proxy = 'http://127.0.0.1:1';
       const settings = {
         NODE_EXTRA_CA_CERTS: join(directory, 'ca.pem'),
-        CLAUDE_CODE_CLIENT_CERT: join(directory, 'client.pem'),
-        CLAUDE_CODE_CLIENT_KEY: join(directory, 'client.key'),
-        CLAUDE_CODE_CLIENT_KEY_PASSPHRASE: 'test-passphrase',
+        OPENCLAUDE_CLIENT_CERT: join(directory, 'client.pem'),
+        OPENCLAUDE_CLIENT_KEY: join(directory, 'client.key'),
+        OPENCLAUDE_CLIENT_KEY_PASSPHRASE: 'test-passphrase',
       };
       Object.assign(process.env, settings, { HTTPS_PROXY: proxy, no_proxy: 'unused.invalid' });
       const updates = mode === 'unrelated session token'
-        ? { CLAUDE_CODE_SESSION_ACCESS_TOKEN: 'refreshed-token' }
+        ? { OPENCLAUDE_SESSION_ACCESS_TOKEN: 'refreshed-token' }
         : { ...settings, NODE_OPTIONS: '--use-system-ca',
             HTTP_PROXY: proxy, HTTPS_PROXY: proxy, http_proxy: proxy, https_proxy: proxy,
-            CLAUDE_CODE_PROXY_RESOLVES_HOSTS: 'true' };
+            OPENCLAUDE_PROXY_RESOLVES_HOSTS: 'true' };
       const previousGlobalDispatcher = getGlobalDispatcher();
       const dispatchers = new Set();
       const tlsAgents = new Set();
@@ -342,7 +342,7 @@ for (const mode of [
       for (const key of [
         'HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'NO_PROXY', 'no_proxy',
         'NODE_OPTIONS', 'NODE_EXTRA_CA_CERTS',
-        'CLAUDE_CODE_CLIENT_CERT', 'CLAUDE_CODE_CLIENT_KEY', 'CLAUDE_CODE_CLIENT_KEY_PASSPHRASE',
+        'OPENCLAUDE_CLIENT_CERT', 'OPENCLAUDE_CLIENT_KEY', 'OPENCLAUDE_CLIENT_KEY_PASSPHRASE',
       ]) delete env[key]
       const config = {
         mode,
@@ -498,8 +498,8 @@ test('empty configuration does not load or install a global dispatcher', async (
   const env = { ...process.env }
   for (const name of [
     'HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'NO_PROXY', 'no_proxy',
-    'NODE_OPTIONS', 'NODE_EXTRA_CA_CERTS', 'CLAUDE_CODE_CLIENT_CERT',
-    'CLAUDE_CODE_CLIENT_KEY', 'CLAUDE_CODE_CLIENT_KEY_PASSPHRASE',
+    'NODE_OPTIONS', 'NODE_EXTRA_CA_CERTS', 'OPENCLAUDE_CLIENT_CERT',
+    'OPENCLAUDE_CLIENT_KEY', 'OPENCLAUDE_CLIENT_KEY_PASSPHRASE',
   ]) delete env[name]
   const { stdout } = await run('node', ['--input-type=module', '-e', `
     import assert from 'node:assert/strict';
@@ -543,8 +543,8 @@ test.each(['shared TLS', 'TLS clear', 'TLS refresh', 'proxy replacement', 'exter
     const env = { ...process.env }
     for (const name of [
       'HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'NO_PROXY', 'no_proxy',
-      'NODE_OPTIONS', 'NODE_EXTRA_CA_CERTS', 'CLAUDE_CODE_CLIENT_CERT',
-      'CLAUDE_CODE_CLIENT_KEY', 'CLAUDE_CODE_CLIENT_KEY_PASSPHRASE',
+      'NODE_OPTIONS', 'NODE_EXTRA_CA_CERTS', 'OPENCLAUDE_CLIENT_CERT',
+      'OPENCLAUDE_CLIENT_KEY', 'OPENCLAUDE_CLIENT_KEY_PASSPHRASE',
     ]) delete env[name]
     const { stdout } = await run('node', ['--input-type=module', '-e', `
       import assert from 'node:assert/strict';

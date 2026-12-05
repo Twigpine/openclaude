@@ -92,7 +92,7 @@ export function logForDiagnosticsNoPII(
 }
 
 function getDiagnosticLogFile(): string | undefined {
-  return process.env.CLAUDE_CODE_DIAGNOSTICS_FILE
+  return process.env.OPENCLAUDE_DIAGNOSTICS_FILE
 }
 
 /**

@@ -31,15 +31,15 @@ type MockedThirdPartyCapability = 'effort' | 'max_effort' | 'xhigh_effort'
 const originalEnv = { ...process.env }
 const routingEnvKeys = [
   'ANTHROPIC_BASE_URL',
-  'CLAUDE_CODE_ALWAYS_ENABLE_EFFORT',
-  'CLAUDE_CODE_EFFORT_LEVEL',
-  'CLAUDE_CODE_USE_BEDROCK',
-  'CLAUDE_CODE_USE_FOUNDRY',
-  'CLAUDE_CODE_USE_GEMINI',
-  'CLAUDE_CODE_USE_GITHUB',
-  'CLAUDE_CODE_USE_MISTRAL',
-  'CLAUDE_CODE_USE_OPENAI',
-  'CLAUDE_CODE_USE_VERTEX',
+  'OPENCLAUDE_ALWAYS_ENABLE_EFFORT',
+  'OPENCLAUDE_EFFORT_LEVEL',
+  'OPENCLAUDE_USE_BEDROCK',
+  'OPENCLAUDE_USE_FOUNDRY',
+  'OPENCLAUDE_USE_GEMINI',
+  'OPENCLAUDE_USE_GITHUB',
+  'OPENCLAUDE_USE_MISTRAL',
+  'OPENCLAUDE_USE_OPENAI',
+  'OPENCLAUDE_USE_VERTEX',
   'GEMINI_API_KEY',
   'MIMO_API_KEY',
   'MINIMAX_API_KEY',
@@ -234,7 +234,7 @@ test('gpt-5.6 on an Azure custom-route base carries its default high effort from
   // advertised default 'high' instead of the legacy undefined. FAILS pre-fix
   // (getDefaultEffortForModel returns undefined on route 'custom').
   const snapshot = {
-    CLAUDE_CODE_USE_OPENAI: process.env.CLAUDE_CODE_USE_OPENAI,
+    OPENCLAUDE_USE_OPENAI: process.env.OPENCLAUDE_USE_OPENAI,
     OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
     OPENAI_API_BASE: process.env.OPENAI_API_BASE,
     OPENAI_API_KEY: process.env.OPENAI_API_KEY,
@@ -242,7 +242,7 @@ test('gpt-5.6 on an Azure custom-route base carries its default high effort from
   }
   delete process.env.OPENAI_API_BASE
   delete process.env.OPENAI_AZURE_STYLE
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://myres.openai.azure.com/openai/v1'
   process.env.OPENAI_API_KEY = 'test-key'
 
@@ -270,7 +270,7 @@ test('gpt-5.6 on a regional OpenAI base carries its default high effort from met
   // eu.api.openai.com is an OpenAI-controlled surface (endsWith '.api.openai.com')
   // that still resolves to route 'custom'; the gated fallback must fire.
   const snapshot = {
-    CLAUDE_CODE_USE_OPENAI: process.env.CLAUDE_CODE_USE_OPENAI,
+    OPENCLAUDE_USE_OPENAI: process.env.OPENCLAUDE_USE_OPENAI,
     OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
     OPENAI_API_BASE: process.env.OPENAI_API_BASE,
     OPENAI_API_KEY: process.env.OPENAI_API_KEY,
@@ -278,7 +278,7 @@ test('gpt-5.6 on a regional OpenAI base carries its default high effort from met
   }
   delete process.env.OPENAI_API_BASE
   delete process.env.OPENAI_AZURE_STYLE
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://eu.api.openai.com/v1'
   process.env.OPENAI_API_KEY = 'test-key'
 
@@ -306,7 +306,7 @@ test('gpt-5.6 on an arbitrary OpenAI-compatible gateway does NOT get an injected
   // legacy controls (no injected reasoning_effort default). FAILS pre-fix
   // (the ungated round-3 fallback returned 'high').
   const snapshot = {
-    CLAUDE_CODE_USE_OPENAI: process.env.CLAUDE_CODE_USE_OPENAI,
+    OPENCLAUDE_USE_OPENAI: process.env.OPENCLAUDE_USE_OPENAI,
     OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
     OPENAI_API_BASE: process.env.OPENAI_API_BASE,
     OPENAI_API_KEY: process.env.OPENAI_API_KEY,
@@ -314,7 +314,7 @@ test('gpt-5.6 on an arbitrary OpenAI-compatible gateway does NOT get an injected
   }
   delete process.env.OPENAI_API_BASE
   delete process.env.OPENAI_AZURE_STYLE
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://gateway.example/v1'
   process.env.OPENAI_API_KEY = 'test-key'
 
@@ -1099,7 +1099,7 @@ test('explicit non-controllable metadata opts out even when the model matches le
 })
 
 test('force enable cannot override non-effort metadata or transport contracts', async () => {
-  process.env.CLAUDE_CODE_ALWAYS_ENABLE_EFFORT = '1'
+  process.env.OPENCLAUDE_ALWAYS_ENABLE_EFFORT = '1'
   const metadata = await importFreshEffortModule({
     provider: 'openai',
     supportsCodexReasoningEffort: true,
@@ -1186,7 +1186,7 @@ test('force enable cannot override non-effort metadata or transport contracts', 
 })
 
 test('resolver and shim effort predicate accept explicit transport vetoes', async () => {
-  process.env.CLAUDE_CODE_ALWAYS_ENABLE_EFFORT = '1'
+  process.env.OPENCLAUDE_ALWAYS_ENABLE_EFFORT = '1'
   const {
     modelSupportsShimReasoningEffort,
     resolveModelReasoningControlWithCompatibility,
@@ -1221,7 +1221,7 @@ test('resolver and shim effort predicate accept explicit transport vetoes', asyn
 })
 
 test('third-party false beats force enable for unresolved models', async () => {
-  process.env.CLAUDE_CODE_ALWAYS_ENABLE_EFFORT = '1'
+  process.env.OPENCLAUDE_ALWAYS_ENABLE_EFFORT = '1'
   const {
     modelSupportsEffort,
     modelSupportsShimReasoningEffort,
@@ -1310,7 +1310,7 @@ test('third-party effort overrides require the matching API provider', async () 
 })
 
 test('explicit effort metadata beats a third-party false override', async () => {
-  process.env.CLAUDE_CODE_ALWAYS_ENABLE_EFFORT = '1'
+  process.env.OPENCLAUDE_ALWAYS_ENABLE_EFFORT = '1'
   const {
     modelSupportsEffort,
     modelSupportsShimReasoningEffort,

@@ -1440,7 +1440,7 @@ async function* queryLoop(
       // the real window can hold it (#2303). An explicit user override is
       // authoritative even when the capacity is unknown.
       const blockingLimitOverride =
-        process.env.CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE
+        process.env.OPENCLAUDE_BLOCKING_LIMIT_OVERRIDE
       const parsedBlockingLimitOverride = blockingLimitOverride
         ? parseInt(blockingLimitOverride, 10)
         : NaN
@@ -2439,7 +2439,7 @@ async function* queryLoop(
         if (
           capEnabled &&
           effectiveMaxOutputTokensOverride === undefined &&
-          !process.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS
+          !process.env.OPENCLAUDE_MAX_OUTPUT_TOKENS
         ) {
           logEvent('tengu_max_tokens_escalate', {
             escalatedTo: ESCALATED_MAX_TOKENS,

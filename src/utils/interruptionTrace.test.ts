@@ -29,7 +29,7 @@ import {
 
 const originalEnabled = process.env.OPENCLAUDE_INTERRUPT_TRACE
 const originalFile = process.env.OPENCLAUDE_INTERRUPT_TRACE_FILE
-const originalDiagnosticsFile = process.env.CLAUDE_CODE_DIAGNOSTICS_FILE
+const originalDiagnosticsFile = process.env.OPENCLAUDE_DIAGNOSTICS_FILE
 let tempDirectory: string | undefined
 let originalFs: FsOperations
 const testLinuxTraceFile = process.platform === 'linux' ? test : test.skip
@@ -42,7 +42,7 @@ beforeEach(async () => {
   __resetInterruptionTraceForTests()
   delete process.env.OPENCLAUDE_INTERRUPT_TRACE
   delete process.env.OPENCLAUDE_INTERRUPT_TRACE_FILE
-  delete process.env.CLAUDE_CODE_DIAGNOSTICS_FILE
+  delete process.env.OPENCLAUDE_DIAGNOSTICS_FILE
 })
 
 afterEach(async () => {
@@ -54,9 +54,9 @@ afterEach(async () => {
   if (originalFile === undefined) delete process.env.OPENCLAUDE_INTERRUPT_TRACE_FILE
   else process.env.OPENCLAUDE_INTERRUPT_TRACE_FILE = originalFile
   if (originalDiagnosticsFile === undefined) {
-    delete process.env.CLAUDE_CODE_DIAGNOSTICS_FILE
+    delete process.env.OPENCLAUDE_DIAGNOSTICS_FILE
   } else {
-    process.env.CLAUDE_CODE_DIAGNOSTICS_FILE = originalDiagnosticsFile
+    process.env.OPENCLAUDE_DIAGNOSTICS_FILE = originalDiagnosticsFile
   }
   if (tempDirectory) {
     await rm(tempDirectory, { recursive: true, force: true })
@@ -732,12 +732,12 @@ describe('interruptionTrace', () => {
     const link = join(tempDirectory, 'diagnostics-link.jsonl')
     await writeFile(target, '')
     await symlink(target, link)
-    process.env.CLAUDE_CODE_DIAGNOSTICS_FILE = link
+    process.env.OPENCLAUDE_DIAGNOSTICS_FILE = link
 
     logForDiagnosticsNoPII('info', 'symlink-test')
 
     expect(await readFile(target, 'utf8')).toContain('symlink-test')
-    delete process.env.CLAUDE_CODE_DIAGNOSTICS_FILE
+    delete process.env.OPENCLAUDE_DIAGNOSTICS_FILE
   })
 
   test('does not block native abort while a trace append is pending', async () => {

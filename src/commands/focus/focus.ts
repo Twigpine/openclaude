@@ -7,10 +7,10 @@ export const call: LocalCommandCall = async (_args, context) => {
   if (!isFullscreenEnvEnabled()) {
     // /tui fullscreen only saves a setting, and the environment overrides it,
     // so name the override that is actually in force.
-    const value = isEnvDefinedFalsy(process.env.CLAUDE_CODE_NO_FLICKER)
-      ? 'Focus view needs the fullscreen display mode, which CLAUDE_CODE_NO_FLICKER=0 turns off. Unset it or set it to 1.'
+    const value = isEnvDefinedFalsy(process.env.OPENCLAUDE_NO_FLICKER)
+      ? 'Focus view needs the fullscreen display mode, which OPENCLAUDE_NO_FLICKER=0 turns off. Unset it or set it to 1.'
       : isTmuxControlMode()
-        ? 'Focus view needs the fullscreen display mode, which is off under tmux -CC. Set CLAUDE_CODE_NO_FLICKER=1 to turn it on.'
+        ? 'Focus view needs the fullscreen display mode, which is off under tmux -CC. Set OPENCLAUDE_NO_FLICKER=1 to turn it on.'
         : 'Focus view needs the fullscreen display mode. Run /tui fullscreen first.'
     return { type: 'text', value }
   }

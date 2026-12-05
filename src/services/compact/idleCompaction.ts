@@ -17,7 +17,7 @@ import { setLastSummarizedMessageId } from '../SessionMemory/sessionMemoryUtils.
 export const IDLE_COMPACT_DELAY_MS = 54 * 60_000
 export const DEFAULT_IDLE_COMPACT_MIN_TOKENS = 200_000
 export const IDLE_COMPACT_MIN_TOKENS_ENV =
-  'CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS'
+  'OPENCLAUDE_IDLE_COMPACT_MIN_TOKENS'
 
 export function getIdleCompactionMinTokens(): number {
   const raw = process.env[IDLE_COMPACT_MIN_TOKENS_ENV]

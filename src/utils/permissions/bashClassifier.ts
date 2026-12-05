@@ -58,7 +58,7 @@ export function createPromptRuleContent(description: string): string {
 
 export function isClassifierPermissionsEnabled(): boolean {
   if (!feature('BASH_CLASSIFIER')) return false
-  return !isEnvTruthy(process.env.CLAUDE_CODE_DISABLE_BASH_CLASSIFIER)
+  return !isEnvTruthy(process.env.OPENCLAUDE_DISABLE_BASH_CLASSIFIER)
 }
 
 function collectPromptDescriptions(

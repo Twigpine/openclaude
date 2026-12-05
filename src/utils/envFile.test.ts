@@ -17,6 +17,7 @@ const TEST_ENV_KEYS = [
   'NODE_OPTIONS',
   'AIMLAPI_API_KEY',
   'AZURE_OPENAI_API_VERSION',
+  'OPENCLAUDE_USE_OPENAI',
   'CLAUDE_CODE_USE_OPENAI',
   'CODEX_AUTH_JSON_PATH',
   'CODEX_HOME',
@@ -247,6 +248,17 @@ describe('loadEnvFile', () => {
     expect(loaded).toEqual({ OPENAI_MODEL: 'from-file' })
   })
 
+  it('accepts legacy CLAUDE_CODE_* keys and stores canonical values', () => {
+    const filePath = writeTempEnvFile(
+      ['CLAUDE_CODE_USE_OPENAI=1', 'OPENCLAUDE_USE_OPENAI=1'].join('\n'),
+    )
+
+    const loaded = loadEnvFile(filePath)
+
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBe('1')
+    expect(loaded).toEqual({ OPENCLAUDE_USE_OPENAI: '1' })
+  })
+
   it('returns loaded values that can be restored after later settings mutations', () => {
     const filePath = writeTempEnvFile([
       'OPENAI_BASE_URL=https://file.example/v1',
@@ -282,7 +294,7 @@ describe('loadEnvFile', () => {
 
   it('loads and reapplies OpenAI credential pools from provider env files', () => {
     const filePath = writeTempEnvFile([
-      'CLAUDE_CODE_USE_OPENAI=1',
+      'OPENCLAUDE_USE_OPENAI=1',
       'OPENAI_BASE_URL=https://api.openai.com/v1',
       'OPENAI_MODEL=gpt-4o',
       'OPENAI_API_KEYS=key-a,key-b',
@@ -296,7 +308,7 @@ describe('loadEnvFile', () => {
 
     expect(process.env.OPENAI_API_KEYS).toBe('key-a,key-b')
     expect(loaded).toEqual({
-      CLAUDE_CODE_USE_OPENAI: '1',
+      OPENCLAUDE_USE_OPENAI: '1',
       OPENAI_BASE_URL: 'https://api.openai.com/v1',
       OPENAI_MODEL: 'gpt-4o',
       OPENAI_API_KEYS: 'key-a,key-b',
@@ -368,7 +380,7 @@ describe('loadEnvFile', () => {
     const loaded = loadEnvFile(filePath)
     expect(loaded).toEqual({ MERGE_GATEWAY_API_KEY: 'file-merge-key' })
     const validateMerge = () => getProviderValidationError({
-      CLAUDE_CODE_USE_OPENAI: '1',
+      OPENCLAUDE_USE_OPENAI: '1',
       OPENAI_BASE_URL: 'https://api-gateway.merge.dev/v1/openai',
       OPENAI_MODEL: 'openai/gpt-5.5',
       MERGE_GATEWAY_API_KEY: process.env.MERGE_GATEWAY_API_KEY,
@@ -408,7 +420,7 @@ describe('loadEnvFile', () => {
     const loaded = loadEnvFile(filePath)
 
     expect(process.env.LLMTR_API_KEY).toBe('llmtr-key')
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
     expect(process.env.OPENAI_BASE_URL).toBeUndefined()
     expect(loaded).toEqual({ LLMTR_API_KEY: 'llmtr-key' })
   })
@@ -419,7 +431,7 @@ describe('loadEnvFile', () => {
     const loaded = loadEnvFile(filePath)
 
     expect(process.env.REQUESTY_API_KEY).toBe('requesty-key')
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
     expect(process.env.OPENAI_BASE_URL).toBeUndefined()
     expect(loaded).toEqual({ REQUESTY_API_KEY: 'requesty-key' })
   })
@@ -430,7 +442,7 @@ describe('loadEnvFile', () => {
     const loaded = loadEnvFile(filePath)
 
     expect(process.env.STRAITLY_API_KEY).toBe('straitly-key')
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
     expect(process.env.OPENAI_BASE_URL).toBeUndefined()
     expect(loaded).toEqual({ STRAITLY_API_KEY: 'straitly-key' })
   })
@@ -441,7 +453,7 @@ describe('loadEnvFile', () => {
     const loaded = loadEnvFile(filePath)
 
     expect(process.env.CMD_API_KEY).toBe('cmd-key')
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
     expect(process.env.OPENAI_BASE_URL).toBeUndefined()
     expect(loaded).toEqual({ CMD_API_KEY: 'cmd-key' })
   })
@@ -454,7 +466,7 @@ describe('loadEnvFile', () => {
     const loaded = loadEnvFile(filePath)
 
     expect(process.env.COMMAND_CODE_API_KEY).toBe('official-command-code-key')
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
     expect(process.env.OPENAI_BASE_URL).toBeUndefined()
     expect(loaded).toEqual({
       COMMAND_CODE_API_KEY: 'official-command-code-key',
@@ -587,7 +599,7 @@ describe('loadEnvFile', () => {
   })
 
   it('accepts every registered provider-selection flag', () => {
-    // Guards against a new CLAUDE_CODE_USE_* flag (like Gemini Vertex) being
+    // Guards against a new OPENCLAUDE_USE_* flag (like Gemini Vertex) being
     // added to PROVIDER_SELECTION_FLAGS but silently rejected by the env-file
     // allowlist, which would break --provider-env-file end-to-end wiring.
     const filePath = writeTempEnvFile(
@@ -604,7 +616,7 @@ describe('loadEnvFile', () => {
 
   it('loads the documented Gemini Vertex provider setup', () => {
     const filePath = writeTempEnvFile([
-      'CLAUDE_CODE_USE_GEMINI_VERTEX=1',
+      'OPENCLAUDE_USE_GEMINI_VERTEX=1',
       'GEMINI_VERTEX_PROJECT=my-project',
       'GEMINI_VERTEX_LOCATION=us-central1',
       'GEMINI_VERTEX_MODEL=gemini-2.0-flash',
@@ -617,7 +629,7 @@ describe('loadEnvFile', () => {
     const loaded = loadEnvFile(filePath)
 
     expect(loaded).toEqual({
-      CLAUDE_CODE_USE_GEMINI_VERTEX: '1',
+      OPENCLAUDE_USE_GEMINI_VERTEX: '1',
       GEMINI_VERTEX_PROJECT: 'my-project',
       GEMINI_VERTEX_LOCATION: 'us-central1',
       GEMINI_VERTEX_MODEL: 'gemini-2.0-flash',
@@ -626,7 +638,7 @@ describe('loadEnvFile', () => {
       GCLOUD_PROJECT: 'my-project',
       GOOGLE_PROJECT_ID: 'my-project',
     })
-    expect(process.env.CLAUDE_CODE_USE_GEMINI_VERTEX).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_GEMINI_VERTEX).toBe('1')
   })
 
   it('rejects unsupported variables before mutating process environment', () => {

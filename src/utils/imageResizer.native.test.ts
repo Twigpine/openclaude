@@ -64,7 +64,7 @@ test('missing sharp preserves the in-budget image fallback', () => {
     const dir = mkdtempSync(join(tmpdir(),'image-passthrough-'))
     const file = join(dir,'image.png')
     const screenshot = join(dir,'claude_cli_latest_screenshot.png')
-    process.env.CLAUDE_CODE_TMPDIR = dir
+    process.env.OPENCLAUDE_TMPDIR = dir
     writeFileSync(file,input)
     mock.module('execa', () => ({ ...execaModule, execa: async command => {
       if (command.includes('TARGETS')) return {exitCode:0,stdout:'image/png'}
@@ -97,7 +97,7 @@ test('clipboard BMP screenshots convert with opt-in sharp and report invalid dat
     import sharp from 'sharp'
     import * as execaModule from 'execa'
     const dir = mkdtempSync(join(tmpdir(), 'bmp-clipboard-'))
-    process.env.CLAUDE_CODE_TMPDIR = dir
+    process.env.OPENCLAUDE_TMPDIR = dir
     const screenshot = join(dir, 'claude_cli_latest_screenshot.png')
     let input
     mock.module('execa', () => ({ ...execaModule, execa: async command => {

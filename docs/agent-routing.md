@@ -112,7 +112,7 @@ enable `--dangerously-skip-permissions` for interactive sub-agent verification.
 
 ## GitHub Copilot sub-agent optimization
 
-When `CLAUDE_CODE_USE_GITHUB=1`, OpenClaude serializes sub-agent execution to
+When `OPENCLAUDE_USE_GITHUB=1`, OpenClaude serializes sub-agent execution to
 reduce GitHub Copilot Premium Request consumption. Default behavior is
 `GITHUB_COPILOT_MAX_SUBAGENTS=1` (synchronous, one sub-agent at a time).
 Tuning vars (all optional):

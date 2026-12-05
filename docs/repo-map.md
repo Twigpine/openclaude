@@ -75,7 +75,7 @@ When enabled, the map is built once per session and prepended to the system cont
 
 Auto-injection is skipped in:
 - Bare mode (`--bare`)
-- Remote sessions (`CLAUDE_CODE_REMOTE`)
+- Remote sessions (`OPENCLAUDE_REMOTE`)
 
 ## The /repomap slash command
 

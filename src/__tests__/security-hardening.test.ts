@@ -116,7 +116,7 @@ for (const scenario of ['normal', 'sparse', 'pull-default', 'pull-ref']) {
           GIT_COMMITTER_NAME: 'Fixture', GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
           PLUGIN_HOOK_MARKER: join(root, 'hook-ran'),
           OPENCLAUDE_CONFIG_DIR: join(root, 'config'), CLAUDE_CONFIG_DIR: join(root, 'config'),
-          CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS: '5000',
+          OPENCLAUDE_PLUGIN_GIT_TIMEOUT_MS: '5000',
         },
         stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', timeout: 30_000,
         killSignal: process.platform === 'win32' ? undefined : 'SIGKILL',
@@ -153,7 +153,7 @@ describe('SAFE_ENV_VARS excludes credentials', () => {
     )
 
     for (const envVar of [
-      'CLAUDE_CODE_USE_GEMINI_VERTEX',
+      'OPENCLAUDE_USE_GEMINI_VERTEX',
       'GEMINI_ACCESS_TOKEN',
       'GEMINI_VERTEX_AUTH_MODE',
       'GEMINI_VERTEX_MODEL',
@@ -167,7 +167,7 @@ describe('SAFE_ENV_VARS excludes credentials', () => {
     }
 
     for (const envVar of [
-      'CLAUDE_CODE_USE_GEMINI_VERTEX',
+      'OPENCLAUDE_USE_GEMINI_VERTEX',
       'GEMINI_VERTEX_AUTH_MODE',
       'GEMINI_VERTEX_MODEL',
     ]) {

@@ -24,14 +24,14 @@ import { getUsageDayRollups, readUsageRollupFile, rollUpAndPruneUsageEvents } fr
 
 // Provider-selection variables that route detection reads.
 const PROVIDER_ENV_KEYS = [
-  'CLAUDE_CODE_USE_OPENAI',
-  'CLAUDE_CODE_USE_GEMINI',
-  'CLAUDE_CODE_USE_GEMINI_VERTEX',
-  'CLAUDE_CODE_USE_MISTRAL',
-  'CLAUDE_CODE_USE_GITHUB',
-  'CLAUDE_CODE_USE_BEDROCK',
-  'CLAUDE_CODE_USE_VERTEX',
-  'CLAUDE_CODE_USE_FOUNDRY',
+  'OPENCLAUDE_USE_OPENAI',
+  'OPENCLAUDE_USE_GEMINI',
+  'OPENCLAUDE_USE_GEMINI_VERTEX',
+  'OPENCLAUDE_USE_MISTRAL',
+  'OPENCLAUDE_USE_GITHUB',
+  'OPENCLAUDE_USE_BEDROCK',
+  'OPENCLAUDE_USE_VERTEX',
+  'OPENCLAUDE_USE_FOUNDRY',
   'OPENAI_BASE_URL',
   'OPENAI_API_BASE',
   'ANTHROPIC_BASE_URL',
@@ -153,7 +153,7 @@ describe('buildUsageEvent', () => {
 
   test('uses the active provider route when there is no override', () => {
     for (const key of PROVIDER_ENV_KEYS) delete process.env[key]
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'https://openrouter.ai/api/v1'
     expect(buildUsageEvent({ usage: usage(), model: 'm' }).route).toBe(
       'openrouter',

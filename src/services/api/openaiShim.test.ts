@@ -38,13 +38,13 @@ const originalEnv = {
   OPENAI_AUTH_HEADER: process.env.OPENAI_AUTH_HEADER,
   OPENAI_AUTH_SCHEME: process.env.OPENAI_AUTH_SCHEME,
   OPENAI_AUTH_HEADER_VALUE: process.env.OPENAI_AUTH_HEADER_VALUE,
-  CLAUDE_CODE_USE_GITHUB: process.env.CLAUDE_CODE_USE_GITHUB,
+  OPENCLAUDE_USE_GITHUB: process.env.OPENCLAUDE_USE_GITHUB,
   GITHUB_COPILOT_KEY: process.env.GITHUB_COPILOT_KEY,
   GITHUB_ENTERPRISE_URL: process.env.GITHUB_ENTERPRISE_URL,
   GITHUB_TOKEN: process.env.GITHUB_TOKEN,
   GH_TOKEN: process.env.GH_TOKEN,
-  CLAUDE_CODE_USE_OPENAI: process.env.CLAUDE_CODE_USE_OPENAI,
-  CLAUDE_CODE_USE_GEMINI: process.env.CLAUDE_CODE_USE_GEMINI,
+  OPENCLAUDE_USE_OPENAI: process.env.OPENCLAUDE_USE_OPENAI,
+  OPENCLAUDE_USE_GEMINI: process.env.OPENCLAUDE_USE_GEMINI,
   GEMINI_API_KEY: process.env.GEMINI_API_KEY,
   GOOGLE_API_KEY: process.env.GOOGLE_API_KEY,
   GEMINI_ACCESS_TOKEN: process.env.GEMINI_ACCESS_TOKEN,
@@ -69,9 +69,9 @@ const originalEnv = {
   OPENGATEWAY_API_KEY: process.env.OPENGATEWAY_API_KEY,
   OPENGATEWAY_BASE_URL: process.env.OPENGATEWAY_BASE_URL,
   OPENCODE_API_KEY: process.env.OPENCODE_API_KEY,
-  CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED: process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED,
-  CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID: process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID,
-  CLAUDE_STREAM_IDLE_TIMEOUT_MS: process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS,
+  OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED: process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED,
+  OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID: process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID,
+  OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS: process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS,
   API_TIMEOUT_MS: process.env.API_TIMEOUT_MS,
 }
 
@@ -485,13 +485,13 @@ beforeEach(async () => {
   delete process.env.OPENAI_AUTH_HEADER
   delete process.env.OPENAI_AUTH_SCHEME
   delete process.env.OPENAI_AUTH_HEADER_VALUE
-  delete process.env.CLAUDE_CODE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_GITHUB
   delete process.env.GITHUB_COPILOT_KEY
   delete process.env.GITHUB_ENTERPRISE_URL
   delete process.env.GITHUB_TOKEN
   delete process.env.GH_TOKEN
-  delete process.env.CLAUDE_CODE_USE_OPENAI
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_OPENAI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GOOGLE_API_KEY
   delete process.env.GEMINI_ACCESS_TOKEN
@@ -516,9 +516,9 @@ beforeEach(async () => {
   delete process.env.OPENGATEWAY_API_KEY
   delete process.env.OPENGATEWAY_BASE_URL
   delete process.env.OPENCODE_API_KEY
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID
-  delete process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID
+  delete process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS
   delete process.env.API_TIMEOUT_MS
 })
 
@@ -535,13 +535,13 @@ afterEach(() => {
     restoreEnv('OPENAI_AUTH_HEADER', originalEnv.OPENAI_AUTH_HEADER)
     restoreEnv('OPENAI_AUTH_SCHEME', originalEnv.OPENAI_AUTH_SCHEME)
     restoreEnv('OPENAI_AUTH_HEADER_VALUE', originalEnv.OPENAI_AUTH_HEADER_VALUE)
-    restoreEnv('CLAUDE_CODE_USE_GITHUB', originalEnv.CLAUDE_CODE_USE_GITHUB)
+    restoreEnv('OPENCLAUDE_USE_GITHUB', originalEnv.OPENCLAUDE_USE_GITHUB)
     restoreEnv('GITHUB_COPILOT_KEY', originalEnv.GITHUB_COPILOT_KEY)
     restoreEnv('GITHUB_ENTERPRISE_URL', originalEnv.GITHUB_ENTERPRISE_URL)
     restoreEnv('GITHUB_TOKEN', originalEnv.GITHUB_TOKEN)
     restoreEnv('GH_TOKEN', originalEnv.GH_TOKEN)
-    restoreEnv('CLAUDE_CODE_USE_OPENAI', originalEnv.CLAUDE_CODE_USE_OPENAI)
-    restoreEnv('CLAUDE_CODE_USE_GEMINI', originalEnv.CLAUDE_CODE_USE_GEMINI)
+    restoreEnv('OPENCLAUDE_USE_OPENAI', originalEnv.OPENCLAUDE_USE_OPENAI)
+    restoreEnv('OPENCLAUDE_USE_GEMINI', originalEnv.OPENCLAUDE_USE_GEMINI)
     restoreEnv('GEMINI_API_KEY', originalEnv.GEMINI_API_KEY)
     restoreEnv('GOOGLE_API_KEY', originalEnv.GOOGLE_API_KEY)
     restoreEnv('GEMINI_ACCESS_TOKEN', originalEnv.GEMINI_ACCESS_TOKEN)
@@ -566,9 +566,9 @@ afterEach(() => {
     restoreEnv('OPENGATEWAY_API_KEY', originalEnv.OPENGATEWAY_API_KEY)
     restoreEnv('OPENGATEWAY_BASE_URL', originalEnv.OPENGATEWAY_BASE_URL)
     restoreEnv('OPENCODE_API_KEY', originalEnv.OPENCODE_API_KEY)
-    restoreEnv('CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED', originalEnv.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED)
-    restoreEnv('CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID', originalEnv.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID)
-    restoreEnv('CLAUDE_STREAM_IDLE_TIMEOUT_MS', originalEnv.CLAUDE_STREAM_IDLE_TIMEOUT_MS)
+    restoreEnv('OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED', originalEnv.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED)
+    restoreEnv('OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID', originalEnv.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID)
+    restoreEnv('OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS', originalEnv.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS)
     restoreEnv('API_TIMEOUT_MS', originalEnv.API_TIMEOUT_MS)
     globalThis.fetch = originalFetch
     _clearRegistryForTesting()
@@ -1392,35 +1392,35 @@ test('readWithIdleTimeout preserves parent abort instead of reporting idle timeo
 test('stream idle timeout env parser parses and bounds overrides', async () => {
   const testApi = await getStreamIdleTestApi('stream-idle-env-parser')
 
-  delete process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS
+  delete process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS
   expect(testApi.getStreamIdleTimeoutMs()).toBe(90_000)
 
-  process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS = '25'
+  process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS = '25'
   expect(testApi.getStreamIdleTimeoutMs()).toBe(25)
 
-  process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS = ' 25 '
+  process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS = ' 25 '
   expect(testApi.getStreamIdleTimeoutMs()).toBe(25)
 
-  process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS = '3000000000'
+  process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS = '3000000000'
   expect(testApi.getStreamIdleTimeoutMs()).toBe(2_147_483_647)
 
-  process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS = '9007199254740993'
+  process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS = '9007199254740993'
   expect(testApi.getStreamIdleTimeoutMs()).toBe(90_000)
 
-  process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS = '25ms'
+  process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS = '25ms'
   expect(testApi.getStreamIdleTimeoutMs()).toBe(90_000)
 
-  process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS = '0'
+  process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS = '0'
   expect(testApi.getStreamIdleTimeoutMs()).toBe(90_000)
 
-  process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS = '-5'
+  process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS = '-5'
   expect(testApi.getStreamIdleTimeoutMs()).toBe(90_000)
 })
 // openaiShim test extraction seam 024 end
 
 // openaiShim test extraction seam 025 start: Anthropic-compatible passthrough stream rejects with idle timeout when it stalls
 test('Anthropic-compatible passthrough stream rejects with idle timeout when it stalls', async () => {
-  process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS = '25'
+  process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS = '25'
   const stalled = makeStallingResponse(
     `data: ${JSON.stringify({
       type: 'message_start',
@@ -1471,7 +1471,7 @@ test('Anthropic-compatible passthrough stream rejects with idle timeout when it 
 
 // openaiShim test extraction seam 026 start: Gemini SSE stream rejects with idle timeout when it stalls
 test('Gemini SSE stream rejects with idle timeout when it stalls', async () => {
-  process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS = '25'
+  process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS = '25'
   const stalled = makeStallingResponse(
     `data: ${JSON.stringify({
       candidates: [
@@ -2708,7 +2708,7 @@ test('longcat provider flag never falls back to an OPENAI_API_KEYS pool', async 
 })
 
 test('dedicated-only ClinePass route never falls back to generic OpenAI credentials', async () => {
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://api.cline.bot/api/v1'
   process.env.OPENAI_MODEL = 'cline-pass/deepseek-v4-flash'
   process.env.OPENAI_API_KEY = 'generic-openai-key'
@@ -2723,7 +2723,7 @@ test('dedicated-only ClinePass route never falls back to generic OpenAI credenti
 })
 
 test('dedicated-only GMI Cloud route never falls back to generic OpenAI credentials', async () => {
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://api.gmi-serving.com/v1'
   process.env.OPENAI_MODEL = 'deepseek-ai/DeepSeek-V4-Pro'
   process.env.OPENAI_API_KEY = 'generic-openai-key'
@@ -2738,7 +2738,7 @@ test('dedicated-only GMI Cloud route never falls back to generic OpenAI credenti
 })
 
 test('GMI Cloud route prefers its dedicated key over a generic OpenAI key', async () => {
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://api.gmi-serving.com/v1'
   process.env.OPENAI_MODEL = 'deepseek-ai/DeepSeek-V4-Pro'
   process.env.OPENAI_API_KEY = 'generic-openai-key'
@@ -6298,7 +6298,7 @@ test('preserves valid tool pairs after history pruning while dropping orphaned t
 // Keep this marker stable for independent adjacent test migrations.
 
 test('GitHub Copilot responses fallback does not replay after a pre-header timeout', async () => {
-  process.env.CLAUDE_CODE_USE_GITHUB = '1'
+  process.env.OPENCLAUDE_USE_GITHUB = '1'
   process.env.OPENAI_BASE_URL = 'https://api.githubcopilot.com'
   process.env.OPENAI_API_KEY = 'test-token'
   process.env.API_TIMEOUT_MS = '20'
@@ -6348,7 +6348,7 @@ test('GitHub Copilot responses fallback does not replay after a pre-header timeo
 })
 
 test('GitHub Copilot responses fallback preserves caller abort without retrying', async () => {
-  process.env.CLAUDE_CODE_USE_GITHUB = '1'
+  process.env.OPENCLAUDE_USE_GITHUB = '1'
   process.env.OPENAI_BASE_URL = 'https://api.githubcopilot.com'
   process.env.OPENAI_API_KEY = 'test-token'
   process.env.API_TIMEOUT_MS = '200'
@@ -6383,7 +6383,7 @@ test('GitHub Copilot responses fallback preserves caller abort without retrying'
 })
 
 test('GitHub Copilot responses fallback preserves non-caller transport aborts', async () => {
-  process.env.CLAUDE_CODE_USE_GITHUB = '1'
+  process.env.OPENCLAUDE_USE_GITHUB = '1'
   process.env.OPENAI_BASE_URL = 'https://api.githubcopilot.com'
   process.env.OPENAI_API_KEY = 'test-token'
   let fetchCalls = 0
@@ -6410,7 +6410,7 @@ test('GitHub Copilot responses fallback preserves non-caller transport aborts', 
 })
 
 test('GitHub Copilot responses fallback does not retry non-retryable HTTP failures', async () => {
-  process.env.CLAUDE_CODE_USE_GITHUB = '1'
+  process.env.OPENCLAUDE_USE_GITHUB = '1'
   process.env.OPENAI_BASE_URL = 'https://api.githubcopilot.com'
   process.env.OPENAI_API_KEY = 'test-token'
   let fetchCalls = 0

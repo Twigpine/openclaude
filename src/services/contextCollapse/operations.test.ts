@@ -40,7 +40,7 @@ describe('projectView', () => {
   // Reset and rebuild a known commit before EACH test so outcomes never depend
   // on shared module state or test execution order.
   beforeEach(async () => {
-    process.env.CLAUDE_CONTEXT_COLLAPSE = '1'
+    process.env.OPENCLAUDE_CONTEXT_COLLAPSE = '1'
     const idx = await import('./index.js')
     idx.resetContextCollapse()
     idx.initContextCollapse()
@@ -62,7 +62,7 @@ describe('projectView', () => {
   })
 
   afterEach(async () => {
-    delete process.env.CLAUDE_CONTEXT_COLLAPSE
+    delete process.env.OPENCLAUDE_CONTEXT_COLLAPSE
     const idx = await import('./index.js')
     idx.resetContextCollapse()
   })

@@ -136,7 +136,7 @@ export function getContextCollapseState(): {
 
 export function initContextCollapse(): void {
   const v =
-    typeof process !== 'undefined' ? process.env.CLAUDE_CONTEXT_COLLAPSE : undefined
+    typeof process !== 'undefined' ? process.env.OPENCLAUDE_CONTEXT_COLLAPSE : undefined
   const envOptIn = v === '1' || v === 'true'
   let configOptIn = false
   try {

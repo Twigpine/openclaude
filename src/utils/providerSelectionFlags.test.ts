@@ -2,26 +2,31 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  LEGACY_PROVIDER_SELECTION_FLAGS,
   PROVIDER_SELECTION_FLAGS,
+  clearProviderSelectionFlags,
   hasAnyTruthyProviderSelectionFlag,
+  legacyProviderSelectionFlag,
 } from './providerSelectionFlags.js'
 
 /**
- * Feature toggles that share the CLAUDE_CODE_USE_ prefix but do not select
+ * Feature toggles that share the OPENCLAUDE_USE_ prefix but do not select
  * an API provider. Add here only if the flag genuinely is not a provider.
  */
 const NON_PROVIDER_USE_FLAGS = new Set([
-  'CLAUDE_CODE_USE_CCR_V', // versioned CCR flag prefix (CLAUDE_CODE_USE_CCR_V2…)
-  'CLAUDE_CODE_USE_COWORK_PLUGINS',
-  'CLAUDE_CODE_USE_NATIVE_FILE_SEARCH',
-  'CLAUDE_CODE_USE_POWERSHELL_TOOL',
+  'OPENCLAUDE_USE_CCR_V', // versioned CCR flag prefix (OPENCLAUDE_USE_CCR_V2…)
+  'OPENCLAUDE_USE_COWORK_PLUGINS',
+  'OPENCLAUDE_USE_NATIVE_FILE_SEARCH',
+  'OPENCLAUDE_USE_POWERSHELL_TOOL',
+  'OPENCLAUDE_USE_DATA_STDIN',
+  'OPENCLAUDE_USE_READABLE_STDIN',
 ])
 
 describe('PROVIDER_SELECTION_FLAGS parity', () => {
   // These two tests synchronously walk the whole src/ tree, which is I/O-bound
   // and can exceed Bun's 5000 ms default under parallel test load (~8.5 s cold,
   // ~0.2 s isolated). A generous explicit timeout keeps them from flaking in CI.
-  test('every CLAUDE_CODE_USE_* provider flag in src is registered', () => {
+  test('every OPENCLAUDE_USE_* provider flag in src is registered', () => {
     const srcRoot = join(import.meta.dir, '..')
     const glob = new Bun.Glob('**/*.{ts,tsx}')
     const found = new Set<string>()
@@ -32,7 +37,7 @@ describe('PROVIDER_SELECTION_FLAGS parity', () => {
       // they are excluded from the parity scan.
       if (/\.test\.[tj]sx?$/.test(relPath)) continue
       const content = readFileSync(join(srcRoot, relPath), 'utf8')
-      for (const match of content.matchAll(/CLAUDE_CODE_USE_[A-Z_]+/g)) {
+      for (const match of content.matchAll(/OPENCLAUDE_USE_[A-Z_]+/g)) {
         found.add(match[0])
       }
     }
@@ -72,6 +77,67 @@ describe('PROVIDER_SELECTION_FLAGS parity', () => {
   }, 30000)
 })
 
+describe('legacy provider-selection aliases', () => {
+  test('cover exactly the canonical flags', () => {
+    const legacy = new Set<string>(LEGACY_PROVIDER_SELECTION_FLAGS)
+    expect(legacy.size).toBe(PROVIDER_SELECTION_FLAGS.length)
+    for (const flag of PROVIDER_SELECTION_FLAGS) {
+      expect(legacy.has(`CLAUDE_CODE_${flag.slice('OPENCLAUDE_'.length)}`)).toBe(
+        true,
+      )
+    }
+    expect(legacyProviderSelectionFlag('OPENCLAUDE_USE_GEMINI_VERTEX')).toBe(
+      'CLAUDE_CODE_USE_GEMINI_VERTEX',
+    )
+  })
+})
+
+describe('clearProviderSelectionFlags', () => {
+  test('deletes canonical and legacy flags together', () => {
+    const env: NodeJS.ProcessEnv = {
+      OPENCLAUDE_USE_OPENAI: '1',
+      CLAUDE_CODE_USE_OPENAI: '1',
+      OPENCLAUDE_USE_GEMINI_VERTEX: '1',
+      CLAUDE_CODE_USE_GEMINI_VERTEX: '1',
+      KEEP_ME: '1',
+    }
+
+    clearProviderSelectionFlags(env)
+
+    for (const flag of PROVIDER_SELECTION_FLAGS) {
+      expect(env[flag]).toBeUndefined()
+    }
+    for (const flag of LEGACY_PROVIDER_SELECTION_FLAGS) {
+      expect(env[flag]).toBeUndefined()
+    }
+    expect(env.KEEP_ME).toBe('1')
+  })
+
+  test('preserves the excepted route in both spellings', () => {
+    const env: NodeJS.ProcessEnv = {
+      OPENCLAUDE_USE_GITHUB: '1',
+      CLAUDE_CODE_USE_GITHUB: '1',
+      OPENCLAUDE_USE_OPENAI: '1',
+      CLAUDE_CODE_USE_OPENAI: '1',
+    }
+
+    clearProviderSelectionFlags(env, 'OPENCLAUDE_USE_GITHUB')
+
+    expect(env.OPENCLAUDE_USE_GITHUB).toBe('1')
+    expect(env.CLAUDE_CODE_USE_GITHUB).toBe('1')
+    expect(env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
+    expect(env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+  })
+
+  test('clears a legacy-only selection so it cannot outlive a switch', () => {
+    const env: NodeJS.ProcessEnv = { CLAUDE_CODE_USE_OPENAI: '1' }
+
+    clearProviderSelectionFlags(env)
+
+    expect(env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+  })
+})
+
 describe('hasAnyTruthyProviderSelectionFlag', () => {
   test('returns false for an empty env', () => {
     expect(hasAnyTruthyProviderSelectionFlag({})).toBe(false)
@@ -89,7 +155,7 @@ describe('hasAnyTruthyProviderSelectionFlag', () => {
 
   test('ignores falsy values', () => {
     expect(
-      hasAnyTruthyProviderSelectionFlag({ CLAUDE_CODE_USE_OPENAI: '0' }),
+      hasAnyTruthyProviderSelectionFlag({ OPENCLAUDE_USE_OPENAI: '0' }),
     ).toBe(false)
   })
 })

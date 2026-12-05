@@ -40,7 +40,7 @@ from the old package folder and will show an error in every new window. See
 Install [Git for Windows](https://git-scm.com/downloads/win) for Bash commands
 and Bash hooks. OpenClaude checks the default Git installation locations, then
 looks for Git on `PATH`. For a custom installation, set
-`CLAUDE_CODE_GIT_BASH_PATH` in the same PowerShell session before launching
+`OPENCLAUDE_GIT_BASH_PATH` in the same PowerShell session before launching
 OpenClaude. Use the path to `bin\bash.exe`, not the `git-bash.exe` terminal
 launcher. An explicit override takes precedence over automatic discovery.
 
@@ -55,7 +55,7 @@ does not require a working `dir` command or command interpreter.
 Replace `sk-your-key-here` with your real key.
 
 ```powershell
-$env:CLAUDE_CODE_USE_OPENAI="1"
+$env:OPENCLAUDE_USE_OPENAI="1"
 $env:OPENAI_API_KEY="sk-your-key-here"
 $env:OPENAI_MODEL="gpt-4o"
 
@@ -65,7 +65,7 @@ openclaude
 ### Option B: DeepSeek
 
 ```powershell
-$env:CLAUDE_CODE_USE_OPENAI="1"
+$env:OPENCLAUDE_USE_OPENAI="1"
 $env:OPENAI_API_KEY="sk-your-key-here"
 $env:OPENAI_BASE_URL="https://api.deepseek.com/v1"
 $env:OPENAI_MODEL="deepseek-v4-flash"
@@ -86,7 +86,7 @@ Then run:
 ```powershell
 ollama pull llama3.1:8b
 
-$env:CLAUDE_CODE_USE_OPENAI="1"
+$env:OPENCLAUDE_USE_OPENAI="1"
 $env:OPENAI_BASE_URL="http://localhost:11434/v1"
 $env:OPENAI_MODEL="llama3.1:8b"
 
@@ -124,7 +124,7 @@ Then in LM Studio:
 Then run:
 
 ```powershell
-$env:CLAUDE_CODE_USE_OPENAI="1"
+$env:OPENCLAUDE_USE_OPENAI="1"
 $env:OPENAI_BASE_URL="http://localhost:1234/v1"
 $env:OPENAI_MODEL="your-model-name"
 # $env:OPENAI_API_KEY="lmstudio"  # optional: some users need a dummy key

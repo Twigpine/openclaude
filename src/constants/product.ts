@@ -29,7 +29,7 @@ function getIngressHostname(ingressUrl?: string): string | undefined {
  * Hostname of the staging remote-session ingress/API. This is the default
  * `sessionIngressUrl` host in staging builds: both bridge entry points fall
  * back to `getBridgeBaseUrl()` (`https://api-staging.anthropic.com`) when
- * `CLAUDE_BRIDGE_SESSION_INGRESS_URL` is unset — see src/constants/oauth.ts
+ * `OPENCLAUDE_BRIDGE_SESSION_INGRESS_URL` is unset — see src/constants/oauth.ts
  * and src/bridge/bridgeMain.ts. It carries no bare `staging` dot-label, so a
  * generic label match would miss it.
  */

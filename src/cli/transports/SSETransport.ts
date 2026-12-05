@@ -195,7 +195,7 @@ export class SSETransport implements Transport {
     initialSequenceNum?: number,
     /**
      * Per-instance auth header source. Omit to read the process-wide
-     * CLAUDE_CODE_SESSION_ACCESS_TOKEN (single-session callers). Required
+     * OPENCLAUDE_SESSION_ACCESS_TOKEN (single-session callers). Required
      * for concurrent multi-session callers — the env-var path is a process
      * global and would stomp across sessions.
      */

@@ -42,7 +42,7 @@ const ENV_KEYS = [
   'OPENAI_API_KEY',
   'OPENAI_BASE_URL',
   'OPENAI_API_BASE',
-  'CLAUDE_CODE_PROVIDER_ROUTE_ID',
+  'OPENCLAUDE_PROVIDER_ROUTE_ID',
 ] as const
 let restoreEnv: () => void = () => {}
 const originalFetch = globalThis.fetch

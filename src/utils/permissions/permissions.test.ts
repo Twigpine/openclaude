@@ -321,9 +321,9 @@ describe('auto mode REPL classifier bounds', () => {
     ['JSONL', '1', '\t'.repeat(20_000)],
   ])('measures the serialized %s representation rather than the raw script length', async (_format, jsonl, code) => {
     const originalUserType = process.env.USER_TYPE
-    const originalJsonl = process.env.CLAUDE_CODE_JSONL_TRANSCRIPT
+    const originalJsonl = process.env.OPENCLAUDE_JSONL_TRANSCRIPT
     process.env.USER_TYPE = 'ant'
-    process.env.CLAUDE_CODE_JSONL_TRANSCRIPT = jsonl
+    process.env.OPENCLAUDE_JSONL_TRANSCRIPT = jsonl
     try {
       // The legacy prefix or JSONL escaping puts the serialized input over
       // budget even though the raw code fits.
@@ -347,9 +347,9 @@ describe('auto mode REPL classifier bounds', () => {
         process.env.USER_TYPE = originalUserType
       }
       if (originalJsonl === undefined) {
-        delete process.env.CLAUDE_CODE_JSONL_TRANSCRIPT
+        delete process.env.OPENCLAUDE_JSONL_TRANSCRIPT
       } else {
-        process.env.CLAUDE_CODE_JSONL_TRANSCRIPT = originalJsonl
+        process.env.OPENCLAUDE_JSONL_TRANSCRIPT = originalJsonl
       }
     }
   })

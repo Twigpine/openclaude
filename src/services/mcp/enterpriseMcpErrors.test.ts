@@ -27,10 +27,10 @@ let savedManagedPath: string | undefined
 beforeEach(async () => {
   await acquireSharedMutationLock('services/mcp/enterpriseMcpErrors.test.ts')
   savedUserType = process.env.USER_TYPE
-  savedManagedPath = process.env.CLAUDE_CODE_MANAGED_SETTINGS_PATH
+  savedManagedPath = process.env.OPENCLAUDE_MANAGED_SETTINGS_PATH
   dir = mkdtempSync(join(tmpdir(), 'managed-mcp-'))
   process.env.USER_TYPE = 'ant'
-  process.env.CLAUDE_CODE_MANAGED_SETTINGS_PATH = dir
+  process.env.OPENCLAUDE_MANAGED_SETTINGS_PATH = dir
   clearManagedPathCaches()
 })
 
@@ -43,9 +43,9 @@ afterEach(() => {
       process.env.USER_TYPE = savedUserType
     }
     if (savedManagedPath === undefined) {
-      delete process.env.CLAUDE_CODE_MANAGED_SETTINGS_PATH
+      delete process.env.OPENCLAUDE_MANAGED_SETTINGS_PATH
     } else {
-      process.env.CLAUDE_CODE_MANAGED_SETTINGS_PATH = savedManagedPath
+      process.env.OPENCLAUDE_MANAGED_SETTINGS_PATH = savedManagedPath
     }
     clearManagedPathCaches()
   } finally {

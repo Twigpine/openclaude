@@ -7,10 +7,10 @@ import { ollamaProvider } from './ollama.js'
 
 const originalFetch = globalThis.fetch
 const savedEnv = {
-  CLAUDE_CODE_USE_OPENAI: process.env.CLAUDE_CODE_USE_OPENAI,
+  OPENCLAUDE_USE_OPENAI: process.env.OPENCLAUDE_USE_OPENAI,
   OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
   OPENAI_API_BASE: process.env.OPENAI_API_BASE,
-  CLAUDE_CODE_PROVIDER_ROUTE_ID: process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID,
+  OPENCLAUDE_PROVIDER_ROUTE_ID: process.env.OPENCLAUDE_PROVIDER_ROUTE_ID,
   OLLAMA_BASE_URL: process.env.OLLAMA_BASE_URL,
   OLLAMA_API_KEY: process.env.OLLAMA_API_KEY,
 }
@@ -23,10 +23,10 @@ function restoreEnv(): void {
 }
 
 function clearOllamaEnv(): void {
-  delete process.env.CLAUDE_CODE_USE_OPENAI
+  delete process.env.OPENCLAUDE_USE_OPENAI
   delete process.env.OPENAI_BASE_URL
   delete process.env.OPENAI_API_BASE
-  delete process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID
+  delete process.env.OPENCLAUDE_PROVIDER_ROUTE_ID
   delete process.env.OLLAMA_BASE_URL
   delete process.env.OLLAMA_API_KEY
 }
@@ -49,11 +49,11 @@ describe('ollamaProvider', () => {
   test('is configured for the active Ollama route or a hosted API key', () => {
     expect(ollamaProvider.isConfigured()).toBe(false)
 
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'http://localhost:11434/v1'
     expect(ollamaProvider.isConfigured()).toBe(true)
 
-    delete process.env.CLAUDE_CODE_USE_OPENAI
+    delete process.env.OPENCLAUDE_USE_OPENAI
     delete process.env.OPENAI_BASE_URL
     process.env.OLLAMA_API_KEY = 'ollama-test-key'
     expect(ollamaProvider.isConfigured()).toBe(true)
@@ -78,8 +78,8 @@ describe('ollamaProvider', () => {
   )
 
   test('uses the Ollama route marker for a reverse-proxied active profile', () => {
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
-    process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID = 'ollama'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_PROVIDER_ROUTE_ID = 'ollama'
     process.env.OPENAI_BASE_URL = 'https://models.example.com/v1'
 
     expect(ollamaProvider.isConfigured()).toBe(true)
@@ -88,8 +88,8 @@ describe('ollamaProvider', () => {
   test.each(['undefined', 'null'])(
     'falls back to OPENAI_API_BASE when OPENAI_BASE_URL is %s',
     placeholder => {
-      process.env.CLAUDE_CODE_USE_OPENAI = '1'
-      process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID = 'ollama'
+      process.env.OPENCLAUDE_USE_OPENAI = '1'
+      process.env.OPENCLAUDE_PROVIDER_ROUTE_ID = 'ollama'
       process.env.OPENAI_BASE_URL = placeholder
       process.env.OPENAI_API_BASE = 'http://localhost:11434/v1'
 
@@ -98,7 +98,7 @@ describe('ollamaProvider', () => {
   )
 
   test('does not infer Ollama from an unrelated hostname substring', () => {
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'https://api.notollama.example/v1'
 
     expect(ollamaProvider.isConfigured()).toBe(false)
@@ -108,7 +108,7 @@ describe('ollamaProvider', () => {
   })
 
   test('uses the signed-in local endpoint and maps structured results', async () => {
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'http://localhost:11434/v1'
 
     let requestUrl = ''

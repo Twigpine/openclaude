@@ -26,18 +26,18 @@ import {
 
 let hasSharedMutationLock = false
 const savedEnv = {
-  CLAUDE_CODE_AUTO_COMPACT_WINDOW: process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW,
-  CLAUDE_CODE_MAX_OUTPUT_TOKENS: process.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS,
-  CLAUDE_AUTOCOMPACT_PCT_OVERRIDE:
-    process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE,
+  OPENCLAUDE_AUTO_COMPACT_WINDOW: process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW,
+  OPENCLAUDE_MAX_OUTPUT_TOKENS: process.env.OPENCLAUDE_MAX_OUTPUT_TOKENS,
+  OPENCLAUDE_AUTOCOMPACT_PCT_OVERRIDE:
+    process.env.OPENCLAUDE_AUTOCOMPACT_PCT_OVERRIDE,
 }
 
 beforeEach(async () => {
   await acquireSharedMutationLock('commands/set-context-window/set-context-window.test.ts')
   hasSharedMutationLock = true
-  process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = '100000'
-  process.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS = '20000'
-  delete process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE
+  process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW = '100000'
+  process.env.OPENCLAUDE_MAX_OUTPUT_TOKENS = '20000'
+  delete process.env.OPENCLAUDE_AUTOCOMPACT_PCT_OVERRIDE
   clearSessionContextWindowOverride('claude-sonnet-4')
 })
 
@@ -87,15 +87,15 @@ async function withCustomProviderSettings(
   }
   const restoreEnv = snapshotEnv(
     [
-      'CLAUDE_CODE_USE_OPENAI',
+      'OPENCLAUDE_USE_OPENAI',
       'OPENAI_BASE_URL',
       'OPENAI_API_BASE',
       'OPENAI_MODEL',
-      'CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS',
+      'OPENCLAUDE_OPENAI_CONTEXT_WINDOWS',
     ],
     { clear: true },
   )
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://llm.example.test/v1'
   const previousConfigDir = getClaudeConfigHomeDirOverrideForTesting()
   setClaudeConfigHomeDirForTesting(root)
@@ -154,13 +154,13 @@ test('/set-context-window --save persists the active model window for the next s
 
 test('/set-context-window --save reports when a higher-precedence source will shadow the saved value', async () => {
   await withCustomProviderSettings(undefined, async settingsPath => {
-    process.env.CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS = JSON.stringify({ [SAVE_MODEL]: 200_000 })
+    process.env.OPENCLAUDE_OPENAI_CONTEXT_WINDOWS = JSON.stringify({ [SAVE_MODEL]: 200_000 })
 
     const output = await runSetContextWindow(`${SAVE_MODEL} 1000000 --save`)
 
     expect(output).toContain(`Saved to modelLimits["${SAVE_MODEL}"] in ${settingsPath}.`)
     expect(output).toContain(
-      'After a restart, CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS (exact match) will set 200,000 tokens instead of the saved value.',
+      'After a restart, OPENCLAUDE_OPENAI_CONTEXT_WINDOWS (exact match) will set 200,000 tokens instead of the saved value.',
     )
     expect(JSON.parse(readFileSync(settingsPath, 'utf8')).modelLimits).toEqual({
       [SAVE_MODEL]: { contextWindow: 1_000_000 },
@@ -266,24 +266,24 @@ test.each([
   const contextWindows = JSON.stringify({ [SAVE_MODEL]: 200_000 })
   await withCustomProviderSettings(
     JSON.stringify({
-      env: { CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS: contextWindows },
+      env: { OPENCLAUDE_OPENAI_CONTEXT_WINDOWS: contextWindows },
       modelLimits: { [SAVE_MODEL]: { contextWindow: -5 } },
     }),
     async settingsPath => {
       // Startup ignored the invalid file, so its env was never applied.
-      expect(process.env.CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS).toBeUndefined()
+      expect(process.env.OPENCLAUDE_OPENAI_CONTEXT_WINDOWS).toBeUndefined()
 
       const output = await runSetContextWindow(args)
 
       expect(output).toContain(`Saved to modelLimits["${SAVE_MODEL}"] in ${settingsPath}.`)
       expect(output).toContain(
-        `${settingsPath} had invalid settings before this save, so this session did not load its env settings (CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS). They can apply after a restart and change which window is used; this report does not account for them.`,
+        `${settingsPath} had invalid settings before this save, so this session did not load its env settings (OPENCLAUDE_OPENAI_CONTEXT_WINDOWS). They can apply after a restart and change which window is used; this report does not account for them.`,
       )
       expect(JSON.parse(readFileSync(settingsPath, 'utf8'))).toEqual({
-        env: { CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS: contextWindows },
+        env: { OPENCLAUDE_OPENAI_CONTEXT_WINDOWS: contextWindows },
         modelLimits: { [SAVE_MODEL]: { contextWindow: 1_000_000 } },
       })
-      expect(process.env.CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS).toBeUndefined()
+      expect(process.env.OPENCLAUDE_OPENAI_CONTEXT_WINDOWS).toBeUndefined()
       expect(getContextWindowForModel(SAVE_MODEL)).toBe(1_000_000)
     },
   )

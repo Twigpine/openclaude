@@ -495,7 +495,7 @@ test('getTask errors fail the task instead of hanging', async () => {
 
 test('mcpTaskSupportForTool gates on capability, tool metadata, and env', () => {
   _resetMcpServerTasksForTest()
-  const restoreEnv = snapshotEnv(['CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND'], {
+  const restoreEnv = snapshotEnv(['OPENCLAUDE_DISABLE_MCP_TASK_BACKGROUND'], {
     clear: true,
   })
   try {
@@ -519,7 +519,7 @@ test('mcpTaskSupportForTool gates on capability, tool metadata, and env', () => 
     assert.equal(mcpTaskSupportForTool(noCaps, 'slow_tool'), undefined)
 
     // Env opt-out: never augment.
-    process.env.CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND = '1'
+    process.env.OPENCLAUDE_DISABLE_MCP_TASK_BACKGROUND = '1'
     assert.equal(mcpTaskSupportForTool(connection, 'slow_tool'), undefined)
   } finally {
     restoreEnv()
@@ -1395,7 +1395,7 @@ test('input_required from tasks/get fails closed without polling forever', async
   assert.equal(task.notified, true)
   assert.ok(task.endTime)
   assert.match(task.statusMessage ?? '', /Waiting for approval/)
-  assert.match(task.statusMessage ?? '', /CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND/)
+  assert.match(task.statusMessage ?? '', /OPENCLAUDE_DISABLE_MCP_TASK_BACKGROUND/)
   // A locally generated failure must not ask the server for a result.
   assert.deepEqual(calls.getTaskResult, [])
   assert.equal(
@@ -1551,7 +1551,7 @@ test('an in-memory input_required task fails closed and stops polling', async ()
   const task = taskFrom(state, taskId)
   assert.equal(task.status, 'failed')
   assert.match(task.statusMessage ?? '', /Need approval/)
-  assert.match(task.statusMessage ?? '', /CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND/)
+  assert.match(task.statusMessage ?? '', /OPENCLAUDE_DISABLE_MCP_TASK_BACKGROUND/)
   const pollsAtTerminal = getCount
   assert.ok(pollsAtTerminal >= 1)
   await new Promise(resolve => setTimeout(resolve, 1200))
@@ -1875,7 +1875,7 @@ test('a task created in input_required fails closed before the first poll', asyn
     assert.equal(task.notified, true)
     assert.ok(task.endTime)
     assert.match(task.statusMessage ?? '', /Waiting for approval/)
-    assert.match(task.statusMessage ?? '', /CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND/)
+    assert.match(task.statusMessage ?? '', /OPENCLAUDE_DISABLE_MCP_TASK_BACKGROUND/)
     const notifications = getCommandQueue().filter(c => c.mode === 'task-notification')
     assert.equal(notifications.length, 1)
     const notification = String(notifications[0]!.value)

@@ -159,7 +159,7 @@
         "openclaude.useOpenAIShim": {
           "type": "boolean",
           "default": false,
-          "description": "Optionally set CLAUDE_CODE_USE_OPENAI=1 in launched OpenClaude terminals when Azure injection is off or incomplete."
+          "description": "Optionally set OPENCLAUDE_USE_OPENAI=1 in launched OpenClaude terminals when Azure injection is off or incomplete."
         },
         "openclaude.azure.enabled": {
           "type": "boolean",
