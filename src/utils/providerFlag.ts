@@ -47,7 +47,10 @@ import {
   argsBeforeModelOwningSubcommand,
   parseRootOptionValue,
 } from './printFlag.js'
-import { PROVIDER_SELECTION_FLAGS } from './providerSelectionFlags.js'
+import {
+  PROVIDER_SELECTION_FLAGS,
+  clearProviderSelectionFlags,
+} from './providerSelectionFlags.js'
 import { isEnvTruthy } from './envUtils.js'
 
 const PREFERRED_PROVIDER_ORDER = [
@@ -541,12 +544,11 @@ export function applyProviderFlag(
                       ? 'cloudflare'
                       : null
 
-  // Clear every provider-selection flag so switching providers never leaves
-  // a stale selection behind (includes OPENCLAUDE_USE_FOUNDRY, which the
-  // hardcoded list used to miss).
-  for (const flag of PROVIDER_SELECTION_FLAGS) {
-    delete process.env[flag]
-  }
+  // Clear every provider-selection flag — canonical and legacy — so switching
+  // providers never leaves a stale selection behind. Legacy CLAUDE_CODE_USE_*
+  // names remain valid during the migration, so a canonical-only delete would
+  // leave them truthy for subprocesses and the VS Code Control Center.
+  clearProviderSelectionFlags(process.env)
   delete process.env.NVIDIA_NIM
   if (copiedOpenAIKeyProvider && provider !== copiedOpenAIKeyProvider) {
     delete process.env.OPENAI_API_KEY

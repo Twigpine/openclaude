@@ -117,7 +117,11 @@ import {
 import { clearStartupProviderOverrides } from '../utils/providerStartupOverrides.js'
 import { redactSensitiveInfo, redactUrlForDisplay } from '../utils/redaction.js'
 import { registerCleanup } from '../utils/cleanupRegistry.js'
-import { PROVIDER_SELECTION_FLAGS } from '../utils/providerSelectionFlags.js'
+import {
+  PROVIDER_SELECTION_FLAGS,
+  clearProviderSelectionFlags,
+  legacyProviderSelectionFlag,
+} from '../utils/providerSelectionFlags.js'
 import { updateSettingsForSource } from '../utils/settings/settings.js'
 import {
   type OptionWithDescription,
@@ -1718,10 +1722,18 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     // Clear every provider-selection flag except GitHub from the central list
     // so a previously selected provider (e.g. Gemini Vertex, checked before the
     // GitHub branch in getAnthropicClient) can't keep routing after switching.
+    // Include the legacy CLAUDE_CODE_USE_* aliases: they stay valid during the
+    // rename, so a settings/env entry left in that spelling would re-select the
+    // old provider on the next read.
     const clearedSelectionFlags = Object.fromEntries(
-      PROVIDER_SELECTION_FLAGS.filter(
-        flag => flag !== 'OPENCLAUDE_USE_GITHUB',
-      ).map(flag => [flag, undefined]),
+      [
+        ...PROVIDER_SELECTION_FLAGS.filter(
+          flag => flag !== 'OPENCLAUDE_USE_GITHUB',
+        ),
+        ...PROVIDER_SELECTION_FLAGS.filter(
+          flag => flag !== 'OPENCLAUDE_USE_GITHUB',
+        ).map(legacyProviderSelectionFlag),
+      ].map(flag => [flag, undefined]),
     )
     const { error } = updateSettingsForSource('userSettings', {
       env: {
@@ -1753,9 +1765,9 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     delete process.env.OPENAI_ORGANIZATION
     delete process.env.OPENAI_BASE_URL
     delete process.env.OPENAI_API_BASE
-    for (const flag of PROVIDER_SELECTION_FLAGS) {
-      if (flag !== 'OPENCLAUDE_USE_GITHUB') delete process.env[flag]
-    }
+    // Clear every provider-selection flag except GitHub (canonical and legacy
+    // spellings) so a stale CLAUDE_CODE_USE_* shell export can't keep routing.
+    clearProviderSelectionFlags(process.env, 'OPENCLAUDE_USE_GITHUB')
     delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
     delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID
     delete process.env[GITHUB_MODELS_HYDRATED_ENV_MARKER]
@@ -1774,6 +1786,8 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     const { error } = updateSettingsForSource('userSettings', {
       env: {
         OPENCLAUDE_USE_GITHUB: undefined as unknown as string,
+        [legacyProviderSelectionFlag('OPENCLAUDE_USE_GITHUB')]:
+          undefined as unknown as string,
         OPENAI_MODEL: undefined as unknown as string,
         OPENAI_BASE_URL: undefined as unknown as string,
         OPENAI_API_BASE: undefined as unknown as string,
@@ -1784,6 +1798,7 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     }
 
     delete process.env.OPENCLAUDE_USE_GITHUB
+    delete process.env[legacyProviderSelectionFlag('OPENCLAUDE_USE_GITHUB')]
     // Undo any GitHub Models token hydrated into the session from secure
     // storage and drop the marker. Use the shared helper so both hydration
     // modes are reverted: GITHUB_TOKEN and the copilot_key blob's

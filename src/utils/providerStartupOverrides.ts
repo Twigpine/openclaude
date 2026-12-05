@@ -1,9 +1,16 @@
 import { saveGlobalConfig, type GlobalConfig } from './config.js'
-import { PROVIDER_SELECTION_FLAGS } from './providerSelectionFlags.js'
+import {
+  LEGACY_PROVIDER_SELECTION_FLAGS,
+  PROVIDER_SELECTION_FLAGS,
+} from './providerSelectionFlags.js'
 import { updateSettingsForSource } from './settings/settings.js'
 
 export const STARTUP_PROVIDER_OVERRIDE_ENV_KEYS = [
   ...PROVIDER_SELECTION_FLAGS,
+  // Legacy CLAUDE_CODE_USE_* aliases stay valid during the rename, so clearing
+  // the startup override must drop them too or a restart/re-read replays the
+  // stale provider selection.
+  ...LEGACY_PROVIDER_SELECTION_FLAGS,
   'OPENAI_BASE_URL',
   'OPENAI_API_BASE',
   'OPENAI_MODEL',

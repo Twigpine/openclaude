@@ -72,6 +72,7 @@ import {
 } from './authRouting.js'
 import { hasUsableOpenAICredential } from './credentialPool.js'
 import { getApiTimeoutMs } from './openaiShim/transport.js'
+import { legacyProviderSelectionFlag } from '../../utils/providerSelectionFlags.js'
 import { AnthropicVertex } from './vertexClient.js'
 import { importOptionalRuntimeModule } from '../../utils/optionalRuntimeModule.js'
 
@@ -237,7 +238,11 @@ function applyMiniMaxEnvOnlyDefaults(model: string | undefined): void {
       ? modelOverride
       : undefined) ??
     getRouteDefaultModel('minimax')
+  // Drop both spellings of the OpenAI selector: the legacy CLAUDE_CODE_USE_*
+  // alias stays valid during the rename and would otherwise keep the OpenAI
+  // route selected under MiniMax's native Anthropic endpoint.
   delete process.env.OPENCLAUDE_USE_OPENAI
+  delete process.env[legacyProviderSelectionFlag('OPENCLAUDE_USE_OPENAI')]
   delete process.env.OPENAI_API_FORMAT
   delete process.env.OPENAI_AZURE_STYLE
   delete process.env.OPENAI_AUTH_HEADER
