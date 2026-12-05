@@ -214,6 +214,34 @@ test('converts native NDJSON streams to OpenAI SSE with tool finish and usage', 
   expect(body).toContain('"total_tokens":5')
 })
 
+test('keeps tool call indexes unique across Ollama stream chunks', async () => {
+  const native = [
+    JSON.stringify({
+      model: 'llama3',
+      message: { tool_calls: [{ function: { name: 'read_file', arguments: { path: 'a.txt' } } }] },
+      done: false,
+    }),
+    JSON.stringify({
+      model: 'llama3',
+      message: { tool_calls: [{ function: { name: 'read_file', arguments: { path: 'b.txt' } } }] },
+      done: false,
+    }),
+    JSON.stringify({ model: 'llama3', message: { content: '' }, done: true, done_reason: 'stop' }),
+  ].join('\n')
+  const converted = convertOllamaStreamingResponse(
+    new Response(native),
+    'fallback',
+    () => 'chatcmpl-stream',
+  )
+  const body = await converted.text()
+  const indexes = body
+    .split('\n')
+    .filter(line => line.startsWith('data: {'))
+    .flatMap(line => JSON.parse(line.slice(6)).choices?.[0]?.delta?.tool_calls ?? [])
+    .map((toolCall: { index: number }) => toolCall.index)
+  expect(indexes).toEqual([0, 1])
+})
+
 test('uses native Ollama chat endpoint when local base URL omits /v1', async () => {
   process.env.OPENAI_BASE_URL = 'http://localhost:11434'
   const requestUrls: string[] = []

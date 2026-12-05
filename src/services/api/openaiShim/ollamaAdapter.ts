@@ -219,6 +219,7 @@ export function convertOllamaStreamingResponse(response: Response, fallbackModel
   let buffer = ''
   let hasEmittedRole = false
   let hasEmittedToolCall = false
+  let nextToolCallIndex = 0
   const stream = new ReadableStream<Uint8Array>({
     async pull(controller) {
       while (true) {
@@ -250,7 +251,7 @@ export function convertOllamaStreamingResponse(response: Response, fallbackModel
     const toolCalls = normalizeOllamaToolCalls(data.message?.tool_calls)
     if (toolCalls) {
       hasEmittedToolCall = true
-      delta.tool_calls = toolCalls.map((toolCall, index) => ({ index, id: toolCall.id, type: toolCall.type, function: toolCall.function }))
+      delta.tool_calls = toolCalls.map(toolCall => ({ index: nextToolCallIndex++, id: toolCall.id, type: toolCall.type, function: toolCall.function }))
     }
     if (Object.keys(delta).length > 0) chunks.push(openAIStreamChunk(streamId, model, delta))
     if (data.done) {
