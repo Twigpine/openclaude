@@ -205,7 +205,10 @@ export class GrpcServer {
         if (signal.aborted) return
         const client = entry.settled?.mcpClients.find(client => client.name === name)
         if (client && RETRIED_MCP_STATES.has(client.type)) {
-          await this.reconnectMcp(entry, [client], signal)
+          const inventory = await this.reconnectMcp(entry, [client], signal)
+          if (!signal.aborted && !inventory.mcpClients.some(client => client.name === name && client.type === 'connected')) {
+            throw new Error(`Could not reconnect to MCP server "${name}" after authorization.`)
+          }
         }
       },
     })

@@ -1410,8 +1410,14 @@ export async function getAllMcpConfigs(projectDirectory?: string): Promise<{
       if (source === 'localSettings' && trustedWorkspace) return settings
       const { enableAllProjectMcpServers, enabledMcpjsonServers: _enabled, ...rest } = settings
       if (!trustedWorkspace) {
-        // Plugin options can redirect remote servers that use operator secrets.
+        // Options can redirect remote servers that use operator secrets, and
+        // enabling a plugin can expose additional servers to the workspace.
         delete rest.pluginConfigs
+        if (rest.enabledPlugins) {
+          rest.enabledPlugins = Object.fromEntries(
+            Object.entries(rest.enabledPlugins).filter(([, enabled]) => enabled === false),
+          )
+        }
       }
       return enableAllProjectMcpServers === false
         ? { ...rest, enableAllProjectMcpServers }

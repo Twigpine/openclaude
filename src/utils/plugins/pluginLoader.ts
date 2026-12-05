@@ -2300,7 +2300,8 @@ async function loadPluginsFromMarketplaces({
       const installEntry = workspace === undefined
         ? installations?.[0]
         : installations?.find(entry => entry.scope === 'managed') ??
-          installations?.find(entry => entry.projectPath === workspace.directory) ??
+          installations?.find(entry => entry.scope === 'local' && entry.projectPath === workspace.directory) ??
+          installations?.find(entry => entry.scope === 'project' && entry.projectPath === workspace.directory) ??
           installations?.find(entry => entry.scope === 'user')
       return cacheOnly
         ? loadPluginFromMarketplaceEntryCacheOnly(

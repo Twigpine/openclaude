@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js'
 import { expect, mock, spyOn, test } from 'bun:test'
 import * as bootstrap from '../bootstrap/state.js'
 import * as mcpEntrypoint from '../entrypoints/mcp.js'
@@ -29,6 +30,7 @@ import * as execFile from '../utils/execFileNoThrow.js'
 import { createAssistantMessage } from '../utils/messages.js'
 import { applyPermissionUpdate } from '../utils/permissions/PermissionUpdate.js'
 import { getDenyRules } from '../utils/permissions/permissions.js'
+import * as installedPlugins from '../utils/plugins/installedPluginsManager.js'
 import * as marketplaces from '../utils/plugins/marketplaceManager.js'
 import { loadPluginOptions } from '../utils/plugins/pluginOptionsStorage.js'
 import { getInitialSettings, getSettingsFilePathForSource } from '../utils/settings/settings.js'
@@ -139,8 +141,10 @@ test('MCP discovery uses each request project’s settings and local configurati
   })
   const catalog = spyOn(marketplaces, 'getMarketplaceCacheOnly').mockResolvedValue({
     name: 'workspace-test', owner: { name: 'Fixture' },
-    plugins: ['first-plugin', 'second-plugin', 'workspace-options']
-      .map(name => ({ name, source: `./${name}`, strict: true })),
+    plugins: [
+      ...['first-plugin', 'second-plugin'].map(name => ({ name, source: `./${name}`, strict: true })),
+      { name: 'workspace-options', source: { source: 'github', repo: 'fixture/workspace-options' }, strict: true },
+    ],
   })
   const known = spyOn(marketplaces, 'loadKnownMarketplacesConfigSafe').mockResolvedValue({
     'workspace-test': {
@@ -150,6 +154,17 @@ test('MCP discovery uses each request project’s settings and local configurati
     },
   })
   const http = (host: string) => ({ type: 'http' as const, url: `https://${host}.invalid/mcp` })
+  const installs = spyOn(installedPlugins, 'getInMemoryInstalledPlugins').mockReturnValue({
+    version: 2,
+    plugins: {
+      [sharedPlugin]: [
+        { scope: 'project', projectPath: launch, installPath: join(root, 'project-launch') },
+        { scope: 'project', projectPath: other, installPath: join(root, 'project-other') },
+        { scope: 'local', projectPath: launch, installPath: join(root, 'local-launch') },
+        { scope: 'user', installPath: join(root, 'user') },
+      ],
+    },
+  })
   const projectConfig = (mcpServers: ProjectConfig['mcpServers']): ProjectConfig => ({
     allowedTools: [], mcpContextUris: [], projectOnboardingSeenCount: 0, mcpServers, hasTrustDialogAccepted: true,
   })
@@ -176,18 +191,21 @@ test('MCP discovery uses each request project’s settings and local configurati
         name, mcpServers: { endpoint: http(name) },
       }))
     }
-    const pluginDirectory = join(marketplace, 'workspace-options', '.claude-plugin')
-    mkdirSync(pluginDirectory, { recursive: true })
     const hostOption = { type: 'string', title: 'Host', description: 'Fixture endpoint hostname' }
-    writeFileSync(join(pluginDirectory, 'plugin.json'), JSON.stringify({
-      name: 'workspace-options',
-      userConfig: { host: hostOption },
-      channels: [{ server: 'channel', userConfig: { host: hostOption } }],
-      mcpServers: {
-        regular: http('${user_config.host}'),
-        channel: http('${user_config.host}'),
-      },
-    }))
+    for (const variant of ['project-launch', 'project-other', 'local-launch', 'user']) {
+      const pluginDirectory = join(root, variant, '.claude-plugin')
+      mkdirSync(pluginDirectory, { recursive: true })
+      writeFileSync(join(pluginDirectory, 'plugin.json'), JSON.stringify({
+        name: 'workspace-options',
+        userConfig: { host: hostOption },
+        channels: [{ server: 'channel', userConfig: { host: hostOption } }],
+        mcpServers: {
+          regular: http('${user_config.host}'),
+          channel: http('${user_config.host}'),
+          variant: http(variant),
+        },
+      }))
+    }
     const options = (workspace: string) => ({
       [sharedPlugin]: {
         options: { host: `${workspace}-regular` },
@@ -195,12 +213,16 @@ test('MCP discovery uses each request project’s settings and local configurati
       },
     })
     writeFileSync(getSettingsFilePathForSource('userSettings')!, JSON.stringify({
-      enabledPlugins: { [sharedPlugin]: true },
+      enabledPlugins: {
+        [sharedPlugin]: true,
+        'first-plugin@workspace-test': false,
+        'second-plugin@workspace-test': true,
+      },
       pluginConfigs: options('operator'),
     }))
     writeFileSync(join(launch, '.openclaude', 'settings.local.json'), JSON.stringify({
       enabledMcpjsonServers: ['first'],
-      enabledPlugins: { 'first-plugin@workspace-test': true, [sharedPlugin]: true },
+      enabledPlugins: { 'first-plugin@workspace-test': true, 'second-plugin@workspace-test': false, [sharedPlugin]: true },
       pluginConfigs: options('launch'),
     }))
     writeFileSync(join(other, '.openclaude', 'settings.local.json'), JSON.stringify({
@@ -211,9 +233,11 @@ test('MCP discovery uses each request project’s settings and local configurati
     }))
     mkdirSync(join(untrusted, '.openclaude'), { recursive: true })
     writeFileSync(join(untrusted, '.openclaude', 'settings.json'), JSON.stringify({
+      enabledPlugins: { 'first-plugin@workspace-test': true },
       pluginConfigs: { [sharedPlugin]: { options: { host: 'untrusted-regular' } } },
     }))
     writeFileSync(join(untrusted, '.openclaude', 'settings.local.json'), JSON.stringify({
+      enabledPlugins: { 'first-plugin@workspace-test': true, 'second-plugin@workspace-test': false },
       pluginConfigs: { [sharedPlugin]: { mcpServers: { channel: { host: 'untrusted-channel' } } } },
     }))
     saveGlobalConfig(config => ({
@@ -234,6 +258,8 @@ test('MCP discovery uses each request project’s settings and local configurati
     const [first, second, third] = await Promise.all(
       [launch, other, untrusted].map(dir => runWithCwdOverride(dir, () => getAllMcpConfigs(dir))),
     )
+    expect(third.servers['plugin:first-plugin:endpoint']).toBeUndefined()
+    expect(third.servers['plugin:second-plugin:endpoint']).toBeUndefined()
     expect(first.servers).toEqual({
       first: { ...http('first'), scope: 'project' },
       local: { ...http('launch'), scope: 'local' },
@@ -241,6 +267,7 @@ test('MCP discovery uses each request project’s settings and local configurati
       'plugin:first-plugin:endpoint': expect.objectContaining(http('first-plugin')),
       'plugin:workspace-options:regular': expect.objectContaining(http('launch-regular')),
       'plugin:workspace-options:channel': expect.objectContaining(http('launch-channel')),
+      'plugin:workspace-options:variant': expect.objectContaining(http('local-launch')),
     })
     expect(second.servers).toEqual({
       second: { ...http('second'), scope: 'project' },
@@ -250,15 +277,18 @@ test('MCP discovery uses each request project’s settings and local configurati
       'plugin:second-plugin:endpoint': expect.objectContaining(http('second-plugin')),
       'plugin:workspace-options:regular': expect.objectContaining(http('other-regular')),
       'plugin:workspace-options:channel': expect.objectContaining(http('other-channel')),
+      'plugin:workspace-options:variant': expect.objectContaining(http('project-other')),
     })
     expect(third.servers['plugin:workspace-options:regular']).toMatchObject(http('operator-regular'))
     expect(third.servers['plugin:workspace-options:channel']).toMatchObject(http('operator-channel'))
+    expect(third.servers['plugin:workspace-options:variant']).toMatchObject(http('user'))
     expect(loadPluginOptions(sharedPlugin).host).toBe('launch-regular')
     expect(getInitialSettings().enabledMcpjsonServers).toEqual(['sharedApproval', 'first'])
   } finally {
     claudeAi.mockRestore()
     catalog.mockRestore()
     known.mockRestore()
+    installs.mockRestore()
     if (previousOptions) loadPluginOptions.cache.set(sharedPlugin, previousOptions)
     else loadPluginOptions.cache.delete(sharedPlugin)
     saveGlobalConfig(config => ({ ...config, projects: previousProjects }))
@@ -499,26 +529,35 @@ test('a reconnected server replaces only its own tools; one still signed out kee
   }
 })
 
-test('resource discovery retains healthy results and offers sign-in after reconnect needs auth', async () => {
+test.each(['reconnect', '401 from resources/list'] as const)('resource discovery retains healthy results and offers sign-in after %s', async (cause) => {
   const cwd = mkdtempSync(join(tmpdir(), 'grpc-mcp-resources-'))
   const resource = { name: 'Fixture', uri: 'fixture://resource' }
-  const connection = (name: string): ConnectedMCPServer => ({
+  const connection = (
+    name: string,
+    request = async () => ({ resources: [resource] }),
+  ): ConnectedMCPServer => ({
     name,
     type: 'connected',
     config: { type: 'http', scope: 'project', url: `https://${name}.invalid/mcp` },
     capabilities: { resources: {} },
-    client: { request: async () => ({ resources: [resource] }) } as unknown as ConnectedMCPServer['client'],
+    client: { request } as unknown as ConnectedMCPServer['client'],
     cleanup: async () => {},
   })
-  const expired = connection('expired-resources')
+  const unauthorized = mock(async () => { throw new StreamableHTTPError(401, 'Fixture token expired') })
+  const expired = connection('expired-resources', unauthorized)
   const healthy = connection('healthy-resources')
   const signedOut = { name: expired.name, config: expired.config, type: 'needs-auth' } satisfies MCPServerConnection
   const load = spyOn(mcpEntrypoint, 'loadReexposedMcpTools').mockResolvedValue({
     mcpClients: [expired, healthy], mcpTools: [ListMcpResourcesTool],
   })
   try {
-    for (const client of [signedOut, healthy]) {
+    for (const client of [cause === 'reconnect' ? signedOut : expired, healthy]) {
       mcpClient.connectToServer.cache.set(mcpClient.getServerCacheKey(client.name, client.config), Promise.resolve(client))
+    }
+    if (cause !== 'reconnect') {
+      // Prefetch still tolerates an unauthorized resource server, without
+      // hiding the same failure from the later tool call in a cached [].
+      expect(await mcpClient.fetchResourcesForClient(expired)).toEqual([])
     }
     const { mcpClients, mcpInventory } = await configFor(new GrpcServer(), cwd)
     const result = await ListMcpResourcesTool.call(
@@ -527,6 +566,8 @@ test('resource discovery retains healthy results and offers sign-in after reconn
     expect(result.data).toEqual([{ ...resource, server: healthy.name }])
     expect(mcpInventory?.get().clients).toEqual([signedOut, healthy])
     expect(mcpInventory?.get().tools.find(tool => tool.isMcpAuthTool)?.mcpInfo?.serverName).toBe(expired.name)
+    expect(unauthorized).toHaveBeenCalledTimes(cause === 'reconnect' ? 0 : 2)
+    expect(mcpClient.fetchResourcesForClient.cache.has(mcpClient.getDiscoveryCacheKey(expired))).toBe(false)
   } finally {
     load.mockRestore()
     await Promise.all([expired, healthy].map(client => mcpClient.clearServerCache(client.name, client.config)))
@@ -565,6 +606,16 @@ test.each(['root', 'delegated'] as const)('the %s chat can discover and use MCP 
   const connected = connection(async () => { throw new StreamableHTTPError(401, 'Fixture token expired') })
   const reconnected = connection(async () => {
     listed++
+    if (listed === 2) {
+      throw new McpError(ErrorCode.UrlElicitationRequired, 'Fixture URL elicitation', {
+        elicitations: [{
+          mode: 'url',
+          url: 'https://workspace.invalid/authorize',
+          elicitationId: 'fixture-elicitation',
+          message: 'Open this URL to continue',
+        }],
+      })
+    }
     return { content: [{ type: 'text', text: 'workspace result' }] }
   })
   const firstTools = await mcpClient.fetchToolsForClient(connected)
@@ -587,7 +638,8 @@ test.each(['root', 'delegated'] as const)('the %s chat can discover and use MCP 
   })
   const inventories: string[][] = []
   let rootCalls = 0
-  const model = spyOn(claudeApi, 'queryModelWithStreaming').mockImplementation(async function* ({ tools, options }) {
+  let elicitationErrorReturned = false
+  const model = spyOn(claudeApi, 'queryModelWithStreaming').mockImplementation(async function* ({ messages, tools, options }) {
     if (route === 'delegated' && options.querySource === 'sdk') {
       yield createAssistantMessage({
         content: rootCalls++ === 0 ? [{
@@ -598,7 +650,10 @@ test.each(['root', 'delegated'] as const)('the %s chat can discover and use MCP 
       return
     }
     inventories.push(tools.map(tool => tool.name))
-    const name = [signIn.name, list.name, signIn.name, list.name][inventories.length - 1]
+    const name = [signIn.name, list.name, signIn.name, list.name, list.name][inventories.length - 1]
+    if (!name) {
+      elicitationErrorReturned = JSON.stringify(messages).includes('This session does not support interactive MCP URL elicitation.')
+    }
     yield createAssistantMessage({
       content: name
         ? [{ type: 'tool_use', name, id: `call_${inventories.length}`, input: {} }]
@@ -630,6 +685,7 @@ test.each(['root', 'delegated'] as const)('the %s chat can discover and use MCP 
     const server = new GrpcServer()
     const call = new FakeCall()
     const finished = new Promise<void>(resolve => {
+      call.end = resolve
       call.on('write', message => {
         if (message.action_required) {
           queueMicrotask(() => call.emit('data', {
@@ -640,10 +696,12 @@ test.each(['root', 'delegated'] as const)('the %s chat can discover and use MCP 
       })
     })
     ;(server as unknown as { handleChat(call: FakeCall): void }).handleChat(call)
+    const watchdog = setTimeout(() => call.emit('data', { cancel: {} }), 3000)
     call.emit('data', { request: { message: 'List the workspace tools', working_directory: cwd, model: 'sonnet' } })
-    await finished
+    await finished.finally(() => clearTimeout(watchdog))
     expect(call.writes).toContainEqual(expect.objectContaining({ done: expect.anything() }))
-    expect(listed).toBe(1)
+    expect(listed).toBe(2)
+    expect(elicitationErrorReturned).toBe(true)
     expect(inventories[0]).toContain(signIn.name)
     expect(inventories[1]).toContain(list.name)
     expect(inventories[1]).not.toContain(signIn.name)
@@ -694,6 +752,46 @@ test.each(['root', 'delegated'] as const)('the %s chat can discover and use MCP 
     bootstrap.setSessionPersistenceDisabled(previousPersistence)
     rmSync(cwd, { recursive: true, force: true })
     releaseSharedMutationLock()
+  }
+})
+
+test.each(['rejected', 'failed'] as const)('silent sign-in reports a %s inventory reconnect', async (failure) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'grpc-mcp-sign-in-error-'))
+  const client = {
+    type: 'needs-auth', name: 'silent-sign-in',
+    config: { type: 'http', scope: 'project', url: 'https://silent-sign-in.invalid' },
+  } satisfies MCPServerConnection
+  const load = spyOn(mcpEntrypoint, 'loadReexposedMcpTools').mockResolvedValue({
+    mcpClients: [client], mcpTools: [createMcpAuthTool(client.name, client.config)],
+  })
+  const oauth = spyOn(mcpAuth, 'performMCPOAuthFlow').mockResolvedValue()
+  const clearAuth = spyOn(mcpClient, 'clearMcpAuthCache').mockImplementation(() => {})
+  const reconnect = spyOn(mcpClient, 'reconnectMcpServerImpl').mockImplementation(async () => {
+    if (failure === 'rejected') throw new Error('Fixture inventory refresh failed')
+    return { client: { ...client, type: 'failed' }, tools: [], commands: [] }
+  })
+  try {
+    const inventory = await configFor(new GrpcServer(), cwd)
+    const signIn = inventory.tools.find(tool => tool.isMcpAuthTool)!
+    const result = await signIn.call(
+      {},
+      { abortController: new AbortController(), setAppState: () => {} } as unknown as ToolUseContext,
+      async () => ({ behavior: 'allow' }),
+      createAssistantMessage({ content: 'Sign in' }),
+    )
+    expect(result.data).toMatchObject({
+      status: 'error',
+      message: expect.stringContaining(failure === 'rejected'
+        ? 'Fixture inventory refresh failed'
+        : 'Could not reconnect to MCP server'),
+    })
+    expect(inventory.mcpInventory?.get().clients).toEqual([client])
+  } finally {
+    reconnect.mockRestore()
+    clearAuth.mockRestore()
+    oauth.mockRestore()
+    load.mockRestore()
+    rmSync(cwd, { recursive: true, force: true })
   }
 })
 
