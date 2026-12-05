@@ -842,6 +842,20 @@ function getExcludedCommands(): string[] {
 }
 
 /**
+ * sandbox-runtime (pinned dependency) still builds the child TMPDIR from the
+ * legacy CLAUDE_CODE_TMPDIR / CLAUDE_TMPDIR names. Mirror a canonical
+ * OPENCLAUDE_TMPDIR into the legacy name it reads, using the same resolved
+ * temp root that our filesystem policy allows, so both agree.
+ */
+export function syncSandboxRuntimeTmpDir(): void {
+  if (!process.env.OPENCLAUDE_TMPDIR) return
+  const resolved = getClaudeTempDir()
+  if (process.env.CLAUDE_CODE_TMPDIR !== resolved) {
+    process.env.CLAUDE_CODE_TMPDIR = resolved
+  }
+}
+
+/**
  * Wrap command with sandbox, optionally specifying the shell to use
  */
 async function wrapWithSandbox(
@@ -859,6 +873,7 @@ async function wrapWithSandbox(
     }
   }
 
+  syncSandboxRuntimeTmpDir()
   return BaseSandboxManager.wrapWithSandbox(
     command,
     binShell,
@@ -922,6 +937,7 @@ async function initialize(
       const runtimeConfig = convertToSandboxRuntimeConfig(settings)
 
       // Log monitor is automatically enabled for macOS
+      syncSandboxRuntimeTmpDir()
       await BaseSandboxManager.initialize(runtimeConfig, wrappedCallback)
 
       // Subscribe to settings changes to update sandbox config dynamically
