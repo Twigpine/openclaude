@@ -548,7 +548,16 @@ describe('Gemini Vertex provider drift guards', () => {
       onboardGithubContent, 'PROVIDER_SPECIFIC_KEYS', '])',
     )
 
-    expect(providerKeysSection).toContain('OPENCLAUDE_USE_GEMINI_VERTEX')
+    // Onboarding clears provider-specific keys from the shared registry, which
+    // carries both the canonical and legacy Gemini Vertex spellings.
+    expect(providerKeysSection).toContain('PROVIDER_SELECTION_FLAGS')
+    expect(providerKeysSection).toContain('LEGACY_PROVIDER_SELECTION_FLAGS')
+    const { PROVIDER_SELECTION_FLAGS, LEGACY_PROVIDER_SELECTION_FLAGS } =
+      await import('../utils/providerSelectionFlags.js')
+    expect(PROVIDER_SELECTION_FLAGS).toContain('OPENCLAUDE_USE_GEMINI_VERTEX')
+    expect(LEGACY_PROVIDER_SELECTION_FLAGS).toContain(
+      'CLAUDE_CODE_USE_GEMINI_VERTEX',
+    )
   })
 
   test('auth treats Gemini Vertex as a third-party provider', async () => {
