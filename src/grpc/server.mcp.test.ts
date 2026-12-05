@@ -819,7 +819,7 @@ test.each(['root', 'delegated'] as const)('the %s chat can discover and use MCP 
   }
 })
 
-test('gRPC sign-in stays available after a tools/list 401 and accepts a valid empty list', async () => {
+test('gRPC discovery offers sign-in for tools/list 401 and accepts valid empty lists', async () => {
   await acquireSharedMutationLock('gRPC MCP authentication during discovery')
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'grpc-mcp-discovery-auth-')))
   const restoreEnv = snapshotEnv(['OPENCLAUDE_CONFIG_DIR'])
@@ -857,12 +857,23 @@ test('gRPC sign-in stays available after a tools/list 401 and accepts a valid em
     name: 'discovery-fixture', type: 'needs-auth',
     config: { type: 'http', scope: 'project', url: endpoint.url.href, workingDirectory: cwd },
   } satisfies MCPServerConnection
-  const load = spyOn(mcpEntrypoint, 'loadReexposedMcpTools').mockResolvedValue({
-    mcpClients: [signedOut], mcpTools: [createMcpAuthTool(signedOut.name, signedOut.config)],
+  const load = spyOn(mcpEntrypoint, 'loadReexposedMcpTools').mockImplementation(async directory => {
+    const mcpClients: MCPServerConnection[] = []
+    const mcpTools: Tool[] = []
+    await mcpClient.getMcpToolsCommandsAndResources(({ client, tools }) => {
+      mcpClients.push(client)
+      mcpTools.push(...tools)
+    }, { [signedOut.name]: signedOut.config }, directory)
+    return { mcpClients, mcpTools }
   })
   const oauth = spyOn(mcpAuth, 'performMCPOAuthFlow').mockResolvedValue()
+  const emptyWorkspace = join(cwd, 'empty')
   try {
-    const inventory = await configFor(new GrpcServer(), cwd)
+    const server = new GrpcServer()
+    const inventory = await configFor(server, cwd)
+    const cacheKey = mcpClient.getServerCacheKey(signedOut.name, signedOut.config)
+    expect(inventory.mcpClients.map(client => client.type)).toEqual(['needs-auth'])
+    expect(mcpClient.connectToServer.cache.has(cacheKey)).toBe(false)
     const signIn = inventory.tools.find(tool => tool.isMcpAuthTool)!
     const trySignIn = () => signIn.call(
       {},
@@ -871,18 +882,26 @@ test('gRPC sign-in stays available after a tools/list 401 and accepts a valid em
       createAssistantMessage({ content: 'Sign in' }),
     )
 
+    const initialRequests = listRequests
+    expect(initialRequests).toBeGreaterThan(0)
     expect((await trySignIn()).data).toMatchObject({ status: 'error' })
-    expect(listRequests).toBeGreaterThan(0)
+    expect(listRequests).toBeGreaterThan(initialRequests)
     expect(inventory.mcpInventory?.get().clients[0]).toEqual(signedOut)
     expect(inventory.mcpInventory?.get().tools).toContain(signIn)
-    expect(mcpClient.connectToServer.cache.has(mcpClient.getServerCacheKey(signedOut.name, signedOut.config))).toBe(false)
+    expect(mcpClient.connectToServer.cache.has(cacheKey)).toBe(false)
 
     needsAuth = false
     expect((await trySignIn()).data).toMatchObject({ status: 'auth_url' })
     expect(inventory.mcpInventory?.get().clients[0]?.type).toBe('connected')
     expect(inventory.mcpInventory?.get().tools).toEqual([])
+
+    mkdirSync(emptyWorkspace)
+    const empty = await configFor(server, emptyWorkspace)
+    expect(empty.mcpClients[0]?.type).toBe('connected')
+    expect(empty.mcpInventory?.get().tools).toEqual([])
   } finally {
     await mcpClient.clearServerCache(signedOut.name, signedOut.config)
+    await mcpClient.clearServerCache(signedOut.name, { ...signedOut.config, workingDirectory: emptyWorkspace })
     endpoint.stop(true)
     oauth.mockRestore()
     load.mockRestore()
