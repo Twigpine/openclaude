@@ -29,6 +29,7 @@ import {
   buildLaunchEnv,
   buildOllamaProfileEnv,
   buildOpenAIProfileEnv,
+  clearManagedProfileEnv,
   createProfileFile,
   DEFAULT_STARTUP_PROVIDER_ENV_VAR,
   deleteProfileFile,
@@ -170,6 +171,27 @@ test('openai profile switch clears stale plural credential pool before applying 
     }),
     'profile-key',
   )
+})
+
+test('clearManagedProfileEnv drops legacy provider-selection aliases', () => {
+  // A shell launch can still carry the pre-rename CLAUDE_CODE_USE_* spellings.
+  // Clearing a profile must drop them alongside the canonical flags, or the
+  // stale legacy selector re-selects the old provider after the switch.
+  const env: NodeJS.ProcessEnv = {
+    OPENCLAUDE_USE_OPENAI: '1',
+    CLAUDE_CODE_USE_OPENAI: '1',
+    CLAUDE_CODE_USE_GEMINI_VERTEX: '1',
+    OPENAI_BASE_URL: 'https://api.openai.com/v1',
+    KEEP_ME: '1',
+  }
+
+  clearManagedProfileEnv(env)
+
+  assert.equal(env.OPENCLAUDE_USE_OPENAI, undefined)
+  assert.equal(env.CLAUDE_CODE_USE_OPENAI, undefined)
+  assert.equal(env.CLAUDE_CODE_USE_GEMINI_VERTEX, undefined)
+  assert.equal(env.OPENAI_BASE_URL, undefined)
+  assert.equal(env.KEEP_ME, '1')
 })
 
 test('anthropic launch preserves unmanaged process env values', async () => {

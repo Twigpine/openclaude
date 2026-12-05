@@ -1,5 +1,6 @@
 import { getGeminiVertexProjectId, geminiVertexAdcWillResolveProject } from './geminiAuth.js'
 import { canonicalizeEnvKeys } from './envRebrand.js'
+import { LEGACY_PROVIDER_SELECTION_FLAGS } from './providerSelectionFlags.js'
 import { createHash, createHmac } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -108,6 +109,11 @@ export function isManagedRuncrateCredential(env: NodeJS.ProcessEnv): boolean {
 
 const PROFILE_ENV_KEYS = [
   'OPENCLAUDE_USE_GEMINI_VERTEX',
+  // Legacy provider-selection aliases stay valid during the rename and are
+  // mirrored into the canonical names at startup. Clearing a profile must drop
+  // them too, or a stale CLAUDE_CODE_USE_* shell export re-selects the old
+  // provider after the switch.
+  ...LEGACY_PROVIDER_SELECTION_FLAGS,
   PROFILE_ORCAROUTER_KEY_SHA256,
   PROFILE_RUNCRATE_KEY_SHA256,
   PROFILE_OPENAI_AUTH_MANAGED,

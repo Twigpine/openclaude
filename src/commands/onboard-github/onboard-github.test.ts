@@ -85,6 +85,10 @@ describe('onboarding auth precedence cleanup', () => {
   test('clears preexisting OpenAI auth when switching to GitHub', () => {
     const env: NodeJS.ProcessEnv = {
       OPENCLAUDE_USE_OPENAI: '1',
+      // Legacy shell spelling must be cleared too, or it keeps routing after
+      // onboarding for subprocesses and the VS Code legacy fallback.
+      CLAUDE_CODE_USE_OPENAI: '1',
+      CLAUDE_CODE_USE_GEMINI_VERTEX: '1',
       OPENAI_MODEL: 'gpt-4o',
       OPENAI_API_KEYS: 'sk-stale-pool-a,sk-stale-pool-b',
       OPENAI_API_KEY: 'sk-stale-openai-key',
@@ -116,6 +120,9 @@ describe('onboarding auth precedence cleanup', () => {
     expect(env.GITHUB_ENTERPRISE_URL).toBeUndefined()
 
     expect(env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
+    // Legacy CLAUDE_CODE_USE_* spellings must be cleared as well.
+    expect(env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+    expect(env.CLAUDE_CODE_USE_GEMINI_VERTEX).toBeUndefined()
     // The fast path must clear Gemini Vertex routing too, like the
     // device-flow finalize path (PROVIDER_SPECIFIC_KEYS).
     expect(env.OPENCLAUDE_USE_GEMINI_VERTEX).toBeUndefined()
