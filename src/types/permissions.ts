@@ -435,6 +435,7 @@ export type ToolPermissionContext = {
   >
   readonly alwaysAllowRules: ToolPermissionRulesBySource
   readonly alwaysDenyRules: ToolPermissionRulesBySource
+  readonly workspaceDenyRules?: readonly PermissionRule[]
   readonly alwaysAskRules: ToolPermissionRulesBySource
   readonly isBypassPermissionsModeAvailable: boolean
   readonly strippedDangerousRules?: ToolPermissionRulesBySource
