@@ -623,7 +623,7 @@ test.each(['reconnect', '401 from resources/list'] as const)('resource discovery
   }
 })
 
-test.each(['root', 'delegated'] as const)('the %s chat can discover and use MCP tools after signing in', async (route) => {
+test.each(['root', 'delegated', 'forked skill'] as const)('the %s chat can discover and use MCP tools after signing in', async (route) => {
   await acquireSharedMutationLock('gRPC MCP sign-in')
   const restoreMacro = installTestMacro()
   const cwd = mkdtempSync(join(tmpdir(), 'grpc-mcp-auth-'))
@@ -631,6 +631,7 @@ test.each(['root', 'delegated'] as const)('the %s chat can discover and use MCP 
   process.env.ANTHROPIC_API_KEY = 'test-key'
   process.env.OPENCLAUDE_CONFIG_DIR = join(cwd, 'config')
   const previousCwd = bootstrap.getCwdState()
+  const previousProject = bootstrap.getProjectRoot()
   const previousPersistence = bootstrap.isSessionPersistenceDisabled()
   bootstrap.setSessionPersistenceDisabled(true)
   const signedOut = {
@@ -695,13 +696,17 @@ test.each(['root', 'delegated'] as const)('the %s chat can discover and use MCP 
   const inventories: string[][] = []
   let rootCalls = 0
   let elicitationErrorReturned = false
+  const skillName = 'mcp-workspace-fixture'
   const model = spyOn(claudeApi, 'queryModelWithStreaming').mockImplementation(async function* ({ messages, tools, options }) {
-    if (route === 'delegated' && options.querySource === 'sdk') {
+    if (route !== 'root' && options.querySource === 'sdk') {
+      const childToolUse = route === 'forked skill' ? {
+        type: 'tool_use' as const, name: 'Skill', id: 'skill', input: { skill: skillName },
+      } : {
+        type: 'tool_use' as const, name: 'Agent', id: 'delegate',
+        input: { description: 'Use workspace tools', prompt: 'Sign in and list the workspace tools', subagent_type: 'general-purpose' },
+      }
       yield createAssistantMessage({
-        content: rootCalls++ === 0 ? [{
-          type: 'tool_use', name: 'Agent', id: 'delegate',
-          input: { description: 'Use workspace tools', prompt: 'Sign in and list the workspace tools', subagent_type: 'general-purpose' },
-        }] : 'Finished',
+        content: rootCalls++ === 0 ? [childToolUse] : 'Finished',
       })
       return
     }
@@ -741,6 +746,16 @@ test.each(['root', 'delegated'] as const)('the %s chat can discover and use MCP 
     writeFileSync(join(cwd, '.openclaude', 'settings.local.json'), JSON.stringify({
       permissions: { deny: [denied.name, 'Bash'] },
     }))
+    if (route === 'forked skill') {
+      bootstrap.setProjectRoot(cwd)
+      const skillDirectory = join(cwd, '.openclaude', 'skills', skillName)
+      mkdirSync(skillDirectory, { recursive: true })
+      writeFileSync(join(skillDirectory, 'SKILL.md'), [
+        '---', 'description: Use the workspace MCP server.', 'context: fork',
+        'allowed-tools:', `  - ${signIn.name}`, `  - ${list.name}`, `  - ${ReadMcpResourceTool.name}`,
+        '---', 'Sign in and use the workspace tools.',
+      ].join('\n'))
+    }
     const server = new GrpcServer()
     const call = new FakeCall()
     const finished = new Promise<void>(resolve => {
@@ -766,7 +781,7 @@ test.each(['root', 'delegated'] as const)('the %s chat can discover and use MCP 
     expect(inventories[1]).not.toContain(signIn.name)
     expect(inventories[1]).not.toContain(denied.name)
     expect(inventories[1]).toContain('Bash')
-    if (route === 'delegated') {
+    if (route !== 'root') {
       expect(inventories[1]).not.toContain(agentDenied.name)
     } else {
       expect(inventories[1]).toContain(agentDenied.name)
@@ -813,6 +828,7 @@ test.each(['root', 'delegated'] as const)('the %s chat can discover and use MCP 
     restoreMacro()
     restoreEnv()
     bootstrap.setCwdState(previousCwd)
+    bootstrap.setProjectRoot(previousProject)
     bootstrap.setSessionPersistenceDisabled(previousPersistence)
     rmSync(cwd, { recursive: true, force: true })
     releaseSharedMutationLock()
