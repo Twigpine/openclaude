@@ -9,8 +9,8 @@ import {
   symlink,
   writeFile,
 } from 'fs/promises'
-import { tmpdir } from 'os'
-import { join, resolve, sep } from 'path'
+import { homedir, tmpdir } from 'os'
+import { basename, join, resolve, sep } from 'path'
 import { getClaudeTempDir } from '../permissions/filesystem.js'
 import {
   getCwdState,
@@ -30,7 +30,10 @@ import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
 } from '../../test/sharedMutationLock.js'
-import { getSettingsForSource } from '../settings/settings.js'
+import {
+  getSettingsFilePathForSource,
+  getSettingsForSource,
+} from '../settings/settings.js'
 import {
   resetSettingsCache,
   setCachedSettingsForSource,
@@ -48,6 +51,11 @@ import {
 // (GIT_DIR, GIT_WORK_TREE, ...) or they may operate on the wrong repository.
 const git = (args: string[]) =>
   execFileSync('git', args, { env: gitFixtureEnv() })
+
+// Compare settings paths against independent expected roots without assuming
+// whether the shared process uses ordinary or cowork settings.
+const userSettingsFilename = () =>
+  basename(getSettingsFilePathForSource('userSettings')!)
 
 const policyGetters = [
   'getFsReadConfig',
@@ -242,6 +250,78 @@ describe('convertToSandboxRuntimeConfig', () => {
     }
   })
 
+  test('denies both config roots when both overrides are set', () => {
+    const { denyWrite } = convertToSandboxRuntimeConfig({}).filesystem
+
+    expect(denyWrite).toContain(resolve(process.env.OPENCLAUDE_CONFIG_DIR!))
+    expect(denyWrite).toContain(resolve(process.env.CLAUDE_CONFIG_DIR!))
+  })
+
+  test('denies a relative OpenClaude override without CLAUDE_CONFIG_DIR', () => {
+    delete process.env.CLAUDE_CONFIG_DIR
+    process.env.OPENCLAUDE_CONFIG_DIR = './relative openclaude config'
+    setCachedSettingsForSource('userSettings', {})
+
+    const { denyWrite } = convertToSandboxRuntimeConfig({}).filesystem
+    const root = resolve(process.env.OPENCLAUDE_CONFIG_DIR)
+
+    expect(denyWrite).toContain(root)
+    expect(denyWrite).toContain(join(root, userSettingsFilename()))
+  })
+
+  test('denies the NFC-normalized OpenClaude config home root', () => {
+    const configDir = join(tempRoot, 'cafe\u0301-config')
+    process.env.OPENCLAUDE_CONFIG_DIR = configDir
+
+    const { denyWrite } = convertToSandboxRuntimeConfig({}).filesystem
+    const root = resolve(tempRoot, 'caf\u00e9-config')
+
+    expect(denyWrite).toContain(root)
+    expect(denyWrite).toContain(join(root, userSettingsFilename()))
+    expect(denyWrite).not.toContain(resolve(configDir))
+  })
+
+  test('keeps only the applicable existing denies for an unset or empty override', () => {
+    setCachedSettingsForSource('userSettings', {})
+    const defaultRoot = resolve(join(homedir(), '.openclaude').normalize('NFC'))
+    const legacyRoot = resolve(process.env.CLAUDE_CONFIG_DIR!)
+
+    for (const withLegacy of [true, false]) {
+      if (!withLegacy) delete process.env.CLAUDE_CONFIG_DIR
+      delete process.env.OPENCLAUDE_CONFIG_DIR
+      const unset = convertToSandboxRuntimeConfig({}).filesystem.denyWrite
+      process.env.OPENCLAUDE_CONFIG_DIR = ''
+      const empty = convertToSandboxRuntimeConfig({}).filesystem.denyWrite
+
+      expect(unset.includes(legacyRoot)).toBe(withLegacy)
+      expect(unset).toContain(join(defaultRoot, userSettingsFilename()))
+      expect(unset).not.toContain(defaultRoot)
+      expect(empty).toEqual(unset)
+    }
+  })
+
+  test('root deny covers non-settings OpenClaude config state', () => {
+    const config = convertToSandboxRuntimeConfig({} as SettingsJson)
+    const configHome = process.env.OPENCLAUDE_CONFIG_DIR!
+
+    const representativeConfigHomePaths = [
+      resolve(configHome, 'agents', 'helper.md'),
+      resolve(configHome, 'commands', 'helper.md'),
+      resolve(configHome, 'skills', 'helper', 'SKILL.md'),
+      resolve(configHome, 'plugins', 'helper', 'hooks', 'hooks.json'),
+    ]
+
+    for (const configHomePath of representativeConfigHomePaths) {
+      expect(
+        config.filesystem.denyWrite.some(
+          deniedRoot =>
+            configHomePath === deniedRoot ||
+            configHomePath.startsWith(`${deniedRoot}${sep}`),
+        ),
+      ).toBe(true)
+    }
+  })
+
   // Each child has an 8s deadline; allow 2s more for assertions and teardown.
   test('maps validated settings to the runtime network and process policy', async () => {
     const settings = SettingsSchema().parse({
@@ -300,7 +380,7 @@ describe('convertToSandboxRuntimeConfig', () => {
   test('loads filesystem rules from disk with their source path semantics', async () => {
     const configDir = process.env.OPENCLAUDE_CONFIG_DIR!
     await mkdir(configDir, { recursive: true })
-    await writeFile(join(configDir, 'settings.json'), JSON.stringify({
+    await writeFile(join(configDir, userSettingsFilename()), JSON.stringify({
       permissions: {
         allow: ['Edit(/editable/**)'],
         deny: ['Read(//private/**)', 'Edit(/locked/**)'],
@@ -328,6 +408,7 @@ describe('convertToSandboxRuntimeConfig', () => {
     expect(read.allowWithinDeny).toContain(join(configDir, 'secrets/public'))
     expect(write.allowOnly).toContain(join(configDir, 'editable'))
     expect(write.allowOnly).toContain(join(configDir, 'build'))
+    expect(write.denyWithinAllow).toContain(resolve(configDir))
     expect(write.denyWithinAllow).toContain(join(configDir, 'locked'))
     expect(write.denyWithinAllow).toContain(join(tempRoot, 'protected'))
     expect(write.denyWithinAllow).toContain(

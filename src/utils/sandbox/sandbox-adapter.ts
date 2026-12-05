@@ -39,6 +39,7 @@ import {
   getProjectRoot,
 } from '../../bootstrap/state.js'
 import { logForDebugging } from '../debug.js'
+import { resolveClaudeConfigHomeDir } from '../envUtils.js'
 import { expandPath, isPathInsideDir } from '../path.js'
 import { getPlatform, type Platform } from '../platform.js'
 import { settingsChangeDetector } from '../settings/changeDetector.js'
@@ -274,8 +275,15 @@ export function convertToSandboxRuntimeConfig(
   if (process.env.CLAUDE_CONFIG_DIR) {
     denyWrite.push(resolve(process.env.CLAUDE_CONFIG_DIR))
   }
-  if (process.env.OPENCLAUDE_CONFIG_DIR) {
-    denyWrite.push(resolve(process.env.OPENCLAUDE_CONFIG_DIR))
+  // Protect more than settings.json when an explicit config home is set.
+  // Match the settings resolver's NFC normalization without changing the default.
+  // getClaudeTempDir() can fall back to <config home>/tmp, and the sandbox
+  // runtime applies denyWrite over allowWrite, so that fallback directory is
+  // then not writable inside the sandbox. To avoid the fallback, point
+  // CLAUDE_CODE_TMPDIR at a writable directory outside the config home.
+  const configDirEnv = process.env.OPENCLAUDE_CONFIG_DIR
+  if (configDirEnv) {
+    denyWrite.push(resolve(resolveClaudeConfigHomeDir({ configDirEnv })))
   }
   if (cwd !== originalCwd) {
     denyWrite.push(...getCurrentCwdSettingsDenyWritePaths(cwd))
