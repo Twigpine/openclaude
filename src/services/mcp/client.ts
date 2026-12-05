@@ -243,6 +243,15 @@ function isMcpUnauthorizedError(error: Error): boolean {
   )
 }
 
+export function mcpAuthErrorFromUnauthorized(
+  serverName: string,
+  error: unknown,
+): McpAuthError | undefined {
+  if (error instanceof Error && isMcpUnauthorizedError(error)) {
+    return new McpAuthError(serverName, `MCP server "${serverName}" requires re-authorization (token expired)`)
+  }
+}
+
 /**
  * Default timeout for MCP tool calls (5 minutes — reasonable for most tools).
  * Use MCP_TOOL_TIMEOUT env var to override per-server.
@@ -3508,9 +3517,8 @@ const fetchResourceDiscovery = memoizeWithLRU(
         fetchResourceDiscovery.cache.delete(getDiscoveryCacheKey(client))
         return []
       }
-      if (error instanceof Error && isMcpUnauthorizedError(error)) {
-        throw new McpAuthError(client.name, `MCP server "${client.name}" requires re-authorization`)
-      }
+      const authError = mcpAuthErrorFromUnauthorized(client.name, error)
+      if (authError) throw authError
       logMCPError(
         client.name,
         `Failed to fetch resources: ${errorMessage(error)}`,
@@ -3697,9 +3705,8 @@ export async function reconnectMcpServerImpl(
   commands: Command[]
   resources?: ServerResource[]
 }> {
-  // The connected client, for the catch: a cancelled discovery leaves one
-  // no session adopted, and only the catch sees it — the race below turns
-  // the cancellation into a failed result before the caller does.
+  // Keep the connected client available to release if discovery cannot
+  // finish sign-in or the caller cancels it.
   let connected: MCPServerConnection | undefined
   // A client this session received but has not installed yet: reserved
   // for it from receipt through installation, so another session's
@@ -3762,7 +3769,16 @@ export async function reconnectMcpServerImpl(
       Promise<Command[]>,
       Promise<ServerResource[]>,
     ] = [
-      fetchToolsForClient(client),
+      fetchToolsForClient(client).then(tools => {
+        // A successful handshake can still be followed by a discovery 401.
+        // Inspect this fetch's recorded failure before unrelated discovery.
+        const authError = mcpAuthErrorFromUnauthorized(
+          name,
+          toolsDiscoveryRecoverableErrors.get(client.client),
+        )
+        if (authError) throw authError
+        return tools
+      }),
       fetchCommandsForClient(client),
       feature('MCP_SKILLS') && supportsResources
         ? fetchMcpSkillsForClient!(client)
@@ -3820,18 +3836,14 @@ export async function reconnectMcpServerImpl(
     // Handle errors gracefully - connection might have closed during fetch.
     // A cancelled reconnect is not an error to report: the caller already
     // knows it aborted.
-    if (!signal?.aborted && !isAbortError(error)) {
+    const cancelled = signal?.aborted || isAbortError(error)
+    const needsAuth = !cancelled && error instanceof McpAuthError
+    if (!cancelled) {
       logMCPError(name, `Error during reconnection: ${errorMessage(error)}`)
     }
 
-    // A cancelled discovery leaves a connected client no session adopted:
-    // release it, or its transport stays open in the cache until the next
-    // reconnect clears it. A failure that is not a cancellation keeps the
-    // client cached for the next connection.
-    if (
-      (signal?.aborted || isAbortError(error)) &&
-      connected !== undefined
-    ) {
+    // Release an unusable transport without closing it under another owner.
+    if ((cancelled || needsAuth) && connected !== undefined) {
       // The release is attempted before the reservation goes: while the
       // reservation is held it declines and records the block, and the
       // reservation's release below re-runs it exactly once — the other
@@ -3846,10 +3858,9 @@ export async function reconnectMcpServerImpl(
       releaseMcpClientSetupReservation(reservedClient, owner)
     }
 
-    // Return with failed status
     return {
-      client: { name, type: 'failed' as const, config },
-      tools: [],
+      client: { name, type: needsAuth ? 'needs-auth' : 'failed', config },
+      tools: needsAuth ? [createMcpAuthTool(name, config)] : [],
       commands: [],
     }
   }
@@ -5020,16 +5031,14 @@ async function callMCPTool({
     // Check for 401 errors indicating expired/invalid OAuth tokens
     // The MCP SDK's StreamableHTTPError has a `code` property with the HTTP status
     if (e instanceof Error) {
-      if (isMcpUnauthorizedError(e)) {
+      const authError = mcpAuthErrorFromUnauthorized(name, e)
+      if (authError) {
         logMCPDebug(
           name,
           `Tool call returned 401 Unauthorized - token may have expired`,
         )
         logEvent('tengu_mcp_tool_call_auth_error', {})
-        throw new McpAuthError(
-          name,
-          `MCP server "${name}" requires re-authorization (token expired)`,
-        )
+        throw authError
       }
 
       // Check for session expiry — two error shapes can surface here:

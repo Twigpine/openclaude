@@ -3,11 +3,14 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { Server as GrpcListener } from '@grpc/grpc-js'
 import { StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js'
 import { expect, mock, spyOn, test } from 'bun:test'
 import * as bootstrap from '../bootstrap/state.js'
 import * as mcpEntrypoint from '../entrypoints/mcp.js'
+import { AIMLAPI_MCP_URL } from '../integrations/aimlapi/config.js'
+import { clearBuiltinPlugins, getBuiltinPluginDefinition, registerBuiltinPlugin } from '../plugins/builtinPlugins.js'
 import * as mcpAuth from '../services/mcp/auth.js'
 import * as claudeai from '../services/mcp/claudeai.js'
 import * as mcpClient from '../services/mcp/client.js'
@@ -24,6 +27,7 @@ import { acquireSharedMutationLock, releaseSharedMutationLock } from '../test/sh
 import type { Tool, ToolUseContext } from '../Tool.js'
 import { ListMcpResourcesTool } from '../tools/ListMcpResourcesTool/ListMcpResourcesTool.js'
 import { createMcpAuthTool } from '../tools/McpAuthTool/McpAuthTool.js'
+import { ReadMcpResourceTool } from '../tools/ReadMcpResourceTool/ReadMcpResourceTool.js'
 import { getGlobalConfig, saveGlobalConfig, type ProjectConfig } from '../utils/config.js'
 import { getCwd, runWithCwdOverride } from '../utils/cwd.js'
 import * as execFile from '../utils/execFileNoThrow.js'
@@ -114,6 +118,50 @@ test('a chat gets the MCP servers configured for its working directory, connecte
     load.mockRestore()
     rmSync(projectA, { recursive: true, force: true })
     rmSync(projectB, { recursive: true, force: true })
+  }
+})
+
+test('gRPC startup registers built-in MCP plugins for workspace discovery', async () => {
+  await acquireSharedMutationLock('gRPC bundled MCP plugins')
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'grpc-mcp-builtin-')))
+  const restoreEnv = snapshotEnv([
+    'OPENCLAUDE_CONFIG_DIR', 'AIMLAPI_API_KEY', 'CLAUDE_CODE_PROVIDER_ROUTE_ID',
+    'OPENAI_BASE_URL', 'OPENAI_API_BASE',
+  ], { clear: true })
+  const previousSources = bootstrap.getAllowedSettingSources()
+  const previousSettings = getSessionSettingsCache()
+  const previousBuiltins = ['aimlapi', 'karpathy-guidelines'].map(getBuiltinPluginDefinition)
+  const bind = spyOn(GrpcListener.prototype, 'bindAsync').mockImplementation(() => {})
+  const claudeAi = spyOn(claudeai, 'fetchClaudeAIMcpConfigsIfEligible').mockResolvedValue({})
+  try {
+    process.env.OPENCLAUDE_CONFIG_DIR = cwd
+    process.env.AIMLAPI_API_KEY = 'aimlapi-fixture-key-not-real'
+    bootstrap.setAllowedSettingSources(['userSettings'])
+    resetSettingsCache()
+    clearBuiltinPlugins()
+    new GrpcServer().start(0)
+
+    const name = 'plugin:aimlapi:aimlapi'
+    const discover = () => runWithCwdOverride(cwd, () => getAllMcpConfigs(cwd))
+    expect((await discover()).servers[name]).toBeUndefined()
+    writeFileSync(getSettingsFilePathForSource('userSettings')!, JSON.stringify({
+      enabledPlugins: { 'aimlapi@builtin': true },
+    }))
+    resetSettingsCache()
+    expect((await discover()).servers[name]).toMatchObject({ type: 'http', url: AIMLAPI_MCP_URL })
+  } finally {
+    bind.mockRestore()
+    claudeAi.mockRestore()
+    clearBuiltinPlugins()
+    for (const definition of previousBuiltins) {
+      if (definition) registerBuiltinPlugin(definition)
+    }
+    restoreEnv()
+    bootstrap.setAllowedSettingSources(previousSources)
+    resetSettingsCache()
+    if (previousSettings) setSessionSettingsCache(previousSettings)
+    rmSync(cwd, { recursive: true, force: true })
+    releaseSharedMutationLock()
   }
 })
 
@@ -591,14 +639,22 @@ test.each(['root', 'delegated'] as const)('the %s chat can discover and use MCP 
   } satisfies MCPServerConnection
   const signIn = createMcpAuthTool(signedOut.name, signedOut.config)
   let listed = 0
+  let resourceReads = 0
+  const resourceUri = 'fixture://workspace'
   const connection = (sdkCall: () => Promise<unknown>): ConnectedMCPServer => ({
     ...signedOut,
     type: 'connected',
-    capabilities: { tools: {} },
+    capabilities: { tools: {}, resources: {} },
     client: {
-      request: async () => ({
-        tools: ['list', 'denied', 'agent_only_denial'].map(name => ({ name, inputSchema: { type: 'object' } })),
-      }),
+      request: async ({ method }: { method: string }) => {
+        if (method === 'resources/read') {
+          resourceReads++
+          throw new StreamableHTTPError(401, 'Fixture resource authorization expired')
+        }
+        return {
+          tools: ['list', 'denied', 'agent_only_denial'].map(name => ({ name, inputSchema: { type: 'object' } })),
+        }
+      },
       callTool: sdkCall,
     } as unknown as ConnectedMCPServer['client'],
     cleanup: async () => {},
@@ -634,7 +690,7 @@ test.each(['root', 'delegated'] as const)('the %s chat can discover and use MCP 
     return { client: connected, tools: firstTools, commands: [] }
   }).mockImplementation(async () => {
     mcpClient.connectToServer.cache.set(cacheKey, Promise.resolve(reconnected))
-    return { client: reconnected, tools: nextTools, commands: [] }
+    return { client: reconnected, tools: [...nextTools, ReadMcpResourceTool], commands: [] }
   })
   const inventories: string[][] = []
   let rootCalls = 0
@@ -650,13 +706,16 @@ test.each(['root', 'delegated'] as const)('the %s chat can discover and use MCP 
       return
     }
     inventories.push(tools.map(tool => tool.name))
-    const name = [signIn.name, list.name, signIn.name, list.name, list.name][inventories.length - 1]
+    const name = [signIn.name, list.name, signIn.name, list.name, list.name, ReadMcpResourceTool.name, signIn.name][inventories.length - 1]
     if (!name) {
       elicitationErrorReturned = JSON.stringify(messages).includes('This session does not support interactive MCP URL elicitation.')
     }
     yield createAssistantMessage({
       content: name
-        ? [{ type: 'tool_use', name, id: `call_${inventories.length}`, input: {} }]
+        ? [{
+            type: 'tool_use', name, id: `call_${inventories.length}`,
+            input: name === ReadMcpResourceTool.name ? { server: signedOut.name, uri: resourceUri } : {},
+          }]
         : 'Finished',
     })
   })
@@ -715,6 +774,11 @@ test.each(['root', 'delegated'] as const)('the %s chat can discover and use MCP 
     expect(inventories[2]).toContain(signIn.name)
     expect(inventories[2]).not.toContain(list.name)
     expect(inventories[3]).toContain(list.name)
+    expect(resourceReads).toBe(1)
+    expect(inventories[5]).toContain(ReadMcpResourceTool.name)
+    expect(inventories[6]).toContain(signIn.name)
+    expect(inventories[6]).not.toContain(list.name)
+    expect(inventories[7]).toContain(list.name)
     submit.mockRestore()
     const later = await configFor(server, cwd, call)
     expect(later.mcpClients[0]).toBe(reconnected)
@@ -737,7 +801,7 @@ test.each(['root', 'delegated'] as const)('the %s chat can discover and use MCP 
     expect(getDenyRules(later.getAppState().toolPermissionContext)).toContainEqual({
       ruleBehavior: 'deny', source: 'localSettings', ruleValue: { toolName: denied.name },
     })
-    expect(reconnect).toHaveBeenCalledTimes(2)
+    expect(reconnect).toHaveBeenCalledTimes(3)
   } finally {
     submit.mockRestore()
     load.mockRestore()
@@ -754,6 +818,80 @@ test.each(['root', 'delegated'] as const)('the %s chat can discover and use MCP 
     releaseSharedMutationLock()
   }
 })
+
+test('gRPC sign-in stays available after a tools/list 401 and accepts a valid empty list', async () => {
+  await acquireSharedMutationLock('gRPC MCP authentication during discovery')
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'grpc-mcp-discovery-auth-')))
+  const restoreEnv = snapshotEnv(['OPENCLAUDE_CONFIG_DIR'])
+  const restoreMacro = installTestMacro()
+  process.env.OPENCLAUDE_CONFIG_DIR = cwd
+  let needsAuth = true
+  let listRequests = 0
+  const endpoint = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    async fetch(request) {
+      if (request.method !== 'POST') return new Response(null, { status: 405 })
+      const rpc = await request.json() as { id?: number; method: string }
+      if (rpc.id === undefined) return new Response(null, { status: 202 })
+      if (rpc.method === 'initialize') {
+        return Response.json({
+          jsonrpc: '2.0', id: rpc.id,
+          result: {
+            protocolVersion: '2025-03-26', capabilities: { tools: {} },
+            serverInfo: { name: 'discovery-fixture', version: '1.0.0' },
+          },
+        })
+      }
+      if (rpc.method !== 'tools/list') {
+        return Response.json({ jsonrpc: '2.0', id: rpc.id, error: { code: -32601, message: 'Method not found' } })
+      }
+      listRequests++
+      const payload = needsAuth
+        ? { error: { code: 401, message: 'Fixture discovery authorization expired' } }
+        : { result: { tools: [] } }
+      return Response.json({ jsonrpc: '2.0', id: rpc.id, ...payload })
+    },
+  })
+  const signedOut = {
+    name: 'discovery-fixture', type: 'needs-auth',
+    config: { type: 'http', scope: 'project', url: endpoint.url.href, workingDirectory: cwd },
+  } satisfies MCPServerConnection
+  const load = spyOn(mcpEntrypoint, 'loadReexposedMcpTools').mockResolvedValue({
+    mcpClients: [signedOut], mcpTools: [createMcpAuthTool(signedOut.name, signedOut.config)],
+  })
+  const oauth = spyOn(mcpAuth, 'performMCPOAuthFlow').mockResolvedValue()
+  try {
+    const inventory = await configFor(new GrpcServer(), cwd)
+    const signIn = inventory.tools.find(tool => tool.isMcpAuthTool)!
+    const trySignIn = () => signIn.call(
+      {},
+      { abortController: new AbortController(), setAppState: () => {} } as unknown as ToolUseContext,
+      async () => ({ behavior: 'allow' }),
+      createAssistantMessage({ content: 'Sign in' }),
+    )
+
+    expect((await trySignIn()).data).toMatchObject({ status: 'error' })
+    expect(listRequests).toBeGreaterThan(0)
+    expect(inventory.mcpInventory?.get().clients[0]).toEqual(signedOut)
+    expect(inventory.mcpInventory?.get().tools).toContain(signIn)
+    expect(mcpClient.connectToServer.cache.has(mcpClient.getServerCacheKey(signedOut.name, signedOut.config))).toBe(false)
+
+    needsAuth = false
+    expect((await trySignIn()).data).toMatchObject({ status: 'auth_url' })
+    expect(inventory.mcpInventory?.get().clients[0]?.type).toBe('connected')
+    expect(inventory.mcpInventory?.get().tools).toEqual([])
+  } finally {
+    await mcpClient.clearServerCache(signedOut.name, signedOut.config)
+    endpoint.stop(true)
+    oauth.mockRestore()
+    load.mockRestore()
+    restoreMacro()
+    restoreEnv()
+    rmSync(cwd, { recursive: true, force: true })
+    releaseSharedMutationLock()
+  }
+}, 15_000)
 
 test.each(['rejected', 'failed'] as const)('silent sign-in reports a %s inventory reconnect', async (failure) => {
   const cwd = mkdtempSync(join(tmpdir(), 'grpc-mcp-sign-in-error-'))

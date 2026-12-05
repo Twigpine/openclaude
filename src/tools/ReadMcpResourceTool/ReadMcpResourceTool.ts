@@ -3,7 +3,10 @@ import {
   ReadResourceResultSchema,
 } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod/v4'
-import { ensureConnectedClient } from '../../services/mcp/client.js'
+import {
+  ensureConnectedClient,
+  mcpAuthErrorFromUnauthorized,
+} from '../../services/mcp/client.js'
 import { buildTool, type ToolDef } from '../../Tool.js'
 import { lazySchema } from '../../utils/lazySchema.js'
 import {
@@ -98,7 +101,9 @@ export const ReadMcpResourceTool = buildTool({
         params: { uri },
       },
       ReadResourceResultSchema,
-    )) as ReadResourceResult
+    ).catch(error => {
+      throw mcpAuthErrorFromUnauthorized(serverName, error) ?? error
+    })) as ReadResourceResult
 
     // Intercept any blob fields: decode, write raw bytes to disk with a
     // mime-derived extension, and replace with a path. Otherwise the base64
