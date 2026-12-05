@@ -11,6 +11,7 @@ import {
 } from 'fs/promises'
 import { homedir, tmpdir } from 'os'
 import { basename, join, resolve, sep } from 'path'
+import { getClaudeTempDir } from '../permissions/filesystem.js'
 import {
   getCwdState,
   getOriginalCwd,
@@ -41,6 +42,7 @@ import { SettingsSchema, type SettingsJson } from '../settings/types.js'
 import {
   convertToSandboxRuntimeConfig,
   SandboxManager,
+  syncSandboxRuntimeTmpDir,
   type SandboxRuntimeConfig,
   SandboxRuntimeConfigSchema,
 } from './sandbox-adapter.js'
@@ -118,7 +120,13 @@ describe('convertToSandboxRuntimeConfig', () => {
     await acquireSharedMutationLock('utils/sandbox/sandbox-adapter.test.ts')
 
     previousRuntimeConfig = BaseSandboxManager.getConfig()
-    restoreEnv = snapshotEnv(['CLAUDE_CONFIG_DIR', 'OPENCLAUDE_CONFIG_DIR'])
+    restoreEnv = snapshotEnv([
+      'CLAUDE_CONFIG_DIR',
+      'OPENCLAUDE_CONFIG_DIR',
+      'CLAUDE_CODE_TMPDIR',
+      'CLAUDE_TMPDIR',
+      'OPENCLAUDE_TMPDIR',
+    ])
     previousOriginalCwd = getOriginalCwd()
     previousProjectRoot = getProjectRoot()
     previousConfigHome = getClaudeConfigHomeDirOverrideForTesting()
@@ -195,6 +203,30 @@ describe('convertToSandboxRuntimeConfig', () => {
     const configDir = process.env.OPENCLAUDE_CONFIG_DIR!
 
     expect(config.filesystem.denyWrite).toContain(resolve(configDir))
+  })
+
+  test('mirrors canonical tmpdir into the legacy name sandbox-runtime reads', () => {
+    delete process.env.CLAUDE_CODE_TMPDIR
+    delete process.env.CLAUDE_TMPDIR
+    process.env.OPENCLAUDE_TMPDIR = tempRoot
+    // getClaudeTempDir is memoized on the canonical value.
+    ;(getClaudeTempDir as unknown as { cache: Map<string, string> }).cache.clear()
+
+    syncSandboxRuntimeTmpDir()
+
+    expect(process.env.CLAUDE_CODE_TMPDIR).toBe(getClaudeTempDir())
+    expect(process.env.CLAUDE_CODE_TMPDIR).not.toBe('/tmp/claude')
+  })
+
+  test('does not invent a legacy tmpdir when no canonical override is set', () => {
+    delete process.env.CLAUDE_CODE_TMPDIR
+    delete process.env.CLAUDE_TMPDIR
+    delete process.env.OPENCLAUDE_TMPDIR
+
+    syncSandboxRuntimeTmpDir()
+
+    expect(process.env.CLAUDE_CODE_TMPDIR).toBeUndefined()
+    expect(process.env.CLAUDE_TMPDIR).toBeUndefined()
   })
 
   test('root deny covers non-settings legacy Claude state', () => {
