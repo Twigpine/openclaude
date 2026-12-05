@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.39.0](https://github.com/Twigpine/openclaude/compare/v0.38.0...v0.39.0) (2026-12-05)
+
+
+### Features
+
+* **repo-map:** support C and C++ source files ([c664969](https://github.com/Twigpine/openclaude/commit/c6649697aa39279eba843f4fc84ceef30eb2635f))
+
+
+### Bug Fixes
+
+* **codex:** preserve nested SSE error diagnostics ([789d6f1](https://github.com/Twigpine/openclaude/commit/789d6f1d316e63a861ee70f19c524f95c3edb16e))
+* **codex:** preserve SSE errors through the default fallback ([8282d55](https://github.com/Twigpine/openclaude/commit/8282d55ad30ef092f72682e5f8a2689b7ddf0774))
+* **codex:** skip empty SSE error diagnostics ([7f8b321](https://github.com/Twigpine/openclaude/commit/7f8b3216ea48c34903fcc1629693a736ab57fd7d))
+* **codex:** surface SSE error events instead of ending the stream silently ([42d1196](https://github.com/Twigpine/openclaude/commit/42d1196a7877f6eb5db5be7b5077e6e8ac273da4))
+* **grpc:** bind MCP setup and recovery to the chat workspace ([fcf7e8d](https://github.com/Twigpine/openclaude/commit/fcf7e8d193c86b36a77bb98393458444fed0b502))
+* **grpc:** connect the configured MCP servers for each chat ([00abdce](https://github.com/Twigpine/openclaude/commit/00abdce82da822b05346af90dc0200eb2a827ef3)), closes [#2571](https://github.com/Twigpine/openclaude/issues/2571)
+* **grpc:** enforce workspace MCP policy across delegated chats ([5a0f6e1](https://github.com/Twigpine/openclaude/commit/5a0f6e1f7ed65bd07daf23558d7b279d06a2a895))
+* **grpc:** no engine for a call cancelled while MCP servers connect ([3b852c8](https://github.com/Twigpine/openclaude/commit/3b852c8127510345b91b36fc4a3cee45c65ee1a0))
+* **grpc:** reconnect failed and signed-out MCP servers through the connector ([b00233f](https://github.com/Twigpine/openclaude/commit/b00233f9c39b0b49d29b72c1a876f70fb8fdc962))
+* **grpc:** reconnect MCP servers that failed to connect ([7edb2c8](https://github.com/Twigpine/openclaude/commit/7edb2c86d2aef75edb3aa07242be7f1fceab9a1d))
+* **grpc:** replace only a connected server's own MCP tools on retry ([e321179](https://github.com/Twigpine/openclaude/commit/e321179ff483f3ac12b26d41926132dd789fcddf))
+* **grpc:** share in-flight MCP load and retry across concurrent streams ([076a7c1](https://github.com/Twigpine/openclaude/commit/076a7c17c20a7a720ca0835d47b080eb0debf23a))
+* **grpc:** skip writing setup errors to cancelled streams and test sign-in tool removal ([b872a28](https://github.com/Twigpine/openclaude/commit/b872a2823ab3c61baf0a6da97b94e46dd648ea51))
+* **mcp:** fail closed at creation when a task handle already needs input ([#2593](https://github.com/Twigpine/openclaude/issues/2593)) ([10b1498](https://github.com/Twigpine/openclaude/commit/10b14987275fca42cc38522a3b763116d50ea7ed))
+* **openai-shim:** always emit message_delta with usage to match Claude Code stream protocol ([#2599](https://github.com/Twigpine/openclaude/issues/2599)) ([7f971ac](https://github.com/Twigpine/openclaude/commit/7f971ac024fc22a2b640df7710d7bd548f16d03e))
+* **repo-map:** capture C++ conversion operators ([6be45e3](https://github.com/Twigpine/openclaude/commit/6be45e3be614cf0c942b50f6abace036e20696e0))
+* **repo-map:** capture C++ namespaces and template specializations ([d776a2e](https://github.com/Twigpine/openclaude/commit/d776a2e512d97c0ce7395884bd42505528b716ee))
+* **repo-map:** capture qualified C++ type definitions ([3d29574](https://github.com/Twigpine/openclaude/commit/3d29574a946596226422afa50a2e2781eee5b06a))
+* **repo-map:** cover nested C++ names, template calls, and array typedefs ([c4db739](https://github.com/Twigpine/openclaude/commit/c4db73900f59da82655d2208062ee195c6208a72))
+* **sandbox:** deny writes to the OPENCLAUDE_CONFIG_DIR config home ([23d68e4](https://github.com/Twigpine/openclaude/commit/23d68e44a8a5a21b135ada2bc2e4e4fdc7c99c86))
+
 ## [0.38.0](https://github.com/Twigpine/openclaude/compare/v0.37.0...v0.38.0) (2026-12-02)
 
 
