@@ -402,13 +402,15 @@ export function createMcpAuthTool(
             `OAuth complete, reconnected with ${result.tools.length} tool(s)`,
           )
         })
-        .catch(err => {
-          logMCPError(
-            serverName,
-            `OAuth flow failed after tool-triggered start: ${errorMessage(err)}`,
-          )
-        })
         .finally(signIn.release)
+      // Browser sign-in returns before publication. Keep its rejection
+      // handled without hiding it from a caller waiting for silent sign-in.
+      void completion.catch(err => {
+        logMCPError(
+          serverName,
+          `OAuth flow failed after tool-triggered start: ${errorMessage(err)}`,
+        )
+      })
 
       try {
         // Race: get the URL, or the flow completes without needing one
@@ -437,7 +439,16 @@ export function createMcpAuthTool(
         // Silent OAuth can finish before this tool returns. Let the host
         // publish the refreshed inventory before the agent continues.
         if (options.onAuthenticated) {
-          await completion
+          try {
+            await completion
+          } catch (err) {
+            return {
+              data: {
+                status: 'error' as const,
+                message: `OAuth completed for ${serverName}. Refreshing its tools failed. ${errorMessage(err)}`,
+              },
+            }
+          }
           if (signIn.signal.aborted) throw new AuthenticationCancelledError()
         }
         return {

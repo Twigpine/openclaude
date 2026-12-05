@@ -3323,6 +3323,7 @@ export const fetchToolsForClient = memoizeWithLRU(
                         }
                         : undefined,
                     handleElicitation: context.handleElicitation,
+                    allowElicitationQueue: !context.options?.isNonInteractiveSession,
                     allowServerTasks: context.replInnerExecution !== true,
                     onServerTaskStarted: context.replInnerExecution
                       ? undefined
@@ -3488,7 +3489,7 @@ export const fetchToolsForClient = memoizeWithLRU(
   MCP_FETCH_CACHE_SIZE,
 )
 
-export const fetchResourcesForClient = memoizeWithLRU(
+const fetchResourceDiscovery = memoizeWithLRU(
   async (
     client: MCPServerConnection,
     options?: { signal?: AbortSignal },
@@ -3504,8 +3505,11 @@ export const fetchResourcesForClient = memoizeWithLRU(
     } catch (error) {
       // Same cache-poisoning guard as fetchToolsForClient above.
       if (options?.signal?.aborted || isAbortError(error)) {
-        fetchResourcesForClient.cache.delete(getDiscoveryCacheKey(client))
+        fetchResourceDiscovery.cache.delete(getDiscoveryCacheKey(client))
         return []
+      }
+      if (error instanceof Error && isMcpUnauthorizedError(error)) {
+        throw new McpAuthError(client.name, `MCP server "${client.name}" requires re-authorization`)
       }
       logMCPError(
         client.name,
@@ -3517,6 +3521,28 @@ export const fetchResourcesForClient = memoizeWithLRU(
   (client: MCPServerConnection, _options?: { signal?: AbortSignal }) =>
     getDiscoveryCacheKey(client),
   MCP_FETCH_CACHE_SIZE,
+)
+
+export const fetchResourcesForClient = Object.assign(
+  async (
+    client: MCPServerConnection,
+    options?: { signal?: AbortSignal; reportAuthError?: boolean },
+  ): Promise<ServerResource[]> => {
+    const discovery = fetchResourceDiscovery(client, options)
+    try {
+      return await discovery
+    } catch (error) {
+      if (!(error instanceof McpAuthError)) throw error
+      const key = getDiscoveryCacheKey(client)
+      if (fetchResourceDiscovery.cache.get(key) === discovery) {
+        fetchResourceDiscovery.cache.delete(key)
+      }
+      if (options?.reportAuthError) throw error
+      // Prefetch and notifications have always tolerated unavailable resources.
+      return []
+    }
+  },
+  { cache: fetchResourceDiscovery.cache },
 )
 
 export const fetchCommandsForClient = memoizeWithLRU(
@@ -4463,6 +4489,7 @@ export async function callMCPToolWithUrlElicitationRetry({
   agentId,
   callToolFn = callMCPTool,
   handleElicitation,
+  allowElicitationQueue = true,
   onUrlElicitationRequired,
   allowServerTasks = true,
   onServerTaskStarted,
@@ -4498,6 +4525,8 @@ export async function callMCPToolWithUrlElicitationRetry({
     params: ElicitRequestURLParams,
     signal: AbortSignal,
   ) => Promise<ElicitResult>
+  /** Whether an interactive REPL consumes the AppState queue. */
+  allowElicitationQueue?: boolean
   /** Called after validating a URL-elicitation error, before awaiting handling. */
   onUrlElicitationRequired?: () => void
   /** False for executions whose foreground contract cannot own detached server work. */
@@ -4624,8 +4653,9 @@ export async function callMCPToolWithUrlElicitationRetry({
         // Resolve the URL elicitation via callback (print/SDK mode) or queue (REPL mode).
         let userResult: ElicitResult
         if (handleElicitation) {
-          // Print/SDK mode: delegate to structuredIO which sends a control request
           userResult = await handleElicitation(serverName, elicitation, signal)
+        } else if (!allowElicitationQueue) {
+          throw new Error('This session does not support interactive MCP URL elicitation.')
         } else {
           // REPL mode: queue for ElicitationDialog with two-phase consent/waiting flow
           const waitingState: ElicitationWaitingState = {

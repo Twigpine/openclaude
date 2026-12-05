@@ -77,7 +77,7 @@ export const ListMcpResourcesTool = buildTool({
       )
     }
 
-    // fetchResourcesForClient is LRU-cached (by server name) and already
+    // fetchResourcesForClient is LRU-cached by connection and already
     // warm from startup prefetch. Cache is invalidated on onclose and on
     // resources/list_changed notifications, so results are never stale.
     // ensureConnectedClient is a no-op when healthy (memoize hit), but after
@@ -87,7 +87,7 @@ export const ListMcpResourcesTool = buildTool({
         if (client.type !== 'connected') return []
         try {
           const fresh = await ensureConnectedClient(client)
-          return await fetchResourcesForClient(fresh)
+          return await fetchResourcesForClient(fresh, { reportAuthError: mcpInventory !== undefined })
         } catch (error) {
           if (error instanceof McpAuthError) mcpInventory?.requireAuthentication(client)
           // One server's reconnect failure shouldn't sink the whole result.

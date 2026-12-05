@@ -30,10 +30,15 @@ Chats load MCP configuration and project approvals for their
 Project `.mcp.json` servers require explicit approval through user, flag,
 managed, or trusted workspace-local settings. Shared project settings can
 reject servers. Trust the workspace through the CLI before running stdio
-MCP servers or MCP header helpers in the chat directory.
-Connections are reused for later
-chats in the same directory. After MCP sign-in completes, the chat can use
-the server's tools on its next model step.
+MCP servers or MCP header helpers in the chat directory. Workspace settings
+can enable plugins and override plugin MCP options after trust is recorded.
+Connections are reused for later chats in the same directory. After MCP
+sign-in completes and the server reconnects, the chat can use its tools on
+the next model step.
+
+Interactive URL requests from MCP tools require a configured elicitation
+hook. If no hook resolves the request, the tool returns an error and the
+chat can continue.
 
 ## 2. Run the test CLI client
 
