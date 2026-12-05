@@ -46,6 +46,8 @@ describe('first-party env namespace', () => {
     'CLAUDE_CODE_SUBPROCESS_ENV_SCRUB',
     'CLAUDE_FEATURE_FLAGS_FILE',
     'CLAUDE_RETRY_DELAY_MS',
+    // compatibility mirror written for the pinned sandbox-runtime dependency
+    'CLAUDE_CODE_TMPDIR',
   ])
 
   test('runtime code does not read first-party CLAUDE_* env names', () => {
