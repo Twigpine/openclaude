@@ -259,10 +259,21 @@ function isRecordableMessage(
 export function getForkedCommandToolPool(
   agentDefinition: AgentDefinition,
   context: ToolUseContext,
-): { availableTools: Tools; availableReplPrimitiveToolNames?: readonly string[] } {
-  const { tools, refreshTools, replPrimitiveToolNames, agentDefinitions } = context.options
+): {
+  availableTools: Tools
+  availableReplPrimitiveToolNames?: readonly string[]
+  refreshAvailableTools?: ToolUseContext['options']['refreshTools']
+} {
+  const { tools, refreshTools, replPrimitiveToolNames, agentDefinitions, mcpInventory } = context.options
   const repl = tools.find(tool => tool.name === REPL_TOOL_NAME)
-  if (!repl) return { availableTools: tools }
+  if (!repl) {
+    // The live headless host already refreshes the parent's filtered pool.
+    // runAgent applies the forked command's agent restrictions to that pool.
+    return {
+      availableTools: tools,
+      ...(mcpInventory && refreshTools && { refreshAvailableTools: refreshTools }),
+    }
+  }
   const primitiveGrant =
     replPrimitiveToolNames ?? getDefaultReplPrimitiveNames(tools, agentDefinitions.activeAgents)
   if (resolveAgentTools(agentDefinition, [repl]).resolvedTools.length === 0) {
@@ -854,6 +865,7 @@ export async function* runAgent({
       : { type: 'disabled' as const },
     mcpClients: mergedMcpClients,
     mcpResources: toolUseContext.options.mcpResources,
+    mcpInventory: toolUseContext.options.mcpInventory,
     agentDefinitions: toolUseContext.options.agentDefinitions,
     // Fork children (useExactTools path) need querySource on context.options
     // for the recursive-fork guard at AgentTool.tsx call() — it checks
@@ -869,7 +881,6 @@ export async function* runAgent({
     let workerClients = workerClientsAtStart
     let tools = allTools
     let mcpClients = mergedMcpClients
-    agentOptions.mcpInventory = toolUseContext.options.mcpInventory
     agentOptions.refreshTools = () => {
       const refreshed = refreshAvailableTools()
       if (workerTools !== refreshed.tools) {
