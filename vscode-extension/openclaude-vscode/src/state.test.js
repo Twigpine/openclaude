@@ -176,6 +176,24 @@ test('describeProviderState falls back to legacy provider flags', () => {
   );
 });
 
+test('describeProviderState prefers a falsy canonical flag over a truthy legacy alias', () => {
+  assert.deepEqual(
+    describeProviderState({
+      shimEnabled: false,
+      env: {
+        OPENCLAUDE_USE_GEMINI: '0',
+        CLAUDE_CODE_USE_GEMINI: '1',
+      },
+      profile: null,
+    }),
+    {
+      label: 'Unknown',
+      detail: 'no saved profile or provider env detected',
+      source: 'unknown',
+    },
+  );
+});
+
 test('describeProviderState does not treat substring-matched OpenAI hosts as OpenAI', () => {
   assert.deepEqual(
     describeProviderState({

@@ -356,7 +356,13 @@ function describeSavedProfile(profile) {
 
 function isProviderFlagEnabled(env, name) {
   const legacyName = `CLAUDE_CODE_${name.slice('OPENCLAUDE_'.length)}`
-  return isEnvTruthy(env[name]) || isEnvTruthy(env[legacyName])
+  // Canonical wins on collision, including an explicit falsy value: a legacy
+  // flag may only fill in when the canonical key is absent or empty.
+  const canonical = asNonEmptyString(env[name])
+  if (canonical !== null) {
+    return isEnvTruthy(canonical)
+  }
+  return isEnvTruthy(env[legacyName])
 }
 
 function describeProviderState({ shimEnabled, env, profile }) {
