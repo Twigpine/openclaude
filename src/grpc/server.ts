@@ -10,6 +10,7 @@ import { AppState } from '../state/AppState.js'
 import { FileStateCache, READ_FILE_STATE_CACHE_SIZE } from '../utils/fileStateCache.js'
 import { getBuiltInAgents } from '../tools/AgentTool/builtInAgents.js'
 import { loadReexposedMcpTools } from '../entrypoints/mcp.js'
+import { initBuiltinPlugins } from '../plugins/bundled/index.js'
 import { runWithCwdOverride } from '../utils/cwd.js'
 import { reconnectMcpServerImpl, releaseUnownedMcpClient } from '../services/mcp/client.js'
 import { mcpInfoFromString } from '../services/mcp/mcpStringUtils.js'
@@ -140,6 +141,7 @@ export class GrpcServer {
   }
 
   start(port: number = 50051, host: string = 'localhost') {
+    initBuiltinPlugins()
     this.server.bindAsync(
       `${host}:${port}`,
       grpc.ServerCredentials.createInsecure(),
