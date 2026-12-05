@@ -3498,6 +3498,18 @@ export const fetchToolsForClient = memoizeWithLRU(
   MCP_FETCH_CACHE_SIZE,
 )
 
+async function fetchToolsForInventory(client: ConnectedMCPServer): Promise<Tool[]> {
+  const tools = await fetchToolsForClient(client)
+  // A successful handshake can still be followed by a discovery 401.
+  // Inspect this fetch's recorded failure before unrelated discovery.
+  const authError = mcpAuthErrorFromUnauthorized(
+    client.name,
+    toolsDiscoveryRecoverableErrors.get(client.client),
+  )
+  if (authError) throw authError
+  return tools
+}
+
 const fetchResourceDiscovery = memoizeWithLRU(
   async (
     client: MCPServerConnection,
@@ -3769,16 +3781,7 @@ export async function reconnectMcpServerImpl(
       Promise<Command[]>,
       Promise<ServerResource[]>,
     ] = [
-      fetchToolsForClient(client).then(tools => {
-        // A successful handshake can still be followed by a discovery 401.
-        // Inspect this fetch's recorded failure before unrelated discovery.
-        const authError = mcpAuthErrorFromUnauthorized(
-          name,
-          toolsDiscoveryRecoverableErrors.get(client.client),
-        )
-        if (authError) throw authError
-        return tools
-      }),
+      fetchToolsForInventory(client),
       fetchCommandsForClient(client),
       feature('MCP_SKILLS') && supportsResources
         ? fetchMcpSkillsForClient!(client)
@@ -3946,6 +3949,7 @@ export async function getMcpToolsCommandsAndResources(
     const config = workingDirectory === undefined
       ? serverConfig
       : { ...serverConfig, workingDirectory }
+    let client: MCPServerConnection | undefined
     try {
       // Check if server is disabled - if so, just add it to state without connecting
       if (isMcpServerDisabled(name, workingDirectory)) {
@@ -3984,7 +3988,7 @@ export async function getMcpToolsCommandsAndResources(
         return
       }
 
-      const client = await connectToServer(name, config, serverStats)
+      client = await connectToServer(name, config, serverStats)
 
       if (client.type !== 'connected') {
         onConnectionAttempt({
@@ -4005,7 +4009,7 @@ export async function getMcpToolsCommandsAndResources(
       const supportsResources = !!client.capabilities?.resources
 
       const [tools, mcpCommands, mcpSkills, resources] = await Promise.all([
-        fetchToolsForClient(client),
+        fetchToolsForInventory(client),
         fetchCommandsForClient(client),
         // Discover skills from skill:// resources
         feature('MCP_SKILLS') && supportsResources
@@ -4039,10 +4043,13 @@ export async function getMcpToolsCommandsAndResources(
         `Error fetching tools/commands/resources: ${errorMessage(error)}`,
       )
 
-      // Still update with the client but no tools/commands
+      const needsAuth = error instanceof McpAuthError
+      if (needsAuth && client?.type === 'connected') {
+        await releaseUnownedMcpClient(name, config, client)
+      }
       onConnectionAttempt({
-        client: { name, type: 'failed' as const, config },
-        tools: [],
+        client: { name, type: needsAuth ? 'needs-auth' : 'failed', config },
+        tools: needsAuth ? [createMcpAuthTool(name, config)] : [],
         commands: [],
       })
     }
