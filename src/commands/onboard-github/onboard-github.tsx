@@ -19,6 +19,11 @@ import {
 } from '../../utils/githubModelsCredentials.js'
 import { getDisplayPath } from '../../utils/file.js'
 import {
+  LEGACY_PROVIDER_SELECTION_FLAGS,
+  PROVIDER_SELECTION_FLAGS,
+  clearProviderSelectionFlags,
+} from '../../utils/providerSelectionFlags.js'
+import {
   getSettingsFilePathForSource,
   getSettingsForSource,
   updateSettingsForSource,
@@ -37,12 +42,11 @@ const FORCE_RELOGIN_ARGS = new Set([
 type Step = 'menu' | 'ghe-url' | 'copilot-key' | 'device-busy' | 'error'
 
 const PROVIDER_SPECIFIC_KEYS = new Set([
-  'OPENCLAUDE_USE_OPENAI',
-  'OPENCLAUDE_USE_GEMINI',
-  'OPENCLAUDE_USE_GEMINI_VERTEX',
-  'OPENCLAUDE_USE_BEDROCK',
-  'OPENCLAUDE_USE_VERTEX',
-  'OPENCLAUDE_USE_FOUNDRY',
+  // Derive provider-selection flags from the registry (canonical + legacy) so
+  // onboarding clears every route, including spellings the shell may still use
+  // during the migration.
+  ...PROVIDER_SELECTION_FLAGS,
+  ...LEGACY_PROVIDER_SELECTION_FLAGS,
   'OPENAI_BASE_URL',
   'OPENAI_API_BASE',
   'OPENAI_API_KEYS',
@@ -143,12 +147,9 @@ export function applyGithubOnboardingProcessEnv(
   delete env.OPENAI_API_BASE
   delete env.GITHUB_COPILOT_KEY
 
-  delete env.OPENCLAUDE_USE_OPENAI
-  delete env.OPENCLAUDE_USE_GEMINI
-  delete env.OPENCLAUDE_USE_GEMINI_VERTEX
-  delete env.OPENCLAUDE_USE_BEDROCK
-  delete env.OPENCLAUDE_USE_VERTEX
-  delete env.OPENCLAUDE_USE_FOUNDRY
+  // Clear every other provider-selection flag (canonical and legacy) so a stale
+  // CLAUDE_CODE_USE_* shell export can't keep routing after onboarding.
+  clearProviderSelectionFlags(env, 'OPENCLAUDE_USE_GITHUB')
   delete env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
   delete env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID
 }

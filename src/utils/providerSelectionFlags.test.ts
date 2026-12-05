@@ -2,8 +2,11 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  LEGACY_PROVIDER_SELECTION_FLAGS,
   PROVIDER_SELECTION_FLAGS,
+  clearProviderSelectionFlags,
   hasAnyTruthyProviderSelectionFlag,
+  legacyProviderSelectionFlag,
 } from './providerSelectionFlags.js'
 
 /**
@@ -72,6 +75,67 @@ describe('PROVIDER_SELECTION_FLAGS parity', () => {
       expect(allContent).toContain(flag)
     }
   }, 30000)
+})
+
+describe('legacy provider-selection aliases', () => {
+  test('cover exactly the canonical flags', () => {
+    const legacy = new Set<string>(LEGACY_PROVIDER_SELECTION_FLAGS)
+    expect(legacy.size).toBe(PROVIDER_SELECTION_FLAGS.length)
+    for (const flag of PROVIDER_SELECTION_FLAGS) {
+      expect(legacy.has(`CLAUDE_CODE_${flag.slice('OPENCLAUDE_'.length)}`)).toBe(
+        true,
+      )
+    }
+    expect(legacyProviderSelectionFlag('OPENCLAUDE_USE_GEMINI_VERTEX')).toBe(
+      'CLAUDE_CODE_USE_GEMINI_VERTEX',
+    )
+  })
+})
+
+describe('clearProviderSelectionFlags', () => {
+  test('deletes canonical and legacy flags together', () => {
+    const env: NodeJS.ProcessEnv = {
+      OPENCLAUDE_USE_OPENAI: '1',
+      CLAUDE_CODE_USE_OPENAI: '1',
+      OPENCLAUDE_USE_GEMINI_VERTEX: '1',
+      CLAUDE_CODE_USE_GEMINI_VERTEX: '1',
+      KEEP_ME: '1',
+    }
+
+    clearProviderSelectionFlags(env)
+
+    for (const flag of PROVIDER_SELECTION_FLAGS) {
+      expect(env[flag]).toBeUndefined()
+    }
+    for (const flag of LEGACY_PROVIDER_SELECTION_FLAGS) {
+      expect(env[flag]).toBeUndefined()
+    }
+    expect(env.KEEP_ME).toBe('1')
+  })
+
+  test('preserves the excepted route in both spellings', () => {
+    const env: NodeJS.ProcessEnv = {
+      OPENCLAUDE_USE_GITHUB: '1',
+      CLAUDE_CODE_USE_GITHUB: '1',
+      OPENCLAUDE_USE_OPENAI: '1',
+      CLAUDE_CODE_USE_OPENAI: '1',
+    }
+
+    clearProviderSelectionFlags(env, 'OPENCLAUDE_USE_GITHUB')
+
+    expect(env.OPENCLAUDE_USE_GITHUB).toBe('1')
+    expect(env.CLAUDE_CODE_USE_GITHUB).toBe('1')
+    expect(env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
+    expect(env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+  })
+
+  test('clears a legacy-only selection so it cannot outlive a switch', () => {
+    const env: NodeJS.ProcessEnv = { CLAUDE_CODE_USE_OPENAI: '1' }
+
+    clearProviderSelectionFlags(env)
+
+    expect(env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+  })
 })
 
 describe('hasAnyTruthyProviderSelectionFlag', () => {

@@ -16,6 +16,7 @@ describe('clearStartupProviderOverrides', () => {
       updater({
         env: {
           OPENCLAUDE_USE_OPENAI: '1',
+          CLAUDE_CODE_USE_OPENAI: '1',
           OPENAI_BASE_URL: 'https://api.minimax.io/v1',
           OPENAI_MODEL: 'minimax-m2.7',
           OPENAI_API_KEYS: 'pool-a,pool-b',
@@ -46,6 +47,7 @@ describe('clearStartupProviderOverrides', () => {
       expect.objectContaining({
         env: expect.objectContaining({
           OPENCLAUDE_USE_OPENAI: undefined,
+          CLAUDE_CODE_USE_OPENAI: undefined,
           OPENAI_BASE_URL: undefined,
           OPENAI_MODEL: undefined,
           OPENAI_API_KEYS: undefined,

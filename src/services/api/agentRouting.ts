@@ -6,7 +6,10 @@ import { parseModelFlagValue } from '../../utils/cliArgs.js'
 import { argsBeforeModelOwningSubcommand } from '../../utils/printFlag.js'
 import { resolveRouteIdFromBaseUrl } from '../../integrations/routeMetadata.js'
 import { sanitizeApiKey } from '../../utils/providerSecrets.js'
-import { PROVIDER_SELECTION_FLAGS } from '../../utils/providerSelectionFlags.js'
+import {
+  LEGACY_PROVIDER_SELECTION_FLAGS,
+  PROVIDER_SELECTION_FLAGS,
+} from '../../utils/providerSelectionFlags.js'
 
 /**
  * Provider override resolved from agent routing config.
@@ -41,6 +44,10 @@ type AgentModelConfig = NonNullable<SettingsJson['agentModels']>[string]
 
 const PROVIDER_ENV_VARS_TO_CLEAR_FOR_OVERRIDE = [
   ...PROVIDER_SELECTION_FLAGS,
+  // Legacy aliases stay valid during the rename; clearing only the canonical
+  // spelling would leave a stale CLAUDE_CODE_USE_* selector competing with the
+  // agent override.
+  ...LEGACY_PROVIDER_SELECTION_FLAGS,
   'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED',
   'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID',
   'NVIDIA_NIM',
