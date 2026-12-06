@@ -36,6 +36,7 @@ import {
   getDefaultProfileFilePath,
   isDefaultStartupProviderEnv,
   maskSecretForDisplay,
+  hasExplicitProviderSelection,
   loadProfileFile,
   PROFILE_FILE_NAME,
   redactSecretValueForDisplay,
@@ -2774,6 +2775,55 @@ test('applySavedProfileToCurrentSession can switch away from GitHub provider env
   assert.equal(processEnv.OPENAI_BASE_URL, 'http://localhost:11434/v1')
   assert.equal(processEnv.OPENAI_MODEL, 'llama3.1:8b')
   assert.equal(Object.hasOwn(processEnv, 'OPENAI_API_KEY'), false)
+})
+
+test('applySavedProfileToCurrentSession clears legacy shell flags before rebuilding', async () => {
+  const { applySavedProfileToCurrentSession } = await importFreshProviderProfileModule()
+  const processEnv: NodeJS.ProcessEnv = {
+    CLAUDE_CODE_USE_GITHUB: '1',
+    OPENAI_MODEL: 'github:copilot',
+  }
+
+  const error = await applySavedProfileToCurrentSession({
+    profileFile: profile('ollama', {
+      OPENAI_BASE_URL: 'http://localhost:11434/v1',
+      OPENAI_MODEL: 'llama3.1:8b',
+    }),
+    processEnv,
+  })
+
+  assert.equal(error, null)
+  assert.equal(processEnv.CLAUDE_CODE_USE_GITHUB, undefined)
+  assert.equal(processEnv.OPENCLAUDE_USE_GITHUB, undefined)
+  assert.equal(processEnv.OPENCLAUDE_USE_OPENAI, '1')
+  assert.equal(processEnv.OPENAI_MODEL, 'llama3.1:8b')
+})
+
+test('hasExplicitProviderSelection recognizes Gemini Vertex from the registry', () => {
+  assert.equal(
+    hasExplicitProviderSelection({ OPENCLAUDE_USE_GEMINI_VERTEX: '1' }),
+    true,
+  )
+})
+
+test('applySavedProfileToCurrentSession blocks a switch while Gemini Vertex is explicitly selected', async () => {
+  const { applySavedProfileToCurrentSession } = await importFreshProviderProfileModule()
+  const processEnv: NodeJS.ProcessEnv = {
+    OPENCLAUDE_USE_GEMINI_VERTEX: '1',
+    GEMINI_VERTEX_PROJECT: 'vertex-project',
+  }
+
+  const error = await applySavedProfileToCurrentSession({
+    profileFile: createProfileFile('codex', {
+      OPENAI_BASE_URL: DEFAULT_CODEX_BASE_URL,
+      OPENAI_MODEL: 'codexplan',
+      CHATGPT_ACCOUNT_ID: 'acct_oauth',
+      CODEX_CREDENTIAL_SOURCE: 'oauth',
+    }),
+    processEnv,
+  })
+
+  assert.equal(error, 'current session already has an explicit provider selection')
 })
 
 test('applySavedProfileToCurrentSession replaces empty active OpenAI key for Codex OAuth', async () => {
