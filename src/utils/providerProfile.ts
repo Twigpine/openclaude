@@ -1,6 +1,12 @@
 import { getGeminiVertexProjectId, geminiVertexAdcWillResolveProject } from './geminiAuth.js'
 import { canonicalizeEnvKeys } from './envRebrand.js'
-import { LEGACY_PROVIDER_SELECTION_FLAGS } from './providerSelectionFlags.js'
+import {
+  clearProviderSelectionFlags,
+  hasAnyTruthyProviderSelectionFlag,
+  LEGACY_PROVIDER_SELECTION_FLAGS,
+  PROVIDER_SELECTION_FLAGS,
+  type ProviderSelectionFlag,
+} from './providerSelectionFlags.js'
 import { createHash, createHmac } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -1504,27 +1510,17 @@ export function hasExplicitProviderSelection(
     return true
   }
 
-  return (
-    isEnvTruthy(processEnv.OPENCLAUDE_USE_OPENAI) ||
-    isEnvTruthy(processEnv.OPENCLAUDE_USE_GITHUB) ||
-    isEnvTruthy(processEnv.OPENCLAUDE_USE_GEMINI) ||
-    isEnvTruthy(processEnv.OPENCLAUDE_USE_MISTRAL) ||
-    isEnvTruthy(processEnv.OPENCLAUDE_USE_BEDROCK) ||
-    isEnvTruthy(processEnv.OPENCLAUDE_USE_VERTEX) ||
-    isEnvTruthy(processEnv.OPENCLAUDE_USE_FOUNDRY)
-  )
+  return hasAnyTruthyProviderSelectionFlag(processEnv)
 }
 
 function hasExplicitNonOpenAIProviderSelection(
   processEnv: NodeJS.ProcessEnv = process.env,
 ): boolean {
-  return (
-    isEnvTruthy(processEnv.OPENCLAUDE_USE_GITHUB) ||
-    isEnvTruthy(processEnv.OPENCLAUDE_USE_GEMINI) ||
-    isEnvTruthy(processEnv.OPENCLAUDE_USE_MISTRAL) ||
-    isEnvTruthy(processEnv.OPENCLAUDE_USE_BEDROCK) ||
-    isEnvTruthy(processEnv.OPENCLAUDE_USE_VERTEX) ||
-    isEnvTruthy(processEnv.OPENCLAUDE_USE_FOUNDRY)
+  // Derive from the registry so newly added non-OpenAI flags (e.g. Gemini
+  // Vertex) cannot drift out of this guard.
+  return PROVIDER_SELECTION_FLAGS.some(
+    flag =>
+      flag !== 'OPENCLAUDE_USE_OPENAI' && isEnvTruthy(processEnv[flag]),
   )
 }
 
@@ -1774,17 +1770,43 @@ export async function buildLaunchEnv(options: {
   const persistedGeminiAuthMode = persistedEnv.GEMINI_AUTH_MODE
 
   if (hasExplicitProviderSelection(processEnv)) {
-    const explicitProfileOverrides: Array<[string, ProviderProfile]> = [
-      ['OPENCLAUDE_USE_GITHUB', 'github'],
-      ['OPENCLAUDE_USE_BEDROCK', 'bedrock'],
-      ['OPENCLAUDE_USE_VERTEX', 'vertex'],
-      ['OPENCLAUDE_USE_MISTRAL', 'mistral'],
-      ['OPENCLAUDE_USE_GEMINI', 'gemini'],
-      ['OPENCLAUDE_USE_OPENAI', 'openai'],
-    ]
+    // Only flags with a corresponding saved-profile shape are listed here;
+    // derive the iteration from the registry so Gemini Vertex is included
+    // instead of being lost to a hardcoded partial list.
+    const profileForFlag: Partial<
+      Record<ProviderSelectionFlag, ProviderProfile>
+    > = {
+      OPENCLAUDE_USE_GITHUB: 'github',
+      OPENCLAUDE_USE_BEDROCK: 'bedrock',
+      OPENCLAUDE_USE_VERTEX: 'vertex',
+      OPENCLAUDE_USE_GEMINI_VERTEX: 'vertex',
+      OPENCLAUDE_USE_MISTRAL: 'mistral',
+      OPENCLAUDE_USE_GEMINI: 'gemini',
+      OPENCLAUDE_USE_OPENAI: 'openai',
+    }
 
-    for (const [envKey, provider] of explicitProfileOverrides) {
-      if (isEnvTruthy(processEnv[envKey])) {
+    // Preserve the long-standing switch precedence while deriving the set of
+    // considered flags from the registry (Gemini Vertex is now included).
+    const overridePrecedence: Partial<Record<ProviderSelectionFlag, number>> = {
+      OPENCLAUDE_USE_GITHUB: 0,
+      OPENCLAUDE_USE_BEDROCK: 1,
+      OPENCLAUDE_USE_VERTEX: 2,
+      OPENCLAUDE_USE_GEMINI_VERTEX: 3,
+      OPENCLAUDE_USE_MISTRAL: 4,
+      OPENCLAUDE_USE_GEMINI: 5,
+      OPENCLAUDE_USE_OPENAI: 6,
+    }
+    const overrideOrder = PROVIDER_SELECTION_FLAGS.filter(
+      flag => profileForFlag[flag] !== undefined,
+    ).sort(
+      (a, b) =>
+        (overridePrecedence[a] ?? Number.MAX_SAFE_INTEGER) -
+        (overridePrecedence[b] ?? Number.MAX_SAFE_INTEGER),
+    )
+
+    for (const flag of overrideOrder) {
+      const provider = profileForFlag[flag]
+      if (provider && isEnvTruthy(processEnv[flag])) {
         const isCodexOAuthProfile =
           selectedProfile === 'codex' &&
           provider === 'openai' &&
@@ -3069,14 +3091,10 @@ export async function applySavedProfileToCurrentSession(options: {
     options.profileFile.profile === 'codex' &&
     options.profileFile.env.CODEX_CREDENTIAL_SOURCE === 'oauth'
 
-  delete baseEnv.OPENCLAUDE_USE_OPENAI
-  delete baseEnv.OPENCLAUDE_USE_GITHUB
-  delete baseEnv.OPENCLAUDE_USE_GEMINI
-  delete baseEnv.OPENCLAUDE_USE_GEMINI_VERTEX
-  delete baseEnv.OPENCLAUDE_USE_MISTRAL
-  delete baseEnv.OPENCLAUDE_USE_BEDROCK
-  delete baseEnv.OPENCLAUDE_USE_VERTEX
-  delete baseEnv.OPENCLAUDE_USE_FOUNDRY
+  // Drop both canonical and legacy spellings before rebuilding: a legacy
+  // CLAUDE_CODE_USE_* left in baseEnv would still select the old provider
+  // during buildLaunchEnv and could leak to subprocesses.
+  clearProviderSelectionFlags(baseEnv)
   delete baseEnv.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
   delete baseEnv.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID
 
