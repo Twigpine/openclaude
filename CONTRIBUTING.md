@@ -1,6 +1,6 @@
 # Contributing to OpenClaude
 
-Thanks for contributing.
+Thanks for contributing..
 
 OpenClaude is a rapidly evolving open-source coding-agent CLI with support for multiple providers, local backends, MCP, and a terminal-first workflow. The project is actively developed and updated frequently. Our current focus is on **stability and performance** — we're prioritizing reliable, well-tested contributions over new feature additions. The best contributions here are focused, well-tested, and easy to review.
 
