@@ -1779,7 +1779,8 @@ export async function buildLaunchEnv(options: {
       OPENCLAUDE_USE_GITHUB: 'github',
       OPENCLAUDE_USE_BEDROCK: 'bedrock',
       OPENCLAUDE_USE_VERTEX: 'vertex',
-      OPENCLAUDE_USE_GEMINI_VERTEX: 'vertex',
+      // Gemini Vertex is env/CLI-only — no saved profile shape exists, so it
+      // is recognized by the explicit-selection guard but never mapped here.
       OPENCLAUDE_USE_MISTRAL: 'mistral',
       OPENCLAUDE_USE_GEMINI: 'gemini',
       OPENCLAUDE_USE_OPENAI: 'openai',
@@ -1791,7 +1792,6 @@ export async function buildLaunchEnv(options: {
       OPENCLAUDE_USE_GITHUB: 0,
       OPENCLAUDE_USE_BEDROCK: 1,
       OPENCLAUDE_USE_VERTEX: 2,
-      OPENCLAUDE_USE_GEMINI_VERTEX: 3,
       OPENCLAUDE_USE_MISTRAL: 4,
       OPENCLAUDE_USE_GEMINI: 5,
       OPENCLAUDE_USE_OPENAI: 6,
