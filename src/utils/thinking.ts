@@ -8,6 +8,7 @@ import {
   resolveActiveRouteIdFromEnv,
 } from '../integrations/index.js'
 import { getCanonicalName } from './model/model.js'
+import { isClaude5ModelId } from './model/modelIdMatch.js'
 import { resolveAntModel } from './model/antModels.js'
 import { get3PModelCapabilityOverride } from './model/modelSupportOverrides.js'
 import {
@@ -175,6 +176,11 @@ export function modelSupportsAdaptiveThinking(model: string): boolean {
     return supported3P
   }
   const canonical = getCanonicalName(model)
+  // Claude 5 rejects legacy budget_tokens thinking. Match the exact id so
+  // claude-opus-5-5 is not classified by the shorter claude-opus-5 token.
+  if (isClaude5ModelId(canonical)) {
+    return true
+  }
   // Supported by a subset of Claude 4 models
   if (canonical.includes('opus-4-8') || canonical.includes('opus-4-7') || canonical.includes('opus-4-6') || canonical.includes('sonnet-4-6')) {
     return true

@@ -15,9 +15,13 @@ import {
   CLAUDE_OPUS_4_7_CONFIG,
   CLAUDE_OPUS_4_8_CONFIG,
   CLAUDE_OPUS_4_CONFIG,
+  CLAUDE_OPUS_5_5_CONFIG,
+  CLAUDE_OPUS_5_CONFIG,
   CLAUDE_SONNET_4_5_CONFIG,
   CLAUDE_SONNET_4_6_CONFIG,
   CLAUDE_SONNET_4_CONFIG,
+  CLAUDE_SONNET_5_5_CONFIG,
+  CLAUDE_SONNET_5_CONFIG,
 } from './model/configs.js'
 import {
   firstPartyNameToCanonical,
@@ -49,6 +53,51 @@ export const COST_TIER_15_75 = {
   outputTokens: 75,
   promptCacheWriteTokens: 18.75,
   promptCacheReadTokens: 1.5,
+  webSearchRequests: 0.01,
+} as const satisfies ModelCosts
+
+// Opus 5.5: $4 input / $20 output. Cache write is 1.25x; cache read is 0.05x.
+export const COST_OPUS_55 = {
+  inputTokens: 4,
+  outputTokens: 20,
+  promptCacheWriteTokens: 5,
+  promptCacheReadTokens: 0.2,
+  webSearchRequests: 0.01,
+} as const satisfies ModelCosts
+
+// Opus 5.5 fast mode: $8 / $40. Cache multipliers apply to the fast input price.
+export const COST_OPUS_55_FAST = {
+  inputTokens: 8,
+  outputTokens: 40,
+  promptCacheWriteTokens: 10,
+  promptCacheReadTokens: 0.4,
+  webSearchRequests: 0.01,
+} as const satisfies ModelCosts
+
+// Opus 5 fast mode: $10 / $50. Standard Opus 5 pricing stays on COST_TIER_5_25.
+export const COST_OPUS_5_FAST = {
+  inputTokens: 10,
+  outputTokens: 50,
+  promptCacheWriteTokens: 12.5,
+  promptCacheReadTokens: 1,
+  webSearchRequests: 0.01,
+} as const satisfies ModelCosts
+
+// Sonnet 5: $2 / $10, with the existing 1.25x cache write and 0.1x cache read.
+export const COST_SONNET_5 = {
+  inputTokens: 2,
+  outputTokens: 10,
+  promptCacheWriteTokens: 2.5,
+  promptCacheReadTokens: 0.2,
+  webSearchRequests: 0.01,
+} as const satisfies ModelCosts
+
+// Sonnet 5.5: same $2 / $10 list price, with cache reads at $0.10.
+export const COST_SONNET_55 = {
+  inputTokens: 2,
+  outputTokens: 10,
+  promptCacheWriteTokens: 2.5,
+  promptCacheReadTokens: 0.1,
   webSearchRequests: 0.01,
 } as const satisfies ModelCosts
 
@@ -118,6 +167,9 @@ export const MODEL_COSTS: Record<ModelShortName, ModelCosts> = {
     COST_TIER_3_15,
   [firstPartyNameToCanonical(CLAUDE_SONNET_4_6_CONFIG.firstParty)]:
     COST_TIER_3_15,
+  [firstPartyNameToCanonical(CLAUDE_SONNET_5_CONFIG.firstParty)]: COST_SONNET_5,
+  [firstPartyNameToCanonical(CLAUDE_SONNET_5_5_CONFIG.firstParty)]:
+    COST_SONNET_55,
   [firstPartyNameToCanonical(CLAUDE_OPUS_4_CONFIG.firstParty)]: COST_TIER_15_75,
   [firstPartyNameToCanonical(CLAUDE_OPUS_4_1_CONFIG.firstParty)]:
     COST_TIER_15_75,
@@ -129,6 +181,8 @@ export const MODEL_COSTS: Record<ModelShortName, ModelCosts> = {
     COST_TIER_5_25,
   [firstPartyNameToCanonical(CLAUDE_OPUS_4_8_CONFIG.firstParty)]:
     COST_TIER_5_25,
+  [firstPartyNameToCanonical(CLAUDE_OPUS_5_CONFIG.firstParty)]: COST_TIER_5_25,
+  [firstPartyNameToCanonical(CLAUDE_OPUS_5_5_CONFIG.firstParty)]: COST_OPUS_55,
 }
 
 /**
@@ -160,6 +214,17 @@ function getKnownModelCosts(
   }
 
   const shortName = getCanonicalName(model)
+
+  if (shortName === firstPartyNameToCanonical(CLAUDE_OPUS_5_5_CONFIG.firstParty)) {
+    return usage.speed === 'fast' && isFastModeEnabled()
+      ? COST_OPUS_55_FAST
+      : COST_OPUS_55
+  }
+  if (shortName === firstPartyNameToCanonical(CLAUDE_OPUS_5_CONFIG.firstParty)) {
+    return usage.speed === 'fast' && isFastModeEnabled()
+      ? COST_OPUS_5_FAST
+      : COST_TIER_5_25
+  }
 
   // Check if this is a fast-mode-capable Opus model (4.8/4.7/4.6) with fast mode
   // active. These share the elevated fast-mode pricing the picker advertises, so

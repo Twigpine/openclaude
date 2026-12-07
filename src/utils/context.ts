@@ -13,6 +13,7 @@ import {
   resolveActiveRouteIdFromEnv,
 } from '../integrations/routeMetadata.js'
 import { getCanonicalName } from './model/model.js'
+import { isClaude5ModelId } from './model/modelIdMatch.js'
 import { resolveAntModel } from './model/antModels.js'
 import { getActiveProviderProfile } from './providerProfiles.js'
 
@@ -156,6 +157,7 @@ export function modelSupports1M(model: string): boolean {
   }
   const canonical = getCanonicalName(model)
   return (
+    isClaude5ModelId(canonical) ||
     canonical.includes('claude-sonnet-4') ||
     canonical.includes('opus-4-6') ||
     canonical.includes('opus-4-7') ||
@@ -338,6 +340,10 @@ export function resolveContextWindowForModel(
       }
     }
   }
+  // Claude 5 ships with a 1M window. It is not the older [1m] beta upgrade.
+  if (isClaude5ModelId(model)) {
+    return { contextWindow: 1_000_000, source: 'model-descriptor' }
+  }
   return { contextWindow: MODEL_CONTEXT_WINDOW_DEFAULT, source: 'default' }
 }
 
@@ -434,7 +440,10 @@ export function getModelMaxOutputTokens(model: string): {
 
   const m = getCanonicalName(model)
 
-  if (
+  if (isClaude5ModelId(m)) {
+    defaultTokens = 64_000
+    upperLimit = 128_000
+  } else if (
     m.includes('opus-4-8') ||
     m.includes('opus-4-7') ||
     m.includes('opus-4-6')

@@ -1,0 +1,254 @@
+import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { resetModelStringsForTestingOnly } from '../../bootstrap/state.js'
+import { CONTEXT_1M_BETA_HEADER } from '../../constants/betas.js'
+import { getBrand, getModel } from '../../integrations/index.js'
+import { isValidAdvisorModel, modelSupportsAdvisor } from '../advisor.js'
+import { getAllModelBetas, modelSupportsStructuredOutputs } from '../betas.js'
+import { sanitizeModelName } from '../commitAttribution.js'
+import {
+  getContextWindowForModel,
+  getModelMaxOutputTokens,
+  modelSupports1M,
+} from '../context.js'
+import {
+  getAvailableEffortLevels,
+  modelSupportsEffort,
+} from '../effort.js'
+import { isFastModeSupportedByModel } from '../fastMode.js'
+import {
+  COST_OPUS_55,
+  COST_OPUS_55_FAST,
+  COST_OPUS_5_FAST,
+  COST_SONNET_5,
+  COST_SONNET_55,
+  COST_TIER_5_25,
+  getModelCosts,
+} from '../modelCost.js'
+import { modelSupportsAdaptiveThinking } from '../thinking.js'
+import { snapshotEnv } from '../../test/envSnapshot.js'
+import {
+  acquireSharedMutationLock,
+  releaseSharedMutationLock,
+} from '../../test/sharedMutationLock.js'
+import { findFirstMatch } from './bedrock.js'
+import {
+  canonicalClaude5ModelId,
+  matchesModelIdAtBoundary,
+} from './modelIdMatch.js'
+import {
+  firstPartyNameToCanonical,
+  getDefaultOpusModel,
+  getDefaultSonnetModel,
+  getMarketingNameForModel,
+} from './model.js'
+import { getModelOptions } from './modelOptions.js'
+
+const ENV_KEYS = [
+  'ANTHROPIC_BASE_URL',
+  'ANTHROPIC_DEFAULT_HAIKU_MODEL',
+  'ANTHROPIC_DEFAULT_OPUS_MODEL',
+  'ANTHROPIC_DEFAULT_SONNET_MODEL',
+  'ANTHROPIC_MODEL',
+  'OPENAI_API_BASE',
+  'OPENAI_BASE_URL',
+  'OPENAI_MODEL',
+  'OPENCLAUDE_DISABLE_1M_CONTEXT',
+  'OPENCLAUDE_DISABLE_FAST_MODE',
+  'OPENCLAUDE_USE_BEDROCK',
+  'OPENCLAUDE_USE_FOUNDRY',
+  'OPENCLAUDE_USE_GEMINI',
+  'OPENCLAUDE_USE_GEMINI_VERTEX',
+  'OPENCLAUDE_USE_GITHUB',
+  'OPENCLAUDE_USE_MISTRAL',
+  'OPENCLAUDE_USE_OPENAI',
+  'OPENCLAUDE_USE_VERTEX',
+  'USER_TYPE',
+] as const
+
+let restoreEnv: () => void
+
+beforeEach(async () => {
+  await acquireSharedMutationLock('utils/model/claude5.catalog.test.ts')
+  restoreEnv = snapshotEnv(ENV_KEYS, { clear: true })
+  resetModelStringsForTestingOnly()
+})
+
+afterEach(() => {
+  try {
+    restoreEnv()
+    resetModelStringsForTestingOnly()
+  } finally {
+    releaseSharedMutationLock()
+  }
+})
+
+test('Claude 5 ids stay distinct from near matches and from each other', () => {
+  expect(canonicalClaude5ModelId('claude-opus-5')).toBe('claude-opus-5')
+  expect(canonicalClaude5ModelId('claude-opus-5[1m]')).toBe('claude-opus-5')
+  expect(canonicalClaude5ModelId('global.anthropic.claude-opus-5-5')).toBe(
+    'claude-opus-5-5',
+  )
+  expect(canonicalClaude5ModelId('claude-opus-5-v1')).toBe('claude-opus-5')
+  expect(canonicalClaude5ModelId('claude-opus-50')).toBeUndefined()
+  expect(canonicalClaude5ModelId('claude-opus-5x')).toBeUndefined()
+  expect(canonicalClaude5ModelId('custom_claude-opus-5')).toBeUndefined()
+  expect(canonicalClaude5ModelId('claude-sonnet-5-5')).toBe('claude-sonnet-5-5')
+  expect(matchesModelIdAtBoundary('claude-opus-5-5', 'claude-opus-5')).toBe(
+    false,
+  )
+  expect(firstPartyNameToCanonical('us.anthropic.claude-sonnet-5')).toBe(
+    'claude-sonnet-5',
+  )
+  expect(firstPartyNameToCanonical('claude-opus-5-5')).toBe('claude-opus-5-5')
+})
+
+test('Claude 5 uses adaptive thinking, native 1M context, and documented prices', () => {
+  for (const model of [
+    'claude-opus-5',
+    'claude-opus-5[1m]',
+    'claude-sonnet-5',
+    'claude-opus-5-5',
+    'claude-sonnet-5-5',
+    'global.anthropic.claude-opus-5',
+  ]) {
+    expect(modelSupportsAdaptiveThinking(model)).toBe(true)
+    expect(modelSupports1M(model)).toBe(true)
+    expect(getContextWindowForModel(model)).toBe(1_000_000)
+    expect(getModelMaxOutputTokens(model)).toEqual({
+      default: 64_000,
+      upperLimit: 128_000,
+    })
+  }
+
+  expect(modelSupportsAdaptiveThinking('claude-opus-50')).toBe(false)
+  expect(modelSupportsAdaptiveThinking('claude-opus-5x')).toBe(false)
+  expect(modelSupports1M('claude-opus-50')).toBe(false)
+  expect(getContextWindowForModel('claude-opus-4-5')).toBe(200_000)
+
+  expect(getModelCosts('claude-opus-5', { speed: 'standard' } as never)).toEqual(
+    COST_TIER_5_25,
+  )
+  expect(getModelCosts('claude-opus-5', { speed: 'fast' } as never)).toEqual(
+    COST_OPUS_5_FAST,
+  )
+  expect(getModelCosts('claude-opus-5-5', { speed: 'standard' } as never)).toEqual(
+    COST_OPUS_55,
+  )
+  expect(getModelCosts('claude-opus-5-5', { speed: 'fast' } as never)).toEqual(
+    COST_OPUS_55_FAST,
+  )
+  expect(getModelCosts('claude-sonnet-5', { speed: 'fast' } as never)).toEqual(
+    COST_SONNET_5,
+  )
+  expect(getModelCosts('claude-sonnet-5-5', { speed: 'standard' } as never)).toEqual(
+    COST_SONNET_55,
+  )
+  expect(getModelCosts('claude-opus-5-5', { speed: 'standard' } as never)).not.toEqual(
+    COST_TIER_5_25,
+  )
+})
+
+test('Claude 5 effort, fast mode, advisor, and betas follow the model docs', () => {
+  for (const model of [
+    'claude-opus-5',
+    'claude-opus-5-5',
+    'claude-sonnet-5',
+    'claude-sonnet-5-5',
+  ]) {
+    expect(modelSupportsEffort(model)).toBe(true)
+    expect(getAvailableEffortLevels(model)).toEqual([
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+      'max',
+      'ultracode',
+    ])
+    expect(modelSupportsAdvisor(model)).toBe(true)
+    expect(isValidAdvisorModel(model)).toBe(true)
+    expect(modelSupportsStructuredOutputs(model)).toBe(true)
+    expect(getMarketingNameForModel(model)).toBe(
+      model.includes('opus-5-5')
+        ? 'Opus 5.5'
+        : model.includes('opus-5')
+          ? 'Opus 5'
+          : model.includes('sonnet-5-5')
+            ? 'Sonnet 5.5'
+            : 'Sonnet 5',
+    )
+    expect(sanitizeModelName(model)).toBe(model)
+  }
+
+  expect(isFastModeSupportedByModel('claude-opus-5')).toBe(true)
+  expect(isFastModeSupportedByModel('claude-opus-5-5')).toBe(true)
+  expect(isFastModeSupportedByModel('claude-sonnet-5')).toBe(false)
+  expect(isFastModeSupportedByModel('claude-sonnet-5-5')).toBe(false)
+  expect(getAllModelBetas('claude-opus-5[1m]')).not.toContain(
+    CONTEXT_1M_BETA_HEADER,
+  )
+  expect(getAllModelBetas('claude-opus-4-8[1m]')).toContain(
+    CONTEXT_1M_BETA_HEADER,
+  )
+  expect(sanitizeModelName('global.anthropic.claude-sonnet-5-5')).toBe(
+    'claude-sonnet-5-5',
+  )
+  expect(sanitizeModelName('claude-opus-50')).toBe('claude')
+})
+
+test('first-party picker lists Claude 5 without moving opus or sonnet aliases', () => {
+  expect(getDefaultOpusModel()).toBe('claude-opus-4-8')
+  expect(getDefaultSonnetModel()).toBe('claude-sonnet-4-6')
+
+  const values = getModelOptions().map(option => option.value)
+  expect(values).toEqual(
+    expect.arrayContaining([
+      'claude-opus-5-5',
+      'claude-opus-5',
+      'claude-sonnet-5-5',
+      'claude-sonnet-5',
+    ]),
+  )
+
+  const opus = getModel('claude-opus-5')
+  const sonnet = getModel('claude-sonnet-5-5')
+  expect(opus?.contextWindow).toBe(1_000_000)
+  expect(opus?.maxOutputTokens).toBe(128_000)
+  expect(sonnet?.label).toBe('Claude Sonnet 5.5')
+  expect(getBrand('claude')?.modelIds).toEqual(
+    expect.arrayContaining([
+      'claude-opus-5',
+      'claude-sonnet-5',
+      'claude-opus-5-5',
+      'claude-sonnet-5-5',
+    ]),
+  )
+
+  expect(
+    findFirstMatch(
+      [
+        'global.anthropic.claude-opus-5-5',
+        'global.anthropic.claude-opus-5',
+      ],
+      'claude-opus-5',
+    ),
+  ).toBe('global.anthropic.claude-opus-5')
+  expect(
+    findFirstMatch(
+      ['us.anthropic.claude-opus-4-8-v1'],
+      'claude-opus-4-8',
+    ),
+  ).toBe('us.anthropic.claude-opus-4-8-v1')
+})
+
+test('third-party defaults and picker stay on the previous Claude generation', () => {
+  process.env.OPENCLAUDE_USE_BEDROCK = '1'
+  resetModelStringsForTestingOnly()
+
+  expect(getDefaultOpusModel()).toBe('us.anthropic.claude-opus-4-7-v1')
+  expect(getDefaultSonnetModel()).toContain('claude-sonnet-4-5')
+  const values = getModelOptions().map(option => option.value)
+  expect(values).not.toContain('claude-opus-5')
+  expect(values).not.toContain('claude-opus-5-5')
+  expect(values).not.toContain('claude-sonnet-5')
+  expect(values).not.toContain('claude-sonnet-5-5')
+})

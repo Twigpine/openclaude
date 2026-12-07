@@ -7,6 +7,7 @@ import type {
   FileAttributionState,
 } from '../types/logs.js'
 import { getCwd } from './cwd.js'
+import { canonicalClaude5ModelId } from './model/modelIdMatch.js'
 import { logForDebugging } from './debug.js'
 import { execFileNoThrowWithCwd } from './execFileNoThrow.js'
 import { getFsImplementation } from './fsOperations.js'
@@ -152,6 +153,8 @@ export function sanitizeSurfaceKey(surfaceKey: string): string {
  * Maps internal variants to their public names based on model family.
  */
 export function sanitizeModelName(shortName: string): string {
+  const claude5 = canonicalClaude5ModelId(shortName)
+  if (claude5) return claude5
   // Map internal variants to public equivalents based on model family
   if (shortName.includes('opus-4-8')) return 'claude-opus-4-8'
   if (shortName.includes('opus-4-7')) return 'claude-opus-4-7'

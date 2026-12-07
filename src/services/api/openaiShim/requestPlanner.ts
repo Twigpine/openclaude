@@ -1,3 +1,5 @@
+import { isClaude5ModelId } from '../../../utils/model/modelIdMatch.js'
+
 export function hydrateOpenAIShimCompatibilityEnv(
   processEnv: NodeJS.ProcessEnv,
   dependencies: {
@@ -244,6 +246,7 @@ export function createRequestBodyPlanner(context: RequestBodyPlannerContext) {
         request.reasoning.effort === 'xhigh' ? 'max' : request.reasoning.effort
       const modelLower = request.resolvedModel.toLowerCase()
       const isAdaptive =
+        isClaude5ModelId(modelLower) ||
         modelLower.includes('opus-4-7') ||
         modelLower.includes('opus-4-6') ||
         modelLower.includes('opus-4-8') ||

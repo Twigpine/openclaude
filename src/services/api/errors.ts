@@ -30,6 +30,7 @@ import {
   isNonCustomOpusModel,
 } from 'src/utils/model/model.js'
 import { getModelStrings } from 'src/utils/model/modelStrings.js'
+import { matchesModelIdAtBoundary } from 'src/utils/model/modelIdMatch.js'
 import {
   getAPIProvider,
   isFirstPartyAnthropicProvider,
@@ -1378,6 +1379,30 @@ function get3PModelFallbackSuggestion(model: string): string | undefined {
   const m = model.toLowerCase()
   // Mirror the validation-time fallback chain in validateModel.ts so the error
   // path suggests the previous Opus for the recent models too.
+  if (
+    matchesModelIdAtBoundary(m, 'claude-opus-5-5') ||
+    matchesModelIdAtBoundary(m, 'claude_opus_5_5')
+  ) {
+    return getModelStrings().opus5
+  }
+  if (
+    matchesModelIdAtBoundary(m, 'claude-opus-5') ||
+    matchesModelIdAtBoundary(m, 'claude_opus_5')
+  ) {
+    return getModelStrings().opus48
+  }
+  if (
+    matchesModelIdAtBoundary(m, 'claude-sonnet-5-5') ||
+    matchesModelIdAtBoundary(m, 'claude_sonnet_5_5')
+  ) {
+    return getModelStrings().sonnet5
+  }
+  if (
+    matchesModelIdAtBoundary(m, 'claude-sonnet-5') ||
+    matchesModelIdAtBoundary(m, 'claude_sonnet_5')
+  ) {
+    return getModelStrings().sonnet46
+  }
   if (m.includes('opus-4-8') || m.includes('opus_4_8')) {
     return getModelStrings().opus47
   }

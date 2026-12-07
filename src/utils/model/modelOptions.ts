@@ -351,6 +351,43 @@ function getHaikuOption(): ModelOption {
     : getHaiku35Option()
 }
 
+function getFirstPartyClaude5Options(fastMode = false): ModelOption[] {
+  const opus55 = getModelStrings().opus55
+  const opus5 = getModelStrings().opus5
+  const sonnet55 = getModelStrings().sonnet55
+  const sonnet5 = getModelStrings().sonnet5
+  return [
+    {
+      value: opus55,
+      label: 'Opus 5.5',
+      description: `Opus 5.5 · 1M context${getOpus46PricingSuffix(fastMode, opus55)}`,
+      descriptionForModel:
+        'Claude Opus 5.5. 1M context, adaptive thinking, effort through max.',
+    },
+    {
+      value: opus5,
+      label: 'Opus 5',
+      description: `Opus 5 · 1M context${getOpus46PricingSuffix(fastMode, opus5)}`,
+      descriptionForModel:
+        'Claude Opus 5. 1M context, adaptive thinking, effort through max.',
+    },
+    {
+      value: sonnet55,
+      label: 'Sonnet 5.5',
+      description: `Sonnet 5.5 · 1M context${getPricingSuffix(sonnet55)}`,
+      descriptionForModel:
+        'Claude Sonnet 5.5. 1M context, adaptive thinking, effort through max.',
+    },
+    {
+      value: sonnet5,
+      label: 'Sonnet 5',
+      description: `Sonnet 5 · 1M context${getPricingSuffix(sonnet5)}`,
+      descriptionForModel:
+        'Claude Sonnet 5. 1M context, adaptive thinking, effort through max.',
+    },
+  ]
+}
+
 function getMaxOpusOption(fastMode = false): ModelOption {
   return {
     value: 'opus',
@@ -632,6 +669,7 @@ function getModelOptionsBase(fastMode = false): ModelOption[] {
 
     return [
       getDefaultOptionForUser(),
+      ...getFirstPartyClaude5Options(),
       ...antModelOptions,
       getMergedOpus1MOption(fastMode),
       getSonnet46Option(),
@@ -645,6 +683,7 @@ function getModelOptionsBase(fastMode = false): ModelOption[] {
     if (isMaxSubscriber() || isTeamPremiumSubscriber()) {
       // Max and Team Premium users: Opus is default, show Sonnet as alternative
       const premiumOptions = [getDefaultOptionForUser(fastMode)]
+      premiumOptions.push(...getFirstPartyClaude5Options(fastMode))
       if (!isOpus1mMergeEnabled() && checkOpus1mAccess()) {
         premiumOptions.push(getMaxOpus46_1MOption(fastMode))
       }
@@ -661,6 +700,7 @@ function getModelOptionsBase(fastMode = false): ModelOption[] {
 
     // Pro/Team Standard/Enterprise users: Sonnet is default, show Opus as alternative
     const standardOptions = [getDefaultOptionForUser(fastMode)]
+    standardOptions.push(...getFirstPartyClaude5Options(fastMode))
     if (checkSonnet1mAccess()) {
       standardOptions.push(getMaxSonnet46_1MOption())
     }
@@ -710,6 +750,7 @@ function getModelOptionsBase(fastMode = false): ModelOption[] {
   // PAYG 1P API: Default (Sonnet) + Sonnet 1M + Opus 4.8 + Opus 4.7 + Opus 4.6 + Opus 1M + Haiku
   if (getAPIProvider() === 'firstParty' && isFirstPartyAnthropicBaseUrl()) {
     const payg1POptions = [getDefaultOptionForUser(fastMode)]
+    payg1POptions.push(...getFirstPartyClaude5Options(fastMode))
     if (checkSonnet1mAccess()) {
       payg1POptions.push(getSonnet46_1MOption())
     }

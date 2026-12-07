@@ -27,6 +27,7 @@ import {
   parseUserSpecifiedModel,
 } from './model/model.js'
 import { isFirstPartyAnthropicProvider } from './model/providers.js'
+import { isClaude5OpusModelId } from './model/modelIdMatch.js'
 import { isEssentialTrafficOnly } from './privacyLevel.js'
 import {
   getInitialSettings,
@@ -176,6 +177,7 @@ export function isFastModeSupportedByModel(
   // Opus is now 4.8, so the predicate must match it or the UI ("Opus 4.8 only")
   // and runtime behavior disagree for Max/Team Premium users.
   return (
+    isClaude5OpusModelId(parsedModel) ||
     parsedModel.includes('opus-4-8') ||
     parsedModel.includes('opus-4-7') ||
     parsedModel.includes('opus-4-6')

@@ -37,6 +37,7 @@ import { capitalize } from '../stringUtils.js'
 import { DEFAULT_GEMINI_MODEL } from '../providerProfile.js'
 import { getAntModelOverrideConfig, resolveAntModel } from './antModels.js'
 import { getRouteDefaultModel, resolveActiveRouteIdFromEnv } from '../../integrations/routeMetadata.js'
+import { canonicalClaude5ModelId } from './modelIdMatch.js'
 
 export type ModelShortName = string
 export type ModelName = string
@@ -541,6 +542,10 @@ export function getDefaultMainLoopModel(): ModelName {
  */
 export function firstPartyNameToCanonical(name: ModelName): ModelShortName {
   name = name.toLowerCase()
+  const claude5 = canonicalClaude5ModelId(name)
+  if (claude5) {
+    return claude5
+  }
   // Special cases for Claude 4+ models to differentiate versions
   // Order matters: check more specific versions first (4-8 before 4-7 before 4-6 before 4-5 before 4)
   if (name.includes('claude-opus-4-8')) {
@@ -739,6 +744,18 @@ export function getPublicModelDisplayName(model: ModelName): string | null {
       return copilotModelNames[model]
     }
     return null
+  }
+  switch (canonicalClaude5ModelId(model)) {
+    case 'claude-opus-5-5':
+      return 'Opus 5.5'
+    case 'claude-opus-5':
+      return 'Opus 5'
+    case 'claude-sonnet-5-5':
+      return 'Sonnet 5.5'
+    case 'claude-sonnet-5':
+      return 'Sonnet 5'
+    default:
+      break
   }
   switch (model) {
     case 'gpt-5.6-sol':
@@ -1071,6 +1088,18 @@ export function getMarketingNameForModel(modelId: string): string | undefined {
 
   const has1m = modelId.toLowerCase().includes('[1m]')
   const canonical = getCanonicalName(modelId)
+  switch (canonicalClaude5ModelId(canonical)) {
+    case 'claude-opus-5-5':
+      return 'Opus 5.5'
+    case 'claude-opus-5':
+      return 'Opus 5'
+    case 'claude-sonnet-5-5':
+      return 'Sonnet 5.5'
+    case 'claude-sonnet-5':
+      return 'Sonnet 5'
+    default:
+      break
+  }
 
   if (canonical.includes('claude-opus-4-8')) {
     return has1m ? 'Opus 4.8 (with 1M context)' : 'Opus 4.8'
