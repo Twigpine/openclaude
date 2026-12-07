@@ -2655,13 +2655,7 @@ export function ProviderManager({
         <Select
           options={options}
           onChange={handlePresetSelect}
-          onCancel={() => {
-            if (mode === 'first-run') {
-              closeWithCancelled('Provider setup skipped')
-              return
-            }
-            returnToMenu()
-          }}
+          onCancel={() => returnToMenu()}
           visibleOptionCount={Math.min(13, options.length)}
         />
       </Box>

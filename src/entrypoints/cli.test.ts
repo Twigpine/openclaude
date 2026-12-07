@@ -1224,6 +1224,7 @@ describe('built Node CLI startup regressions', () => {
     }
     const build = Bun.spawn([process.execPath, 'run', 'scripts/build.ts'], {
       cwd: buildDir,
+      env: { ...process.env, NODE_ENV: 'production' },
       stdin: 'ignore',
       stdout: 'pipe',
       stderr: 'pipe',
@@ -1330,6 +1331,17 @@ describe('built Node CLI startup regressions', () => {
           process.exit(0);
         });
       `)
+
+    // Fixture config, written before the child starts. A first-run install
+    // renders onboarding instead of the interactive prompt and never prints
+    // the "Ready — type /help" banner this test waits for, so mark onboarding
+    // complete to exercise the steady-state startup path.
+    const configDir = join(buildDir, 'config')
+    await mkdir(configDir, { recursive: true })
+    await Bun.write(join(configDir, '.openclaude.json'), JSON.stringify({
+      theme: 'dark',
+      hasCompletedOnboarding: true,
+    }))
 
     // Deliberately supply only the environment needed by this interactive
     // fixture. Parent provider settings, CI, and auto-run guards must not

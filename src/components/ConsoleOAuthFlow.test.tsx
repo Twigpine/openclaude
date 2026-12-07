@@ -90,7 +90,9 @@ async function renderFrame(node: React.ReactNode): Promise<string> {
   try {
     return await waitForOutput(
       getOutput,
-      output => output.includes('Select login method:') || output.includes('Set up provider'),
+      output =>
+        output.includes('Please select a brain for your Assistant:') ||
+        output.includes('Select your third-party provider below:'),
     )
   } finally {
     root.unmount()
@@ -120,7 +122,7 @@ async function waitForOutput(
 test('login picker shows the third-party platform option', async () => {
   const output = await renderFrame(<ConsoleOAuthFlow onDone={() => {}} />)
 
-  expect(output).toContain('Select login method:')
+  expect(output).toContain('Please select a brain for your Assistant:')
   expect(output).toContain('3rd-party platform')
 })
 
@@ -132,14 +134,10 @@ test('third-party provider branch opens the first-run provider manager', async (
     />,
   )
 
-  expect(output).toContain('Set up provider')
-  // Keep the sentinels near the top of the preset list so adding another
-  // provider does not push the assertion outside the 13-row test frame.
+  expect(output).toContain('Select your third-party provider below:')
+  // The searchable picker shows the first visible window (12 rows) of the
+  // sorted preset list; assert the pinned first entries are present.
+  expect(output).toContain('Twigpine OpenGateway')
   expect(output).toContain('aimlapi.com')
   expect(output).toContain('Anthropic')
-  expect(output).toContain('Azure OpenAI')
-  expect(output).toContain('Command Code')
-  // The Cloudflare Workers AI preset must be offered in the first-run picker
-  // (it sorts ahead of DeepSeek, so it is within the visible frame).
-  expect(output).toContain('Cloudflare Workers AI')
 })

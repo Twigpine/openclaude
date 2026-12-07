@@ -224,6 +224,18 @@ async function navigateToPreset(
   }
 }
 
+// First-run provider selection renders a FuzzyPicker (type-to-filter), not the
+// managed-mode Select list. Type the label so the target is the only match,
+// then wait for the filtered frame before the caller presses Enter.
+async function searchToPreset(
+  stdin: { write: (data: string) => void },
+  getOutput: () => string,
+  label: string,
+): Promise<void> {
+  stdin.write(label)
+  await waitForFrameOutput(getOutput, frame => frame.includes(label))
+}
+
 function createDeferred<T>(): {
   promise: Promise<T>
   resolve: (value: T) => void
@@ -2395,8 +2407,8 @@ test('ProviderManager does not send the OPENAI_API_KEY fallback to a custom AIML
   const { ProviderManager } = await import(`./ProviderManager.js?ts=${nonce}`)
   const mounted = await mountProviderManager(ProviderManager, { mode: 'first-run' })
   try {
-    await waitForFrameOutput(mounted.getOutput, frame => frame.includes('Set up provider'))
-    await navigateToPreset(mounted.stdin, 'aimlapi.com')
+    await waitForFrameOutput(mounted.getOutput, frame => frame.includes('Select your third-party provider below:'))
+    await searchToPreset(mounted.stdin, mounted.getOutput, 'aimlapi.com')
     mounted.stdin.write('\r')
     await waitForFrameOutput(mounted.getOutput, frame =>
       frame.includes('Create provider profile') && frame.includes('Default model'),
@@ -2432,8 +2444,8 @@ test('ProviderManager refuses guided new-key creation on a custom AIMLAPI endpoi
   const { ProviderManager } = await import(`./ProviderManager.js?ts=${nonce}`)
   const mounted = await mountProviderManager(ProviderManager, { mode: 'first-run' })
   try {
-    await waitForFrameOutput(mounted.getOutput, frame => frame.includes('Set up provider'))
-    await navigateToPreset(mounted.stdin, 'aimlapi.com')
+    await waitForFrameOutput(mounted.getOutput, frame => frame.includes('Select your third-party provider below:'))
+    await searchToPreset(mounted.stdin, mounted.getOutput, 'aimlapi.com')
     mounted.stdin.write('\r')
     await waitForFrameOutput(mounted.getOutput, frame =>
       frame.includes('Create provider profile') && frame.includes('Default model'),
@@ -2510,8 +2522,8 @@ test('ProviderManager does not persist an invalid or low-balance first-run AIMLA
     const { ProviderManager } = await import(`./ProviderManager.js?ts=${nonce}`)
     const mounted = await mountProviderManager(ProviderManager, { mode: 'first-run' })
     try {
-      await waitForFrameOutput(mounted.getOutput, frame => frame.includes('Set up provider'))
-      await navigateToPreset(mounted.stdin, 'aimlapi.com')
+      await waitForFrameOutput(mounted.getOutput, frame => frame.includes('Select your third-party provider below:'))
+      await searchToPreset(mounted.stdin, mounted.getOutput, 'aimlapi.com')
       mounted.stdin.write('\r')
       await waitForFrameOutput(mounted.getOutput, frame =>
         frame.includes('Create provider profile') && frame.includes('Default model'),
@@ -2579,8 +2591,8 @@ test('ProviderManager never persists an ambient env API key into the top-up rece
   const { ProviderManager } = await import(`./ProviderManager.js?ts=${nonce}`)
   const mounted = await mountProviderManager(ProviderManager, { mode: 'first-run' })
   try {
-    await waitForFrameOutput(mounted.getOutput, frame => frame.includes('Set up provider'))
-    await navigateToPreset(mounted.stdin, 'aimlapi.com')
+    await waitForFrameOutput(mounted.getOutput, frame => frame.includes('Select your third-party provider below:'))
+    await searchToPreset(mounted.stdin, mounted.getOutput, 'aimlapi.com')
     mounted.stdin.write('\r')
     await waitForFrameOutput(mounted.getOutput, frame =>
       frame.includes('Create provider profile') && frame.includes('Default model'),
@@ -5009,10 +5021,10 @@ test('ProviderManager first-run Ollama preset auto-detects installed models', as
 
   await waitForFrameOutput(
     mounted.getOutput,
-    frame => frame.includes('Set up provider'),
+    frame => frame.includes('Select your third-party provider below:'),
   )
 
-  await navigateToPreset(mounted.stdin, 'Ollama')
+  await searchToPreset(mounted.stdin, mounted.getOutput, 'Ollama')
   mounted.stdin.write('\r')
 
   const modelFrame = await waitForFrameOutput(
@@ -5064,10 +5076,10 @@ test('ProviderManager preserves the Ollama readiness message when the probe is u
 
   await waitForFrameOutput(
     mounted.getOutput,
-    frame => frame.includes('Set up provider'),
+    frame => frame.includes('Select your third-party provider below:'),
   )
 
-  await navigateToPreset(mounted.stdin, 'Ollama')
+  await searchToPreset(mounted.stdin, mounted.getOutput, 'Ollama')
   mounted.stdin.write('\r')
 
   const messageFrame = await waitForFrameOutput(
@@ -5126,10 +5138,10 @@ test('ProviderManager first-run Atomic Chat preset auto-detects loaded models', 
 
   await waitForFrameOutput(
     mounted.getOutput,
-    frame => frame.includes('Set up provider'),
+    frame => frame.includes('Select your third-party provider below:'),
   )
 
-  await navigateToPreset(mounted.stdin, 'Atomic Chat')
+  await searchToPreset(mounted.stdin, mounted.getOutput, 'Atomic Chat')
   mounted.stdin.write('\r')
 
   const modelFrame = await waitForFrameOutput(
@@ -5224,10 +5236,10 @@ test('ProviderManager first-run Codex OAuth switches the current session after l
 
   await waitForFrameOutput(
     mounted.getOutput,
-    frame => frame.includes('Set up provider') && frame.includes('Pick a preset'),
+    frame => frame.includes('Select your third-party provider below:'),
   )
 
-  await navigateToPreset(mounted.stdin, 'Codex OAuth')
+  await searchToPreset(mounted.stdin, mounted.getOutput, 'Codex OAuth')
   await waitForFrameOutput(
     mounted.getOutput,
     frame => frame.split('\n').some(line => /^[ \t]*[❯>]\s+.*Codex OAuth/.test(line)),
@@ -5299,22 +5311,22 @@ test('ProviderManager Codex OAuth waiting state masks the paste field and delega
 
   await waitForFrameOutput(
     mounted.getOutput,
-    frame => frame.includes('Set up provider') && frame.includes('Pick a preset'),
+    frame => frame.includes('Select your third-party provider below:'),
   )
 
-  await navigateToPreset(mounted.stdin, 'Codex OAuth')
+  await searchToPreset(mounted.stdin, mounted.getOutput, 'Codex OAuth')
   await waitForFrameOutput(
     mounted.getOutput,
     frame => frame.split('\n').some(line => /^[ \t]*[❯>]\s+.*Codex OAuth/.test(line)),
   )
   mounted.stdin.write('\r')
 
-  // Non-SSH session shows the generic "paste the callback URL" hint and the input.
+  // The prompt appears only after the 3s browser-sign-in timer, then the
+  // manual-callback input is shown.
   await waitForFrameOutput(
     mounted.getOutput,
-    frame =>
-      frame.includes('Callback URL') &&
-      frame.includes('paste the full callback URL'),
+    frame => frame.includes('Paste callback URL here if prompted'),
+    8000,
   )
 
   const callbackUrl =
@@ -5323,7 +5335,9 @@ test('ProviderManager Codex OAuth waiting state masks the paste field and delega
   // The pasted secret must be masked — the raw code must never reach the frame.
   await waitForFrameOutput(
     mounted.getOutput,
-    frame => !frame.includes('goodsecret') && frame.includes('Callback URL'),
+    frame =>
+      !frame.includes('goodsecret') &&
+      frame.includes('Paste callback URL here if prompted'),
   )
 
   mounted.stdin.write('\r')
@@ -5375,22 +5389,23 @@ test('ProviderManager Codex OAuth waiting state shows the SSH banner and surface
     await waitForFrameOutput(
       mounted.getOutput,
       frame =>
-        frame.includes('Set up provider') && frame.includes('Pick a preset'),
+        frame.includes('Select your third-party provider below:'),
     )
 
-    await navigateToPreset(mounted.stdin, 'Codex OAuth')
+    await searchToPreset(mounted.stdin, mounted.getOutput, 'Codex OAuth')
     await waitForFrameOutput(
       mounted.getOutput,
       frame => frame.split('\n').some(line => /^[ \t]*[❯>]\s+.*Codex OAuth/.test(line)),
     )
     mounted.stdin.write('\r')
 
-    // SSH session shows the dedicated banner instead of the generic hint.
+    // SSH session shows the dedicated banner alongside the manual input.
     await waitForFrameOutput(
       mounted.getOutput,
       frame =>
         frame.includes('SSH session detected') &&
-        frame.includes('Callback URL'),
+        frame.includes('Paste callback URL here if prompted'),
+      8000,
     )
 
     mounted.stdin.write('http://localhost:41100/auth/callback?code=x&state=s')
@@ -5471,10 +5486,10 @@ test('ProviderManager first-run Codex OAuth surfaces credential storage warnings
 
   await waitForFrameOutput(
     mounted.getOutput,
-    frame => frame.includes('Set up provider') && frame.includes('Pick a preset'),
+    frame => frame.includes('Select your third-party provider below:'),
   )
 
-  await navigateToPreset(mounted.stdin, 'Codex OAuth')
+  await searchToPreset(mounted.stdin, mounted.getOutput, 'Codex OAuth')
   await waitForFrameOutput(
     mounted.getOutput,
     frame => frame.split('\n').some(line => /^[ \t]*[❯>]\s+.*Codex OAuth/.test(line)),
@@ -5559,10 +5574,10 @@ test('ProviderManager first-run Codex OAuth reports next-startup fallback when s
 
   await waitForFrameOutput(
     mounted.getOutput,
-    frame => frame.includes('Set up provider') && frame.includes('Pick a preset'),
+    frame => frame.includes('Select your third-party provider below:'),
   )
 
-  await navigateToPreset(mounted.stdin, 'Codex OAuth')
+  await searchToPreset(mounted.stdin, mounted.getOutput, 'Codex OAuth')
   await waitForFrameOutput(
     mounted.getOutput,
     frame => frame.split('\n').some(line => /^[ \t]*[❯>]\s+.*Codex OAuth/.test(line)),
@@ -5663,10 +5678,10 @@ test('ProviderManager does not hijack a manual Codex profile when OAuth credenti
 
   await waitForFrameOutput(
     mounted.getOutput,
-    frame => frame.includes('Set up provider') && frame.includes('Pick a preset'),
+    frame => frame.includes('Select your third-party provider below:'),
   )
 
-  await navigateToPreset(mounted.stdin, 'Codex OAuth')
+  await searchToPreset(mounted.stdin, mounted.getOutput, 'Codex OAuth')
   await waitForFrameOutput(
     mounted.getOutput,
     frame => frame.split('\n').some(line => /^[ \t]*[❯>]\s+.*Codex OAuth/.test(line)),
@@ -6090,10 +6105,10 @@ test('ProviderManager hides Codex OAuth setup in bare mode', async () => {
   const output = await renderProviderManagerFrame(ProviderManager, {
     mode: 'first-run',
     waitForOutput: frame =>
-      frame.includes('Set up provider') && frame.includes('OpenAI'),
+      frame.includes('Select your third-party provider below:') && frame.includes('OpenAI'),
   })
 
-  expect(output).toContain('Set up provider')
+  expect(output).toContain('Select your third-party provider below:')
   expect(output).not.toContain('Codex OAuth')
 })
 
