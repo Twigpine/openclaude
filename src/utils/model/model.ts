@@ -746,6 +746,8 @@ export function getPublicModelDisplayName(model: ModelName): string | null {
     return null
   }
   switch (canonicalClaude5ModelId(model)) {
+    case 'claude-fable-5-2':
+      return 'Fable 5.2'
     case 'claude-opus-5-5':
       return 'Opus 5.5'
     case 'claude-opus-5':
@@ -1091,6 +1093,8 @@ export function getMarketingNameForModel(modelId: string): string | undefined {
   const has1m = modelId.toLowerCase().includes('[1m]')
   const canonical = getCanonicalName(modelId)
   switch (canonicalClaude5ModelId(canonical)) {
+    case 'claude-fable-5-2':
+      return 'Fable 5.2'
     case 'claude-opus-5-5':
       return 'Opus 5.5'
     case 'claude-opus-5':

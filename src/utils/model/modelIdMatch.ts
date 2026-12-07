@@ -38,6 +38,7 @@ export function matchesModelIdAtBoundary(name: string, id: string): boolean {
 
 /** Longer ids first so `claude-opus-5-5` is not read as `claude-opus-5`. */
 export const CLAUDE_5_MODEL_IDS = [
+  'claude-fable-5-2',
   'claude-opus-5-5',
   'claude-sonnet-5-5',
   'claude-haiku-5-5',
@@ -64,4 +65,8 @@ export function isClaude5OpusModelId(name: string): boolean {
 
 export function isClaude5HaikuModelId(name: string): boolean {
   return canonicalClaude5ModelId(name) === 'claude-haiku-5-5'
+}
+
+export function isClaudeFable52ModelId(name: string): boolean {
+  return canonicalClaude5ModelId(name) === 'claude-fable-5-2'
 }

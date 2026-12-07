@@ -2,6 +2,24 @@ import { defineModel } from '../define.js'
 
 export default [
   defineModel({
+    id: 'claude-fable-5-2',
+    label: 'Claude Fable 5.2',
+    brandId: 'claude',
+    vendorId: 'anthropic',
+    classification: ['chat', 'reasoning', 'vision', 'coding'],
+    defaultModel: 'claude-fable-5-2',
+    capabilities: {
+      supportsVision: true,
+      supportsStreaming: true,
+      supportsFunctionCalling: true,
+      supportsJsonMode: true,
+      supportsReasoning: true,
+      supportsPreciseTokenCount: false,
+    },
+    contextWindow: 1_000_000,
+    maxOutputTokens: 128_000,
+  }),
+  defineModel({
     id: 'claude-opus-5-5',
     label: 'Claude Opus 5.5',
     brandId: 'claude',

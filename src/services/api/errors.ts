@@ -1380,6 +1380,12 @@ function get3PModelFallbackSuggestion(model: string): string | undefined {
   // Mirror the validation-time fallback chain in validateModel.ts so the error
   // path suggests the previous Opus for the recent models too.
   if (
+    matchesModelIdAtBoundary(m, 'claude-fable-5-2') ||
+    matchesModelIdAtBoundary(m, 'claude_fable_5_2')
+  ) {
+    return getModelStrings().opus55
+  }
+  if (
     matchesModelIdAtBoundary(m, 'claude-opus-5-5') ||
     matchesModelIdAtBoundary(m, 'claude_opus_5_5')
   ) {

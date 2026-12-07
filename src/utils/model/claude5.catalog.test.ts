@@ -16,6 +16,8 @@ import {
 } from '../effort.js'
 import { isFastModeSupportedByModel } from '../fastMode.js'
 import {
+  COST_FABLE_52,
+  COST_FABLE_52_FAST,
   COST_OPUS_55,
   COST_OPUS_55_FAST,
   COST_OPUS_5_FAST,
@@ -106,6 +108,10 @@ test('Claude 5 ids stay distinct from near matches and from each other', () => {
     'claude-sonnet-5',
   )
   expect(firstPartyNameToCanonical('claude-opus-5-5')).toBe('claude-opus-5-5')
+  expect(canonicalClaude5ModelId('claude-fable-5-2')).toBe('claude-fable-5-2')
+  expect(matchesModelIdAtBoundary('claude-fable-5-2', 'claude-fable-5')).toBe(
+    false,
+  )
 })
 
 test('Claude 5 uses adaptive thinking, native 1M context, and documented prices', () => {
@@ -116,6 +122,7 @@ test('Claude 5 uses adaptive thinking, native 1M context, and documented prices'
     'claude-opus-5-5',
     'claude-sonnet-5-5',
     'claude-haiku-5-5',
+    'claude-fable-5-2',
     'global.anthropic.claude-opus-5',
   ]) {
     expect(modelSupportsAdaptiveThinking(model)).toBe(true)
@@ -152,6 +159,12 @@ test('Claude 5 uses adaptive thinking, native 1M context, and documented prices'
   )
   expect(getModelCosts('claude-haiku-5-5', { speed: 'standard' } as never)).toEqual(
     COST_HAIKU_55,
+  )
+  expect(getModelCosts('claude-fable-5-2', { speed: 'standard' } as never)).toEqual(
+    COST_FABLE_52,
+  )
+  expect(getModelCosts('claude-fable-5-2', { speed: 'fast' } as never)).toEqual(
+    COST_FABLE_52_FAST,
   )
   expect(getModelCosts('claude-opus-5-5', { speed: 'standard' } as never)).not.toEqual(
     COST_TIER_5_25,
@@ -217,6 +230,10 @@ test('Claude 5 effort, fast mode, advisor, and betas follow the model docs', () 
     expect(sanitizeModelName(model)).toBe(model)
   }
 
+  expect(isFastModeSupportedByModel('claude-fable-5-2')).toBe(true)
+  expect(modelSupportsAdvisor('claude-fable-5-2')).toBe(true)
+  expect(isValidAdvisorModel('claude-fable-5-2')).toBe(true)
+  expect(getMarketingNameForModel('claude-fable-5-2')).toBe('Fable 5.2')
   expect(isFastModeSupportedByModel('claude-opus-5')).toBe(true)
   expect(isFastModeSupportedByModel('claude-opus-5-5')).toBe(true)
   expect(isFastModeSupportedByModel('claude-sonnet-5')).toBe(false)
@@ -250,6 +267,7 @@ test('first-party picker lists Claude 5 without moving opus or sonnet aliases', 
       'claude-sonnet-5-5',
       'claude-sonnet-5',
       'claude-haiku-5-5',
+      'claude-fable-5-2',
     ]),
   )
 
@@ -265,6 +283,7 @@ test('first-party picker lists Claude 5 without moving opus or sonnet aliases', 
       'claude-opus-5-5',
       'claude-sonnet-5-5',
       'claude-haiku-5-5',
+      'claude-fable-5-2',
     ]),
   )
 
@@ -312,6 +331,8 @@ test('ant fast mode prices Claude 5 and Bedrock does not list it', () => {
   expect(values).not.toContain('global.anthropic.claude-opus-5')
   expect(values).not.toContain('claude-haiku-5-5')
   expect(values).not.toContain('global.anthropic.claude-haiku-5-5')
+  expect(values).not.toContain('claude-fable-5-2')
+  expect(values).not.toContain('global.anthropic.claude-fable-5-2')
 })
 
 test('third-party defaults and picker stay on the previous Claude generation', () => {
@@ -327,4 +348,6 @@ test('third-party defaults and picker stay on the previous Claude generation', (
   expect(values).not.toContain('claude-sonnet-5-5')
   expect(values).not.toContain('claude-haiku-5-5')
   expect(values).not.toContain('global.anthropic.claude-haiku-5-5')
+  expect(values).not.toContain('claude-fable-5-2')
+  expect(values).not.toContain('global.anthropic.claude-fable-5-2')
 })

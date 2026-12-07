@@ -355,11 +355,19 @@ function getFirstPartyClaude5Options(fastMode = false): ModelOption[] {
   if (!isFirstPartyAnthropicProvider()) {
     return []
   }
+  const fable52 = getModelStrings().fable52
   const opus55 = getModelStrings().opus55
   const opus5 = getModelStrings().opus5
   const sonnet55 = getModelStrings().sonnet55
   const sonnet5 = getModelStrings().sonnet5
   return [
+    {
+      value: fable52,
+      label: 'Fable 5.2',
+      description: `Fable 5.2 · 1M context${getOpus46PricingSuffix(fastMode, fable52)}`,
+      descriptionForModel:
+        'Claude Fable 5.2. 1M context, adaptive thinking, effort through max.',
+    },
     {
       value: opus55,
       label: 'Opus 5.5',
