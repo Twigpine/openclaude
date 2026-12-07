@@ -154,6 +154,25 @@ test('reads Codex SSE fields that omit the space after the colon', async () => {
   expect(types.at(-1)).toBe('message_stop')
 })
 
+test('falls back to data.type when a Codex SSE event: line is empty', async () => {
+  const types = await collectStreamEventTypes(
+    [
+      'event:',
+      'data:{"type":"response.output_text.delta","delta":"hi"}',
+      '',
+      'event:',
+      'data:{"type":"response.completed","response":{"status":"completed","output":[]}}',
+      '',
+      'data:[DONE]',
+      '',
+      '',
+    ].join('\n'),
+  )
+
+  expect(types).toContain('content_block_delta')
+  expect(types.at(-1)).toBe('message_stop')
+})
+
 describe('Codex provider config', () => {
   const originalOpenaiBaseUrl = process.env.OPENAI_BASE_URL
   const originalOpenaiApiBase = process.env.OPENAI_API_BASE
