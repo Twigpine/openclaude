@@ -9,6 +9,7 @@ import {
 } from '../test/sharedMutationLock'
 import {
   resolveModelRuntimeLimits,
+  resolveModelRuntimeLimitsWithSource,
   resolveOpenAIShimRuntimeContext,
 } from '../integrations/runtimeMetadata'
 import { clearDiscoveryCache, setCachedModels } from './discoveryCache'
@@ -748,22 +749,91 @@ describe('resolveOpenAIShimRuntimeContext - Z.A.I GLM-5.3-Flash', () => {
 })
 
 describe('resolveOpenAIShimRuntimeContext - GLM on a non-Z.AI gateway (#1896)', () => {
-  it('infers the GLM reasoning shim but not tool streaming for a third-party gateway', () => {
+  it('infers the GLM reasoning shim but not tool streaming for an unknown gateway', () => {
+    const result = resolveOpenAIShimRuntimeContext({
+      model: 'z-ai/glm-5.2',
+      baseUrl: 'https://proxy.example.test/v1',
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
+    })
+
+    expect(result.catalogEntry).toBeNull()
+    expect(result.openaiShimConfig.thinkingRequestFormat).toBe('zai-compatible')
+    expect(result.openaiShimConfig.preserveReasoningContent).toBe(true)
+    expect(result.openaiShimConfig.enableToolStreaming).toBe(false)
+  })
+
+  it('uses the NIM catalog cap and keeps tool streaming off (#2126)', () => {
     const result = resolveOpenAIShimRuntimeContext({
       model: 'z-ai/glm-5.2',
       baseUrl: 'https://integrate.api.nvidia.com/v1',
       processEnv: {},
     })
 
-    // No catalog entry for a custom OpenAI-compatible gateway, so the shim is
-    // inferred from the model name.
-    expect(result.catalogEntry).toBeNull()
+    expect(result.routeId).toBe('nvidia-nim')
+    expect(result.catalogEntry?.id).toBe('nvidia-z-ai-glm-5.2')
+    expect(result.catalogEntry?.contextWindow).toBe(202_752)
+    expect(result.catalogEntry?.maxOutputTokens).toBe(32_768)
     // Reasoning-shaping fields still apply — GLM needs them on any gateway.
     expect(result.openaiShimConfig.thinkingRequestFormat).toBe('zai-compatible')
     expect(result.openaiShimConfig.preserveReasoningContent).toBe(true)
-    // tool_stream is Z.AI-proprietary and must NOT be inferred; NVIDIA NIM (and
-    // other third-party gateways) reject it with 400 Unsupported parameter(s).
+    // tool_stream is Z.AI-proprietary and must NOT be sent; NVIDIA NIM
+    // rejects it with 400 Unsupported parameter(s).
     expect(result.openaiShimConfig.enableToolStreaming).toBe(false)
+  })
+})
+
+describe('resolveModelRuntimeLimits - NVIDIA NIM GLM-5.2 serving cap (#2126)', () => {
+  const nimEnv = {
+    OPENCLAUDE_USE_OPENAI: '1',
+    NVIDIA_NIM: '1',
+    OPENAI_BASE_URL: 'https://integrate.api.nvidia.com/v1',
+  }
+
+  it('keeps the 202752 serving cap when discovery advertises 1M', async () => {
+    await withTempConfigDir(async () => {
+      await setCachedModels(
+        getDiscoveryCacheKey('nvidia-nim', {
+          processEnv: nimEnv,
+          baseUrl: nimEnv.OPENAI_BASE_URL,
+        }),
+        {
+          models: [
+            {
+              id: 'z-ai/glm-5.2',
+              apiName: 'z-ai/glm-5.2',
+              label: 'GLM 5.2',
+              contextWindow: 1_048_576,
+              maxOutputTokens: 131_072,
+            },
+          ],
+        },
+      )
+
+      expect(
+        resolveModelRuntimeLimitsWithSource({
+          model: 'z-ai/glm-5.2',
+          processEnv: nimEnv,
+        }),
+      ).toEqual({
+        contextWindow: 202_752,
+        contextWindowSource: 'route-catalog',
+        maxOutputTokens: 32_768,
+      })
+    })
+  })
+
+  it('lets an exact env override raise the NIM catalog cap', () => {
+    expect(
+      resolveModelRuntimeLimits({
+        model: 'z-ai/glm-5.2',
+        processEnv: {
+          ...nimEnv,
+          OPENCLAUDE_OPENAI_CONTEXT_WINDOWS: JSON.stringify({
+            'z-ai/glm-5.2': 1_000_000,
+          }),
+        },
+      }).contextWindow,
+    ).toBe(1_000_000)
   })
 })
 

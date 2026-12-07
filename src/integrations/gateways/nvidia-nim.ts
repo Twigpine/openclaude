@@ -1,4 +1,5 @@
 import { defineGateway } from '../define.js'
+import { ZAI_GLM_OPENAI_SHIM } from '../transport/zaiGlmShim.js'
 
 // Positive allowlist for catalog entries returned by
 // https://integrate.api.nvidia.com/v1/models. An id must match at least one
@@ -97,6 +98,28 @@ export default defineGateway({
         apiName: 'deepseek-ai/deepseek-v4-pro',
         label: 'DeepSeek V4 Pro',
         modelDescriptorId: 'deepseek-v4-pro',
+      },
+      {
+        id: 'nvidia-z-ai-glm-5.2',
+        apiName: 'z-ai/glm-5.2',
+        aliases: ['glm-5.2'],
+        label: 'GLM 5.2',
+        modelDescriptorId: 'glm-5.2',
+        // NIM lists only z-ai/glm-5.2. Z.AI's 1M window is the separate
+        // glm-5.2[1m] id, which this endpoint does not serve. NVIDIA
+        // confirmed the serving context length is 202752, and max_tokens
+        // is 1–32768. The shared descriptor still says 1M / 131072, and
+        // /v1/models can advertise context_length 1048576, so the route
+        // catalog has to carry the real cap (it beats discovery).
+        contextWindow: 202_752,
+        maxOutputTokens: 32_768,
+        transportOverrides: {
+          openaiShim: {
+            ...ZAI_GLM_OPENAI_SHIM,
+            // tool_stream is Z.AI-only. NIM rejects it (#1896, #1950).
+            enableToolStreaming: false,
+          },
+        },
       },
     ],
   },
