@@ -352,6 +352,9 @@ function getHaikuOption(): ModelOption {
 }
 
 function getFirstPartyClaude5Options(fastMode = false): ModelOption[] {
+  if (!isFirstPartyAnthropicProvider()) {
+    return []
+  }
   const opus55 = getModelStrings().opus55
   const opus5 = getModelStrings().opus5
   const sonnet55 = getModelStrings().sonnet55
@@ -669,7 +672,7 @@ function getModelOptionsBase(fastMode = false): ModelOption[] {
 
     return [
       getDefaultOptionForUser(),
-      ...getFirstPartyClaude5Options(),
+      ...getFirstPartyClaude5Options(fastMode),
       ...antModelOptions,
       getMergedOpus1MOption(fastMode),
       getSonnet46Option(),

@@ -240,11 +240,13 @@ export function createRequestBodyPlanner(context: RequestBodyPlannerContext) {
     }
 
     if (request.reasoning?.effort) {
-      // Shim receives OpenAI effort levels (xhigh) from client.ts, but
-      // Anthropic API expects 'max' not 'xhigh'. Convert for the effort field.
-      const effort =
-        request.reasoning.effort === 'xhigh' ? 'max' : request.reasoning.effort
+      // Older Anthropic models take `max` where the picker says `xhigh`.
+      // Claude 5 accepts `xhigh` and `max` as different levels.
       const modelLower = request.resolvedModel.toLowerCase()
+      const effort =
+        request.reasoning.effort === 'xhigh' && !isClaude5ModelId(modelLower)
+          ? 'max'
+          : request.reasoning.effort
       const isAdaptive =
         isClaude5ModelId(modelLower) ||
         modelLower.includes('opus-4-7') ||

@@ -341,7 +341,11 @@ export function resolveContextWindowForModel(
     }
   }
   // Claude 5 ships with a 1M window. It is not the older [1m] beta upgrade.
-  if (isClaude5ModelId(model)) {
+  // The disable setting and modelOverrides still apply, same as the other paths.
+  if (
+    !is1mContextDisabled() &&
+    isClaude5ModelId(getCanonicalName(model))
+  ) {
     return { contextWindow: 1_000_000, source: 'model-descriptor' }
   }
   return { contextWindow: MODEL_CONTEXT_WINDOW_DEFAULT, source: 'default' }

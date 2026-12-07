@@ -2,7 +2,8 @@
  * True when `id` occurs in `name` as its own model token.
  *
  * A following `-<digit>` starts another version (`claude-opus-5-5`), so it
- * does not match the shorter id. Provider suffixes such as `-v1` still match.
+ * does not match the shorter id. An 8-digit snapshot date
+ * (`claude-opus-4-8-20260101`) and provider suffixes such as `-v1` still match.
  * `_` stays inside the token, so `custom_claude-opus-5` does not match.
  */
 export function matchesModelIdAtBoundary(name: string, id: string): boolean {
@@ -18,9 +19,15 @@ export function matchesModelIdAtBoundary(name: string, id: string): boolean {
     const after = haystack.charAt(afterIndex)
     const isTokenChar = (ch: string) => ch !== '' && /[a-z0-9_]/.test(ch)
     if (!isTokenChar(before) && !isTokenChar(after)) {
-      if (after === '-' && /[0-9]/.test(haystack.charAt(afterIndex + 1))) {
-        from = afterIndex
-        continue
+      if (after === '-') {
+        const rest = haystack.slice(afterIndex + 1)
+        if (/^\d{8}(?![a-z0-9_])/.test(rest)) {
+          return true
+        }
+        if (/[0-9]/.test(rest.charAt(0))) {
+          from = afterIndex
+          continue
+        }
       }
       return true
     }

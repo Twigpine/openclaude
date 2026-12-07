@@ -45,15 +45,18 @@ import { getModelOptions } from './modelOptions.js'
 
 const ENV_KEYS = [
   'ANTHROPIC_BASE_URL',
+  'ANTHROPIC_CUSTOM_MODEL_OPTION',
   'ANTHROPIC_DEFAULT_HAIKU_MODEL',
   'ANTHROPIC_DEFAULT_OPUS_MODEL',
   'ANTHROPIC_DEFAULT_SONNET_MODEL',
   'ANTHROPIC_MODEL',
+  'NVIDIA_NIM',
   'OPENAI_API_BASE',
   'OPENAI_BASE_URL',
   'OPENAI_MODEL',
   'OPENCLAUDE_DISABLE_1M_CONTEXT',
   'OPENCLAUDE_DISABLE_FAST_MODE',
+  'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED',
   'OPENCLAUDE_USE_BEDROCK',
   'OPENCLAUDE_USE_FOUNDRY',
   'OPENCLAUDE_USE_GEMINI',
@@ -238,6 +241,33 @@ test('first-party picker lists Claude 5 without moving opus or sonnet aliases', 
       'claude-opus-4-8',
     ),
   ).toBe('us.anthropic.claude-opus-4-8-v1')
+  for (const [profile, needle] of [
+    ['us.anthropic.claude-opus-4-6-20260101-v1:0', 'claude-opus-4-6'],
+    ['us.anthropic.claude-opus-4-7-20260101-v1:0', 'claude-opus-4-7'],
+    ['us.anthropic.claude-opus-4-8-20260101-v1:0', 'claude-opus-4-8'],
+    ['us.anthropic.claude-sonnet-4-6-20260101-v1:0', 'claude-sonnet-4-6'],
+  ] as const) {
+    expect(findFirstMatch([profile], needle)).toBe(profile)
+  }
+})
+
+test('native 1M context honors the disable setting', () => {
+  process.env.OPENCLAUDE_DISABLE_1M_CONTEXT = '1'
+  expect(modelSupports1M('claude-opus-5')).toBe(false)
+  expect(getContextWindowForModel('claude-opus-5')).toBe(200_000)
+})
+
+test('ant fast mode prices Claude 5 and Bedrock does not list it', () => {
+  process.env.USER_TYPE = 'ant'
+  resetModelStringsForTestingOnly()
+  const fast = getModelOptions(true).find(option => option.value === 'claude-opus-5')
+  expect(fast?.description).toContain('$10/$50')
+
+  process.env.OPENCLAUDE_USE_BEDROCK = '1'
+  resetModelStringsForTestingOnly()
+  const values = getModelOptions(true).map(option => option.value)
+  expect(values).not.toContain('claude-opus-5')
+  expect(values).not.toContain('global.anthropic.claude-opus-5')
 })
 
 test('third-party defaults and picker stay on the previous Claude generation', () => {
