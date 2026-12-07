@@ -882,7 +882,8 @@ async function* readSseEvents(
           continue
         }
 
-        const event = eventLine?.slice(6).trim() ??
+        const eventName = eventLine?.slice(6).trim()
+        const event = (eventName ? eventName : undefined) ??
           (typeof data.type === 'string' ? data.type : undefined)
         if (!event) {
           controlFrameCount++
