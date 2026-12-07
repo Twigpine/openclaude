@@ -124,6 +124,12 @@ test('login picker shows the third-party platform option', async () => {
 
   expect(output).toContain('Please select a brain for your Assistant:')
   expect(output).toContain('3rd-party platform')
+  // The first-run login choices use provider-neutral wording, with the vendor
+  // named only in the dim detail line.
+  expect(output).toContain('Subscription plan')
+  expect(output).toContain('API usage billing')
+  expect(output).not.toContain('Claude account with subscription')
+  expect(output).not.toContain('Anthropic Console account')
 })
 
 test('third-party provider branch opens the first-run provider manager', async () => {

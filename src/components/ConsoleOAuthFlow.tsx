@@ -437,8 +437,8 @@ function OAuthStatusMessage({
         {
           label: (
             <Text>
-              Claude account with subscription ·{' '}
-              <Text dimColor>Pro, Max, Team, or Enterprise</Text>
+              Subscription plan ·{' '}
+              <Text dimColor>Claude Pro, Max, Team, or Enterprise</Text>
               {'\n'}
             </Text>
           ),
@@ -447,8 +447,8 @@ function OAuthStatusMessage({
         {
           label: (
             <Text>
-              Anthropic Console account ·{' '}
-              <Text dimColor>API usage billing</Text>
+              API usage billing ·{' '}
+              <Text dimColor>Anthropic Console</Text>
               {'\n'}
             </Text>
           ),
