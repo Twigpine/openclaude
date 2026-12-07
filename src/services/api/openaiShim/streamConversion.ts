@@ -564,14 +564,18 @@ export async function* openaiStreamToAnthropic(
       throwIfStreamAborted(signal)
       const trimmed = line.trim()
       if (!trimmed) continue
-      if (trimmed === 'data: [DONE]') {
+      // The space after `data:` is optional in SSE.
+      const data = trimmed.startsWith('data:')
+        ? trimmed.slice(5).replace(/^ /, '')
+        : undefined
+      if (data === '[DONE]') {
         streamTrace.recordControl()
         // `[DONE]` is protocol completion; do not wait for a transport EOF.
         // Leave streamComplete false so finally cancels an unread response body.
         protocolComplete = true
         break
       }
-      if (!trimmed.startsWith('data: ')) {
+      if (data === undefined) {
         if (trimmed.startsWith(':') || trimmed.startsWith('event:')) {
           streamTrace.recordControl()
         } else {
@@ -582,7 +586,7 @@ export async function* openaiStreamToAnthropic(
 
       let chunk: OpenAIStreamChunk
       try {
-        const parsed: unknown = JSON.parse(trimmed.slice(6))
+        const parsed: unknown = JSON.parse(data)
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
           streamTrace.recordIgnored()
         } else {

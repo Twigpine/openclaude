@@ -844,14 +844,16 @@ async function* readSseEvents(
           continue
         }
 
-        const eventLine = lines.find(line => line.startsWith('event: '))
-        const dataLines = lines.filter(line => line.startsWith('data: '))
+        const eventLine = lines.find(line => line.startsWith('event:'))
+        const dataLines = lines.filter(line => line.startsWith('data:'))
         if (dataLines.length === 0) {
           controlFrameCount++
           continue
         }
 
-        const rawData = dataLines.map(line => line.slice(6)).join('\n')
+        const rawData = dataLines
+          .map(line => line.slice(5).replace(/^ /, ''))
+          .join('\n')
         if (rawData === '[DONE]') {
           doneMarkerObserved = true
           controlFrameCount++
@@ -880,7 +882,7 @@ async function* readSseEvents(
           continue
         }
 
-        const event = eventLine?.slice(7).trim() ??
+        const event = eventLine?.slice(6).trim() ??
           (typeof data.type === 'string' ? data.type : undefined)
         if (!event) {
           controlFrameCount++

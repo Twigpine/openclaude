@@ -135,6 +135,25 @@ async function importFreshProviderConfigModule() {
   return import(`./providerConfig.js?ts=${Date.now()}-${Math.random()}`)
 }
 
+test('reads Codex SSE fields that omit the space after the colon', async () => {
+  const types = await collectStreamEventTypes(
+    [
+      'event:response.output_text.delta',
+      'data:{"delta":"hi"}',
+      '',
+      'event:response.completed',
+      'data:{"response":{"status":"completed","output":[]}}',
+      '',
+      'data:[DONE]',
+      '',
+      '',
+    ].join('\n'),
+  )
+
+  expect(types).toContain('content_block_delta')
+  expect(types.at(-1)).toBe('message_stop')
+})
+
 describe('Codex provider config', () => {
   const originalOpenaiBaseUrl = process.env.OPENAI_BASE_URL
   const originalOpenaiApiBase = process.env.OPENAI_API_BASE
