@@ -1167,7 +1167,7 @@ function isProcessEnvAlignedWithProfile(
       : true) &&
     (resolveProfileRoute(profile.provider).routeId === 'rapid-mlx'
       ? sameOptionalEnvValue(processEnv.OPENCLAUDE_PROVIDER_ROUTE_ID, 'rapid-mlx')
-      : true) &&
+      : trimOrUndefined(processEnv.OPENCLAUDE_PROVIDER_ROUTE_ID) !== 'rapid-mlx') &&
     (isCloudflareBaseUrl(profile.baseUrl)
       ? !includeApiKey ||
         sameOptionalEnvValue(processEnv.CLOUDFLARE_API_TOKEN, profile.apiKey)
