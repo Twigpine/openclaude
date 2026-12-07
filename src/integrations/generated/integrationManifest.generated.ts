@@ -347,6 +347,17 @@ export const PROVIDER_PRESET_MANIFEST = [
     ]
   },
   {
+    "preset": "rapid-mlx",
+    "routeKind": "gateway",
+    "routeId": "rapid-mlx",
+    "vendorId": "openai",
+    "gatewayId": "rapid-mlx",
+    "description": "Local Rapid-MLX endpoint",
+    "modelEnvVars": [
+      "OPENAI_MODEL"
+    ]
+  },
+  {
     "preset": "longcat",
     "routeKind": "vendor",
     "routeId": "longcat",
@@ -698,6 +709,7 @@ export const ORDERED_PROVIDER_PRESETS = [
   "lmstudio",
   "atomic-chat",
   "ollama",
+  "rapid-mlx",
   "longcat",
   "merge-gateway",
   "minimax",

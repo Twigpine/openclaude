@@ -4019,6 +4019,19 @@ describe('getProviderPresetDefaults', () => {
     expect(defaults.requiresApiKey).toBe(false)
   })
 
+  test('rapid-mlx preset defaults to the local Rapid-MLX endpoint without a key', async () => {
+    const { getProviderPresetDefaults } = await importFreshProviderProfileModules()
+    delete process.env.OPENAI_MODEL
+
+    const defaults = getProviderPresetDefaults('rapid-mlx')
+
+    expect(defaults.provider).toBe('rapid-mlx')
+    expect(defaults.name).toBe('Rapid-MLX')
+    expect(defaults.baseUrl).toBe('http://localhost:8000/v1')
+    expect(defaults.model).toBe('local-model')
+    expect(defaults.requiresApiKey).toBe(false)
+  })
+
   test('kimi-code preset defaults to the Kimi Code coding endpoint', async () => {
     const { getProviderPresetDefaults } = await importFreshProviderProfileModules()
 

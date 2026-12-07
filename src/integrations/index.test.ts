@@ -118,6 +118,7 @@ describe('loaded registry validation', () => {
       'custom',
       'lmstudio',
       'ollama',
+      'rapid-mlx',
     ])
     const missingDefaults = getAllGateways()
       .filter(gateway => gateway.defaultModel)
@@ -134,6 +135,32 @@ describe('loaded registry validation', () => {
       .map(gateway => `${gateway.id}:${gateway.defaultModel}`)
 
     expect(missingDefaults).toEqual([])
+  })
+
+  test('rapid-mlx is a local no-auth preset and is not auto-detectable', () => {
+    const gateway = getAllGateways().find(route => route.id === 'rapid-mlx')
+    expect(gateway).toMatchObject({
+      label: 'Rapid-MLX',
+      category: 'local',
+      defaultBaseUrl: 'http://localhost:8000/v1',
+      defaultModel: 'local-model',
+      setup: { requiresAuth: false, authMode: 'none' },
+      startup: {
+        autoDetectable: false,
+        probeReadiness: 'openai-compatible-models',
+      },
+      transportConfig: { kind: 'local' },
+      catalog: {
+        source: 'dynamic',
+        discovery: { kind: 'openai-compatible' },
+      },
+      usage: { supported: false },
+      preset: {
+        id: 'rapid-mlx',
+        description: 'Local Rapid-MLX endpoint',
+        vendorId: 'openai',
+      },
+    })
   })
 
   test('gateway modelDescriptorId references have model metadata', () => {
