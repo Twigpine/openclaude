@@ -1,3 +1,4 @@
+import { feature } from 'bun:bundle'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import {
   attributionModulesNeedIsolation,
@@ -5,6 +6,8 @@ import {
   REAL_PROVIDER_TEST_TIMEOUT_MS,
   runTestFileWithRealProviders,
 } from '../../test/providerModuleIsolation.js'
+
+const bashClassifierFeatureEnabled = feature('BASH_CLASSIFIER') ? true : false
 
 async function sideQueryIsMocked(): Promise<boolean> {
   if (process.env[REAL_PROVIDER_TEST_CHILD_ENV] === '1') return false
@@ -60,6 +63,9 @@ if (needsChild) {
   const { getEmptyToolPermissionContext } = await import('../../Tool.js')
   const { SETTING_SOURCES } = await import('../settings/constants.js')
   const { resetSettingsCache } = await import('../settings/settingsCache.js')
+  const { classifyBashCommand } = await import(
+    '../permissions/bashClassifier.js'
+  )
   const { generatePermissionExplanation } = await import(
     '../permissions/permissionExplainer.js'
   )
@@ -76,13 +82,16 @@ if (needsChild) {
     'ANTHROPIC_DEFAULT_OPUS_MODEL',
     'ANTHROPIC_DEFAULT_SONNET_MODEL',
     'ANTHROPIC_MODEL',
+    'ANTHROPIC_SMALL_FAST_MODEL',
     'ANTHROPIC_UNIX_SOCKET',
+    'NVIDIA_NIM',
     'OPENAI_API_BASE',
     'OPENAI_API_KEY',
     'OPENAI_BASE_URL',
     'OPENAI_MODEL',
     'OPENCLAUDE_AUTO_MODE_MODEL',
     'OPENCLAUDE_CONFIG_DIR',
+    'OPENCLAUDE_DISABLE_BASH_CLASSIFIER',
     'OPENCLAUDE_FEATURE_FLAGS_FILE',
     'OPENCLAUDE_OAUTH_TOKEN',
     'OPENCLAUDE_TWO_STAGE_CLASSIFIER',
@@ -114,7 +123,7 @@ if (needsChild) {
         id: 'msg-claude5-req-test',
         type: 'message',
         role: 'assistant',
-        model: 'claude-sonnet-4-6',
+        model: 'claude-opus-5-5',
         content,
         container: null,
         context_management: null,
@@ -268,26 +277,23 @@ if (needsChild) {
     })
   })
 
-  describe('generatePermissionExplanation forced tool choice fallback', () => {
-    test('sends a compatible fallback model when the main model rejects forced tool choice', async () => {
+  describe('generatePermissionExplanation structured output handling', () => {
+    test('keeps the configured model and uses json_schema output when forced tool choice is rejected', async () => {
       for (const selected of [
         'claude-opus-5-5',
         'claude-sonnet-5-5',
         'claude-fable-5-2',
       ]) {
         process.env.ANTHROPIC_MODEL = selected
-        delete process.env.ANTHROPIC_DEFAULT_SONNET_MODEL
         const { bodies } = installFetchCapture([
           {
-            type: 'tool_use',
-            id: 'tu_explain',
-            name: 'explain_command',
-            input: {
+            type: 'text',
+            text: JSON.stringify({
               explanation: 'Lists files',
               reasoning: 'Read-only inspection',
               risk: 'None',
               riskLevel: 'LOW',
-            },
+            }),
           },
         ])
         const result = await generatePermissionExplanation({
@@ -295,19 +301,24 @@ if (needsChild) {
           toolInput: { command: 'ls' },
           signal: new AbortController().signal,
         })
-        expect(result?.riskLevel).toBe('LOW')
+        expect(result).toEqual({
+          explanation: 'Lists files',
+          reasoning: 'Read-only inspection',
+          risk: 'None',
+          riskLevel: 'LOW',
+        })
         expect(bodies).toHaveLength(1)
-        expect(bodies[0]?.model).toBe('claude-sonnet-4-6')
-        expect(bodies[0]?.tool_choice).toEqual({
-          type: 'tool',
-          name: 'explain_command',
+        expect(bodies[0]?.model).toBe(selected)
+        expect(bodies[0]).not.toHaveProperty('tool_choice')
+        expect(bodies[0]).not.toHaveProperty('tools')
+        expect(bodies[0]?.output_config).toMatchObject({
+          format: { type: 'json_schema' },
         })
       }
     })
 
-    test('bypasses ANTHROPIC_DEFAULT_SONNET_MODEL when it also rejects forced tool choice', async () => {
-      process.env.ANTHROPIC_MODEL = 'claude-opus-5-5'
-      process.env.ANTHROPIC_DEFAULT_SONNET_MODEL = 'claude-sonnet-5-5'
+    test('keeps forced tool choice for models that accept it', async () => {
+      process.env.ANTHROPIC_MODEL = 'claude-sonnet-5'
       const { bodies } = installFetchCapture([
         {
           type: 'tool_use',
@@ -328,35 +339,16 @@ if (needsChild) {
       })
       expect(result?.riskLevel).toBe('LOW')
       expect(bodies).toHaveLength(1)
-      expect(bodies[0]?.model).toBe('claude-sonnet-4-6')
-    })
-
-    test('keeps the selected model when it accepts forced tool choice', async () => {
-      process.env.ANTHROPIC_MODEL = 'claude-sonnet-5'
-      const { bodies } = installFetchCapture([
-        {
-          type: 'tool_use',
-          id: 'tu_explain',
-          name: 'explain_command',
-          input: {
-            explanation: 'Lists files',
-            reasoning: 'Read-only inspection',
-            risk: 'None',
-            riskLevel: 'LOW',
-          },
-        },
-      ])
-      await generatePermissionExplanation({
-        toolName: 'Bash',
-        toolInput: { command: 'ls' },
-        signal: new AbortController().signal,
-      })
-      expect(bodies).toHaveLength(1)
       expect(bodies[0]?.model).toBe('claude-sonnet-5')
+      expect(bodies[0]?.tool_choice).toEqual({
+        type: 'tool',
+        name: 'explain_command',
+      })
+      expect(bodies[0]).not.toHaveProperty('output_config')
     })
   })
 
-  describe('classifyYoloAction model routing', () => {
+  describe('classifyYoloAction model and structured output routing', () => {
     const action = {
       role: 'assistant' as const,
       content: [
@@ -364,11 +356,57 @@ if (needsChild) {
       ],
     }
 
-    test('uses a compatible fallback on the single-stage tool-use path, even when ANTHROPIC_DEFAULT_SONNET_MODEL rejects forced tool choice', async () => {
+    test('keeps the configured model and uses json_schema output on the single-stage path when forced tool choice is rejected', async () => {
       process.env.USER_TYPE = 'ant'
       process.env.OPENCLAUDE_TWO_STAGE_CLASSIFIER = '0'
       process.env.OPENCLAUDE_AUTO_MODE_MODEL = 'claude-opus-5-5'
-      process.env.ANTHROPIC_DEFAULT_SONNET_MODEL = 'claude-sonnet-5-5'
+
+      const { bodies } = installFetchCapture([
+        {
+          type: 'text',
+          text: JSON.stringify({
+            thinking: 'read-only command',
+            shouldBlock: false,
+            reason: 'Safe ls command',
+          }),
+        },
+      ])
+
+      const verdict = await classifyYoloAction(
+        [],
+        action,
+        tools,
+        getEmptyToolPermissionContext(),
+        new AbortController().signal,
+      )
+      expect(verdict.shouldBlock).toBe(false)
+      expect(verdict.model).toBe('claude-opus-5-5')
+      expect(bodies).toHaveLength(1)
+      expect(bodies[0]?.model).toBe('claude-opus-5-5')
+      expect(bodies[0]).not.toHaveProperty('tool_choice')
+      expect(bodies[0]).not.toHaveProperty('tools')
+      expect(bodies[0]).not.toHaveProperty('temperature')
+      expect(bodies[0]?.output_config).toMatchObject({
+        format: { type: 'json_schema' },
+      })
+
+      // Malformed JSON fails closed on the same configured model.
+      installFetchCapture([{ type: 'text', text: '{bad json' }])
+      const invalidVerdict = await classifyYoloAction(
+        [],
+        action,
+        tools,
+        getEmptyToolPermissionContext(),
+        new AbortController().signal,
+      )
+      expect(invalidVerdict.shouldBlock).toBe(true)
+      expect(invalidVerdict.model).toBe('claude-opus-5-5')
+    })
+
+    test('keeps forced tool choice and temperature on the single-stage path for Sonnet 5', async () => {
+      process.env.USER_TYPE = 'ant'
+      process.env.OPENCLAUDE_TWO_STAGE_CLASSIFIER = '0'
+      process.env.OPENCLAUDE_AUTO_MODE_MODEL = 'claude-sonnet-5'
 
       const { bodies } = installFetchCapture([
         {
@@ -391,14 +429,15 @@ if (needsChild) {
         new AbortController().signal,
       )
       expect(verdict.shouldBlock).toBe(false)
-      expect(verdict.model).toBe('claude-sonnet-4-6')
+      expect(verdict.model).toBe('claude-sonnet-5')
       expect(bodies).toHaveLength(1)
-      expect(bodies[0]?.model).toBe('claude-sonnet-4-6')
+      expect(bodies[0]?.model).toBe('claude-sonnet-5')
       expect(bodies[0]?.tool_choice).toEqual({
         type: 'tool',
         name: 'classify_result',
       })
       expect(bodies[0]?.temperature).toBe(0)
+      expect(bodies[0]).not.toHaveProperty('output_config')
     })
 
     test('keeps the configured classifier model on the XML path and omits temperature', async () => {
@@ -425,7 +464,125 @@ if (needsChild) {
       expect(bodies).toHaveLength(1)
       expect(bodies[0]?.model).toBe('claude-opus-5-5')
       expect(bodies[0]).not.toHaveProperty('tool_choice')
+      expect(bodies[0]).not.toHaveProperty('output_config')
       expect(bodies[0]).not.toHaveProperty('temperature')
     })
+  })
+
+  describe('classifyBashCommand structured output routing', () => {
+    test(
+      'keeps the configured small model and switches between json_schema and forced tool choice',
+      async () => {
+        if (!bashClassifierFeatureEnabled) {
+          const child = Bun.spawn({
+            cmd: [
+              process.execPath,
+              'test',
+              '--feature=BASH_CLASSIFIER',
+              import.meta.path,
+              '-t',
+              'classifyBashCommand structured output routing',
+            ],
+            cwd: process.cwd(),
+            env: {
+              ...process.env,
+              [REAL_PROVIDER_TEST_CHILD_ENV]: '1',
+            },
+            stdin: 'ignore',
+            stdout: 'pipe',
+            stderr: 'pipe',
+            timeout: REAL_PROVIDER_TEST_TIMEOUT_MS,
+          })
+          const [exitCode, stdout, stderr] = await Promise.all([
+            child.exited,
+            new Response(child.stdout).text(),
+            new Response(child.stderr).text(),
+          ])
+          if (exitCode !== 0) {
+            throw new Error(
+              `BASH_CLASSIFIER feature test failed (${exitCode})\n${stdout}\n${stderr}`,
+            )
+          }
+          return
+        }
+
+        // Model rejecting forced tool choice stays on the configured model and
+        // uses json_schema structured output.
+        process.env.ANTHROPIC_SMALL_FAST_MODEL = 'claude-opus-5-5'
+        const structuredCapture = installFetchCapture([
+          {
+            type: 'text',
+            text: JSON.stringify({
+              reasoning: 'git status fits description 0',
+              matched_index: 0,
+              confidence: 'high',
+              reason: 'Read-only git status command',
+            }),
+          },
+        ])
+        const opusVerdict = await classifyBashCommand(
+          'git status -sb',
+          '/repo',
+          ['allow git status commands'],
+          'allow',
+          new AbortController().signal,
+          false,
+        )
+        expect(opusVerdict).toEqual({
+          matches: true,
+          matchedDescription: 'allow git status commands',
+          confidence: 'high',
+          reason: 'Read-only git status command',
+        })
+        expect(structuredCapture.bodies).toHaveLength(1)
+        expect(structuredCapture.bodies[0]?.model).toBe('claude-opus-5-5')
+        expect(structuredCapture.bodies[0]).not.toHaveProperty('tool_choice')
+        expect(structuredCapture.bodies[0]).not.toHaveProperty('tools')
+        expect(structuredCapture.bodies[0]).not.toHaveProperty('temperature')
+        expect(structuredCapture.bodies[0]?.output_config).toMatchObject({
+          format: { type: 'json_schema' },
+        })
+
+        // Compatible small model keeps forced tool choice and omits temperature
+        // when sampling parameters are rejected.
+        process.env.ANTHROPIC_SMALL_FAST_MODEL = 'claude-haiku-5-5'
+        const toolCapture = installFetchCapture([
+          {
+            type: 'tool_use',
+            id: 'tu_bash',
+            name: 'report_bash_rule_match',
+            input: {
+              reasoning: 'git status fits description 0',
+              matched_index: 0,
+              confidence: 'high',
+              reason: 'Read-only git status command',
+            },
+          },
+        ])
+        const haikuVerdict = await classifyBashCommand(
+          'git status -sb',
+          '/repo',
+          ['allow git status commands'],
+          'allow',
+          new AbortController().signal,
+          false,
+        )
+        expect(haikuVerdict).toEqual({
+          matches: true,
+          matchedDescription: 'allow git status commands',
+          confidence: 'high',
+          reason: 'Read-only git status command',
+        })
+        expect(toolCapture.bodies).toHaveLength(1)
+        expect(toolCapture.bodies[0]?.model).toBe('claude-haiku-5-5')
+        expect(toolCapture.bodies[0]?.tool_choice).toEqual({
+          type: 'tool',
+          name: 'report_bash_rule_match',
+        })
+        expect(toolCapture.bodies[0]).not.toHaveProperty('output_config')
+        expect(toolCapture.bodies[0]).not.toHaveProperty('temperature')
+      },
+      { timeout: REAL_PROVIDER_TEST_TIMEOUT_MS + 5_000 },
+    )
   })
 }

@@ -37,3 +37,29 @@ export function parseClassifierResponse<T>(
   }
   return parseResult.data
 }
+
+/**
+ * Extract and validate JSON structured output from message text blocks.
+ * Returns null when no text block is present, or `{ rawText, parsed }` where
+ * `parsed` is null when the text is invalid JSON or fails schema validation.
+ */
+export function parseStructuredJsonResponse<T>(
+  content: BetaContentBlock[],
+  schema: Pick<z.ZodType<T>, 'safeParse'>,
+): { rawText: string; parsed: T | null } | null {
+  const textBlock = content.find(b => b.type === 'text')
+  if (!textBlock || textBlock.type !== 'text') {
+    return null
+  }
+  let data: unknown
+  try {
+    data = JSON.parse(textBlock.text)
+  } catch {
+    return { rawText: textBlock.text, parsed: null }
+  }
+  const parseResult = schema.safeParse(data)
+  return {
+    rawText: textBlock.text,
+    parsed: parseResult.success ? parseResult.data : null,
+  }
+}
