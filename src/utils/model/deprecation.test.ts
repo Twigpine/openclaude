@@ -5,7 +5,7 @@ import { getModelDeprecationWarning } from './deprecation.js'
 
 // getModelDeprecationWarning resolves the active provider through
 // getAPIProvider(), which reads global env/route state that other tests in the
-// full suite mutate (leaked CLAUDE_CODE_USE_* flags, mock.module on providers).
+// full suite mutate (leaked OPENCLAUDE_USE_* flags, mock.module on providers).
 // Mock the provider directly so these assertions stay hermetic and
 // order-independent instead of racing on process.env.
 let providerSpy: ReturnType<typeof spyOn> | undefined

@@ -25,14 +25,14 @@ import { importOptionalRuntimeModule } from './optionalRuntimeModule.js'
 export const AGENT_CONFIG_ENV_VARS: ReadonlySet<string> = new Set([
   'NODE_EXTRA_CA_CERTS',
   'NODE_OPTIONS',
-  'CLAUDE_CODE_CLIENT_CERT',
-  'CLAUDE_CODE_CLIENT_KEY',
-  'CLAUDE_CODE_CLIENT_KEY_PASSPHRASE',
+  'OPENCLAUDE_CLIENT_CERT',
+  'OPENCLAUDE_CLIENT_KEY',
+  'OPENCLAUDE_CLIENT_KEY_PASSPHRASE',
   'HTTP_PROXY',
   'HTTPS_PROXY',
   'http_proxy',
   'https_proxy',
-  'CLAUDE_CODE_PROXY_RESOLVES_HOSTS',
+  'OPENCLAUDE_PROXY_RESOLVES_HOSTS',
 ])
 
 // Disable fetch keep-alive after a stale-pool ECONNRESET so retries open a
@@ -41,14 +41,14 @@ export const AGENT_CONFIG_ENV_VARS: ReadonlySet<string> = new Set([
 // Works under Bun (native fetch respects keepalive:false for pooling).
 // Under Node/undici, keepalive is a no-op for pooling, but undici
 // naturally evicts dead sockets from the pool on ECONNRESET.
-let keepAliveDisabled = isEnvTruthy(process.env.CLAUDE_CODE_DISABLE_KEEPALIVE)
+let keepAliveDisabled = isEnvTruthy(process.env.OPENCLAUDE_DISABLE_KEEPALIVE)
 
 export function disableKeepAlive(): void {
   keepAliveDisabled = true
 }
 
 export function _resetKeepAliveForTesting(): void {
-  keepAliveDisabled = isEnvTruthy(process.env.CLAUDE_CODE_DISABLE_KEEPALIVE)
+  keepAliveDisabled = isEnvTruthy(process.env.OPENCLAUDE_DISABLE_KEEPALIVE)
 }
 
 /**
@@ -215,7 +215,7 @@ function createHttpsProxyAgent(
     ...(caCerts && { ca: caCerts }),
   }
 
-  if (isEnvTruthy(process.env.CLAUDE_CODE_PROXY_RESOLVES_HOSTS)) {
+  if (isEnvTruthy(process.env.OPENCLAUDE_PROXY_RESOLVES_HOSTS)) {
     // Skip local DNS resolution - let the proxy resolve hostnames
     // This is needed for environments where DNS is not configured locally
     // and instead handled by the proxy (as in sandboxes)

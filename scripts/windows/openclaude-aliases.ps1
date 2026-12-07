@@ -107,7 +107,7 @@ function oc-local {
 
   Invoke-OpenClaudeWithEnvironment `
     -Environment @{
-      CLAUDE_CODE_USE_OPENAI = "1"
+      OPENCLAUDE_USE_OPENAI = "1"
       OPENAI_BASE_URL        = "http://localhost:11434/v1"
       OPENAI_MODEL           = $Model
     } `
@@ -124,7 +124,7 @@ function oc-fast {
 
   Invoke-OpenClaudeWithEnvironment `
     -Environment @{
-      CLAUDE_CODE_USE_OPENAI = "1"
+      OPENCLAUDE_USE_OPENAI = "1"
       OPENAI_BASE_URL        = "http://localhost:11434/v1"
       OPENAI_MODEL           = $Model
       OPENCLAUDE_FAST_MODE   = "1"

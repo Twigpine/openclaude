@@ -286,7 +286,7 @@ describe('clean-install verifier seams', () => {
           ])
           expect(options.env.APPDATA).toBe(join(home, 'AppData', 'Roaming'))
           expect(options.env.LOCALAPPDATA).toBe(join(home, 'AppData', 'Local'))
-          expect(options.env.CLAUDE_CODE_DEBUG_LOG_LEVEL).toBe('debug')
+          expect(options.env.OPENCLAUDE_DEBUG_LOG_LEVEL).toBe('debug')
           expect(
             options.env.OPENCLAUDE_SKIP_CHROME_NATIVE_HOST_REGISTRATION,
           ).toBe('1')

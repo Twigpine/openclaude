@@ -17,12 +17,12 @@ const originalGetClient = GoogleAuth.prototype.getClient
 const envKeys = [
   'GOOGLE_APPLICATION_CREDENTIALS', 'GOOGLE_CLOUD_PROJECT', 'GCLOUD_PROJECT',
   'GOOGLE_CLOUD_QUOTA_PROJECT', 'GOOGLE_PROJECT_ID',
-  'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_SKIP_VERTEX_AUTH',
+  'OPENCLAUDE_USE_VERTEX', 'OPENCLAUDE_SKIP_VERTEX_AUTH',
   'ANTHROPIC_VERTEX_PROJECT_ID', 'ANTHROPIC_VERTEX_BASE_URL', 'CLOUD_ML_REGION',
-  'CLAUDE_CODE_USE_GEMINI', 'GEMINI_AUTH_MODE', 'GEMINI_API_KEY', 'GOOGLE_API_KEY',
+  'OPENCLAUDE_USE_GEMINI', 'GEMINI_AUTH_MODE', 'GEMINI_API_KEY', 'GOOGLE_API_KEY',
   'GEMINI_ACCESS_TOKEN', 'GEMINI_BASE_URL', 'GEMINI_MODEL',
-  'CLAUDE_CODE_USE_OPENAI', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_FOUNDRY',
-  'CLAUDE_CODE_USE_GITHUB', 'CLAUDE_CODE_USE_MISTRAL', 'ANTHROPIC_CUSTOM_HEADERS',
+  'OPENCLAUDE_USE_OPENAI', 'OPENCLAUDE_USE_BEDROCK', 'OPENCLAUDE_USE_FOUNDRY',
+  'OPENCLAUDE_USE_GITHUB', 'OPENCLAUDE_USE_MISTRAL', 'ANTHROPIC_CUSTOM_HEADERS',
 ] as const
 
 let restoreEnv: () => void
@@ -36,7 +36,7 @@ let apiUrl: string | undefined
 const apiFetch = (async (input, init) => {
   apiUrl = String(input)
   apiHeaders = new Headers(init?.headers)
-  const vertex = process.env.CLAUDE_CODE_USE_VERTEX === '1'
+  const vertex = process.env.OPENCLAUDE_USE_VERTEX === '1'
   return new Response(JSON.stringify(vertex ? {
     id: 'msg_auth', type: 'message', role: 'assistant',
     model: 'claude-sonnet-4-6', content: [{ type: 'text', text: 'ok' }],
@@ -115,7 +115,7 @@ function expectRealAuthFlow(): void {
 }
 
 test('Vertex loads ADC and forwards real Google auth Headers to rawPredict', async () => {
-  process.env.CLAUDE_CODE_USE_VERTEX = '1'
+  process.env.OPENCLAUDE_USE_VERTEX = '1'
   process.env.CLOUD_ML_REGION = 'us-east5'
   process.env.ANTHROPIC_VERTEX_PROJECT_ID = 'fixture-target'
   const client = await getAnthropicClient({
@@ -136,7 +136,7 @@ test('Vertex loads ADC and forwards real Google auth Headers to rawPredict', asy
 test('Gemini loads ADC and normalizes the real getAccessToken result for requests', async () => {
   // The OpenAI shim uses the shared fetch transport rather than fetchOverride.
   spyOn(globalThis, 'fetch').mockImplementation(apiFetch)
-  process.env.CLAUDE_CODE_USE_GEMINI = '1'
+  process.env.OPENCLAUDE_USE_GEMINI = '1'
   process.env.GEMINI_AUTH_MODE = 'adc'
   process.env.GEMINI_MODEL = 'gemini-2.5-flash'
   process.env.GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/openai'

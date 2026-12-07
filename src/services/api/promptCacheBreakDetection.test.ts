@@ -99,19 +99,19 @@ function clearProviderEnv(): void {
 
 function useOpenAIProvider(): void {
   clearProviderEnv()
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
   process.env.OPENAI_MODEL = 'gpt-5.5'
 }
 
 function useOpenAIProviderWithDisabledFoundryFlag(flagValue: string): void {
   useOpenAIProvider()
-  process.env.CLAUDE_CODE_USE_FOUNDRY = flagValue
+  process.env.OPENCLAUDE_USE_FOUNDRY = flagValue
 }
 
 function useOpenAIProviderWithWhitespaceBaseFallback(): void {
   clearProviderEnv()
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = '   '
   process.env.OPENAI_API_BASE = 'https://api.deepseek.com/v1'
   process.env.OPENAI_MODEL = 'deepseek-chat'
@@ -119,27 +119,27 @@ function useOpenAIProviderWithWhitespaceBaseFallback(): void {
 
 function useCodexAliasWithLiteralUndefinedBaseUrl(): void {
   clearProviderEnv()
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'undefined'
   process.env.OPENAI_MODEL = 'codexplan'
 }
 
 function useOpenRouterProvider(): void {
   clearProviderEnv()
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://openrouter.ai/api/v1'
   process.env.OPENAI_MODEL = 'gpt-4o'
 }
 
 function useUnsupportedGithubProvider(): void {
   clearProviderEnv()
-  process.env.CLAUDE_CODE_USE_GITHUB = '1'
+  process.env.OPENCLAUDE_USE_GITHUB = '1'
   process.env.OPENAI_MODEL = 'gpt-4o'
 }
 
 function useFoundryProvider(): void {
   clearProviderEnv()
-  process.env.CLAUDE_CODE_USE_FOUNDRY = '1'
+  process.env.OPENCLAUDE_USE_FOUNDRY = '1'
 }
 
 function systemBlock(

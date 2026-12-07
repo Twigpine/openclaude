@@ -8,10 +8,10 @@ import { EMPTY_USAGE } from './emptyUsage.js'
 import type { BetaMessage, BetaRawMessageStreamEvent } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
 
 const envKeys = [
-  'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_FOUNDRY', 'CLAUDE_CODE_USE_VERTEX',
-  'CLAUDE_CODE_USE_OPENAI', 'CLAUDE_CODE_USE_GEMINI',
-  'CLAUDE_CODE_USE_GITHUB', 'CLAUDE_CODE_USE_MISTRAL',
-  'CLAUDE_CODE_SKIP_FOUNDRY_AUTH', 'ANTHROPIC_FOUNDRY_API_KEY',
+  'OPENCLAUDE_USE_BEDROCK', 'OPENCLAUDE_USE_FOUNDRY', 'OPENCLAUDE_USE_VERTEX',
+  'OPENCLAUDE_USE_OPENAI', 'OPENCLAUDE_USE_GEMINI',
+  'OPENCLAUDE_USE_GITHUB', 'OPENCLAUDE_USE_MISTRAL',
+  'OPENCLAUDE_SKIP_FOUNDRY_AUTH', 'ANTHROPIC_FOUNDRY_API_KEY',
   'ANTHROPIC_FOUNDRY_BASE_URL', 'ANTHROPIC_FOUNDRY_RESOURCE',
   'ANTHROPIC_BASE_URL', 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN',
   'ANTHROPIC_CUSTOM_HEADERS',
@@ -24,7 +24,7 @@ beforeEach(async () => {
   restoreEnv = snapshotEnv(envKeys, { clear: true })
   originalMacro = Object.getOwnPropertyDescriptor(globalThis, 'MACRO')
   ;(globalThis as Record<string, unknown>).MACRO = { VERSION: 'test-version' }
-  process.env.CLAUDE_CODE_USE_FOUNDRY = '1'
+  process.env.OPENCLAUDE_USE_FOUNDRY = '1'
   process.env.ANTHROPIC_FOUNDRY_RESOURCE = 'test-resource'
 })
 

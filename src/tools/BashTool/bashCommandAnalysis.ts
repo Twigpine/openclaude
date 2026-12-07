@@ -69,7 +69,7 @@ export async function analyzeBashCommand(
   command: string,
 ): Promise<BashCommandAnalysis> {
   const injectionCheckDisabled = isEnvTruthy(
-    process.env.CLAUDE_CODE_DISABLE_COMMAND_INJECTION_CHECK,
+    process.env.OPENCLAUDE_DISABLE_COMMAND_INJECTION_CHECK,
   )
   const shadowEnabled = feature('TREE_SITTER_BASH_SHADOW')
     ? getFeatureValue_CACHED_MAY_BE_STALE('tengu_birch_trellis', true)

@@ -1032,14 +1032,14 @@ function hasNoExplicitNonOpenAICompatibleProvider(
   processEnv: NodeJS.ProcessEnv,
 ): boolean {
   return (
-    !isEnvTruthy(processEnv.CLAUDE_CODE_USE_OPENAI) &&
-    !isEnvTruthy(processEnv.CLAUDE_CODE_USE_GITHUB) &&
-    !isEnvTruthy(processEnv.CLAUDE_CODE_USE_GEMINI_VERTEX) &&
-    !isEnvTruthy(processEnv.CLAUDE_CODE_USE_GEMINI) &&
-    !isEnvTruthy(processEnv.CLAUDE_CODE_USE_MISTRAL) &&
-    !isEnvTruthy(processEnv.CLAUDE_CODE_USE_BEDROCK) &&
-    !isEnvTruthy(processEnv.CLAUDE_CODE_USE_VERTEX) &&
-    !isEnvTruthy(processEnv.CLAUDE_CODE_USE_FOUNDRY)
+    !isEnvTruthy(processEnv.OPENCLAUDE_USE_OPENAI) &&
+    !isEnvTruthy(processEnv.OPENCLAUDE_USE_GITHUB) &&
+    !isEnvTruthy(processEnv.OPENCLAUDE_USE_GEMINI_VERTEX) &&
+    !isEnvTruthy(processEnv.OPENCLAUDE_USE_GEMINI) &&
+    !isEnvTruthy(processEnv.OPENCLAUDE_USE_MISTRAL) &&
+    !isEnvTruthy(processEnv.OPENCLAUDE_USE_BEDROCK) &&
+    !isEnvTruthy(processEnv.OPENCLAUDE_USE_VERTEX) &&
+    !isEnvTruthy(processEnv.OPENCLAUDE_USE_FOUNDRY)
   )
 }
 
@@ -1047,12 +1047,12 @@ function hasNoExplicitNonOpenAIProvider(
   processEnv: NodeJS.ProcessEnv,
 ): boolean {
   return (
-    !isEnvTruthy(processEnv.CLAUDE_CODE_USE_GITHUB) &&
-    !isEnvTruthy(processEnv.CLAUDE_CODE_USE_GEMINI) &&
-    !isEnvTruthy(processEnv.CLAUDE_CODE_USE_MISTRAL) &&
-    !isEnvTruthy(processEnv.CLAUDE_CODE_USE_BEDROCK) &&
-    !isEnvTruthy(processEnv.CLAUDE_CODE_USE_VERTEX) &&
-    !isEnvTruthy(processEnv.CLAUDE_CODE_USE_FOUNDRY)
+    !isEnvTruthy(processEnv.OPENCLAUDE_USE_GITHUB) &&
+    !isEnvTruthy(processEnv.OPENCLAUDE_USE_GEMINI) &&
+    !isEnvTruthy(processEnv.OPENCLAUDE_USE_MISTRAL) &&
+    !isEnvTruthy(processEnv.OPENCLAUDE_USE_BEDROCK) &&
+    !isEnvTruthy(processEnv.OPENCLAUDE_USE_VERTEX) &&
+    !isEnvTruthy(processEnv.OPENCLAUDE_USE_FOUNDRY)
   )
 }
 
@@ -1213,7 +1213,7 @@ export function hasApismartEnvOnlyProviderIntent(
   processEnv: NodeJS.ProcessEnv = process.env,
 ): boolean {
   // Match AIMLAPI: ApiSmart is an OpenAI-compatible dedicated-key route, so a
-  // lingering CLAUDE_CODE_USE_OPENAI=1 from a prior OpenAI session must not
+  // lingering OPENCLAUDE_USE_OPENAI=1 from a prior OpenAI session must not
   // suppress env-only ApiSmart identity. Only true non-OpenAI providers
   // (Gemini/GitHub/Bedrock/...) block this intent.
   return (
@@ -1233,8 +1233,8 @@ export function hasConcentrateEnvOnlyProviderIntent(
   return (
     hasUsableOpenAICredential(processEnv.CONCENTRATE_API_KEY) &&
     !hasConflictingOpenAIBaseUrlForRoute(processEnv, isConcentrateBaseUrl) &&
-    !(processEnv.CLAUDE_CODE_USE_OPENAI !== undefined &&
-      !isEnvTruthy(processEnv.CLAUDE_CODE_USE_OPENAI)) &&
+    !(processEnv.OPENCLAUDE_USE_OPENAI !== undefined &&
+      !isEnvTruthy(processEnv.OPENCLAUDE_USE_OPENAI)) &&
     hasNoExplicitNonOpenAIProvider(processEnv)
   )
 }
@@ -1245,8 +1245,8 @@ export function hasApiRouteEnvOnlyProviderIntent(
   return (
     hasUsableOpenAICredential(processEnv.API_ROUTE_API_KEY) &&
     !hasConflictingOpenAIBaseUrlForRoute(processEnv, isApiRouteBaseUrl) &&
-    !(processEnv.CLAUDE_CODE_USE_OPENAI !== undefined &&
-      !isEnvTruthy(processEnv.CLAUDE_CODE_USE_OPENAI)) &&
+    !(processEnv.OPENCLAUDE_USE_OPENAI !== undefined &&
+      !isEnvTruthy(processEnv.OPENCLAUDE_USE_OPENAI)) &&
     hasNoExplicitNonOpenAIProvider(processEnv)
   )
 }
@@ -1681,22 +1681,22 @@ export function resolveActiveRouteIdFromEnv(
     activeProfileBaseUrl?: string
   },
 ): string | null {
-  if (isEnvTruthy(processEnv.CLAUDE_CODE_USE_GEMINI_VERTEX)) {
+  if (isEnvTruthy(processEnv.OPENCLAUDE_USE_GEMINI_VERTEX)) {
     return 'gemini-vertex'
   }
-  if (isEnvTruthy(processEnv.CLAUDE_CODE_USE_GEMINI)) {
+  if (isEnvTruthy(processEnv.OPENCLAUDE_USE_GEMINI)) {
     return 'gemini'
   }
-  if (isEnvTruthy(processEnv.CLAUDE_CODE_USE_MISTRAL)) {
+  if (isEnvTruthy(processEnv.OPENCLAUDE_USE_MISTRAL)) {
     return 'mistral'
   }
-  if (isEnvTruthy(processEnv.CLAUDE_CODE_USE_GITHUB)) {
+  if (isEnvTruthy(processEnv.OPENCLAUDE_USE_GITHUB)) {
     return 'github'
   }
-  if (isEnvTruthy(processEnv.CLAUDE_CODE_USE_BEDROCK)) {
+  if (isEnvTruthy(processEnv.OPENCLAUDE_USE_BEDROCK)) {
     return 'bedrock'
   }
-  if (isEnvTruthy(processEnv.CLAUDE_CODE_USE_VERTEX)) {
+  if (isEnvTruthy(processEnv.OPENCLAUDE_USE_VERTEX)) {
     return 'vertex'
   }
 
@@ -1708,7 +1708,7 @@ export function resolveActiveRouteIdFromEnv(
     : undefined
   const knownAnthropicRoute = resolveRouteIdFromBaseUrl(anthropicBaseUrl)
   if (
-    !isEnvTruthy(processEnv.CLAUDE_CODE_USE_OPENAI) &&
+    !isEnvTruthy(processEnv.OPENCLAUDE_USE_OPENAI) &&
     anthropicBaseUrl &&
     hasNonEmptyEnvValue(processEnv.ANTHROPIC_MODEL) &&
     (hasNonEmptyEnvValue(processEnv.ANTHROPIC_AUTH_TOKEN) ||
@@ -1724,7 +1724,7 @@ export function resolveActiveRouteIdFromEnv(
   const envOnlyRouteId = resolveEnvOnlyProviderRouteId(processEnv)
   if (envOnlyRouteId) return envOnlyRouteId
 
-  if (isEnvTruthy(processEnv.CLAUDE_CODE_USE_OPENAI)) {
+  if (isEnvTruthy(processEnv.OPENCLAUDE_USE_OPENAI)) {
     const baseUrl = hasNonEmptyEnvValue(processEnv.OPENAI_BASE_URL)
       ? processEnv.OPENAI_BASE_URL
       : hasNonEmptyEnvValue(processEnv.OPENAI_API_BASE)

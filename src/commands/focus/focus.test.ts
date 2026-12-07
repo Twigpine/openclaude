@@ -16,7 +16,7 @@ function expectText(
   return res
 }
 
-const ENV_KEYS = ['CLAUDE_CODE_NO_FLICKER', 'TMUX', 'TERM_PROGRAM', 'TERM'] as const
+const ENV_KEYS = ['OPENCLAUDE_NO_FLICKER', 'TMUX', 'TERM_PROGRAM', 'TERM'] as const
 const savedEnv = new Map<string, string | undefined>(
   ENV_KEYS.map(k => [k, process.env[k]]),
 )
@@ -30,7 +30,7 @@ describe('/focus', () => {
 
   beforeEach(() => {
     for (const k of ENV_KEYS) delete process.env[k]
-    process.env.CLAUDE_CODE_NO_FLICKER = '1'
+    process.env.OPENCLAUDE_NO_FLICKER = '1'
     _resetTmuxControlModeProbeForTesting()
     savedFlickerFreeMode = getGlobalConfig().flickerFreeMode
     setFocus(undefined)
@@ -76,7 +76,7 @@ describe('/focus', () => {
 
   for (const start of [false, true]) {
     test(`with fullscreen off by setting it points to /tui fullscreen and leaves focus ${start}`, async () => {
-      delete process.env.CLAUDE_CODE_NO_FLICKER
+      delete process.env.OPENCLAUDE_NO_FLICKER
       saveGlobalConfig(current => ({ ...current, flickerFreeMode: false }))
       setFocus(start)
       const res = expectText(await call('', noopContext))
@@ -84,31 +84,31 @@ describe('/focus', () => {
       expect(getGlobalConfig().focusView).toBe(start)
     })
 
-    test(`with CLAUDE_CODE_NO_FLICKER=0 it names the variable, not /tui, and leaves focus ${start}`, async () => {
-      process.env.CLAUDE_CODE_NO_FLICKER = '0'
+    test(`with OPENCLAUDE_NO_FLICKER=0 it names the variable, not /tui, and leaves focus ${start}`, async () => {
+      process.env.OPENCLAUDE_NO_FLICKER = '0'
       setFocus(start)
       const res = expectText(await call('', noopContext))
-      expect(res.value).toContain('CLAUDE_CODE_NO_FLICKER')
+      expect(res.value).toContain('OPENCLAUDE_NO_FLICKER')
       expect(res.value).not.toContain('/tui fullscreen')
       expect(getGlobalConfig().focusView).toBe(start)
     })
   }
 
   test('under tmux -CC it names the override variable, not /tui', async () => {
-    delete process.env.CLAUDE_CODE_NO_FLICKER
+    delete process.env.OPENCLAUDE_NO_FLICKER
     process.env.TMUX = '/tmp/tmux-1/default,1,0'
     process.env.TERM_PROGRAM = 'iTerm.app'
     process.env.TERM = 'xterm-256color'
     _resetTmuxControlModeProbeForTesting()
     const res = expectText(await call('', noopContext))
     expect(res.value).toContain('tmux -CC')
-    expect(res.value).toContain('CLAUDE_CODE_NO_FLICKER=1')
+    expect(res.value).toContain('OPENCLAUDE_NO_FLICKER=1')
     expect(res.value).not.toContain('/tui fullscreen')
     expect(getGlobalConfig().focusView).toBeUndefined()
   })
 
   test('with fullscreen forced off it leaves an unset setting unset', async () => {
-    process.env.CLAUDE_CODE_NO_FLICKER = '0'
+    process.env.OPENCLAUDE_NO_FLICKER = '0'
     expectText(await call('', noopContext))
     expect(getGlobalConfig().focusView).toBeUndefined()
   })

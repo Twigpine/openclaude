@@ -848,7 +848,7 @@ export async function* runAgent({
         : resolveReplPrimitiveNames({
             primitiveTools: getReplPrimitiveTools(),
             sessionTools: allTools,
-            simpleMode: isEnvTruthy(process.env.CLAUDE_CODE_SIMPLE),
+            simpleMode: isEnvTruthy(process.env.OPENCLAUDE_SIMPLE),
             subagent: { definition: agentDefinition, isAsync },
           }).filter(name => availableReplPrimitiveToolNames?.includes(name) ?? true),
     }),

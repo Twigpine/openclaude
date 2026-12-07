@@ -8,17 +8,17 @@ export function hydrateOpenAIShimCompatibilityEnv(
     }) => string | undefined
   },
 ): void {
-  if (dependencies.isEnvTruthy(processEnv.CLAUDE_CODE_USE_GEMINI)) {
+  if (dependencies.isEnvTruthy(processEnv.OPENCLAUDE_USE_GEMINI)) {
     const key = processEnv.GEMINI_API_KEY ?? processEnv.GOOGLE_API_KEY
     if (key && !processEnv.OPENAI_API_KEY) processEnv.OPENAI_API_KEY = key
     return
   }
-  if (dependencies.isEnvTruthy(processEnv.CLAUDE_CODE_USE_MISTRAL)) {
+  if (dependencies.isEnvTruthy(processEnv.OPENCLAUDE_USE_MISTRAL)) {
     if (processEnv.MISTRAL_API_KEY && !processEnv.OPENAI_API_KEY)
       processEnv.OPENAI_API_KEY = processEnv.MISTRAL_API_KEY
     return
   }
-  if (dependencies.isEnvTruthy(processEnv.CLAUDE_CODE_USE_GITHUB)) {
+  if (dependencies.isEnvTruthy(processEnv.OPENCLAUDE_USE_GITHUB)) {
     processEnv.OPENAI_API_KEY =
       processEnv.GITHUB_COPILOT_KEY ??
       processEnv.OPENAI_API_KEY ??

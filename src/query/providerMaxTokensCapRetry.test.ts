@@ -109,8 +109,8 @@ function makeParams(
 
 // Preserve the yielded event union so assertions narrow each message variant.
 async function collect(params: QueryParams): Promise<QueryEvent[]> {
-  const previousSimple = process.env.CLAUDE_CODE_SIMPLE
-  process.env.CLAUDE_CODE_SIMPLE = '1'
+  const previousSimple = process.env.OPENCLAUDE_SIMPLE
+  process.env.OPENCLAUDE_SIMPLE = '1'
   const messages: QueryEvent[] = []
   try {
     for await (const message of query(params)) {
@@ -118,9 +118,9 @@ async function collect(params: QueryParams): Promise<QueryEvent[]> {
     }
   } finally {
     if (previousSimple === undefined) {
-      delete process.env.CLAUDE_CODE_SIMPLE
+      delete process.env.OPENCLAUDE_SIMPLE
     } else {
-      process.env.CLAUDE_CODE_SIMPLE = previousSimple
+      process.env.OPENCLAUDE_SIMPLE = previousSimple
     }
   }
   return messages

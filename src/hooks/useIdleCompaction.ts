@@ -11,7 +11,7 @@ import { tokenCountWithEstimation } from '../utils/tokens.js'
 /**
  * Compacts the conversation after it sits idle for IDLE_COMPACT_DELAY_MS.
  * Arms only when the session is large enough to be worth compacting
- * (CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS, default 200k) and the
+ * (OPENCLAUDE_IDLE_COMPACT_MIN_TOKENS, default 200k) and the
  * `idleCompaction` setting is not disabled. Any activity (a new turn, which
  * flips isLoading) resets the timer. A session already compacted at its
  * current size is not compacted again until new content arrives.

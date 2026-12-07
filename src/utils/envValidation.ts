@@ -55,9 +55,9 @@ const EnvSchema = z.object({
   HTTP_PROXY: z.url().optional().or(z.literal('')),
   HTTPS_PROXY: z.url().optional().or(z.literal('')),
   NODE_EXTRA_CA_CERTS: optionalNonEmptyString,
-  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: z.string().optional(),
-  CLAUDE_CODE_DISABLE_TERMINAL_TITLE: z.string().optional(),
-  CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: z.string().optional(),
+  OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC: z.string().optional(),
+  OPENCLAUDE_DISABLE_TERMINAL_TITLE: z.string().optional(),
+  OPENCLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: z.string().optional(),
 })
 
 export type ValidatedEnv = z.infer<typeof EnvSchema>

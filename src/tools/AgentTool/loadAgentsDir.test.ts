@@ -25,9 +25,9 @@ const originalEnv = {
   HOME: process.env.HOME,
   OPENCLAUDE_CONFIG_DIR: process.env.OPENCLAUDE_CONFIG_DIR,
   CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR,
-  CLAUDE_CODE_SIMPLE: process.env.CLAUDE_CODE_SIMPLE,
-  CLAUDE_CODE_USE_NATIVE_FILE_SEARCH:
-    process.env.CLAUDE_CODE_USE_NATIVE_FILE_SEARCH,
+  OPENCLAUDE_SIMPLE: process.env.OPENCLAUDE_SIMPLE,
+  OPENCLAUDE_USE_NATIVE_FILE_SEARCH:
+    process.env.OPENCLAUDE_USE_NATIVE_FILE_SEARCH,
   USER_TYPE: process.env.USER_TYPE,
 }
 
@@ -46,8 +46,8 @@ beforeEach(async () => {
   process.env.HOME = tempDir
   process.env.OPENCLAUDE_CONFIG_DIR = configDir
   process.env.CLAUDE_CONFIG_DIR = configDir
-  process.env.CLAUDE_CODE_USE_NATIVE_FILE_SEARCH = '1'
-  delete process.env.CLAUDE_CODE_SIMPLE
+  process.env.OPENCLAUDE_USE_NATIVE_FILE_SEARCH = '1'
+  delete process.env.OPENCLAUDE_SIMPLE
   setAllowedSettingSources([...SETTING_SOURCES])
   getClaudeConfigHomeDir.cache?.clear?.()
   const resolvedConfigDir = getClaudeConfigHomeDir()
@@ -70,8 +70,8 @@ afterEach(async () => {
     restoreEnv('HOME')
     restoreEnv('OPENCLAUDE_CONFIG_DIR')
     restoreEnv('CLAUDE_CONFIG_DIR')
-    restoreEnv('CLAUDE_CODE_SIMPLE')
-    restoreEnv('CLAUDE_CODE_USE_NATIVE_FILE_SEARCH')
+    restoreEnv('OPENCLAUDE_SIMPLE')
+    restoreEnv('OPENCLAUDE_USE_NATIVE_FILE_SEARCH')
     restoreEnv('USER_TYPE')
     setAllowedSettingSources([...SETTING_SOURCES])
     setClaudeConfigHomeDirForTesting(previousConfigHomeOverride)
@@ -121,7 +121,7 @@ describe('agent definition loading', () => {
       'user-agent',
     )
 
-    process.env.CLAUDE_CODE_SIMPLE = '1'
+    process.env.OPENCLAUDE_SIMPLE = '1'
     clearAgentDefinitionsCache()
     loadMarkdownFilesForSubdir.cache.clear?.()
 

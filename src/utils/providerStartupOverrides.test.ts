@@ -15,6 +15,7 @@ describe('clearStartupProviderOverrides', () => {
     }) => { env: Record<string, string> }) =>
       updater({
         env: {
+          OPENCLAUDE_USE_OPENAI: '1',
           CLAUDE_CODE_USE_OPENAI: '1',
           OPENAI_BASE_URL: 'https://api.minimax.io/v1',
           OPENAI_MODEL: 'minimax-m2.7',
@@ -45,6 +46,7 @@ describe('clearStartupProviderOverrides', () => {
       'userSettings',
       expect.objectContaining({
         env: expect.objectContaining({
+          OPENCLAUDE_USE_OPENAI: undefined,
           CLAUDE_CODE_USE_OPENAI: undefined,
           OPENAI_BASE_URL: undefined,
           OPENAI_MODEL: undefined,

@@ -87,7 +87,7 @@ to disk when any of these apply:
 
 - `cleanupPeriodDays` is `0` in settings
 - `--no-session-persistence` (print mode)
-- `CLAUDE_CODE_SKIP_PROMPT_HISTORY` is set
+- `OPENCLAUDE_SKIP_PROMPT_HISTORY` is set
 
 With `cleanupPeriodDays` set to `0`, cleanup also deletes event files left from
 earlier days without saving their totals. Rollup files written before the

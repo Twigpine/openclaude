@@ -77,6 +77,7 @@ import {
 import { parsePluginIdentifier } from './pluginIdentifier.js'
 import { deletePluginOptions } from './pluginOptionsStorage.js'
 import {
+  findUnsupportedSourcePlugins,
   isLocalMarketplaceSource,
   type KnownMarketplace,
   type KnownMarketplacesFile,
@@ -589,7 +590,7 @@ function seedDirFor(installLocation: string): string | undefined {
 /**
  * Git pull operation (exported for testing)
  *
- * Pulls latest changes with a configurable timeout (default 120s, override via CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS).
+ * Pulls latest changes with a configurable timeout (default 120s, override via OPENCLAUDE_PLUGIN_GIT_TIMEOUT_MS).
  * Provides helpful error messages for common failure scenarios.
  * If a ref is specified, fetches and checks out that specific branch or tag.
  */
@@ -597,7 +598,7 @@ function seedDirFor(installLocation: string): string | undefined {
 const DEFAULT_PLUGIN_GIT_TIMEOUT_MS = 120 * 1000
 
 function getPluginGitTimeoutMs(): number {
-  const envValue = process.env.CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS
+  const envValue = process.env.OPENCLAUDE_PLUGIN_GIT_TIMEOUT_MS
   if (envValue) {
     const parsed = parseInt(envValue, 10)
     if (!isNaN(parsed) && parsed > 0) {
@@ -746,7 +747,7 @@ function enhanceGitPullErrorMessages(result: {
     const timeoutSec = Math.round(getPluginGitTimeoutMs() / 1000)
     return {
       ...result,
-      stderr: `Git pull timed out after ${timeoutSec}s. Try increasing the timeout via CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS environment variable.\n\nOriginal error: ${result.stderr}`,
+      stderr: `Git pull timed out after ${timeoutSec}s. Try increasing the timeout via OPENCLAUDE_PLUGIN_GIT_TIMEOUT_MS environment variable.\n\nOriginal error: ${result.stderr}`,
     }
   }
 
@@ -871,7 +872,7 @@ function extractSshHost(gitUrl: string): string | null {
 /**
  * Git clone operation (exported for testing)
  *
- * Clones a git repository with a configurable timeout (default 120s, override via CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS)
+ * Clones a git repository with a configurable timeout (default 120s, override via OPENCLAUDE_PLUGIN_GIT_TIMEOUT_MS)
  * and larger repositories. Provides helpful error messages for common failure scenarios.
  * Optionally checks out a specific branch or tag.
  *
@@ -997,7 +998,7 @@ export async function gitClone(
   if (result.error?.includes('timed out')) {
     return {
       ...result,
-      stderr: `Git clone timed out after ${Math.round(timeoutMs / 1000)}s. The repository may be too large for the current timeout. Set CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS to increase it (e.g., 300000 for 5 minutes).\n\nOriginal error: ${result.stderr}`,
+      stderr: `Git clone timed out after ${Math.round(timeoutMs / 1000)}s. The repository may be too large for the current timeout. Set OPENCLAUDE_PLUGIN_GIT_TIMEOUT_MS to increase it (e.g., 300000 for 5 minutes).\n\nOriginal error: ${result.stderr}`,
     }
   }
 
@@ -1401,6 +1402,7 @@ async function cacheMarketplaceFromUrl(
   }
 
   safeCallProgress(onProgress, 'Validating marketplace data')
+  logUnsupportedSourcePlugins(redactedUrl, response.data)
   // Validate the response is a valid marketplace
   const result = PluginMarketplaceSchema().safeParse(response.data)
   if (!result.success) {
@@ -1429,8 +1431,11 @@ async function cacheMarketplaceFromUrl(
   const cacheDir = join(cachePath, '..')
   await fs.mkdir(cacheDir)
 
-  // Write the validated marketplace file
-  writeFileSync_DEPRECATED(cachePath, jsonStringify(result.data, null, 2), {
+  // Write the marketplace file as served. It is validated again with
+  // PluginMarketplaceSchema on every read; writing the parsed result instead
+  // would drop entries this build cannot install, including their names
+  // (unsupportedSourcePlugins), until the next fetch.
+  writeFileSync_DEPRECATED(cachePath, jsonStringify(response.data, null, 2), {
     encoding: 'utf-8',
     flush: true,
   })
@@ -1454,6 +1459,30 @@ function getCachePathForSource(source: MarketplaceSource): string {
 }
 
 /**
+ * Log the marketplace entries PluginMarketplaceSchema drops because this build
+ * cannot install their plugin source kind (#2604). The marketplace itself
+ * still loads.
+ */
+function logUnsupportedSourcePlugins(origin: string, data: unknown): void {
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+    return
+  }
+  const plugins = (data as { plugins?: unknown }).plugins
+  if (!Array.isArray(plugins)) {
+    return
+  }
+  const unsupported = findUnsupportedSourcePlugins(plugins)
+  if (unsupported.length === 0) {
+    return
+  }
+  logForDebugging(
+    `Skipping ${unsupported.length} marketplace plugin(s) with an unsupported source type in ${origin}: ` +
+      unsupported.map(plugin => `${plugin.name} (${plugin.source})`).join(', '),
+    { level: 'warn' },
+  )
+}
+
+/**
  * Parse and validate JSON file with a Zod schema
  */
 async function parseFileWithSchema<T>(
@@ -1467,6 +1496,7 @@ async function parseFileWithSchema<T>(
       }
     }
   },
+  onLoaded?: (data: unknown) => void,
 ): Promise<T> {
   const fs = getFsImplementation()
   const content = await fs.readFile(filePath, { encoding: 'utf-8' })
@@ -1480,6 +1510,7 @@ async function parseFileWithSchema<T>(
       content,
     )
   }
+  onLoaded?.(data)
   const result = schema.safeParse(data)
   if (!result.success) {
     throw new ConfigParseError(
@@ -1782,6 +1813,7 @@ async function loadAndCacheMarketplace(
       marketplace = await parseFileWithSchema(
         marketplacePath,
         PluginMarketplaceSchema(),
+        data => logUnsupportedSourcePlugins(marketplacePath, data),
       )
     } catch (e) {
       if (isENOENT(e)) {
@@ -2624,7 +2656,7 @@ export async function refreshMarketplace(
         const sshUrl = `git@github.com:${source.repo}.git`
         const httpsUrl = `https://github.com/${source.repo}.git`
 
-        if (isEnvTruthy(process.env.CLAUDE_CODE_REMOTE)) {
+        if (isEnvTruthy(process.env.OPENCLAUDE_REMOTE)) {
           // CCR: always HTTPS (no SSH keys available)
           await cacheMarketplaceFromGit(
             httpsUrl,

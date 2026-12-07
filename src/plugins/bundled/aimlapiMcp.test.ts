@@ -35,7 +35,7 @@ const envNames = [
   'AIMLAPI_API_KEY',
   'OPENAI_BASE_URL',
   'OPENAI_API_BASE',
-  'CLAUDE_CODE_PROVIDER_ROUTE_ID',
+  'OPENCLAUDE_PROVIDER_ROUTE_ID',
 ] as const
 let restoreEnv: () => void = () => {}
 
@@ -63,11 +63,11 @@ beforeEach(async () => {
   restoreEnv = snapshotEnv([
     ...Object.keys(process.env).filter(name => !(name in retainedEnv)),
     ...envNames,
-    'CLAUDE_CODE_USE_OPENAI',
+    'OPENCLAUDE_USE_OPENAI',
     'OPENAI_API_KEY',
     'OPENAI_MODEL',
-    'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED',
-    'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID',
+    'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED',
+    'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID',
   ], { clear: true })
   settingsForTest = {}
   mock.module('../../utils/settings/settings.js', () => ({
@@ -181,21 +181,21 @@ test('withholds a credential the aimlapi route exported for a proxy base URL', (
   expect(
     hasAimlapiMcpCredential({
       AIMLAPI_API_KEY: TEST_KEY,
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'aimlapi',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'aimlapi',
       OPENAI_API_BASE: 'https://proxy.example.test/v1',
     }),
   ).toBe(false)
   expect(
     hasAimlapiMcpCredential({
       AIMLAPI_API_KEY: TEST_KEY,
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'aimlapi',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'aimlapi',
       OPENAI_BASE_URL: 'https://api.aimlapi.com/v1',
     }),
   ).toBe(true)
   expect(
     hasAimlapiMcpCredential({
       AIMLAPI_API_KEY: TEST_KEY,
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'aimlapi',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'aimlapi',
       OPENAI_BASE_URL: 'https://proxy.example.test/v1',
     }),
   ).toBe(false)
@@ -203,7 +203,7 @@ test('withholds a credential the aimlapi route exported for a proxy base URL', (
   expect(
     hasAimlapiMcpCredential({
       AIMLAPI_API_KEY: TEST_KEY,
-      CLAUDE_CODE_PROVIDER_ROUTE_ID: 'openrouter',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'openrouter',
       OPENAI_BASE_URL: 'https://openrouter.ai/api/v1',
     }),
   ).toBe(true)

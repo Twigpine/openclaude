@@ -51,7 +51,7 @@ export function startAgentSummarization(
   cacheSafeParams: CacheSafeParams,
   setAppState: TaskContext['setAppState'],
 ): { stop: () => void } {
-  if (isEnvTruthy(process.env.CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES)) {
+  if (isEnvTruthy(process.env.OPENCLAUDE_DISABLE_AGENT_PROGRESS_SUMMARIES)) {
     return { stop: () => {} }
   }
   // Drop forkContextMessages from the closure — runSummary rebuilds it each

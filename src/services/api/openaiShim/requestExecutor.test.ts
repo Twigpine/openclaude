@@ -33,13 +33,13 @@ const originalEnv = {
   OPENAI_AUTH_HEADER: process.env.OPENAI_AUTH_HEADER,
   OPENAI_AUTH_SCHEME: process.env.OPENAI_AUTH_SCHEME,
   OPENAI_AUTH_HEADER_VALUE: process.env.OPENAI_AUTH_HEADER_VALUE,
-  CLAUDE_CODE_USE_GITHUB: process.env.CLAUDE_CODE_USE_GITHUB,
+  OPENCLAUDE_USE_GITHUB: process.env.OPENCLAUDE_USE_GITHUB,
   GITHUB_COPILOT_KEY: process.env.GITHUB_COPILOT_KEY,
   GITHUB_ENTERPRISE_URL: process.env.GITHUB_ENTERPRISE_URL,
   GITHUB_TOKEN: process.env.GITHUB_TOKEN,
   GH_TOKEN: process.env.GH_TOKEN,
-  CLAUDE_CODE_USE_OPENAI: process.env.CLAUDE_CODE_USE_OPENAI,
-  CLAUDE_CODE_USE_GEMINI: process.env.CLAUDE_CODE_USE_GEMINI,
+  OPENCLAUDE_USE_OPENAI: process.env.OPENCLAUDE_USE_OPENAI,
+  OPENCLAUDE_USE_GEMINI: process.env.OPENCLAUDE_USE_GEMINI,
   GEMINI_API_KEY: process.env.GEMINI_API_KEY,
   GOOGLE_API_KEY: process.env.GOOGLE_API_KEY,
   GEMINI_ACCESS_TOKEN: process.env.GEMINI_ACCESS_TOKEN,
@@ -63,9 +63,9 @@ const originalEnv = {
   OPENGATEWAY_API_KEY: process.env.OPENGATEWAY_API_KEY,
   OPENGATEWAY_BASE_URL: process.env.OPENGATEWAY_BASE_URL,
   OPENCODE_API_KEY: process.env.OPENCODE_API_KEY,
-  CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED: process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED,
-  CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID: process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID,
-  CLAUDE_STREAM_IDLE_TIMEOUT_MS: process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS,
+  OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED: process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED,
+  OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID: process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID,
+  OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS: process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS,
 }
 
 const originalFetch = globalThis.fetch
@@ -195,13 +195,13 @@ beforeEach(async () => {
   delete process.env.OPENAI_AUTH_HEADER
   delete process.env.OPENAI_AUTH_SCHEME
   delete process.env.OPENAI_AUTH_HEADER_VALUE
-  delete process.env.CLAUDE_CODE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_GITHUB
   delete process.env.GITHUB_COPILOT_KEY
   delete process.env.GITHUB_ENTERPRISE_URL
   delete process.env.GITHUB_TOKEN
   delete process.env.GH_TOKEN
-  delete process.env.CLAUDE_CODE_USE_OPENAI
-  delete process.env.CLAUDE_CODE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_OPENAI
+  delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   delete process.env.GOOGLE_API_KEY
   delete process.env.GEMINI_ACCESS_TOKEN
@@ -225,9 +225,9 @@ beforeEach(async () => {
   delete process.env.OPENGATEWAY_API_KEY
   delete process.env.OPENGATEWAY_BASE_URL
   delete process.env.OPENCODE_API_KEY
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-  delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID
-  delete process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
+  delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID
+  delete process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS
 })
 
 afterEach(() => {
@@ -249,13 +249,13 @@ afterEach(() => {
     restoreEnv('OPENAI_AUTH_HEADER', originalEnv.OPENAI_AUTH_HEADER)
     restoreEnv('OPENAI_AUTH_SCHEME', originalEnv.OPENAI_AUTH_SCHEME)
     restoreEnv('OPENAI_AUTH_HEADER_VALUE', originalEnv.OPENAI_AUTH_HEADER_VALUE)
-    restoreEnv('CLAUDE_CODE_USE_GITHUB', originalEnv.CLAUDE_CODE_USE_GITHUB)
+    restoreEnv('OPENCLAUDE_USE_GITHUB', originalEnv.OPENCLAUDE_USE_GITHUB)
     restoreEnv('GITHUB_COPILOT_KEY', originalEnv.GITHUB_COPILOT_KEY)
     restoreEnv('GITHUB_ENTERPRISE_URL', originalEnv.GITHUB_ENTERPRISE_URL)
     restoreEnv('GITHUB_TOKEN', originalEnv.GITHUB_TOKEN)
     restoreEnv('GH_TOKEN', originalEnv.GH_TOKEN)
-    restoreEnv('CLAUDE_CODE_USE_OPENAI', originalEnv.CLAUDE_CODE_USE_OPENAI)
-    restoreEnv('CLAUDE_CODE_USE_GEMINI', originalEnv.CLAUDE_CODE_USE_GEMINI)
+    restoreEnv('OPENCLAUDE_USE_OPENAI', originalEnv.OPENCLAUDE_USE_OPENAI)
+    restoreEnv('OPENCLAUDE_USE_GEMINI', originalEnv.OPENCLAUDE_USE_GEMINI)
     restoreEnv('GEMINI_API_KEY', originalEnv.GEMINI_API_KEY)
     restoreEnv('GOOGLE_API_KEY', originalEnv.GOOGLE_API_KEY)
     restoreEnv('GEMINI_ACCESS_TOKEN', originalEnv.GEMINI_ACCESS_TOKEN)
@@ -279,9 +279,9 @@ afterEach(() => {
     restoreEnv('OPENGATEWAY_API_KEY', originalEnv.OPENGATEWAY_API_KEY)
     restoreEnv('OPENGATEWAY_BASE_URL', originalEnv.OPENGATEWAY_BASE_URL)
     restoreEnv('OPENCODE_API_KEY', originalEnv.OPENCODE_API_KEY)
-    restoreEnv('CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED', originalEnv.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED)
-    restoreEnv('CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID', originalEnv.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID)
-    restoreEnv('CLAUDE_STREAM_IDLE_TIMEOUT_MS', originalEnv.CLAUDE_STREAM_IDLE_TIMEOUT_MS)
+    restoreEnv('OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED', originalEnv.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED)
+    restoreEnv('OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID', originalEnv.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID)
+    restoreEnv('OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS', originalEnv.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS)
     globalThis.fetch = originalFetch
     _clearRegistryForTesting()
     ensureIntegrationsLoaded()
@@ -429,7 +429,7 @@ test('selected Command Code route prefers CMD_API_KEY over a generic OPENAI_API_
 })
 
 test('Command Code rejects Anthropic-only models before sending a request', async () => {
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://api.commandcode.ai/provider/v1'
   process.env.OPENAI_MODEL = 'anthropic/claude-sonnet-4-6'
   process.env.CMD_API_KEY = 'cmd-key'
@@ -456,7 +456,7 @@ test('Command Code rejects Anthropic-only models before sending a request', asyn
 test.each(['sonnet', 'sonnet?reasoning=high'])(
   'Command Code rejects Claude alias %s before sending a request',
   async rejectedModel => {
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'https://api.commandcode.ai/provider/v1'
     process.env.OPENAI_MODEL = rejectedModel
     process.env.CMD_API_KEY = 'cmd-key'
@@ -484,7 +484,7 @@ test.each(['sonnet', 'sonnet?reasoning=high'])(
 )
 
 test('raw-env LLMTR ignores unsupported custom auth and custom headers', async () => {
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://llmtr.com/v1'
   process.env.OPENAI_MODEL = 'deepseek/deepseek-v4-flash'
   process.env.LLMTR_API_KEY = 'llmtr-key'
@@ -507,7 +507,7 @@ test('raw-env LLMTR ignores unsupported custom auth and custom headers', async (
 })
 
 test('custom endpoints preserve configured auth and custom headers', async () => {
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://proxy.example/v1'
   process.env.OPENAI_MODEL = 'proxy-model'
   process.env.LLMTR_API_KEY = 'llmtr-key'
@@ -546,7 +546,7 @@ test('twigpine opengateway provider flag uses generic OPENAI_API_KEYS pool befor
 test('OPENAI_API_KEYS rejects placeholder values before sending requests', async () => {
   const authorizations: Array<string | null> = []
 
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
   process.env.OPENAI_MODEL = 'gpt-5.5'
   process.env.OPENAI_API_KEYS = 'key-a,SUA_CHAVE'
@@ -574,7 +574,7 @@ test('OPENAI_API_KEYS rejects placeholder values before sending requests', async
 test('OPENAI_API_KEYS rotates to the next key on rate-limit failure', async () => {
   const authorizations: Array<string | null> = []
 
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
   process.env.OPENAI_MODEL = 'gpt-5.5'
   process.env.OPENAI_API_KEYS = 'key-a,key-b'
@@ -656,12 +656,12 @@ test.each([
   { body: 'Too many requests', retries: true, status: 429, baseUrl: 'https://billing.example.com/v1' },
   { body: 'Billing required; too many requests', retries: false, status: 429, baseUrl: 'https://billing.example.com/v1' },
 ])('throttle responses through the shim and retry loop: %j', async ({ body, retries, noRetry, remote, baseUrl, status = 403 }) => {
-  const restoreRetryEnv = snapshotEnv(['OPENCLAUDE_RETRY_DELAY_MS', 'CLAUDE_CODE_USE_OPENAI', 'CLAUDE_CODE_REMOTE', 'OPENAI_BASE_URL'])
+  const restoreRetryEnv = snapshotEnv(['OPENCLAUDE_RETRY_DELAY_MS', 'OPENCLAUDE_USE_OPENAI', 'OPENCLAUDE_REMOTE', 'OPENAI_BASE_URL'])
   if (baseUrl) process.env.OPENAI_BASE_URL = baseUrl
-  if (remote) process.env.CLAUDE_CODE_REMOTE = '1'
-  else delete process.env.CLAUDE_CODE_REMOTE
+  if (remote) process.env.OPENCLAUDE_REMOTE = '1'
+  else delete process.env.OPENCLAUDE_REMOTE
   process.env.OPENCLAUDE_RETRY_DELAY_MS = '1'
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   let attempts = 0
   globalThis.fetch = asMockFetch(mock(async () => {
     attempts++
@@ -726,9 +726,9 @@ test.each([
   'Too many requests',
   '{"error":{"code":"rate_limit_exceeded","message":"Too many requests"}}',
 ])('throttle-403 exhausts the bounded retry budget with rate-limit guidance: %s', async body => {
-  const restoreRetryEnv = snapshotEnv(['OPENCLAUDE_RETRY_DELAY_MS', 'CLAUDE_CODE_USE_OPENAI'])
+  const restoreRetryEnv = snapshotEnv(['OPENCLAUDE_RETRY_DELAY_MS', 'OPENCLAUDE_USE_OPENAI'])
   process.env.OPENCLAUDE_RETRY_DELAY_MS = '1'
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   let attempts = 0
   globalThis.fetch = asMockFetch(mock(async () => {
     attempts++
@@ -770,10 +770,10 @@ test.each([
   { body: '{"error":{"code":"bad_api_key","message":"Too many requests"}}', recoverable: false },
   { body: '{"error":{"code":"account_deactivated","message":"Too many requests"}}', recoverable: false },
 ])('throttle-403 credential recovery follows fault precedence: %j', async ({ body, recoverable }) => {
-  const restorePoolEnv = snapshotEnv(['CLAUDE_CODE_USE_OPENAI', 'OPENAI_API_KEYS', 'OPENAI_API_KEY'])
+  const restorePoolEnv = snapshotEnv(['OPENCLAUDE_USE_OPENAI', 'OPENAI_API_KEYS', 'OPENAI_API_KEY'])
   try {
     jest.useFakeTimers()
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_API_KEYS = 'key-a,key-b'
     delete process.env.OPENAI_API_KEY
     const authorizations: Array<string | null> = []
@@ -804,7 +804,7 @@ test.each([
 test('GitHub 429 cools the active pooled credential before retrying', async () => {
   const authorizations: Array<string | null> = []
 
-  process.env.CLAUDE_CODE_USE_GITHUB = '1'
+  process.env.OPENCLAUDE_USE_GITHUB = '1'
   process.env.OPENAI_BASE_URL = 'https://models.github.ai/inference'
   process.env.OPENAI_API_KEYS = 'key-a,key-b'
   delete process.env.OPENAI_API_KEY
@@ -835,7 +835,7 @@ test('GitHub 429 cools the active pooled credential before retrying', async () =
 test('GitHub 429 stops when every pooled credential is cooling down', async () => {
   const authorizations: Array<string | null> = []
 
-  process.env.CLAUDE_CODE_USE_GITHUB = '1'
+  process.env.OPENCLAUDE_USE_GITHUB = '1'
   process.env.OPENAI_BASE_URL = 'https://models.github.ai/inference'
   process.env.OPENAI_API_KEYS = 'key-a,key-b'
   delete process.env.OPENAI_API_KEY
@@ -873,7 +873,7 @@ test('GitHub 429 does not retry a cooled key after a concurrent request cools th
     markFirstResponseBodyRead = resolve
   })
 
-  process.env.CLAUDE_CODE_USE_GITHUB = '1'
+  process.env.OPENCLAUDE_USE_GITHUB = '1'
   process.env.OPENAI_BASE_URL = 'https://models.github.ai/inference'
   process.env.OPENAI_API_KEYS = 'key-a,key-b'
   delete process.env.OPENAI_API_KEY
@@ -931,7 +931,7 @@ test('GitHub 429 does not retry a cooled key after a concurrent request cools th
 test('OPENAI_API_KEYS does not reuse a cooled-down key after every key is rate-limited', async () => {
   const authorizations: Array<string | null> = []
 
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
   process.env.OPENAI_MODEL = 'gpt-5.5'
   process.env.OPENAI_API_KEYS = 'key-a,key-b'
@@ -962,7 +962,7 @@ test('OPENAI_API_KEYS does not reuse a cooled-down key after every key is rate-l
 test('comma-separated OPENAI_API_KEY rotates to the next key on rate-limit failure', async () => {
   const authorizations: Array<string | null> = []
 
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
   process.env.OPENAI_MODEL = 'gpt-5.5'
   process.env.OPENAI_API_KEY = 'key-a,key-b'
@@ -996,7 +996,7 @@ test('comma-separated OPENAI_API_KEY rotates to the next key on rate-limit failu
 test('OPENAI_API_KEYS does not rotate through pool on provider 5xx outage', async () => {
   const authorizations: Array<string | null> = []
 
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
   process.env.OPENAI_MODEL = 'gpt-5.5'
   process.env.OPENAI_API_KEYS = 'key-a,key-b'
@@ -1028,7 +1028,7 @@ test('OPENAI_API_KEYS does not rotate through pool on provider 5xx outage', asyn
 test('OPENAI_API_KEYS preserves cooldown state across client requests', async () => {
   const authorizations: Array<string | null> = []
 
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
   process.env.OPENAI_MODEL = 'gpt-5.5'
   process.env.OPENAI_API_KEYS = 'key-a,key-b'
@@ -1067,7 +1067,7 @@ test('OPENAI_API_KEYS preserves cooldown state across client requests', async ()
 test('OPENAI_API_KEYS rotates Azure api-key auth on auth failure', async () => {
   const apiKeys: Array<string | null> = []
 
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://example.openai.azure.com/openai/deployments/test/v1'
   process.env.OPENAI_MODEL = 'gpt-5.5'
   process.env.OPENAI_API_KEYS = 'azure-key-a,azure-key-b'
@@ -1100,7 +1100,7 @@ test('OPENAI_API_KEYS rotates Azure api-key auth on auth failure', async () => {
 test('OPENAI_API_KEYS does not reuse auth-disabled credentials across client requests', async () => {
   const authorizations: Array<string | null> = []
 
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
   process.env.OPENAI_MODEL = 'gpt-5.5'
   process.env.OPENAI_API_KEYS = 'key-a,key-b'
@@ -1141,7 +1141,7 @@ test('OPENAI_API_KEYS does not reuse auth-disabled credentials across client req
 test('OPENAI_API_KEYS permanently evicts 403 auth failures', async () => {
   const authorizations: Array<string | null> = []
 
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
   process.env.OPENAI_MODEL = 'gpt-5.5'
   process.env.OPENAI_API_KEYS = 'key-a,key-b'
@@ -1690,7 +1690,7 @@ test('Shim retries a tool_stream rejection with the same pooled credential (#195
 test('strips Anthropic-specific headers on GitHub Codex transport requests', async () => {
   let capturedHeaders: Headers | undefined
 
-  process.env.CLAUDE_CODE_USE_GITHUB = '1'
+  process.env.OPENCLAUDE_USE_GITHUB = '1'
   process.env.OPENAI_API_KEY = 'github-test-key'
   process.env.GITHUB_TOKEN = 'stored-secret'
   delete process.env.GITHUB_COPILOT_KEY
@@ -1740,7 +1740,7 @@ test('strips Anthropic-specific headers on GitHub Codex transport requests', asy
 test('strips Anthropic-specific headers on GitHub Codex transport with providerOverride API key', async () => {
   let capturedHeaders: Headers | undefined
 
-  process.env.CLAUDE_CODE_USE_GITHUB = '1'
+  process.env.OPENCLAUDE_USE_GITHUB = '1'
   process.env.OPENAI_API_KEY = 'env-should-not-win'
   delete process.env.OPENAI_BASE_URL
   delete process.env.OPENAI_MODEL
@@ -1802,7 +1802,7 @@ test('GitHub Copilot 401 chat_completions retries with refreshed token', async (
       refreshCopilotTokenOn401: refreshSpy,
     }))
 
-    process.env.CLAUDE_CODE_USE_GITHUB = '1'
+    process.env.OPENCLAUDE_USE_GITHUB = '1'
     process.env.OPENAI_BASE_URL = 'https://api.githubcopilot.com'
     process.env.OPENAI_API_KEY = 'initial-token'
     process.env.GITHUB_TOKEN = 'initial-token'
@@ -1872,7 +1872,7 @@ test('GitHub Copilot 401 with credential pool uses refreshed token not pool key'
       refreshCopilotTokenOn401: refreshSpy,
     }))
 
-    process.env.CLAUDE_CODE_USE_GITHUB = '1'
+    process.env.OPENCLAUDE_USE_GITHUB = '1'
     process.env.OPENAI_BASE_URL = 'https://api.githubcopilot.com'
     delete process.env.OPENAI_API_KEY
     process.env.OPENAI_API_KEYS = 'initial-token,second-key'
@@ -1934,7 +1934,7 @@ test('GitHub Copilot 401 with "token has expired" triggers refresh', async () =>
       refreshCopilotTokenOn401: refreshSpy,
     }))
 
-    process.env.CLAUDE_CODE_USE_GITHUB = '1'
+    process.env.OPENCLAUDE_USE_GITHUB = '1'
     process.env.OPENAI_BASE_URL = 'https://api.githubcopilot.com'
     process.env.OPENAI_API_KEY = 'initial-token'
     process.env.GITHUB_TOKEN = 'initial-token'
@@ -1986,7 +1986,7 @@ test('GitHub Copilot 401 without expired-token message does not trigger refresh'
       refreshCopilotTokenOn401: refreshSpy,
     }))
 
-    process.env.CLAUDE_CODE_USE_GITHUB = '1'
+    process.env.OPENCLAUDE_USE_GITHUB = '1'
     process.env.OPENAI_BASE_URL = 'https://api.githubcopilot.com'
     process.env.OPENAI_API_KEY = 'initial-token'
     process.env.GITHUB_TOKEN = 'initial-token'
@@ -2038,7 +2038,7 @@ test('GitHub Copilot 401 refresh returning same token does not update auth', asy
       refreshCopilotTokenOn401: refreshSpy,
     }))
 
-    process.env.CLAUDE_CODE_USE_GITHUB = '1'
+    process.env.OPENCLAUDE_USE_GITHUB = '1'
     process.env.OPENAI_BASE_URL = 'https://api.githubcopilot.com'
     process.env.OPENAI_API_KEY = 'initial-token'
     process.env.GITHUB_TOKEN = 'initial-token'
@@ -2095,7 +2095,7 @@ test('GitHub Copilot 401 codex_responses with providerOverride does not trigger 
       refreshCopilotTokenOn401: refreshSpy,
     }))
 
-    process.env.CLAUDE_CODE_USE_GITHUB = '1'
+    process.env.OPENCLAUDE_USE_GITHUB = '1'
     process.env.OPENAI_BASE_URL = 'https://api.githubcopilot.com'
     process.env.OPENAI_API_KEY = 'stored-copilot-token'
     process.env.GITHUB_TOKEN = 'stored-copilot-token'
@@ -2146,7 +2146,7 @@ test('GitHub Copilot 401 chat_completions with providerOverride does not trigger
       refreshCopilotTokenOn401: refreshSpy,
     }))
 
-    process.env.CLAUDE_CODE_USE_GITHUB = '1'
+    process.env.OPENCLAUDE_USE_GITHUB = '1'
     process.env.OPENAI_BASE_URL = 'https://api.githubcopilot.com'
     process.env.OPENAI_API_KEY = 'stored-copilot-token'
     process.env.GITHUB_TOKEN = 'stored-copilot-token'
@@ -2195,7 +2195,7 @@ test('GitHub Copilot refreshes a matching providerOverride token', async () => {
       refreshCopilotTokenOn401: refreshSpy,
     }))
 
-    process.env.CLAUDE_CODE_USE_GITHUB = '1'
+    process.env.OPENCLAUDE_USE_GITHUB = '1'
     process.env.OPENAI_BASE_URL = 'https://api.githubcopilot.com'
     process.env.OPENAI_API_KEY = 'initial-token'
     process.env.GITHUB_TOKEN = 'initial-token'

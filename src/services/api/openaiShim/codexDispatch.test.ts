@@ -13,7 +13,7 @@ import {
 
 const originalEnv = {
   CHATGPT_ACCOUNT_ID: process.env.CHATGPT_ACCOUNT_ID,
-  CLAUDE_CODE_USE_GITHUB: process.env.CLAUDE_CODE_USE_GITHUB,
+  OPENCLAUDE_USE_GITHUB: process.env.OPENCLAUDE_USE_GITHUB,
   CODEX_ACCOUNT_ID: process.env.CODEX_ACCOUNT_ID,
   CODEX_API_KEY: process.env.CODEX_API_KEY,
   CODEX_AUTH_JSON_PATH: process.env.CODEX_AUTH_JSON_PATH,
@@ -30,7 +30,7 @@ function restoreEnv(key: keyof typeof originalEnv): void {
 beforeEach(async () => {
   await acquireSharedMutationLock('openaiShim/codexDispatch.test.ts')
   delete process.env.CHATGPT_ACCOUNT_ID
-  delete process.env.CLAUDE_CODE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_GITHUB
   delete process.env.CODEX_ACCOUNT_ID
   delete process.env.CODEX_API_KEY
   delete process.env.CODEX_AUTH_JSON_PATH

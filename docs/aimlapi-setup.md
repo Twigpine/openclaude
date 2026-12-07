@@ -59,7 +59,7 @@ export AIMLAPI_API_KEY="your-aimlapi-key"
 To configure the OpenAI-compatible route explicitly:
 
 ```bash
-export CLAUDE_CODE_USE_OPENAI=1
+export OPENCLAUDE_USE_OPENAI=1
 export AIMLAPI_API_KEY="your-aimlapi-key"
 export OPENAI_BASE_URL="https://api.aimlapi.com/v1"
 export OPENAI_MODEL="gpt-4o"

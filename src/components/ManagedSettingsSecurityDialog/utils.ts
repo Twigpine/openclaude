@@ -2,6 +2,7 @@ import {
   DANGEROUS_SHELL_SETTINGS,
   SAFE_ENV_VARS,
 } from '../../utils/managedEnvConstants.js'
+import { toCanonicalEnvName } from '../../utils/envRebrand.js'
 import type { SettingsJson } from '../../utils/settings/types.js'
 import { jsonStringify } from '../../utils/slowOperations.js'
 
@@ -41,13 +42,18 @@ export function extractDangerousSettings(
     }
   }
 
-  // Extract dangerous env vars - any var NOT in SAFE_ENV_VARS is dangerous
+  // Extract dangerous env vars - any var NOT in SAFE_ENV_VARS is dangerous.
+  // Canonicalize legacy CLAUDE_*/CLAUDE_CODE_* keys first so a safe key spelled
+  // the old way (e.g. CLAUDE_CODE_USE_OPENAI) matches the renamed allowlist,
+  // mirroring how managedEnv.ts canonicalizes settings env on apply.
   const envVars: Record<string, string> = {}
   if (settings.env && typeof settings.env === 'object') {
     for (const [key, value] of Object.entries(settings.env)) {
       if (typeof value === 'string' && value.length > 0) {
+        const upper = key.toUpperCase()
+        const canonical = toCanonicalEnvName(upper) ?? upper
         // Check if this env var is NOT in the safe list
-        if (!SAFE_ENV_VARS.has(key.toUpperCase())) {
+        if (!SAFE_ENV_VARS.has(canonical)) {
           envVars[key] = value
         }
       }

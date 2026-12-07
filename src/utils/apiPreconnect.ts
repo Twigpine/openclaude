@@ -47,10 +47,10 @@ export function preconnectAnthropicApi(
 
   // Skip if using a cloud provider — different endpoint + auth
   if (
-    isEnvTruthy(process.env.CLAUDE_CODE_USE_BEDROCK) ||
-    isEnvTruthy(process.env.CLAUDE_CODE_USE_VERTEX) ||
-    isEnvTruthy(process.env.CLAUDE_CODE_USE_GEMINI_VERTEX) ||
-    isEnvTruthy(process.env.CLAUDE_CODE_USE_FOUNDRY)
+    isEnvTruthy(process.env.OPENCLAUDE_USE_BEDROCK) ||
+    isEnvTruthy(process.env.OPENCLAUDE_USE_VERTEX) ||
+    isEnvTruthy(process.env.OPENCLAUDE_USE_GEMINI_VERTEX) ||
+    isEnvTruthy(process.env.OPENCLAUDE_USE_FOUNDRY)
   ) {
     return
   }
@@ -61,8 +61,8 @@ export function preconnectAnthropicApi(
     process.env.HTTP_PROXY ||
     process.env.http_proxy ||
     process.env.ANTHROPIC_UNIX_SOCKET ||
-    process.env.CLAUDE_CODE_CLIENT_CERT ||
-    process.env.CLAUDE_CODE_CLIENT_KEY
+    process.env.OPENCLAUDE_CLIENT_CERT ||
+    process.env.OPENCLAUDE_CLIENT_KEY
   ) {
     return
   }

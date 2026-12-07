@@ -24,23 +24,23 @@ let allowedModels: Set<string> | undefined
 async function importFreshModelModule() {
   mock.restore()
   const getAPIProvider = () => {
-    if (process.env.CLAUDE_CODE_USE_GEMINI_VERTEX) return 'gemini-vertex'
+    if (process.env.OPENCLAUDE_USE_GEMINI_VERTEX) return 'gemini-vertex'
     if (process.env.NVIDIA_NIM) return 'nvidia-nim'
     if (process.env.MINIMAX_API_KEY) return 'minimax'
     if (process.env.MIMO_API_KEY) return 'xiaomi-mimo'
-    if (process.env.CLAUDE_CODE_USE_GEMINI) return 'gemini'
-    if (process.env.CLAUDE_CODE_USE_MISTRAL) return 'mistral'
-    if (process.env.CLAUDE_CODE_USE_GITHUB) return 'github'
-    if (process.env.CLAUDE_CODE_USE_OPENAI) {
+    if (process.env.OPENCLAUDE_USE_GEMINI) return 'gemini'
+    if (process.env.OPENCLAUDE_USE_MISTRAL) return 'mistral'
+    if (process.env.OPENCLAUDE_USE_GITHUB) return 'github'
+    if (process.env.OPENCLAUDE_USE_OPENAI) {
       const baseUrl = process.env.OPENAI_BASE_URL ?? ''
       const model = process.env.OPENAI_MODEL ?? ''
       return baseUrl.includes('/backend-api/codex') || model.startsWith('codex')
         ? 'codex'
         : 'openai'
     }
-    if (process.env.CLAUDE_CODE_USE_BEDROCK) return 'bedrock'
-    if (process.env.CLAUDE_CODE_USE_VERTEX) return 'vertex'
-    if (process.env.CLAUDE_CODE_USE_FOUNDRY) return 'foundry'
+    if (process.env.OPENCLAUDE_USE_BEDROCK) return 'bedrock'
+    if (process.env.OPENCLAUDE_USE_VERTEX) return 'vertex'
+    if (process.env.OPENCLAUDE_USE_FOUNDRY) return 'foundry'
     return 'firstParty'
   }
   mock.module('./providers.js', () => ({
@@ -71,13 +71,13 @@ async function restoreMockedModulesToActual(): Promise<void> {
 }
 
 const SAVED_ENV = {
-  CLAUDE_CODE_USE_OPENAI: process.env.CLAUDE_CODE_USE_OPENAI,
-  CLAUDE_CODE_USE_GEMINI: process.env.CLAUDE_CODE_USE_GEMINI,
-  CLAUDE_CODE_USE_GITHUB: process.env.CLAUDE_CODE_USE_GITHUB,
-  CLAUDE_CODE_USE_MISTRAL: process.env.CLAUDE_CODE_USE_MISTRAL,
-  CLAUDE_CODE_USE_BEDROCK: process.env.CLAUDE_CODE_USE_BEDROCK,
-  CLAUDE_CODE_USE_VERTEX: process.env.CLAUDE_CODE_USE_VERTEX,
-  CLAUDE_CODE_USE_FOUNDRY: process.env.CLAUDE_CODE_USE_FOUNDRY,
+  OPENCLAUDE_USE_OPENAI: process.env.OPENCLAUDE_USE_OPENAI,
+  OPENCLAUDE_USE_GEMINI: process.env.OPENCLAUDE_USE_GEMINI,
+  OPENCLAUDE_USE_GITHUB: process.env.OPENCLAUDE_USE_GITHUB,
+  OPENCLAUDE_USE_MISTRAL: process.env.OPENCLAUDE_USE_MISTRAL,
+  OPENCLAUDE_USE_BEDROCK: process.env.OPENCLAUDE_USE_BEDROCK,
+  OPENCLAUDE_USE_VERTEX: process.env.OPENCLAUDE_USE_VERTEX,
+  OPENCLAUDE_USE_FOUNDRY: process.env.OPENCLAUDE_USE_FOUNDRY,
   NVIDIA_NIM: process.env.NVIDIA_NIM,
   MINIMAX_API_KEY: process.env.MINIMAX_API_KEY,
   ANTHROPIC_MODEL: process.env.ANTHROPIC_MODEL,
@@ -135,15 +135,15 @@ beforeEach(async () => {
   resetStateForTests()
   resetSettingsCache()
   clearPluginSettingsBase()
-  restoreGeminiEnv = snapshotEnv(['CLAUDE_CODE_USE_GEMINI_VERTEX', 'GEMINI_VERTEX_MODEL', 'GEMINI_MODEL'], { clear: true })
+  restoreGeminiEnv = snapshotEnv(['OPENCLAUDE_USE_GEMINI_VERTEX', 'GEMINI_VERTEX_MODEL', 'GEMINI_MODEL'], { clear: true })
   allowedModels = undefined
-  delete process.env.CLAUDE_CODE_USE_OPENAI
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
-  delete process.env.CLAUDE_CODE_USE_BEDROCK
-  delete process.env.CLAUDE_CODE_USE_VERTEX
-  delete process.env.CLAUDE_CODE_USE_FOUNDRY
+  delete process.env.OPENCLAUDE_USE_OPENAI
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_BEDROCK
+  delete process.env.OPENCLAUDE_USE_VERTEX
+  delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.NVIDIA_NIM
   delete process.env.MINIMAX_API_KEY
   delete process.env.ANTHROPIC_MODEL
@@ -205,7 +205,7 @@ test('codex provider reads OPENAI_MODEL, not stale settings.model', async () => 
   // and returned settings.model='kimi-k2.6', causing Codex's API to reject
   // the request: "The 'kimi-k2.6' model is not supported when using Codex".
   saveGlobalConfig(current => ({ ...current, model: 'kimi-k2.6' }))
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://chatgpt.com/backend-api/codex'
   process.env.OPENAI_MODEL = 'codexplan'
   process.env.CODEX_API_KEY = 'codex-test'
@@ -217,7 +217,7 @@ test('codex provider reads OPENAI_MODEL, not stale settings.model', async () => 
 })
 
 test('Codex runtime fallbacks use Sol and honor OPENAI_MODEL', async () => {
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://chatgpt.com/backend-api/codex'
 
   const {
@@ -246,7 +246,7 @@ test('Codex runtime fallbacks use Sol and honor OPENAI_MODEL', async () => {
 test('nvidia-nim provider reads OPENAI_MODEL, not stale settings.model', async () => {
   saveGlobalConfig(current => ({ ...current, model: 'kimi-k2.6' }))
   process.env.NVIDIA_NIM = '1'
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_MODEL = 'nvidia/llama-3.1-nemotron-70b-instruct'
 
   const { getUserSpecifiedModelSetting } = await importFreshModelModule()
@@ -257,7 +257,7 @@ test('nvidia-nim provider reads OPENAI_MODEL, not stale settings.model', async (
 test('minimax provider reads OPENAI_MODEL, not stale settings.model', async () => {
   saveGlobalConfig(current => ({ ...current, model: 'kimi-k2.6' }))
   process.env.MINIMAX_API_KEY = 'minimax-test'
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_MODEL = 'MiniMax-M2.5'
 
   const { getUserSpecifiedModelSetting } = await importFreshModelModule()
@@ -268,7 +268,7 @@ test('minimax provider reads OPENAI_MODEL, not stale settings.model', async () =
 test('xiaomi mimo provider reads OPENAI_MODEL, not stale settings.model', async () => {
   saveGlobalConfig(current => ({ ...current, model: 'opus' }))
   process.env.MIMO_API_KEY = 'mimo-test'
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://api.xiaomimimo.com/v1'
   process.env.OPENAI_MODEL = 'mimo-v2.5-pro'
 
@@ -279,7 +279,7 @@ test('xiaomi mimo provider reads OPENAI_MODEL, not stale settings.model', async 
 
 test('openai provider still reads OPENAI_MODEL (regression guard)', async () => {
   saveGlobalConfig(current => ({ ...current, model: 'stale-default' }))
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_MODEL = 'gpt-4o'
 
   const { getUserSpecifiedModelSetting } = await importFreshModelModule()
@@ -289,7 +289,7 @@ test('openai provider still reads OPENAI_MODEL (regression guard)', async () => 
 
 test('github provider still reads OPENAI_MODEL (regression guard)', async () => {
   saveGlobalConfig(current => ({ ...current, model: 'stale-default' }))
-  process.env.CLAUDE_CODE_USE_GITHUB = '1'
+  process.env.OPENCLAUDE_USE_GITHUB = '1'
   process.env.OPENAI_MODEL = 'github:copilot'
 
   const { getUserSpecifiedModelSetting } = await importFreshModelModule()
@@ -313,7 +313,7 @@ test('getSmallFastModel returns OPENAI_MODEL for MiniMax (regression: WebFetch h
 })
 
 test('getSmallFastModel returns OPENAI_MODEL for Codex (regression)', async () => {
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://chatgpt.com/backend-api/codex'
   process.env.OPENAI_MODEL = 'codexspark'
   process.env.CODEX_API_KEY = 'codex-test'
@@ -325,7 +325,7 @@ test('getSmallFastModel returns OPENAI_MODEL for Codex (regression)', async () =
 
 test('getSmallFastModel returns OPENAI_MODEL for NVIDIA NIM (regression)', async () => {
   process.env.NVIDIA_NIM = '1'
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_MODEL = 'nvidia/llama-3.1-nemotron-70b-instruct'
 
   const { getSmallFastModel } = await importFreshModelModule()
@@ -334,7 +334,7 @@ test('getSmallFastModel returns OPENAI_MODEL for NVIDIA NIM (regression)', async
 
 test('getSmallFastModel returns OPENAI_MODEL for Xiaomi MiMo', async () => {
   process.env.MIMO_API_KEY = 'mimo-test'
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://api.xiaomimimo.com/v1'
   process.env.OPENAI_MODEL = 'mimo-v2-flash'
 
@@ -343,7 +343,7 @@ test('getSmallFastModel returns OPENAI_MODEL for Xiaomi MiMo', async () => {
 })
 
 test('Gemini small-fast and haiku defaults use a model that is still served', async () => {
-  process.env.CLAUDE_CODE_USE_GEMINI = '1'
+  process.env.OPENCLAUDE_USE_GEMINI = '1'
   delete process.env.GEMINI_MODEL
   delete process.env.ANTHROPIC_SMALL_FAST_MODEL
 
@@ -359,7 +359,7 @@ test('Gemini small-fast and haiku defaults use a model that is still served', as
 })
 
 test('Gemini opus default uses a model that is still served', async () => {
-  process.env.CLAUDE_CODE_USE_GEMINI = '1'
+  process.env.OPENCLAUDE_USE_GEMINI = '1'
   delete process.env.GEMINI_MODEL
   delete process.env.ANTHROPIC_DEFAULT_OPUS_MODEL
 
@@ -516,7 +516,7 @@ test('API Route uses its descriptor default before client normalization', async 
 
 test('getDefaultMainLoopModelSetting uses the NVIDIA NIM route model', async () => {
   process.env.NVIDIA_NIM = '1'
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_MODEL = 'meta/llama-3.3-70b-instruct'
 
   const {
@@ -529,7 +529,7 @@ test('getDefaultMainLoopModelSetting uses the NVIDIA NIM route model', async () 
 
 test('getDefaultMainLoopModelSetting falls back to the NVIDIA NIM descriptor default', async () => {
   process.env.NVIDIA_NIM = '1'
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
 
   const { getDefaultMainLoopModelSetting } = await importFreshModelModule()
   expect(getDefaultMainLoopModelSetting()).toBe(
@@ -539,7 +539,7 @@ test('getDefaultMainLoopModelSetting falls back to the NVIDIA NIM descriptor def
 
 test('getDefaultMainLoopModelSetting defaults Xiaomi MiMo to mimo-v2.5-pro', async () => {
   process.env.MIMO_API_KEY = 'mimo-test'
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://api.xiaomimimo.com/v1'
 
   const {
@@ -552,7 +552,7 @@ test('getDefaultMainLoopModelSetting defaults Xiaomi MiMo to mimo-v2.5-pro', asy
 
 test('modelDisplayString does not show Claude subscription default for Xiaomi MiMo', async () => {
   process.env.MIMO_API_KEY = 'mimo-test'
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://api.xiaomimimo.com/v1'
   process.env.OPENAI_MODEL = 'mimo-v2.5-pro'
 
@@ -578,7 +578,7 @@ test('modelDisplayString does not show Claude subscription default for MiniMax',
 
 test('getDefaultSonnetModel returns OPENAI_MODEL for NVIDIA NIM', async () => {
   process.env.NVIDIA_NIM = '1'
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_MODEL = 'nvidia/llama-3.1-nemotron-70b-instruct'
 
   const { getDefaultSonnetModel } = await importFreshModelModule()
@@ -648,7 +648,7 @@ test('default helpers do not leak claude-* names to shim providers', async () =>
 
 test('default helpers do not leak claude-* names to Xiaomi MiMo', async () => {
   process.env.MIMO_API_KEY = 'mimo-test'
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://api.xiaomimimo.com/v1'
   process.env.OPENAI_MODEL = 'mimo-v2.5-pro'
 
@@ -673,7 +673,7 @@ test('default helpers do not leak claude-* names to Xiaomi MiMo', async () => {
 
 test('Vertex without a model override ignores a saved model from another provider', async () => {
   saveGlobalConfig(current => ({ ...current, model: 'claude-sonnet-4-6' }))
-  process.env.CLAUDE_CODE_USE_GEMINI_VERTEX = '1'
+  process.env.OPENCLAUDE_USE_GEMINI_VERTEX = '1'
   const { getUserSpecifiedModelSetting } = await importFreshModelModule()
   expect(getUserSpecifiedModelSetting()).toBe('gemini-3.8-flash')
   process.env.GEMINI_VERTEX_MODEL = 'gemini-2.5-pro'
@@ -681,7 +681,7 @@ test('Vertex without a model override ignores a saved model from another provide
 })
 
 test('Vertex sonnet, haiku and small-fast defaults use the current flash model', async () => {
-  process.env.CLAUDE_CODE_USE_GEMINI_VERTEX = '1'
+  process.env.OPENCLAUDE_USE_GEMINI_VERTEX = '1'
   delete process.env.GEMINI_VERTEX_MODEL
   const { getSmallFastModel, getDefaultSonnetModel, getDefaultHaikuModel, getDefaultMainLoopModelSetting } =
     await importFreshModelModule()
@@ -692,7 +692,7 @@ test('Vertex sonnet, haiku and small-fast defaults use the current flash model',
 })
 
 test('Vertex opus default and the provider default model are not retired', async () => {
-  process.env.CLAUDE_CODE_USE_GEMINI_VERTEX = '1'
+  process.env.OPENCLAUDE_USE_GEMINI_VERTEX = '1'
   delete process.env.GEMINI_VERTEX_MODEL
   delete process.env.ANTHROPIC_DEFAULT_OPUS_MODEL
   const { getDefaultOpusModel } = await importFreshModelModule()

@@ -188,7 +188,7 @@ Model lookup should prefer:
 3. global shared model descriptors under `src/integrations/models/` for legacy
    and custom OpenAI-compatible model names;
 4. documented user overrides from `src/utils/model/openaiContextWindows.ts` —
-   the `CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS` / `CLAUDE_CODE_OPENAI_MAX_OUTPUT_TOKENS`
+   the `OPENCLAUDE_OPENAI_CONTEXT_WINDOWS` / `OPENCLAUDE_OPENAI_MAX_OUTPUT_TOKENS`
    env vars and the `modelLimits` map in `settings.json` (see the
    `modelLimits` section in `docs/advanced-setup.md` for key matching and
    precedence).

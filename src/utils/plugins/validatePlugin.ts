@@ -10,7 +10,7 @@ import {
   PluginHooksSchema,
   PluginManifestSchema,
   PluginMarketplaceEntrySchema,
-  PluginMarketplaceSchema,
+  PluginMarketplaceObjectSchema,
 } from './schemas.js'
 
 /**
@@ -401,7 +401,7 @@ export async function validateMarketplaceManifest(
   // propagate into z.array() elements, so we also override the plugins array
   // with strict entries to catch typos inside individual plugin entries too.
   const strictMarketplaceSchema = z.strictObject({
-    ...PluginMarketplaceSchema().shape,
+    ...PluginMarketplaceObjectSchema().omit({ unsupportedSourcePlugins: true }).shape,
     plugins: z.array(z.strictObject(PluginMarketplaceEntrySchema().shape)),
   })
   const result = strictMarketplaceSchema.safeParse(parsed)

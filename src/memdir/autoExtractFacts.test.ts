@@ -9,18 +9,18 @@ let previousDisableAutoMemory: string | undefined
 let previousSimple: string | undefined
 
 beforeEach(() => {
-  previousDisableAutoMemory = process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY
-  previousSimple = process.env.CLAUDE_CODE_SIMPLE
+  previousDisableAutoMemory = process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY
+  previousSimple = process.env.OPENCLAUDE_SIMPLE
   // Extraction fixtures explicitly provision memory in the noninteractive test session.
-  process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '0'
-  delete process.env.CLAUDE_CODE_SIMPLE
+  process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY = '0'
+  delete process.env.OPENCLAUDE_SIMPLE
 })
 
 afterEach(() => {
-  if (previousDisableAutoMemory === undefined) delete process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY
-  else process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = previousDisableAutoMemory
-  if (previousSimple === undefined) delete process.env.CLAUDE_CODE_SIMPLE
-  else process.env.CLAUDE_CODE_SIMPLE = previousSimple
+  if (previousDisableAutoMemory === undefined) delete process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY
+  else process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY = previousDisableAutoMemory
+  if (previousSimple === undefined) delete process.env.OPENCLAUDE_SIMPLE
+  else process.env.OPENCLAUDE_SIMPLE = previousSimple
 })
 
 describe('autoExtractFacts', () => {
@@ -30,8 +30,8 @@ describe('autoExtractFacts', () => {
     memDir = mkdtempSync(join(tmpdir(), 'auto-extract-facts-test-'))
     // Extraction respects the memory-write approval policy; tests opt in so
     // facts are actually persisted.
-    process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '0'
-    delete process.env.CLAUDE_CODE_SIMPLE
+    process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY = '0'
+    delete process.env.OPENCLAUDE_SIMPLE
     setGovernancePolicySettingsForSourceForTesting(() => ({
       memory: { requireApprovalBeforeWrite: false },
     }))
@@ -286,7 +286,7 @@ describe('autoExtractFacts governance gate (P1#1, P2#6)', () => {
   beforeEach(() => {
     memDir = mkdtempSync(join(tmpdir(), 'auto-extract-gate-test-'))
     setGovernancePolicySettingsForSourceForTesting(null)
-    process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '0'
+    process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY = '0'
   })
 
   afterEach(() => {
@@ -307,11 +307,11 @@ describe('autoExtractFacts governance gate (P1#1, P2#6)', () => {
     setGovernancePolicySettingsForSourceForTesting(() => ({
       memory: { requireApprovalBeforeWrite: false },
     }))
-    process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '1'
+    process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY = '1'
     const result = await extractFactsIntoMemdir('we use React with Redux', memDir)
     expect(result).toBe(false)
     expect(factCount()).toBe(0)
-    process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '0'
+    process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY = '0'
   })
 
   it('degrades non-fatally when the facts directory cannot be created (P2#6)', async () => {
@@ -330,7 +330,7 @@ describe('autoExtractFacts governance gate (P1#1, P2#6)', () => {
   it('does not rewrite facts or return true on an identical repeated turn (P1 #5)', async () => {
     // Extraction respects the memory-write approval policy; opt in so facts
     // are actually persisted.
-    delete process.env.CLAUDE_CODE_SIMPLE
+    delete process.env.OPENCLAUDE_SIMPLE
     setGovernancePolicySettingsForSourceForTesting(() => ({
       memory: { requireApprovalBeforeWrite: false },
     }))

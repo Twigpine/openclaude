@@ -10,21 +10,21 @@ import {
 } from './idleCompaction.js'
 
 const savedEnv = {
-  minTokens: process.env.CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS,
+  minTokens: process.env.OPENCLAUDE_IDLE_COMPACT_MIN_TOKENS,
   disableCompact: process.env.DISABLE_COMPACT,
 }
 const savedIdleCompaction = getGlobalConfig().idleCompaction
 
 function setKnownBaseline(): void {
   saveGlobalConfig(current => ({ ...current, idleCompaction: true }))
-  delete process.env.CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS
+  delete process.env.OPENCLAUDE_IDLE_COMPACT_MIN_TOKENS
   delete process.env.DISABLE_COMPACT
 }
 
 function restoreIsolation(): void {
   saveGlobalConfig(current => ({ ...current, idleCompaction: savedIdleCompaction }))
   for (const [key, value] of [
-    ['CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS', savedEnv.minTokens],
+    ['OPENCLAUDE_IDLE_COMPACT_MIN_TOKENS', savedEnv.minTokens],
     ['DISABLE_COMPACT', savedEnv.disableCompact],
   ] as const) {
     if (value === undefined) delete process.env[key]
@@ -38,13 +38,13 @@ describe('idle compaction gating', () => {
 
   test('min tokens defaults to 200k and honors a valid env override', () => {
     expect(getIdleCompactionMinTokens()).toBe(200_000)
-    process.env.CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS = '50000'
+    process.env.OPENCLAUDE_IDLE_COMPACT_MIN_TOKENS = '50000'
     expect(getIdleCompactionMinTokens()).toBe(50_000)
   })
 
   test('invalid, zero, and negative env values fall back to the default', () => {
     for (const bad of ['abc', '0', '-5', '']) {
-      process.env.CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS = bad
+      process.env.OPENCLAUDE_IDLE_COMPACT_MIN_TOKENS = bad
       expect(getIdleCompactionMinTokens()).toBe(200_000)
     }
   })
@@ -84,7 +84,7 @@ describe('idle compaction gating', () => {
   })
 
   test('env override changes the arm threshold', () => {
-    process.env.CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS = '1000'
+    process.env.OPENCLAUDE_IDLE_COMPACT_MIN_TOKENS = '1000'
     expect(
       shouldArmIdleCompaction({
         tokenEstimate: 1_500,

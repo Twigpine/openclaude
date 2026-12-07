@@ -12,7 +12,7 @@ const realAuth = {
 
 beforeEach(async () => {
   await acquireSharedMutationLock('utils/extraUsage.test.ts')
-  delete process.env.CLAUDE_CODE_DISABLE_1M_CONTEXT
+  delete process.env.OPENCLAUDE_DISABLE_1M_CONTEXT
   mock.module('./auth.js', () => ({
     ...realAuth,
     isClaudeAISubscriber: () => true,

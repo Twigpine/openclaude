@@ -10,7 +10,7 @@ import {
 const originalEnv = {
   OPENCLAUDE_CONFIG_DIR: process.env.OPENCLAUDE_CONFIG_DIR,
   CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR,
-  CLAUDE_CODE_CUSTOM_OAUTH_URL: process.env.CLAUDE_CODE_CUSTOM_OAUTH_URL,
+  OPENCLAUDE_CUSTOM_OAUTH_URL: process.env.OPENCLAUDE_CUSTOM_OAUTH_URL,
   USER_TYPE: process.env.USER_TYPE,
 }
 
@@ -21,7 +21,7 @@ beforeEach(async () => {
   tempDir = mkdtempSync(join(tmpdir(), 'openclaude-env-test-'))
   process.env.OPENCLAUDE_CONFIG_DIR = tempDir
   delete process.env.CLAUDE_CONFIG_DIR
-  delete process.env.CLAUDE_CODE_CUSTOM_OAUTH_URL
+  delete process.env.OPENCLAUDE_CUSTOM_OAUTH_URL
   delete process.env.USER_TYPE
 })
 
@@ -38,10 +38,10 @@ afterEach(() => {
     } else {
       process.env.CLAUDE_CONFIG_DIR = originalEnv.CLAUDE_CONFIG_DIR
     }
-    if (originalEnv.CLAUDE_CODE_CUSTOM_OAUTH_URL === undefined) {
-      delete process.env.CLAUDE_CODE_CUSTOM_OAUTH_URL
+    if (originalEnv.OPENCLAUDE_CUSTOM_OAUTH_URL === undefined) {
+      delete process.env.OPENCLAUDE_CUSTOM_OAUTH_URL
     } else {
-      process.env.CLAUDE_CODE_CUSTOM_OAUTH_URL = originalEnv.CLAUDE_CODE_CUSTOM_OAUTH_URL
+      process.env.OPENCLAUDE_CUSTOM_OAUTH_URL = originalEnv.OPENCLAUDE_CUSTOM_OAUTH_URL
     }
     if (originalEnv.USER_TYPE === undefined) {
       delete process.env.USER_TYPE

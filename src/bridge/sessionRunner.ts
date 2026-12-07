@@ -19,7 +19,7 @@ const MAX_STDERR_LINES = 10
 /**
  * Safe OS and runtime variables that the child process needs to function.
  * Everything else (API keys, DB passwords, proxy secrets, etc.) must not
- * be inherited — the child authenticates via CLAUDE_CODE_SESSION_ACCESS_TOKEN.
+ * be inherited — the child authenticates via OPENCLAUDE_SESSION_ACCESS_TOKEN.
  */
 const CHILD_ENV_ALLOWLIST = new Set([
   // System / shell
@@ -31,13 +31,13 @@ const CHILD_ENV_ALLOWLIST = new Set([
   // Node.js runtime
   'NODE_OPTIONS', 'NODE_PATH', 'NODE_ENV',
   // OpenClaude session / bridge (non-secret)
-  'CLAUDE_CODE_ENVIRONMENT_KIND',
-  'CLAUDE_CODE_FORCE_SANDBOX',
-  'CLAUDE_CODE_BUBBLEWRAP',
-  'CLAUDE_CODE_ENTRYPOINT',
-  'CLAUDE_CODE_COORDINATOR_MODE',
-  'CLAUDE_CODE_PERMISSIONS_VERSION',
-  'CLAUDE_CODE_PERMISSIONS_SETTING',
+  'OPENCLAUDE_ENVIRONMENT_KIND',
+  'OPENCLAUDE_FORCE_SANDBOX',
+  'OPENCLAUDE_BUBBLEWRAP',
+  'OPENCLAUDE_ENTRYPOINT',
+  'OPENCLAUDE_COORDINATOR_MODE',
+  'OPENCLAUDE_PERMISSIONS_VERSION',
+  'OPENCLAUDE_PERMISSIONS_SETTING',
   // Display / terminal
   'TERM', 'COLORTERM', 'FORCE_COLOR', 'NO_COLOR',
 ])
@@ -66,14 +66,14 @@ export function buildChildEnv(
   }
 
   // Bridge-required overrides
-  env.CLAUDE_CODE_OAUTH_TOKEN = undefined // explicitly strip
-  env.CLAUDE_CODE_ENVIRONMENT_KIND = 'bridge'
-  if (opts.sandbox) env.CLAUDE_CODE_FORCE_SANDBOX = '1'
-  env.CLAUDE_CODE_SESSION_ACCESS_TOKEN = opts.accessToken
-  env.CLAUDE_CODE_POST_FOR_SESSION_INGRESS_V2 = '1'
+  env.OPENCLAUDE_OAUTH_TOKEN = undefined // explicitly strip
+  env.OPENCLAUDE_ENVIRONMENT_KIND = 'bridge'
+  if (opts.sandbox) env.OPENCLAUDE_FORCE_SANDBOX = '1'
+  env.OPENCLAUDE_SESSION_ACCESS_TOKEN = opts.accessToken
+  env.OPENCLAUDE_POST_FOR_SESSION_INGRESS_V2 = '1'
   if (opts.useCcrV2) {
-    env.CLAUDE_CODE_USE_CCR_V2 = '1'
-    env.CLAUDE_CODE_WORKER_EPOCH = String(opts.workerEpoch)
+    env.OPENCLAUDE_USE_CCR_V2 = '1'
+    env.OPENCLAUDE_WORKER_EPOCH = String(opts.workerEpoch)
   }
 
   return env
@@ -584,7 +584,7 @@ export function createSessionSpawner(deps: SessionSpawnerDeps): SessionSpawner {
           handle.writeStdin(
             jsonStringify({
               type: 'update_environment_variables',
-              variables: { CLAUDE_CODE_SESSION_ACCESS_TOKEN: token },
+              variables: { OPENCLAUDE_SESSION_ACCESS_TOKEN: token },
             }) + '\n',
           )
           deps.onDebug(

@@ -409,14 +409,14 @@ test.serial('dynamic discovery checks .openclaude skill directories', async () =
   await acquireSharedMutationLock('loadSkillsDir.test.ts')
   const originalFs = setRealFilesystemForTest()
   const originalArgv = [...process.argv]
-  const originalClaudeCodeSimple = process.env.CLAUDE_CODE_SIMPLE
+  const originalClaudeCodeSimple = process.env.OPENCLAUDE_SIMPLE
   const rootDir = mkdtempSync(join(tmpdir(), 'openclaude-skills-'))
   const cwd = join(rootDir, 'workspace')
   const featureDir = join(cwd, 'src', 'feature')
 
   try {
     process.argv = process.argv.filter(arg => arg !== '--bare')
-    delete process.env.CLAUDE_CODE_SIMPLE
+    delete process.env.OPENCLAUDE_SIMPLE
     mkdirSync(featureDir, { recursive: true })
     execFileSync('git', ['init'], { cwd, stdio: 'ignore' })
     writeSkill(featureDir, 'feature-skill', {
@@ -430,9 +430,9 @@ test.serial('dynamic discovery checks .openclaude skill directories', async () =
     try {
       process.argv = originalArgv
       if (originalClaudeCodeSimple === undefined) {
-        delete process.env.CLAUDE_CODE_SIMPLE
+        delete process.env.OPENCLAUDE_SIMPLE
       } else {
-        process.env.CLAUDE_CODE_SIMPLE = originalClaudeCodeSimple
+        process.env.OPENCLAUDE_SIMPLE = originalClaudeCodeSimple
       }
       setFsImplementation(originalFs)
       clearDynamicSkills()
@@ -721,7 +721,7 @@ test.serial('skips sibling homes when disabled, without user settings, and in ba
       'flagSettings',
       'policySettings',
     ])
-    process.env.CLAUDE_CODE_SIMPLE = '1'
+    process.env.OPENCLAUDE_SIMPLE = '1'
     clearSkillAndConfigCaches()
     assert.deepEqual(
       promptSkillsNamed(await getSkillDirCommands(cwd), 'agent-skill'),
@@ -1127,7 +1127,7 @@ for (const home of ['.agents', '.claude'] as const) {
           }
         `
         execFileSync(process.execPath, ['-e', script], {
-          env: { ...process.env, CLAUDE_CODE_DISABLE_CRON: '1' }, timeout: 15_000,
+          env: { ...process.env, OPENCLAUDE_DISABLE_CRON: '1' }, timeout: 15_000,
         })
       })
     }, 30_000)
@@ -1319,13 +1319,13 @@ test.serial('the watcher applies the loader user-source, bare, and plugin-only g
       for (const gate of ['user-source', 'bare', 'plugin-only', 'enabled']) {
         await detector.resetForTesting()
         watched.length = 0
-        delete process.env.CLAUDE_CODE_SIMPLE
+        delete process.env.OPENCLAUDE_SIMPLE
         setAllowedSettingSources([
           'userSettings', 'projectSettings', 'localSettings',
         ])
         resetSettingsCache()
         if (gate === 'user-source') setAllowedSettingSources(['projectSettings'])
-        if (gate === 'bare') process.env.CLAUDE_CODE_SIMPLE = '1'
+        if (gate === 'bare') process.env.OPENCLAUDE_SIMPLE = '1'
         if (gate === 'plugin-only') {
           setCachedSettingsForSource('policySettings', {
             strictPluginOnlyCustomization: ['skills'],

@@ -12,7 +12,7 @@ const originalFetch = globalThis.fetch
 const originalEnv = {
   AIMLAPI_API_KEY: process.env.AIMLAPI_API_KEY,
   WEB_FETCH_PROVIDER: process.env.WEB_FETCH_PROVIDER,
-  CLAUDE_CODE_PROVIDER_ROUTE_ID: process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID,
+  OPENCLAUDE_PROVIDER_ROUTE_ID: process.env.OPENCLAUDE_PROVIDER_ROUTE_ID,
   OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
   OPENAI_API_BASE: process.env.OPENAI_API_BASE,
 }
@@ -27,7 +27,7 @@ function restoreEnv(key: string, value: string | undefined): void {
 
 beforeEach(() => {
   // An ambient aimlapi proxy profile would withhold the key from every test.
-  delete process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID
+  delete process.env.OPENCLAUDE_PROVIDER_ROUTE_ID
   delete process.env.OPENAI_BASE_URL
   delete process.env.OPENAI_API_BASE
 })
@@ -124,7 +124,7 @@ describe('scrapeWithAimlapi', () => {
 
   test('does not send a key exported by an aimlapi profile that points at a proxy', async () => {
     process.env.AIMLAPI_API_KEY = 'proxy-credential'
-    process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID = 'aimlapi'
+    process.env.OPENCLAUDE_PROVIDER_ROUTE_ID = 'aimlapi'
     process.env.OPENAI_BASE_URL = 'https://my-proxy.example.com/v1'
     const fetchMock = mock(async () => json(completedRun('unused')))
     globalThis.fetch = asMockFetch(fetchMock)
@@ -137,7 +137,7 @@ describe('scrapeWithAimlapi', () => {
 
   test('uses the key of an aimlapi profile on the canonical endpoint', async () => {
     process.env.AIMLAPI_API_KEY = 'aiml-profile-key'
-    process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID = 'aimlapi'
+    process.env.OPENCLAUDE_PROVIDER_ROUTE_ID = 'aimlapi'
     process.env.OPENAI_BASE_URL = 'https://api.aimlapi.com/v1'
     const fetchMock = mock(async (_input: unknown, init?: RequestInit) => {
       expect((init?.headers as Record<string, string>).Authorization).toBe('Bearer aiml-profile-key')
@@ -153,7 +153,7 @@ describe('scrapeWithAimlapi', () => {
 
   test('does not send a proxy profile key when only the OPENAI_API_BASE alias is set', async () => {
     process.env.AIMLAPI_API_KEY = 'proxy-credential'
-    process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID = 'aimlapi'
+    process.env.OPENCLAUDE_PROVIDER_ROUTE_ID = 'aimlapi'
     process.env.OPENAI_API_BASE = 'https://my-proxy.example.com/v1'
     const fetchMock = mock(async () => json(completedRun('unused')))
     globalThis.fetch = asMockFetch(fetchMock)

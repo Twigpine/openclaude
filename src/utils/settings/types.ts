@@ -413,11 +413,11 @@ export const SettingsSchema = lazySchema(() =>
         .describe(
           'Command to refresh GCP authentication (e.g., gcloud auth application-default login)',
         ),
-      // Gated so the SDK generator (which runs without CLAUDE_CODE_ENABLE_XAA)
+      // Gated so the SDK generator (which runs without OPENCLAUDE_ENABLE_XAA)
       // doesn't surface this in GlobalClaudeSettings. Read via getXaaIdpSettings().
       // z.looseObject() on the outer object keeps an existing settings.json key
       // alive across env-var-off sessions — it's just not schema-validated then.
-      ...(isEnvTruthy(process.env.CLAUDE_CODE_ENABLE_XAA)
+      ...(isEnvTruthy(process.env.OPENCLAUDE_ENABLE_XAA)
         ? {
             xaaIdp: z
               .object({
@@ -1035,7 +1035,7 @@ export const SettingsSchema = lazySchema(() =>
           'Per-model overrides for context window and max output tokens. ' +
             'Used for OpenAI-compatible models whose limits are not in the built-in catalog. ' +
             'Keys are matched against the model name (exact match preferred, then prefix). ' +
-            'CLAUDE_CODE_OPENAI_CONTEXT_WINDOWS / CLAUDE_CODE_OPENAI_MAX_OUTPUT_TOKENS env vars take precedence. ' +
+            'OPENCLAUDE_OPENAI_CONTEXT_WINDOWS / OPENCLAUDE_OPENAI_MAX_OUTPUT_TOKENS env vars take precedence. ' +
             'Example: { "qwen3.6-plus": { "contextWindow": 1048576, "maxOutputTokens": 32768 } }',
         ),
       modelPricing: ModelPricingSchema.optional()

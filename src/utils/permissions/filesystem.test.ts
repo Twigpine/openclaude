@@ -33,8 +33,8 @@ describe('auto-memory write permissions', () => {
 
   beforeEach(async () => {
     originalProjectRoot = getProjectRoot()
-    originalMemoryPathOverride = process.env.CLAUDE_COWORK_MEMORY_PATH_OVERRIDE
-    delete process.env.CLAUDE_COWORK_MEMORY_PATH_OVERRIDE
+    originalMemoryPathOverride = process.env.OPENCLAUDE_COWORK_MEMORY_PATH_OVERRIDE
+    delete process.env.OPENCLAUDE_COWORK_MEMORY_PATH_OVERRIDE
     getAutoMemPath.cache.clear?.()
     projectDir = await mkdtemp(join(tmpdir(), 'openclaude-memory-perms-'))
     setProjectRoot(projectDir)
@@ -43,9 +43,9 @@ describe('auto-memory write permissions', () => {
   afterEach(async () => {
     setProjectRoot(originalProjectRoot)
     if (originalMemoryPathOverride === undefined) {
-      delete process.env.CLAUDE_COWORK_MEMORY_PATH_OVERRIDE
+      delete process.env.OPENCLAUDE_COWORK_MEMORY_PATH_OVERRIDE
     } else {
-      process.env.CLAUDE_COWORK_MEMORY_PATH_OVERRIDE =
+      process.env.OPENCLAUDE_COWORK_MEMORY_PATH_OVERRIDE =
         originalMemoryPathOverride
     }
     getAutoMemPath.cache.clear?.()
@@ -68,7 +68,7 @@ describe('auto-memory write permissions', () => {
 
   test('requires approval for overridden auto-memory writes', async () => {
     const overrideDir = await mkdtemp(join(tmpdir(), 'openclaude-memory-'))
-    process.env.CLAUDE_COWORK_MEMORY_PATH_OVERRIDE = overrideDir
+    process.env.OPENCLAUDE_COWORK_MEMORY_PATH_OVERRIDE = overrideDir
     getAutoMemPath.cache.clear?.()
 
     try {

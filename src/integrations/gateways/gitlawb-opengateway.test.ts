@@ -100,7 +100,7 @@ describe('gitlawb-opengateway live model mapping', () => {
       resolveModelRuntimeLimitsWithSource({
         model: 'auto',
         processEnv: {
-          CLAUDE_CODE_USE_OPENAI: '1',
+          OPENCLAUDE_USE_OPENAI: '1',
           OPENAI_BASE_URL: 'https://api.twigpine.com/v1',
         },
       }),
@@ -192,7 +192,7 @@ describe('gitlawb-opengateway live model mapping', () => {
     const result = resolveOpenAIShimRuntimeContext({
       baseUrl: 'https://api.twigpine.com/v1',
       model: 'z-ai/glm-5.2',
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1' },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1' },
     })
     expect(result.routeId).toBe('gitlawb-opengateway')
     expect(result.catalogEntry).toBeNull()

@@ -29,7 +29,7 @@ test.each([
       FORCE_COLOR: force,
       TERM_PROGRAM: terminal,
       TMUX: tmux,
-      CLAUDE_CODE_TMUX_TRUECOLOR: '',
+      OPENCLAUDE_TMUX_TRUECOLOR: '',
       COLORTERM: '',
     },
     encoding: 'utf8',

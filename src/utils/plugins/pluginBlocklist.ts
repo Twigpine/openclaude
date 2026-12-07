@@ -36,7 +36,12 @@ export function detectDelistedPlugins(
   marketplace: PluginMarketplace,
   marketplaceName: string,
 ): string[] {
-  const marketplacePluginNames = new Set(marketplace.plugins.map(p => p.name))
+  // An entry this build cannot install is still listed upstream: it is not
+  // delisted (see PluginMarketplaceSchema).
+  const marketplacePluginNames = new Set([
+    ...marketplace.plugins.map(p => p.name),
+    ...(marketplace.unsupportedSourcePlugins ?? []),
+  ])
   const suffix = `@${marketplaceName}`
 
   const delisted: string[] = []
