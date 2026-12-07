@@ -1459,3 +1459,86 @@ test('resolveActiveRouteIdFromEnv does not let a stale Concentrate model overrid
     }),
   ).toBe('openai')
 })
+
+test('rapid-mlx does not globally claim port 8000 from generic or vLLM URLs', () => {
+  expect(resolveRouteIdFromBaseUrl('http://localhost:8000/v1')).toBeNull()
+  expect(resolveRouteIdFromBaseUrl('http://127.0.0.1:8000/v1')).toBeNull()
+  expect(
+    resolveRouteIdFromBaseUrl('http://localhost:8000/v1', {
+      requireDiscovery: true,
+    }),
+  ).toBeNull()
+
+  expect(
+    resolveActiveRouteIdFromEnv({
+      OPENCLAUDE_USE_OPENAI: '1',
+      OPENAI_BASE_URL: 'http://localhost:8000/v1',
+    }),
+  ).toBe('custom')
+  expect(
+    resolveActiveRouteIdFromEnv(
+      {
+        OPENCLAUDE_USE_OPENAI: '1',
+        OPENAI_BASE_URL: 'http://localhost:8000/v1',
+      },
+      {
+        activeProfileProvider: 'custom',
+        activeProfileBaseUrl: 'http://localhost:8000/v1',
+      },
+    ),
+  ).toBe('custom')
+})
+
+test('resolveActiveRouteIdFromEnv honors explicit rapid-mlx selection without overriding other URLs', () => {
+  expect(
+    resolveActiveRouteIdFromEnv({
+      OPENCLAUDE_USE_OPENAI: '1',
+      OPENAI_BASE_URL: 'http://localhost:8000/v1',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'rapid-mlx',
+    }),
+  ).toBe('rapid-mlx')
+
+  expect(
+    resolveActiveRouteIdFromEnv(
+      {
+        OPENCLAUDE_USE_OPENAI: '1',
+        OPENAI_BASE_URL: 'http://localhost:8000/v1',
+      },
+      {
+        activeProfileProvider: 'rapid-mlx',
+        activeProfileBaseUrl: 'http://localhost:8000/v1',
+      },
+    ),
+  ).toBe('rapid-mlx')
+
+  // An explicit shell URL override away from the saved rapid-mlx profile falls back to custom/matched route.
+  expect(
+    resolveActiveRouteIdFromEnv(
+      {
+        OPENCLAUDE_USE_OPENAI: '1',
+        OPENAI_BASE_URL: 'http://localhost:9000/v1',
+      },
+      {
+        activeProfileProvider: 'rapid-mlx',
+        activeProfileBaseUrl: 'http://localhost:8000/v1',
+      },
+    ),
+  ).toBe('custom')
+
+  expect(
+    resolveActiveRouteIdFromEnv({
+      OPENCLAUDE_USE_OPENAI: '1',
+      OPENAI_BASE_URL: 'https://openrouter.ai/api/v1',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'rapid-mlx',
+    }),
+  ).toBe('openrouter')
+
+  // Explicit OpenAI opt-out still wins over a stamped rapid-mlx route id.
+  expect(
+    resolveActiveRouteIdFromEnv({
+      OPENCLAUDE_USE_OPENAI: '0',
+      OPENAI_BASE_URL: 'http://localhost:8000/v1',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'rapid-mlx',
+    }),
+  ).toBe('anthropic')
+})

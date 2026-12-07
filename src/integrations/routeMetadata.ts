@@ -1592,6 +1592,13 @@ export function resolveRouteIdFromBaseUrl(
       ) {
         continue
       }
+      // Rapid-MLX defaults to http://localhost:8000/v1, which is also vLLM's
+      // default and a common local OpenAI-compatible port. Keep URL-only
+      // resolution neutral so generic/vLLM setups on port 8000 stay `custom`;
+      // Rapid-MLX is selected only via its explicit preset, flag, or route id.
+      if (route.id === 'rapid-mlx') {
+        continue
+      }
       return route.id
     }
   }
@@ -1735,6 +1742,26 @@ export function resolveActiveRouteIdFromEnv(
 
     if (matchedRoute) {
       return matchedRoute
+    }
+
+    // Rapid-MLX deliberately does not claim http://localhost:8000/v1 globally,
+    // so honor explicit Rapid-MLX selection via its stamped route id or an
+    // active Rapid-MLX profile whose saved endpoint matches the current URL.
+    if (processEnv.OPENCLAUDE_PROVIDER_ROUTE_ID?.trim() === 'rapid-mlx') {
+      return 'rapid-mlx'
+    }
+
+    if (options?.activeProfileProvider) {
+      const profileRoute = resolveProfileRoute(options.activeProfileProvider)
+      if (
+        profileRoute.routeId === 'rapid-mlx' &&
+        (!hasExplicitBaseUrl ||
+          (options.activeProfileBaseUrl !== undefined &&
+            normalizeComparableBaseUrl(baseUrl) ===
+              normalizeComparableBaseUrl(options.activeProfileBaseUrl)))
+      ) {
+        return 'rapid-mlx'
+      }
     }
 
     if (!hasExplicitBaseUrl && options?.activeProfileProvider) {

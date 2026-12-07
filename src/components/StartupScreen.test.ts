@@ -47,6 +47,7 @@ const ENV_KEYS = [
   'OPENAI_BASE_URL',
   'OPENAI_API_KEY',
   'OPENAI_MODEL',
+  'OPENCLAUDE_PROVIDER_ROUTE_ID',
   'GEMINI_MODEL',
   'MISTRAL_MODEL',
   'ANTHROPIC_MODEL',
@@ -472,4 +473,12 @@ test.each([
   } finally {
     restore()
   }
+})
+
+test('localhost:8000 labels as generic local unless rapid-mlx is explicitly selected', () => {
+  setupOpenAIMode('http://localhost:8000/v1', 'Qwen/Qwen3-8B')
+  expect(detectProvider().name).toBe('Local OpenAI-compatible')
+
+  process.env.OPENCLAUDE_PROVIDER_ROUTE_ID = 'rapid-mlx'
+  expect(detectProvider().name).toBe('Rapid-MLX')
 })

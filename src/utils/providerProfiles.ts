@@ -1165,6 +1165,9 @@ function isProcessEnvAlignedWithProfile(
       ? !includeApiKey ||
         sameOptionalEnvValue(processEnv.LONGCAT_API_KEY, profile.apiKey)
       : true) &&
+    (resolveProfileRoute(profile.provider).routeId === 'rapid-mlx'
+      ? sameOptionalEnvValue(processEnv.OPENCLAUDE_PROVIDER_ROUTE_ID, 'rapid-mlx')
+      : true) &&
     (isCloudflareBaseUrl(profile.baseUrl)
       ? !includeApiKey ||
         sameOptionalEnvValue(processEnv.CLOUDFLARE_API_TOKEN, profile.apiKey)
@@ -1494,6 +1497,12 @@ export function applyProviderProfileToProcessEnv(
     // generic OpenAI-compatible profile.
     if (route.routeId === 'ollama') {
       openAIProfileEnv.OPENCLAUDE_PROVIDER_ROUTE_ID = 'ollama'
+    }
+    // Preserve explicit Rapid-MLX selection across env-based route resolution
+    // and relaunch without globally claiming shared port 8000 for other local
+    // servers (such as vLLM).
+    if (route.routeId === 'rapid-mlx') {
+      openAIProfileEnv.OPENCLAUDE_PROVIDER_ROUTE_ID = 'rapid-mlx'
     }
     // Keep ApiSmart route identity even when the profile is retargeted to a
     // proxy. Dedicated credentials stay withheld above; the route id is what
@@ -1970,6 +1979,9 @@ function buildOpenAICompatibleStartupEnv(
       if (activeProfileRouteId === 'ollama') {
         strictEnv.OPENCLAUDE_PROVIDER_ROUTE_ID = 'ollama'
       }
+      if (activeProfileRouteId === 'rapid-mlx') {
+        strictEnv.OPENCLAUDE_PROVIDER_ROUTE_ID = 'rapid-mlx'
+      }
       // Atlas Cloud is dedicatedCredentialsOnly: its route ignores
       // OPENAI_API_KEY, so a generic OpenAI profile pointed at Atlas must
       // persist the dedicated key too or it relaunches unauthenticated.
@@ -2048,6 +2060,9 @@ function buildOpenAICompatibleStartupEnv(
   }
   if (activeProfileRouteId === 'ollama') {
     env.OPENCLAUDE_PROVIDER_ROUTE_ID = 'ollama'
+  }
+  if (activeProfileRouteId === 'rapid-mlx') {
+    env.OPENCLAUDE_PROVIDER_ROUTE_ID = 'rapid-mlx'
   }
   // Preserve ApiSmart identity on retargeted/proxy startup envs so relaunch
   // withholding can refuse ambient dedicated credentials. Canonical profiles

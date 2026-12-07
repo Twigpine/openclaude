@@ -246,7 +246,11 @@ export async function fetchLocalOpenAIModelOptions(
   }
 
   const { baseUrl } = resolveRequest()
-  const routeId = resolveDiscoveryRouteIdFromBaseUrl(baseUrl)
+  const routeId =
+    resolveDiscoveryRouteIdFromBaseUrl(baseUrl) ??
+    (process.env.OPENCLAUDE_PROVIDER_ROUTE_ID?.trim() === 'rapid-mlx'
+      ? 'rapid-mlx'
+      : null)
   const routeLabel =
     (routeId
       ? getGateway(routeId)?.label ?? getVendor(routeId)?.label

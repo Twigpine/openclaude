@@ -396,6 +396,27 @@ test('buildProfileSaveMessage labels local openai-compatible profiles consistent
   expect(message).toContain('Saved Local OpenAI-compatible profile.')
   expect(message).toContain('Model: gpt-5.4')
   expect(message).toContain('Endpoint: http://127.0.0.1:8080/v1')
+
+  const genericPort8000 = buildProfileSaveMessage(
+    'openai',
+    {
+      OPENAI_MODEL: 'Qwen/Qwen3-8B',
+      OPENAI_BASE_URL: 'http://localhost:8000/v1',
+    },
+    'D:/codings/Opensource/openclaude/.openclaude-profile.json',
+  )
+  expect(genericPort8000).toContain('Saved Local OpenAI-compatible profile.')
+
+  const explicitRapidMlx = buildProfileSaveMessage(
+    'openai',
+    {
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'rapid-mlx',
+      OPENAI_MODEL: 'mlx-community/Qwen3.5-4B-MLX-4bit',
+      OPENAI_BASE_URL: 'http://localhost:8000/v1',
+    },
+    'D:/codings/Opensource/openclaude/.openclaude-profile.json',
+  )
+  expect(explicitRapidMlx).toContain('Saved Rapid-MLX profile.')
 })
 
 test('buildProfileSaveMessage labels descriptor-backed gateway profiles consistently', () => {
@@ -667,6 +688,27 @@ test('buildCurrentProviderSummary labels generic local openai-compatible provide
   expect(summary.providerLabel).toBe('Local OpenAI-compatible')
   expect(summary.modelLabel).toBe('qwen2.5-coder-7b-instruct')
   expect(summary.endpointLabel).toBe('http://127.0.0.1:8080/v1')
+
+  const genericPort8000 = buildCurrentProviderSummary({
+    processEnv: {
+      OPENCLAUDE_USE_OPENAI: '1',
+      OPENAI_MODEL: 'Qwen/Qwen3-8B',
+      OPENAI_BASE_URL: 'http://localhost:8000/v1',
+    },
+    persisted: null,
+  })
+  expect(genericPort8000.providerLabel).toBe('Local OpenAI-compatible')
+
+  const explicitRapidMlx = buildCurrentProviderSummary({
+    processEnv: {
+      OPENCLAUDE_USE_OPENAI: '1',
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'rapid-mlx',
+      OPENAI_MODEL: 'mlx-community/Qwen3.5-4B-MLX-4bit',
+      OPENAI_BASE_URL: 'http://localhost:8000/v1',
+    },
+    persisted: null,
+  })
+  expect(explicitRapidMlx.providerLabel).toBe('Rapid-MLX')
 })
 
 test('buildCurrentProviderSummary recognizes descriptor-backed openai-compatible routes', () => {
