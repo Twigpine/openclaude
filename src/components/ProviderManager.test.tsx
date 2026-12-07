@@ -796,10 +796,13 @@ async function mountProviderManager(
   ProviderManager: React.ComponentType<{
     mode: 'first-run' | 'manage'
     onDone: (result?: unknown) => void
+    initialScreen?: 'select-preset' | 'codex-oauth'
+    presetSelection?: 'third-party' | 'custom'
   }>,
   options?: {
     mode?: 'first-run' | 'manage'
     onDone?: (result?: unknown) => void
+    initialScreen?: 'select-preset' | 'codex-oauth'
     onChangeAppState?: (args: {
       newState: unknown
       oldState: unknown
@@ -823,6 +826,7 @@ async function mountProviderManager(
         <ProviderManager
           mode={options?.mode ?? 'manage'}
           onDone={options?.onDone ?? (() => {})}
+          initialScreen={options?.initialScreen}
         />
       </KeybindingSetup>
     </AppStateProvider>,
@@ -5396,14 +5400,160 @@ test('ProviderManager treats only a bare "c" as the copy shortcut, keeping typed
     )
 
     // Typing text that begins with "c" must reach the (masked) field instead
-    // of being swallowed by the copy shortcut.
+    // of being swallowed by the copy shortcut. Type it one character at a
+    // time to cover per-keystroke entry, not just a bulk paste.
     const callbackUrl = 'code=goodsecret&state=s'
-    mounted.stdin.write(callbackUrl)
+    for (const character of callbackUrl) {
+      mounted.stdin.write(character)
+    }
     await Bun.sleep(50)
     mounted.stdin.write('\r')
 
     await waitForCondition(() => submitManualCallback.mock.calls.length > 0)
     expect(submitManualCallback).toHaveBeenCalledWith(callbackUrl)
+  } finally {
+    await mounted.dispose()
+  }
+})
+
+test('ProviderManager copies the auth URL on a bare "c" typed into the empty callback field', async () => {
+  delete process.env.CLAUDE_CODE_SIMPLE
+  delete process.env.CLAUDE_CODE_USE_GITHUB
+  delete process.env.GITHUB_TOKEN
+  delete process.env.GH_TOKEN
+  delete process.env.SSH_CONNECTION
+  delete process.env.SSH_CLIENT
+
+  const submitManualCallback = mock((_input: string) => ({ ok: true }))
+  mockProviderManagerDependencies(() => undefined, async () => undefined, {
+    useCodexOAuthFlow: () => ({
+      state: 'waiting',
+      authUrl: 'https://chatgpt.com/codex',
+      browserOpened: true,
+      submitManualCallback,
+    }),
+  })
+
+  const nonce = `${Date.now()}-${Math.random()}`
+  const { ProviderManager } = await import(`./ProviderManager.js?ts=${nonce}`)
+  const mounted = await mountProviderManager(ProviderManager, {
+    mode: 'first-run',
+  })
+
+  try {
+    await waitForFrameOutput(mounted.getOutput, frame =>
+      frame.includes('Select your third-party provider below:'),
+    )
+    await searchToPreset(mounted.stdin, mounted.getOutput, 'Codex OAuth')
+    await waitForFrameOutput(
+      mounted.getOutput,
+      frame => frame.split('\n').some(line => /^[ \t]*[❯>]\s+.*Codex OAuth/.test(line)),
+    )
+    mounted.stdin.write('\r')
+    await waitForFrameOutput(
+      mounted.getOutput,
+      frame => frame.includes('Paste callback URL here if prompted'),
+      8000,
+    )
+
+    // A lone "c" in the empty field is the copy shortcut, so it must not
+    // submit anything to the callback handler.
+    mounted.stdin.write('c')
+    await Bun.sleep(50)
+    expect(submitManualCallback).not.toHaveBeenCalled()
+  } finally {
+    await mounted.dispose()
+  }
+})
+
+test('ProviderManager Codex OAuth Esc from the manual callback field returns to the preset list', async () => {
+  delete process.env.CLAUDE_CODE_SIMPLE
+  delete process.env.CLAUDE_CODE_USE_GITHUB
+  delete process.env.GITHUB_TOKEN
+  delete process.env.GH_TOKEN
+  delete process.env.SSH_CONNECTION
+  delete process.env.SSH_CLIENT
+
+  mockProviderManagerDependencies(() => undefined, async () => undefined, {
+    useCodexOAuthFlow: () => ({
+      state: 'waiting',
+      authUrl: 'https://chatgpt.com/codex',
+      browserOpened: true,
+      submitManualCallback: () => ({ ok: true }),
+    }),
+  })
+
+  const nonce = `${Date.now()}-${Math.random()}`
+  const { ProviderManager } = await import(`./ProviderManager.js?ts=${nonce}`)
+  const mounted = await mountProviderManager(ProviderManager, {
+    mode: 'first-run',
+  })
+
+  try {
+    await waitForFrameOutput(mounted.getOutput, frame =>
+      frame.includes('Select your third-party provider below:'),
+    )
+    await searchToPreset(mounted.stdin, mounted.getOutput, 'Codex OAuth')
+    await waitForFrameOutput(
+      mounted.getOutput,
+      frame => frame.split('\n').some(line => /^[ \t]*[❯>]\s+.*Codex OAuth/.test(line)),
+    )
+    mounted.stdin.write('\r')
+    await waitForFrameOutput(
+      mounted.getOutput,
+      frame => frame.includes('Paste callback URL here if prompted'),
+      8000,
+    )
+
+    // Esc while focus is in the callback field must reach the top-level
+    // confirm:no handler and return to the preset picker.
+    mounted.stdin.write('\x1b')
+    await waitForFrameOutput(
+      mounted.getOutput,
+      frame => frame.includes('Select your third-party provider below:'),
+    )
+  } finally {
+    await mounted.dispose()
+  }
+})
+
+test('ProviderManager Codex OAuth opened from the brain step returns to the login picker on Esc', async () => {
+  delete process.env.CLAUDE_CODE_SIMPLE
+  delete process.env.CLAUDE_CODE_USE_GITHUB
+  delete process.env.GITHUB_TOKEN
+  delete process.env.GH_TOKEN
+  delete process.env.SSH_CONNECTION
+  delete process.env.SSH_CLIENT
+
+  const onDone = mock(() => {})
+  mockProviderManagerDependencies(() => undefined, async () => undefined, {
+    useCodexOAuthFlow: () => ({
+      state: 'waiting',
+      authUrl: 'https://chatgpt.com/codex',
+      browserOpened: true,
+      submitManualCallback: () => ({ ok: true }),
+    }),
+  })
+
+  const nonce = `${Date.now()}-${Math.random()}`
+  const { ProviderManager } = await import(`./ProviderManager.js?ts=${nonce}`)
+  const mounted = await mountProviderManager(ProviderManager, {
+    mode: 'first-run',
+    onDone,
+    initialScreen: 'codex-oauth',
+  })
+
+  try {
+    // Simulate ConsoleOAuthFlow opening ProviderManager straight into Codex
+    // OAuth from the brain picker.
+    await waitForFrameOutput(mounted.getOutput, frame =>
+      frame.includes('Paste callback URL here if prompted'),
+    )
+    mounted.stdin.write('\x1b')
+    await waitForCondition(() => onDone.mock.calls.length > 0)
+    expect(onDone).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'cancelled' }),
+    )
   } finally {
     await mounted.dispose()
   }

@@ -34,6 +34,7 @@ import { getSystemContext, getUserContext } from './context.js';
 import { init, initializeTelemetryAfterTrust } from './entrypoints/init.js';
 import { addToHistory } from './history.js';
 import type { Root } from './ink.js';
+import { FRAME_INTERVAL_MS } from './ink/constants.js';
 import { launchRepl } from './replLauncher.js';
 import { refreshGrowthBookAfterAuthChange } from './services/analytics/growthbook.js';
 import { fetchBootstrapData } from './services/api/bootstrap.js';
@@ -2233,7 +2234,15 @@ async function run(): Promise<CommanderCommand> {
       if (onboardingShown && process.exitCode === undefined) {
         // The CLI printed only the logo before onboarding. Clear the last
         // setup dialog and fill in the provider details before the REPL opens.
+        // Ink renders through a throttled scheduler, so a frame from the last
+        // dialog may still be pending after render(null) commits. Let that
+        // scheduled frame drain first (the throttled trailing edge fires well
+        // inside two frame intervals) so it cannot paint after the banner and
+        // split the provider details across the onboarding dialog.
         root.render(null);
+        await new Promise(resolve =>
+          setTimeout(resolve, FRAME_INTERVAL_MS * 2),
+        );
         const { printStartupScreen } = await import('./components/StartupScreen.js');
         printStartupScreen(options.model, { detailsOnly: true });
       }

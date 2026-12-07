@@ -689,12 +689,14 @@ export function useTextInput({
     const currentCursor = getLiveCursor()
     // Note: Image paste shortcut (chat:imagePaste) is handled via useKeybindings in PromptInput
 
-    // Bare, unmodified "c" is a copy shortcut when the caller asks for one.
-    // Check it before insertion so it never drops a typo'd "c" from longer
-    // text: a multi-character input (paste, IME, coalesced event) and any
-    // modified key fall through to normal handling.
+    // Bare, unmodified "c" on an empty field is a copy shortcut when the
+    // caller asks for one. Requiring an empty value keeps ordinary input
+    // intact: typing or pasting text that starts with "c" (e.g. a callback
+    // query string) goes through the normal path, and a modified key or a
+    // multi-character paste never triggers copy.
     if (
       onCopyShortcut &&
+      currentCursor.text === '' &&
       input === 'c' &&
       !key.ctrl &&
       !key.meta &&

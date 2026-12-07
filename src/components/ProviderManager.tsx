@@ -2491,6 +2491,29 @@ export function ProviderManager({
     isActive: screen === 'xai-oauth',
   })
 
+  // Codex OAuth has the same manual-callback TextInput and needs the same
+  // top-level Esc registration, otherwise the input's own Esc handling can
+  // consume the key and strand the user on the OAuth screen.
+  //
+  // When the brain picker opened straight into Codex OAuth
+  // (initialScreen === 'codex-oauth'), Esc must return to the brain picker,
+  // not the third-party preset list the user never saw. Exiting is done by
+  // cancelling ProviderManager; ConsoleOAuthFlow maps a non-saved result back
+  // to its idle login screen.
+  function handleBackFromCodexOAuth(): void {
+    setErrorMessage(undefined)
+    if (mode === 'first-run' && initialScreen === 'codex-oauth') {
+      onDone({ action: 'cancelled', message: 'Codex OAuth skipped' })
+      return
+    }
+    setScreen('select-preset')
+  }
+
+  useKeybinding('confirm:no', handleBackFromCodexOAuth, {
+    context: 'Settings',
+    isActive: screen === 'codex-oauth',
+  })
+
   function renderPresetSelection(): React.ReactNode {
     const isCustomSelection = mode === 'first-run' && presetSelection === 'custom'
     const presets = ORDERED_PROVIDER_PRESETS.filter(preset => {
@@ -4422,7 +4445,7 @@ export function ProviderManager({
     case 'codex-oauth':
       content = (
         <CodexOAuthSetup
-          onBack={() => setScreen('select-preset')}
+          onBack={handleBackFromCodexOAuth}
           onConfigured={async (tokens, persistCredentials) => {
             const payload: ProviderProfileInput = {
               provider: 'openai',
