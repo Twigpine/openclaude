@@ -550,6 +550,37 @@ if (needsChild) {
       expect(xmlCapture.bodies[0]).not.toHaveProperty('thinking')
       expect(xmlCapture.bodies[0]).not.toHaveProperty('temperature')
       expect(xmlCapture.bodies[0]?.max_tokens).toBe(256 + 2048)
+
+      // A [1m]-tagged override ARN still resolves forced-tool-choice and disabled-thinking rules.
+      process.env.OPENCLAUDE_TWO_STAGE_CLASSIFIER = '0'
+      process.env.OPENCLAUDE_AUTO_MODE_MODEL = `${opaqueArn}[1m]`
+      const taggedCapture = installFetchCapture([
+        {
+          type: 'text',
+          text: JSON.stringify({
+            thinking: 'read-only command',
+            shouldBlock: false,
+            reason: 'Safe ls command',
+          }),
+        },
+      ])
+      const taggedVerdict = await classifyYoloAction(
+        [],
+        action,
+        tools,
+        getEmptyToolPermissionContext(),
+        new AbortController().signal,
+      )
+      expect(taggedVerdict.shouldBlock).toBe(false)
+      expect(taggedCapture.bodies).toHaveLength(1)
+      expect(taggedCapture.bodies[0]?.model).toBe(opaqueArn)
+      expect(taggedCapture.bodies[0]).not.toHaveProperty('tool_choice')
+      expect(taggedCapture.bodies[0]).not.toHaveProperty('thinking')
+      expect(taggedCapture.bodies[0]).not.toHaveProperty('temperature')
+      expect(taggedCapture.bodies[0]?.max_tokens).toBe(4096 + 2048)
+      expect(taggedCapture.bodies[0]?.output_config).toMatchObject({
+        format: { type: 'json_schema' },
+      })
     })
   })
 

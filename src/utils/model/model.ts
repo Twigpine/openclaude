@@ -630,23 +630,26 @@ export function getCanonicalName(fullModelName: ModelName): ModelShortName {
  * while keeping the provider-specific id for outgoing requests.
  */
 export function isForcedToolChoiceRejected(model: ModelName): boolean {
+  const normalizedModel = normalizeModelStringForAPI(model)
   return (
     modelRejectsForcedToolChoice(model) ||
-    modelRejectsForcedToolChoice(getCanonicalName(model))
+    modelRejectsForcedToolChoice(getCanonicalName(normalizedModel))
   )
 }
 
 export function isSamplingParametersRejected(model: ModelName): boolean {
+  const normalizedModel = normalizeModelStringForAPI(model)
   return (
     modelRejectsSamplingParameters(model) ||
-    modelRejectsSamplingParameters(getCanonicalName(model))
+    modelRejectsSamplingParameters(getCanonicalName(normalizedModel))
   )
 }
 
 export function isDisabledThinkingRejected(model: ModelName): boolean {
+  const normalizedModel = normalizeModelStringForAPI(model)
   return (
     modelRejectsDisabledThinking(model) ||
-    modelRejectsDisabledThinking(getCanonicalName(model))
+    modelRejectsDisabledThinking(getCanonicalName(normalizedModel))
   )
 }
 
