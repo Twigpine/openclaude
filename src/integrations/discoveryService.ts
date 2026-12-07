@@ -265,7 +265,7 @@ export async function resolveDiscoveryRequestOptions<
   resolverOptions?: { refreshXaiOAuth?: boolean },
 ): Promise<T> {
   const next = { ...(options ?? {}) } as T
-  if (supportsCustomDiscoveryAuth(routeId)) {
+  if (supportsCustomDiscoveryAuth(routeId) || routeId === 'rapid-mlx') {
     // Profile activation can change the global env while cache I/O is pending.
     next.processEnv = { ...(next.processEnv ?? process.env) }
     return next

@@ -2224,6 +2224,20 @@ test('switching an inherited proxied aimlapi profile to rapid-mlx clears proxy A
   expect(process.env.AIMLAPI_API_KEY).toBe('canonical-aimlapi-key')
   expect(aimlapiProvider.isConfigured()).toBe(true)
   expect(hasAimlapiMcpCredential()).toBe(true)
+
+  // A sentinel OPENAI_BASE_URL='null' paired with a canonical OPENAI_API_BASE
+  // resolves to the canonical AIMLAPI endpoint and must preserve the official key.
+  process.env.OPENCLAUDE_PROVIDER_ROUTE_ID = 'aimlapi'
+  process.env.OPENAI_BASE_URL = 'null'
+  process.env.OPENAI_API_BASE = 'https://api.aimlapi.com/v1'
+  process.env.AIMLAPI_API_KEY = 'canonical-alias-key'
+
+  expect(applyProviderFlag('rapid-mlx', [])).toEqual({})
+  expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('rapid-mlx')
+  expect(process.env.OPENAI_BASE_URL).toBe('http://localhost:8000/v1')
+  expect(process.env.AIMLAPI_API_KEY).toBe('canonical-alias-key')
+  expect(aimlapiProvider.isConfigured()).toBe(true)
+  expect(hasAimlapiMcpCredential()).toBe(true)
 })
 
 test('provider flag preserves non-rapid-mlx route markers that guard proxied aimlapi and ollama profiles', () => {

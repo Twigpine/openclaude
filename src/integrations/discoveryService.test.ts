@@ -2017,3 +2017,30 @@ test('keyless rapid-mlx discovery does not send a later profile key activated du
   expect((await pending)?.source).toBe('network')
   expect(authHeaders).toEqual([null])
 })
+
+test('resolveDiscoveryRequestOptions snapshots env for keyless rapid-mlx before subsequent refresh calls', async () => {
+  const { resolveDiscoveryRequestOptions, discoverModelsForRoute } =
+    await loadDiscoveryServiceModule()
+  delete process.env.OPENAI_API_KEY
+  delete process.env.OPENAI_API_KEYS
+  const authHeaders: Array<string | null> = []
+  setMockFetch(mock((_input, init) => {
+    authHeaders.push(new Headers(init?.headers).get('authorization'))
+    return Promise.resolve(Response.json({ data: [{ id: 'mlx-community/Qwen3.5-4B-MLX-4bit' }] }))
+  }) as unknown as typeof globalThis.fetch)
+
+  const resolved = await resolveDiscoveryRequestOptions('rapid-mlx', {
+    baseUrl: 'http://rapid-mlx-refresh.local:8000/v1',
+    apiKey: undefined,
+  })
+  // Simulate a keyed OpenAI profile activating while /model refresh awaits
+  // clearDiscoveryCache() before invoking discoverModelsForRoute().
+  process.env.OPENAI_API_KEY = 'sk-later-refresh-secret'
+
+  const result = await discoverModelsForRoute('rapid-mlx', {
+    ...resolved,
+    forceRefresh: true,
+  })
+  expect(result?.source).toBe('network')
+  expect(authHeaders).toEqual([null])
+})
