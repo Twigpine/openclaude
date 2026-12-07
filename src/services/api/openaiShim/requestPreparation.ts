@@ -34,7 +34,10 @@ import {
   getOllamaNumCtx,
   normalizeOllamaNativeMessages,
 } from './ollamaAdapter.js'
-import { createRequestBodyPlanner } from './requestPlanner.js'
+import {
+  createRequestBodyPlanner,
+  isOpenAIStrictJsonSchema,
+} from './requestPlanner.js'
 
 type RawMessage = {
   role: string
@@ -107,6 +110,39 @@ function providerUsesImplicitPrefixCaching(
     return PREFIX_CACHING_HOSTNAMES.has(new URL(baseUrl).hostname.toLowerCase())
   } catch {
     return false
+  }
+}
+
+const CHAT_JSON_SCHEMA_UNSUPPORTED_ROUTE_IDS = new Set([
+  'deepseek',
+  'moonshot',
+  'kimi-code',
+  'zai',
+  'minimax',
+  'xiaomi-mimo',
+  'xiaomi-mimo-token',
+  'longcat',
+])
+const CHAT_JSON_SCHEMA_UNSUPPORTED_HOSTNAMES = new Set([
+  'api.deepseek.com',
+])
+
+function routeSupportsChatJsonSchema(
+  routeId: string | null | undefined,
+  baseUrl: string | undefined,
+): boolean {
+  if (routeId && CHAT_JSON_SCHEMA_UNSUPPORTED_ROUTE_IDS.has(routeId)) {
+    return false
+  }
+  if (!baseUrl) {
+    return true
+  }
+  try {
+    return !CHAT_JSON_SCHEMA_UNSUPPORTED_HOSTNAMES.has(
+      new URL(baseUrl).hostname.toLowerCase(),
+    )
+  } catch {
+    return true
   }
 }
 
@@ -329,13 +365,14 @@ export function prepareOpenAIRequest({
   if (
     effectiveTransport === 'chat_completions' &&
     outputFormat?.type === 'json_schema' &&
-    outputFormat.schema
+    outputFormat.schema &&
+    routeSupportsChatJsonSchema(runtimeShimContext.routeId, request.baseUrl)
   ) {
     body.response_format = {
       type: 'json_schema',
       json_schema: {
         name: 'structured_output',
-        strict: true,
+        strict: isOpenAIStrictJsonSchema(outputFormat.schema),
         schema: outputFormat.schema,
       },
     }

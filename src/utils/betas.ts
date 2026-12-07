@@ -25,7 +25,10 @@ import { OAUTH_BETA_HEADER } from '../constants/oauth.js'
 import { isClaudeAISubscriber } from './auth.js'
 import { has1mContext } from './context.js'
 import { isEnvDefinedFalsy, isEnvTruthy } from './envUtils.js'
-import { getCanonicalName } from './model/model.js'
+import {
+  getCanonicalName,
+  normalizeModelStringForAPI,
+} from './model/model.js'
 import { isClaude5ModelId } from './model/modelIdMatch.js'
 import { get3PModelCapabilityOverride } from './model/modelSupportOverrides.js'
 import {
@@ -281,7 +284,7 @@ export const getAllModelBetas = memoize((model: string): string[] => {
   if (
     has1mContext(model) &&
     !isClaude5ModelId(model) &&
-    !isClaude5ModelId(getCanonicalName(model))
+    !isClaude5ModelId(getCanonicalName(normalizeModelStringForAPI(model)))
   ) {
     betaHeaders.push(CONTEXT_1M_BETA_HEADER)
   }

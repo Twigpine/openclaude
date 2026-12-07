@@ -7,7 +7,10 @@ import {
   getModel,
   resolveActiveRouteIdFromEnv,
 } from '../integrations/index.js'
-import { getCanonicalName } from './model/model.js'
+import {
+  getCanonicalName,
+  normalizeModelStringForAPI,
+} from './model/model.js'
 import { isClaude5ModelId } from './model/modelIdMatch.js'
 import { resolveAntModel } from './model/antModels.js'
 import { get3PModelCapabilityOverride } from './model/modelSupportOverrides.js'
@@ -175,10 +178,10 @@ export function modelSupportsAdaptiveThinking(model: string): boolean {
   if (supported3P !== undefined) {
     return supported3P
   }
-  const canonical = getCanonicalName(model)
+  const canonical = getCanonicalName(normalizeModelStringForAPI(model))
   // Claude 5 rejects legacy budget_tokens thinking. Match both the literal id
   // and its canonical name so a modelOverride targeting a Claude 5 id (or an
-  // opaque ARN overriding one) still stays on adaptive thinking.
+  // opaque ARN overriding one, with or without a [1m] tag) stays adaptive.
   if (isClaude5ModelId(model) || isClaude5ModelId(canonical)) {
     return true
   }
@@ -235,10 +238,12 @@ export function shouldEnableThinkingByDefault(): boolean {
  * thinking shape.
  */
 export function useAdaptiveThinkingForModel(model: string): boolean {
-  if (isClaude5ModelId(model)) return true
   if (!modelSupportsAdaptiveThinking(model)) return false
   if (!isEnvTruthy(process.env.OPENCLAUDE_DISABLE_ADAPTIVE_THINKING)) return true
-  return isClaude5ModelId(getCanonicalName(model))
+  return (
+    isClaude5ModelId(model) ||
+    isClaude5ModelId(getCanonicalName(normalizeModelStringForAPI(model)))
+  )
 }
 
 export function shouldUseThinkingForModel(

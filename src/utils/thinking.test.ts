@@ -17,6 +17,7 @@ const realProvidersModule = await import(
 const realProviders = { ...realProvidersModule }
 
 const ENV_KEYS = [
+  'ANTHROPIC_BASE_URL',
   'OPENCLAUDE_USE_OPENAI',
   'OPENCLAUDE_USE_GEMINI',
   'OPENCLAUDE_USE_GITHUB',
@@ -177,6 +178,59 @@ describe('useAdaptiveThinkingForModel', () => {
       const mod = await importFreshThinkingModule()
       expect(mod.useAdaptiveThinkingForModel('claude-opus-5')).toBe(true)
       expect(mod.useAdaptiveThinkingForModel('claude-opus-4-8')).toBe(false)
+    } finally {
+      setAllowedSettingSources(previousSources)
+      setFlagSettingsInline(previousInline)
+      resetSettingsCache()
+    }
+  })
+
+  test('preserves explicit third-party adaptive_thinking exclusion for Claude 5', async () => {
+    process.env.ANTHROPIC_BASE_URL = 'https://custom-anthropic.example/v1'
+    process.env.ANTHROPIC_DEFAULT_OPUS_MODEL = 'claude-opus-5'
+    process.env.ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES = 'thinking'
+    const mod = await importFreshThinkingModule()
+    expect(mod.modelSupportsAdaptiveThinking('claude-opus-5')).toBe(false)
+    expect(mod.useAdaptiveThinkingForModel('claude-opus-5')).toBe(false)
+  })
+
+  test('keeps [1m]-tagged opaque Claude 5 overrides adaptive across providers with flag on or off', async () => {
+    const opaqueArn =
+      'arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/opaque-opus5'
+    const taggedArn = `${opaqueArn}[1m]`
+    const previousSources = getAllowedSettingSources()
+    const previousInline = getFlagSettingsInline()
+    setAllowedSettingSources(['flagSettings'])
+    setFlagSettingsInline({
+      modelOverrides: {
+        'claude-opus-5': opaqueArn,
+      },
+    })
+    resetSettingsCache()
+    try {
+      const providers = [
+        ['firstParty', {}],
+        ['foundry', { OPENCLAUDE_USE_FOUNDRY: '1' }],
+        ['bedrock', { OPENCLAUDE_USE_BEDROCK: '1' }],
+        ['vertex', { OPENCLAUDE_USE_VERTEX: '1' }],
+      ] as const
+      for (const [, envOverrides] of providers) {
+        delete process.env.OPENCLAUDE_USE_FOUNDRY
+        delete process.env.OPENCLAUDE_USE_BEDROCK
+        delete process.env.OPENCLAUDE_USE_VERTEX
+        Object.assign(process.env, envOverrides)
+
+        for (const disableFlag of [undefined, '1'] as const) {
+          if (disableFlag === undefined) {
+            delete process.env.OPENCLAUDE_DISABLE_ADAPTIVE_THINKING
+          } else {
+            process.env.OPENCLAUDE_DISABLE_ADAPTIVE_THINKING = disableFlag
+          }
+          const mod = await importFreshThinkingModule()
+          expect(mod.modelSupportsAdaptiveThinking(taggedArn)).toBe(true)
+          expect(mod.useAdaptiveThinkingForModel(taggedArn)).toBe(true)
+        }
+      }
     } finally {
       setAllowedSettingSources(previousSources)
       setFlagSettingsInline(previousInline)
