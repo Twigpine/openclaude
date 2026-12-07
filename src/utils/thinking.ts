@@ -174,11 +174,16 @@ export function modelSupportsThinking(model: string): boolean {
 
 // @[MODEL LAUNCH]: Add the new model to the allowlist if it supports adaptive thinking.
 export function modelSupportsAdaptiveThinking(model: string): boolean {
-  const supported3P = get3PModelCapabilityOverride(model, 'adaptive_thinking')
+  const normalizedModel = normalizeModelStringForAPI(model)
+  const supported3P =
+    get3PModelCapabilityOverride(model, 'adaptive_thinking') ??
+    (normalizedModel !== model
+      ? get3PModelCapabilityOverride(normalizedModel, 'adaptive_thinking')
+      : undefined)
   if (supported3P !== undefined) {
     return supported3P
   }
-  const canonical = getCanonicalName(normalizeModelStringForAPI(model))
+  const canonical = getCanonicalName(normalizedModel)
   // Claude 5 rejects legacy budget_tokens thinking. Match both the literal id
   // and its canonical name so a modelOverride targeting a Claude 5 id (or an
   // opaque ARN overriding one, with or without a [1m] tag) stays adaptive.
