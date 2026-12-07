@@ -223,6 +223,7 @@ import { insertBlockAfterToolResults } from '../../utils/contentArray.js'
 import { validateBoundedIntEnvVar } from '../../utils/envValidation.js'
 import { safeParseJSON } from '../../utils/json.js'
 import { getInferenceProfileBackingModel } from '../../utils/model/bedrock.js'
+import { modelRejectsSamplingParameters } from '../../utils/model/modelIdMatch.js'
 import {
   normalizeModelStringForAPI,
   parseUserSpecifiedModel,
@@ -1922,9 +1923,12 @@ async function* queryModel(
 
     // Only send temperature when thinking is disabled — the API requires
     // temperature: 1 when thinking is enabled, which is already the default.
-    const temperature = !hasThinking
-      ? (options.temperatureOverride ?? 1)
-      : undefined
+    // Opus 5, Opus 5.5, Sonnet 5.5, Fable 5.2, and Haiku 5.5 reject the
+    // field entirely, including when thinking is omitted.
+    const temperature =
+      hasThinking || modelRejectsSamplingParameters(retryContext.model)
+        ? undefined
+        : (options.temperatureOverride ?? 1)
 
     lastRequestBetas = betasParams
 
