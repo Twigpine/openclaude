@@ -19,6 +19,7 @@ import {
   startOfLocalDay,
   toLocalDateKey,
 } from './paths.js'
+import { estimateUsageRowCostUSD } from './pricing.js'
 import {
   aggregateUsageEvents,
   appendToPrunedUsageDay,
@@ -134,6 +135,39 @@ describe('aggregateUsageEvents', () => {
       makeUsageEvent({ input: 30, cacheRead: 60 }),
     ])
     expect(rows[0]).toMatchObject({ noCacheRequests: 1, noCacheInputTokens: 70 })
+  })
+
+  test('prices each Haiku 5.5 request before combining the row', () => {
+    const { rows } = aggregateUsageEvents([
+      makeUsageEvent({
+        model: 'claude-haiku-5-5',
+        input: 60_000,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+      }),
+      makeUsageEvent({
+        model: 'claude-haiku-5-5',
+        input: 60_000,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+      }),
+    ])
+    expect(rows[0]).toMatchObject({ requests: 2, input: 120_000 })
+    expect(rows[0]?.costUSD).toBeCloseTo(0.012)
+    expect(estimateUsageRowCostUSD(rows[0]!)).toBeCloseTo(0.012)
+
+    const long = aggregateUsageEvents([
+      makeUsageEvent({
+        model: 'claude-haiku-5-5',
+        input: 200_000,
+        output: 1_000,
+        cacheRead: 0,
+        cacheWrite: 0,
+      }),
+    ])
+    expect(long.rows[0]?.costUSD).toBeCloseTo(0.1025)
   })
 })
 

@@ -9,7 +9,10 @@ import {
   writeFile,
 } from 'fs/promises'
 
+import type { BetaUsage as Usage } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
+
 import { logForDebugging } from '../../utils/debug.js'
+import { calculateKnownUSDCost } from '../../utils/modelCost.js'
 import { lock } from '../../utils/lockfile.js'
 import { shouldSkipSessionPersistence } from '../../utils/sessionPersistencePolicy.js'
 import { jsonStringify } from '../../utils/slowOperations.js'
@@ -47,6 +50,17 @@ function rowKey(event: Pick<UsageEvent, 'model' | 'route' | 'local' | 'source' |
     event.project,
     event.fast ? '1' : '0',
   ].join('\u0000')
+}
+
+function priceUsageEvent(event: UsageEvent): number | undefined {
+  return calculateKnownUSDCost(event.model, {
+    input_tokens: event.input,
+    output_tokens: event.output,
+    cache_read_input_tokens: event.cacheRead,
+    cache_creation_input_tokens: event.cacheWrite,
+    server_tool_use: { web_search_requests: event.webSearch },
+    ...(event.fast ? { speed: 'fast' as const } : {}),
+  } as Usage)
 }
 
 /** Sum events into one row per model/route/source/project/fast combination. */
@@ -91,8 +105,17 @@ export function aggregateUsageEvents(
     row.cacheRead += event.cacheRead
     row.cacheWrite += event.cacheWrite
     row.webSearch += event.webSearch
+    if (row.costUSD === undefined || Number.isFinite(row.costUSD)) {
+      const priced = priceUsageEvent(event)
+      if (priced === undefined) row.costUSD = Number.NaN
+      else row.costUSD = (row.costUSD ?? 0) + priced
+    }
   }
-  return { rows: [...rows.values()], sessions: [...sessions].sort() }
+  const built = [...rows.values()]
+  for (const row of built) {
+    if (!Number.isFinite(row.costUSD)) delete row.costUSD
+  }
+  return { rows: built, sessions: [...sessions].sort() }
 }
 
 function emptyRollupFile(): UsageRollupFile {
@@ -113,6 +136,7 @@ function isRollupRow(value: unknown): value is UsageRollupRow {
     typeof row.project === 'string' &&
     (row.local === undefined || row.local === true) &&
     (row.fast === undefined || row.fast === true) &&
+    (row.costUSD === undefined || isCount(row.costUSD)) &&
     ROW_COUNTERS.every(field => isCount(row[field]))
   )
 }

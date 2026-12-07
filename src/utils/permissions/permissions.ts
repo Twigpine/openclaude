@@ -1116,14 +1116,32 @@ async function hasPermissionsToUseToolWithModeHandling(
           ? 'blocked'
           : 'allowed'
 
-      // Compute classifier cost in USD for overhead analysis
-      const classifierCostUSD =
-        classifierResult.usage && classifierResult.model
+      // Price each classifier request on its own. The combined usage total
+      // is only for telemetry; summing the tokens first would treat two
+      // short Haiku 5.5 prompts as one long prompt.
+      const stage1CostUSD =
+        classifierResult.stage1Usage && classifierResult.model
           ? calculateCostFromTokens(
               classifierResult.model,
-              classifierResult.usage,
+              classifierResult.stage1Usage,
             )
           : undefined
+      const stage2CostUSD =
+        classifierResult.stage2Usage && classifierResult.model
+          ? calculateCostFromTokens(
+              classifierResult.model,
+              classifierResult.stage2Usage,
+            )
+          : undefined
+      const classifierCostUSD =
+        stage1CostUSD !== undefined || stage2CostUSD !== undefined
+          ? (stage1CostUSD ?? 0) + (stage2CostUSD ?? 0)
+          : classifierResult.usage && classifierResult.model
+            ? calculateCostFromTokens(
+                classifierResult.model,
+                classifierResult.usage,
+              )
+            : undefined
       logEvent('tengu_auto_mode_decision', {
         decision:
           yoloDecision as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
@@ -1177,13 +1195,7 @@ async function hasPermissionsToUseToolWithModeHandling(
           classifierResult.stage1RequestId as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
         classifierStage1MsgId:
           classifierResult.stage1MsgId as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-        classifierStage1CostUSD:
-          classifierResult.stage1Usage && classifierResult.model
-            ? calculateCostFromTokens(
-                classifierResult.model,
-                classifierResult.stage1Usage,
-              )
-            : undefined,
+        classifierStage1CostUSD: stage1CostUSD,
         classifierStage2InputTokens: classifierResult.stage2Usage?.inputTokens,
         classifierStage2OutputTokens:
           classifierResult.stage2Usage?.outputTokens,
@@ -1196,13 +1208,7 @@ async function hasPermissionsToUseToolWithModeHandling(
           classifierResult.stage2RequestId as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
         classifierStage2MsgId:
           classifierResult.stage2MsgId as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-        classifierStage2CostUSD:
-          classifierResult.stage2Usage && classifierResult.model
-            ? calculateCostFromTokens(
-                classifierResult.model,
-                classifierResult.stage2Usage,
-              )
-            : undefined,
+        classifierStage2CostUSD: stage2CostUSD,
       })
 
       if (classifierResult.durationMs !== undefined) {

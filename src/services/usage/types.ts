@@ -62,6 +62,11 @@ export type UsageRollupRow = UsageTokenCounts & {
   noCacheRequests: number
   /** Input-side tokens (input + cache read + cache write) of those requests. */
   noCacheInputTokens: number
+  /**
+   * Sum of per-request prices. Absent when the row was built before
+   * per-request pricing or a request had no known price.
+   */
+  costUSD?: number
 }
 
 export type UsageDayRollup = {
