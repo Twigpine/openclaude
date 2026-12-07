@@ -468,13 +468,14 @@ export function createPermissionRequestMessage(
 }
 
 export function getDenyRules(context: ToolPermissionContext): PermissionRule[] {
-  return PERMISSION_RULE_SOURCES.flatMap(source =>
+  const rules = PERMISSION_RULE_SOURCES.flatMap<PermissionRule>(source =>
     (context.alwaysDenyRules[source] || []).map(ruleString => ({
       source,
       ruleBehavior: 'deny',
       ruleValue: permissionRuleValueFromString(ruleString),
     })),
   )
+  return context.workspaceDenyRules ? rules.concat(context.workspaceDenyRules) : rules
 }
 
 export function getAskRules(context: ToolPermissionContext): PermissionRule[] {

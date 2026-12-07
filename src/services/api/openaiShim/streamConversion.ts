@@ -214,6 +214,16 @@ export async function* openaiStreamToAnthropic(
   const thinkFilter = createThinkTagFilter()
   let lastStopReason: 'tool_use' | 'max_tokens' | 'end_turn' | null = null
   let hasEmittedFinalUsage = false
+  // Most recent non-empty usage seen on any chunk; used when the terminal
+  // message_delta has to be emitted after the loop instead of on the
+  // finish_reason chunk.
+  let lastStreamUsage: Partial<AnthropicUsage> | undefined
+  const ZERO_USAGE: Partial<AnthropicUsage> = {
+    input_tokens: 0,
+    output_tokens: 0,
+    cache_creation_input_tokens: 0,
+    cache_read_input_tokens: 0,
+  }
   let protocolComplete = false
   let providerTerminalObserved = false
   let readerFailed = false
@@ -497,6 +507,7 @@ export async function* openaiStreamToAnthropic(
     yield {
       type: 'message_delta',
       delta: { stop_reason: lastStopReason, stop_sequence: null },
+      usage: lastStreamUsage ?? ZERO_USAGE,
     }
   }
 
@@ -610,6 +621,9 @@ export async function* openaiStreamToAnthropic(
       }
 
       const chunkUsage = convertOpenAIStreamUsage(chunk.usage)
+      if (chunkUsage) {
+        lastStreamUsage = chunkUsage
+      }
 
       for (const choice of chunk.choices ?? []) {
         throwIfStreamAborted(signal)
@@ -1171,12 +1185,17 @@ export async function* openaiStreamToAnthropic(
           lastStopReason = stopReason
 
           throwIfStreamAborted(signal)
-          yield {
-            type: 'message_delta',
-            delta: { stop_reason: stopReason, stop_sequence: null },
-            ...(chunkUsage ? { usage: chunkUsage } : {}),
-          }
+          // Only close the message here when usage is already available.
+          // When the provider delivers usage on a later chunk, defer the
+          // delta so every message_delta carries a usage object — SDK
+          // consumers (Agent SDK / Claudian) read event.usage unguarded and
+          // real Claude Code never emits a usage-less message_delta.
           if (chunkUsage) {
+            yield {
+              type: 'message_delta',
+              delta: { stop_reason: stopReason, stop_sequence: null },
+              usage: chunkUsage,
+            }
             hasEmittedFinalUsage = true
           }
         }
@@ -1219,6 +1238,16 @@ export async function* openaiStreamToAnthropic(
       }
     }
       if (protocolComplete) break
+    }
+    // Deferred terminal delta: emitted when the finish_reason chunk carried
+    // no usage and none of the per-chunk paths above closed the message.
+    if (lastStopReason !== null && !hasEmittedFinalUsage) {
+      throwIfStreamAborted(signal)
+      yield {
+        type: 'message_delta',
+        delta: { stop_reason: lastStopReason, stop_sequence: null },
+        usage: lastStreamUsage ?? ZERO_USAGE,
+      }
     }
     yield* finalizeIncompleteStream()
   } catch (error) {

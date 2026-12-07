@@ -117,7 +117,7 @@ function settingsJsonToRules(
  * Loads all permission rules from all relevant sources (managed and project settings)
  * @returns Array of all permission rules
  */
-export function loadAllPermissionRulesFromDisk(): PermissionRule[] {
+export function loadAllPermissionRulesFromDisk(projectDirectory?: string): PermissionRule[] {
   // If allowManagedPermissionRulesOnly is set, only use managed permission rules
   if (shouldAllowManagedPermissionRulesOnly()) {
     return getPermissionRulesForSource('policySettings')
@@ -127,7 +127,7 @@ export function loadAllPermissionRulesFromDisk(): PermissionRule[] {
   const rules: PermissionRule[] = []
 
   for (const source of getEnabledSettingSources()) {
-    rules.push(...getPermissionRulesForSource(source))
+    rules.push(...getPermissionRulesForSource(source, projectDirectory))
   }
   return rules
 }
@@ -139,8 +139,9 @@ export function loadAllPermissionRulesFromDisk(): PermissionRule[] {
  */
 export function getPermissionRulesForSource(
   source: SettingSource,
+  projectDirectory?: string,
 ): PermissionRule[] {
-  const settingsData = getSettingsForSource(source)
+  const settingsData = getSettingsForSource(source, projectDirectory)
   return settingsJsonToRules(settingsData, source)
 }
 

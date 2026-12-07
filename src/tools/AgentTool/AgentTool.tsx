@@ -759,15 +759,26 @@ export const AgentTool = buildTool({
       ...appState.toolPermissionContext,
       mode: selectedAgent.permissionMode ?? 'acceptEdits'
     };
-    let workerTools = assembleToolPool(workerPermissionContext, appState.mcp.tools, {
-      forceDirectToolInventory: shouldRunAsync || toolUseContext.options.isNonInteractiveSession || replInnerExecution,
-    });
-    const replTool = workerTools.find(tool => toolMatchesName(tool, REPL_TOOL_NAME));
-    if (replTool && resolveAgentTools(selectedAgent, [replTool], shouldRunAsync).resolvedTools.length === 0) {
-      workerTools = assembleToolPool(workerPermissionContext, appState.mcp.tools, {
-        forceDirectToolInventory: true,
+    const buildWorkerTools = (mcpTools: typeof appState.mcp.tools) => {
+      const pool = assembleToolPool(workerPermissionContext, mcpTools, {
+        forceDirectToolInventory: shouldRunAsync || toolUseContext.options.isNonInteractiveSession || replInnerExecution,
       });
-    }
+      const replTool = pool.find(tool => toolMatchesName(tool, REPL_TOOL_NAME));
+      return replTool && resolveAgentTools(selectedAgent, [replTool], shouldRunAsync).resolvedTools.length === 0
+        ? assembleToolPool(workerPermissionContext, mcpTools, { forceDirectToolInventory: true })
+        : pool;
+    };
+    let workerMcpTools = appState.mcp.tools;
+    let workerTools = buildWorkerTools(workerMcpTools);
+    const getMcpInventory = toolUseContext.options.mcpInventory?.get;
+    const refreshAvailableTools = !isForkPath && getMcpInventory ? () => {
+      const inventory = getMcpInventory();
+      if (inventory.tools !== workerMcpTools) {
+        workerMcpTools = inventory.tools;
+        workerTools = buildWorkerTools(workerMcpTools);
+      }
+      return { tools: workerTools, mcpClients: inventory.clients };
+    } : undefined;
 
     // Reserve the slot before creating isolation, and release it on setup or
     // execution failure as well as normal completion.
@@ -858,6 +869,7 @@ export const AgentTool = buildTool({
         systemPrompt: asSystemPrompt(enhancedSystemPrompt)
       } : undefined,
       availableTools: isForkPath ? toolUseContext.options.tools : workerTools,
+      refreshAvailableTools,
       // Pass parent conversation when the fork-subagent path needs full
       // context. useExactTools inherits thinkingConfig (runAgent.ts:624).
       forkContextMessages: isForkPath ? toolUseContext.messages : undefined,

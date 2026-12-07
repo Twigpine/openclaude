@@ -112,6 +112,7 @@ type CodexResponse = {
 
 type CodexEventData = {
   type?: string
+  message?: string
   response?: CodexResponse
   error?: { message?: string }
   item?: CodexOutputItem
@@ -902,7 +903,8 @@ async function* readSseEvents(
         const isTerminalEvent =
           event === 'response.completed' ||
           event === 'response.incomplete' ||
-          event === 'response.failed'
+          event === 'response.failed' ||
+          event === 'error'
         if (isTerminalEvent) {
           protocolComplete = true
           traceInterruptionEvent('codex_stream.protocol_terminal', {
@@ -990,6 +992,15 @@ function determineStopReason(
   return 'end_turn'
 }
 
+function createCodexStreamError(payload: CodexEventData | undefined): APIError {
+  const message =
+    payload?.message ||
+    payload?.response?.error?.message ||
+    payload?.error?.message ||
+    'Codex stream error'
+  return APIError.generate(500, undefined, message, new Headers())
+}
+
 export async function collectCodexCompletedResponse(
   response: Response,
   signal?: AbortSignal,
@@ -1001,6 +1012,10 @@ export async function collectCodexCompletedResponse(
       const msg = event.data?.response?.error?.message ??
         event.data?.error?.message ?? 'Codex response failed'
       throw APIError.generate(500, undefined, msg, new Headers())
+    }
+
+    if (event.event === 'error') {
+      throw createCodexStreamError(event.data)
     }
 
     if (
@@ -1274,6 +1289,11 @@ async function* codexStreamToAnthropicWithReadOptions(
         const msg = payload?.response?.error?.message ??
           payload?.error?.message ?? 'Codex response failed'
         throw APIError.generate(500, undefined, msg, new Headers())
+      }
+
+      if (event.event === 'error') {
+        providerTerminalObserved = true
+        throw createCodexStreamError(payload)
       }
 
       ignoredParsedFrameCount++

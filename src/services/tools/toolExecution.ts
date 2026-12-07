@@ -1932,9 +1932,15 @@ export async function checkPermissionsAndCallTool(
       }
     }
 
-    // Handle MCP auth errors by updating the client status to 'needs-auth'
-    // This updates the /mcp display to show the server needs re-authorization
-    if (error instanceof McpAuthError) {
+    const mcpInventory = toolUseContext.options.mcpInventory
+    if (error instanceof McpAuthError && mcpInventory) {
+      // The live host owns the connection even during an isolated worker
+      // turn. Report the worker's generation so the host can reject stale
+      // failures after another chat has already authenticated.
+      const client = toolUseContext.options.mcpClients.find(c => c.name === error.serverName)
+      if (client) mcpInventory.requireAuthentication(client)
+    } else if (error instanceof McpAuthError) {
+      // Static hosts update /mcp to show that the server needs reauthorization.
       toolUseContext.setAppState(prevState => {
         const serverName = error.serverName
         const existingClientIndex = prevState.mcp.clients.findIndex(

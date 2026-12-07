@@ -300,6 +300,7 @@ function getUserSettingsFilePath(): string {
 
 export function getSettingsFilePathForSource(
   source: SettingSource,
+  projectDirectory?: string,
 ): string | undefined {
   switch (source) {
     case 'userSettings':
@@ -310,7 +311,7 @@ export function getSettingsFilePathForSource(
     case 'projectSettings':
     case 'localSettings': {
       return join(
-        getSettingsRootPathForSource(source),
+        projectDirectory ?? getSettingsRootPathForSource(source),
         getRelativeSettingsFilePathForSource(source),
       )
     }
@@ -335,7 +336,11 @@ export function getRelativeSettingsFilePathForSource(
 
 export function getSettingsForSource(
   source: SettingSource,
+  projectDirectory?: string,
 ): SettingsJson | null {
+  if (projectDirectory !== undefined && (source === 'projectSettings' || source === 'localSettings')) {
+    return getSettingsForSourceUncached(source, projectDirectory)
+  }
   const cached = getCachedSettingsForSource(source)
   if (cached !== undefined) return cached
   const result = getSettingsForSourceUncached(source)
@@ -345,6 +350,7 @@ export function getSettingsForSource(
 
 function getSettingsForSourceUncached(
   source: SettingSource,
+  projectDirectory?: string,
 ): SettingsJson | null {
   // For policySettings: first source wins (remote > HKLM/plist > file > HKCU)
   if (source === 'policySettings') {
@@ -371,7 +377,7 @@ function getSettingsForSourceUncached(
     return null
   }
 
-  const settingsFilePath = getSettingsFilePathForSource(source)
+  const settingsFilePath = getSettingsFilePathForSource(source, projectDirectory)
   const { settings: fileSettings } = settingsFilePath
     ? parseSettingsFile(settingsFilePath)
     : { settings: null }
@@ -721,7 +727,15 @@ function setSettingsLoadInProgress(value: boolean): void {
  * Load settings from disk without using cache
  * This is the original implementation that actually reads from files
  */
-function loadSettingsFromDisk(): SettingsWithErrors {
+type WorkspaceSettingsFilter = (
+  settings: SettingsJson,
+  source: 'projectSettings' | 'localSettings',
+) => SettingsJson
+
+function loadSettingsFromDisk(
+  projectDirectory?: string,
+  filterWorkspaceSettings?: WorkspaceSettingsFilter,
+): SettingsWithErrors {
   // Prevent recursive calls to loadSettingsFromDisk
   if (isSettingsLoadInProgress()) {
     return { settings: {}, errors: [] }
@@ -817,7 +831,7 @@ function loadSettingsFromDisk(): SettingsWithErrors {
         continue
       }
 
-      const filePath = getSettingsFilePathForSource(source)
+      const filePath = getSettingsFilePathForSource(source, projectDirectory)
       if (filePath) {
         const resolvedPath = resolve(filePath)
 
@@ -837,9 +851,13 @@ function loadSettingsFromDisk(): SettingsWithErrors {
           }
 
           if (settings) {
+            const sourceSettings = filterWorkspaceSettings &&
+              (source === 'projectSettings' || source === 'localSettings')
+              ? filterWorkspaceSettings(settings, source)
+              : settings
             mergedSettings = mergeWith(
               mergedSettings,
-              settings,
+              sourceSettings,
               settingsMergeCustomizer,
             )
           }
@@ -891,6 +909,14 @@ function loadSettingsFromDisk(): SettingsWithErrors {
 export function getInitialSettings(): SettingsJson {
   const { settings } = getSettingsWithErrors()
   return settings || {}
+}
+
+/** Resolve another project's settings without reusing or replacing the session's merged settings. */
+export function getSettingsForProject(
+  projectDirectory: string,
+  filterWorkspaceSettings?: WorkspaceSettingsFilter,
+): SettingsJson {
+  return loadSettingsFromDisk(projectDirectory, filterWorkspaceSettings).settings ?? {}
 }
 
 /**

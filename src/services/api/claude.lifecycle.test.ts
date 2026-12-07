@@ -89,6 +89,8 @@ const envKeys = [
   'CLAUDE_DISABLE_STREAM_WATCHDOG',
   'CLAUDE_FEATURE_FLAGS_FILE',
   'CLAUDE_STREAM_IDLE_TIMEOUT_MS',
+  'CODEX_ACCOUNT_ID',
+  'CODEX_API_KEY',
   'GEMINI_API_KEY',
   'GITHUB_TOKEN',
   'LONGCAT_API_KEY',
@@ -1111,6 +1113,65 @@ describeLifecycle('Claude API lifecycle tracking', () => {
       outcome: 'completed',
       causalEventId: fallbackStarted?.eventId,
     })
+  })
+
+  test('preserves the Codex SSE error from the default fallback', async () => {
+    setClientTestEnv()
+    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENAI_BASE_URL = 'https://chatgpt.com/backend-api/codex'
+    process.env.CODEX_API_KEY = 'codex-test-key'
+    process.env.CODEX_ACCOUNT_ID = 'codex-test-account'
+    process.env.OPENCLAUDE_MAX_RETRIES = '0'
+
+    const requests: string[] = []
+    const fallbackDiagnostic = 'Codex fallback provider diagnostic'
+
+    globalThis.fetch = (async input => {
+      requests.push(input instanceof Request ? input.url : String(input))
+      const frame = requests.length === 1
+        ? { type: 'error', message: 'Codex initial provider diagnostic' }
+        : {
+            type: 'error',
+            message: '',
+            response: { error: { message: '' } },
+            error: { message: fallbackDiagnostic },
+          }
+      return new Response(`data: ${JSON.stringify(frame)}\n\n`, {
+        headers: { 'content-type': 'text/event-stream' },
+      })
+    }) as typeof fetch
+
+    const generator = queryModelWithStreaming({
+      messages: [
+        {
+          type: 'user',
+          uuid: '00000000-0000-0000-0000-000000000010',
+          timestamp: '2026-08-21T00:00:00.000Z',
+          message: { role: 'user', content: 'hello' },
+        } as Message,
+      ],
+      systemPrompt: asSystemPrompt([]),
+      thinkingConfig: { type: 'disabled' },
+      tools: [],
+      signal: new AbortController().signal,
+      options: {
+        ...makeOptions(new QueryLifecycleOperationTracker()),
+        model: 'gpt-5.4',
+      },
+    })
+
+    const errorTexts: string[] = []
+    for await (const event of generator) {
+      if (event.type === 'assistant' && event.isApiErrorMessage) {
+        for (const block of event.message.content) {
+          if (block.type === 'text') errorTexts.push(block.text)
+        }
+      }
+    }
+
+    const endpoint = 'https://chatgpt.com/backend-api/codex/responses'
+    expect(requests).toEqual([endpoint, endpoint])
+    expect(errorTexts.join(' ')).toContain(fallbackDiagnostic)
   })
 
   test('parent abort during OpenAI-compatible stream does not start non-streaming fallback', async () => {

@@ -2,6 +2,7 @@ import { z } from 'zod/v4'
 import {
   ensureConnectedClient,
   fetchResourcesForClient,
+  McpAuthError,
 } from '../../services/mcp/client.js'
 import { buildTool, type ToolDef } from '../../Tool.js'
 import { errorMessage } from '../../utils/errors.js'
@@ -63,7 +64,7 @@ export const ListMcpResourcesTool = buildTool({
   get outputSchema(): OutputSchema {
     return outputSchema()
   },
-  async call(input, { options: { mcpClients } }) {
+  async call(input, { options: { mcpClients, mcpInventory } }) {
     const { server: targetServer } = input
 
     const clientsToProcess = targetServer
@@ -76,7 +77,7 @@ export const ListMcpResourcesTool = buildTool({
       )
     }
 
-    // fetchResourcesForClient is LRU-cached (by server name) and already
+    // fetchResourcesForClient is LRU-cached by connection and already
     // warm from startup prefetch. Cache is invalidated on onclose and on
     // resources/list_changed notifications, so results are never stale.
     // ensureConnectedClient is a no-op when healthy (memoize hit), but after
@@ -86,8 +87,9 @@ export const ListMcpResourcesTool = buildTool({
         if (client.type !== 'connected') return []
         try {
           const fresh = await ensureConnectedClient(client)
-          return await fetchResourcesForClient(fresh)
+          return await fetchResourcesForClient(fresh, { reportAuthError: mcpInventory !== undefined })
         } catch (error) {
+          if (error instanceof McpAuthError) mcpInventory?.requireAuthentication(client)
           // One server's reconnect failure shouldn't sink the whole result.
           logMCPError(client.name, errorMessage(error))
           return []

@@ -55,11 +55,10 @@ export function getBuiltinPluginDefinition(
  * enabled/disabled based on user settings (with defaultEnabled as fallback).
  * Plugins whose isAvailable() returns false are omitted entirely.
  */
-export function getBuiltinPlugins(): {
+export function getBuiltinPlugins(settings = getSettings_DEPRECATED()): {
   enabled: LoadedPlugin[]
   disabled: LoadedPlugin[]
 } {
-  const settings = getSettings_DEPRECATED()
   const enabled: LoadedPlugin[] = []
   const disabled: LoadedPlugin[] = []
 

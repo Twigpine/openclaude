@@ -19,7 +19,26 @@ npm run dev:grpc
 | Variable | Default | Description |
 |-----------|-------------|------------------------------------------------|
 | `GRPC_PORT` | `50051` | Port the gRPC server listens on |
-| `GRPC_HOST` | `localhost` | Bind address. Use `0.0.0.0` to expose on all interfaces (not recommended without authentication) |
+| `GRPC_HOST` | `localhost` | Bind address. Restrict access to authorized peers. |
+
+The gRPC listener does not authenticate clients. Use it in an environment
+where only authorized peers can reach it. Tool confirmation occurs over
+the client stream, and approved tools use the server operator's credentials.
+
+Chats load MCP configuration and project approvals for their
+`working_directory`, which defaults to the server's current directory.
+Project `.mcp.json` servers require explicit approval through user, flag,
+managed, or trusted workspace-local settings. Shared project settings can
+reject servers. Trust the workspace through the CLI before running stdio
+MCP servers or MCP header helpers in the chat directory. Workspace settings
+can enable plugins and override plugin MCP options after trust is recorded.
+Connections are reused for later chats in the same directory. After MCP
+sign-in completes and the server reconnects, the chat can use its tools on
+the next model step.
+
+Interactive URL requests from MCP tools require a configured elicitation
+hook. If no hook resolves the request, the tool returns an error and the
+chat can continue.
 
 ## 2. Run the test CLI client
 

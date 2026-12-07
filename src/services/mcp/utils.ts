@@ -12,6 +12,7 @@ import {
   getSettings_DEPRECATED,
   hasSkipDangerousModePermissionPrompt,
 } from '../../utils/settings/settings.js'
+import type { SettingsJson } from '../../utils/settings/types.js'
 import { jsonStringify } from '../../utils/slowOperations.js'
 import { getEnterpriseMcpFilePath, getMcpConfigByName } from './config.js'
 import { mcpInfoFromString } from './mcpStringUtils.js'
@@ -350,8 +351,9 @@ export function parseHeaders(headerArray: string[]): Record<string, string> {
 
 export function getProjectMcpServerStatus(
   serverName: string,
+  settings: SettingsJson = getSettings_DEPRECATED(),
+  requireExplicitApproval = false,
 ): 'approved' | 'rejected' | 'pending' {
-  const settings = getSettings_DEPRECATED()
   const normalizedName = normalizeNameForMCP(serverName)
 
   // TODO: This fails an e2e test if the ?. is not present. This is likely a bug in the e2e test.
@@ -372,6 +374,10 @@ export function getProjectMcpServerStatus(
   ) {
     return 'approved'
   }
+
+  // A gRPC peer chooses the workspace per request. Starting the daemon
+  // without a terminal is not the operator opting into that workspace.
+  if (requireExplicitApproval) return 'pending'
 
   // In bypass permissions mode (--dangerously-skip-permissions), there's no way
   // to show an approval popup. Auto-approve if projectSettings is enabled since

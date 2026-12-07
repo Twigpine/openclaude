@@ -87,3 +87,5 @@ export type SupportedLanguage =
   | 'go'
   | 'rust'
   | 'java'
+  | 'c'
+  | 'cpp'
