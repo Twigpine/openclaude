@@ -224,6 +224,12 @@ function get3PFallbackSuggestion(model: string): string | undefined {
   }
   const lowerModel = model.toLowerCase()
   if (
+    matchesModelIdAtBoundary(lowerModel, 'claude-fable-5-2') ||
+    matchesModelIdAtBoundary(lowerModel, 'claude_fable_5_2')
+  ) {
+    return getModelStrings().opus55
+  }
+  if (
     matchesModelIdAtBoundary(lowerModel, 'claude-opus-5-5') ||
     matchesModelIdAtBoundary(lowerModel, 'claude_opus_5_5')
   ) {

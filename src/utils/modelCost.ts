@@ -16,6 +16,7 @@ import {
   CLAUDE_OPUS_4_7_CONFIG,
   CLAUDE_OPUS_4_8_CONFIG,
   CLAUDE_OPUS_4_CONFIG,
+  CLAUDE_FABLE_5_2_CONFIG,
   CLAUDE_OPUS_5_5_CONFIG,
   CLAUDE_OPUS_5_CONFIG,
   CLAUDE_SONNET_4_5_CONFIG,
@@ -54,6 +55,24 @@ export const COST_TIER_15_75 = {
   outputTokens: 75,
   promptCacheWriteTokens: 18.75,
   promptCacheReadTokens: 1.5,
+  webSearchRequests: 0.01,
+} as const satisfies ModelCosts
+
+// Fable 5.2: $8 / $40. Cache write is $10 (1.25x); cache read is $0.20 (0.025x).
+export const COST_FABLE_52 = {
+  inputTokens: 8,
+  outputTokens: 40,
+  promptCacheWriteTokens: 10,
+  promptCacheReadTokens: 0.2,
+  webSearchRequests: 0.01,
+} as const satisfies ModelCosts
+
+// Fable 5.2 fast mode: $16 / $80. Cache multipliers apply to the fast input price.
+export const COST_FABLE_52_FAST = {
+  inputTokens: 16,
+  outputTokens: 80,
+  promptCacheWriteTokens: 20,
+  promptCacheReadTokens: 0.4,
   webSearchRequests: 0.01,
 } as const satisfies ModelCosts
 
@@ -205,6 +224,7 @@ export const MODEL_COSTS: Record<ModelShortName, ModelCosts> = {
   [firstPartyNameToCanonical(CLAUDE_OPUS_4_8_CONFIG.firstParty)]:
     COST_TIER_5_25,
   [firstPartyNameToCanonical(CLAUDE_OPUS_5_CONFIG.firstParty)]: COST_TIER_5_25,
+  [firstPartyNameToCanonical(CLAUDE_FABLE_5_2_CONFIG.firstParty)]: COST_FABLE_52,
   [firstPartyNameToCanonical(CLAUDE_OPUS_5_5_CONFIG.firstParty)]: COST_OPUS_55,
 }
 
@@ -255,6 +275,11 @@ function getKnownModelCosts(
 
   const shortName = getCanonicalName(model)
 
+  if (shortName === firstPartyNameToCanonical(CLAUDE_FABLE_5_2_CONFIG.firstParty)) {
+    return usage.speed === 'fast' && isFastModeEnabled()
+      ? COST_FABLE_52_FAST
+      : COST_FABLE_52
+  }
   if (shortName === firstPartyNameToCanonical(CLAUDE_HAIKU_5_5_CONFIG.firstParty)) {
     return haiku55PromptTokens(usage) > 100_000
       ? COST_HAIKU_55_LONG
