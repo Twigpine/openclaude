@@ -6,7 +6,18 @@ import * as fsPromises from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
-import { setSessionPersistenceDisabled } from '../../bootstrap/state.js'
+import {
+  getAllowedSettingSources,
+  getFlagSettingsInline,
+  setAllowedSettingSources,
+  setFlagSettingsInline,
+  setSessionPersistenceDisabled,
+} from '../../bootstrap/state.js'
+import { resetSettingsCache } from '../../utils/settings/settingsCache.js'
+import {
+  acquireSharedMutationLock,
+  releaseSharedMutationLock,
+} from '../../test/sharedMutationLock.js'
 import * as settingsModule from '../../utils/settings/settings.js'
 import * as lockfile from '../../utils/lockfile.js'
 import * as ledger from './ledger.js'
@@ -214,6 +225,50 @@ describe('aggregateUsageEvents', () => {
     } finally {
       if (previous === undefined) delete process.env.OPENCLAUDE_DISABLE_FAST_MODE
       else process.env.OPENCLAUDE_DISABLE_FAST_MODE = previous
+    }
+  })
+
+  test('an exact pricing override replaces a stored rollup cost', async () => {
+    await acquireSharedMutationLock('services/usage/rollups.test.ts')
+    const previousSources = getAllowedSettingSources()
+    const previousInline = getFlagSettingsInline()
+    setAllowedSettingSources(['flagSettings'])
+    setFlagSettingsInline({
+      modelPricing: {
+        'claude-opus-5-5': {
+          inputTokens: 0,
+          outputTokens: 0,
+          promptCacheReadTokens: 0,
+          promptCacheWriteTokens: 0,
+          webSearchRequests: 0,
+        },
+      },
+    })
+    resetSettingsCache()
+    try {
+      expect(
+        estimateUsageRowCostUSD({
+          model: 'claude-opus-5-5',
+          route: 'anthropic',
+          source: 'repl_main_thread',
+          project: '/work/app',
+          requests: 1,
+          unreported: 0,
+          noCacheRequests: 0,
+          noCacheInputTokens: 0,
+          input: 1_000_000,
+          output: 0,
+          cacheRead: 0,
+          cacheWrite: 0,
+          webSearch: 0,
+          costUSD: 99,
+        }),
+      ).toBe(0)
+    } finally {
+      setAllowedSettingSources(previousSources)
+      setFlagSettingsInline(previousInline)
+      resetSettingsCache()
+      releaseSharedMutationLock()
     }
   })
 })

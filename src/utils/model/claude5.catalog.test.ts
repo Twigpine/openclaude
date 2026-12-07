@@ -39,6 +39,8 @@ import { findFirstMatch } from './bedrock.js'
 import {
   canonicalClaude5ModelId,
   matchesModelIdAtBoundary,
+  modelRejectsForcedToolChoice,
+  modelRejectsSamplingParameters,
 } from './modelIdMatch.js'
 import {
   firstPartyNameToCanonical,
@@ -240,6 +242,16 @@ test('Claude 5 effort, fast mode, advisor, and betas follow the model docs', () 
   expect(isFastModeSupportedByModel('claude-sonnet-5')).toBe(false)
   expect(isFastModeSupportedByModel('claude-sonnet-5-5')).toBe(false)
   expect(isFastModeSupportedByModel('claude-haiku-5-5')).toBe(false)
+  expect(modelRejectsForcedToolChoice('claude-opus-5-5')).toBe(true)
+  expect(modelRejectsForcedToolChoice('claude-sonnet-5-5')).toBe(true)
+  expect(modelRejectsForcedToolChoice('claude-fable-5-2')).toBe(true)
+  expect(modelRejectsForcedToolChoice('claude-opus-5')).toBe(false)
+  expect(modelRejectsForcedToolChoice('claude-sonnet-5')).toBe(false)
+  expect(modelRejectsForcedToolChoice('claude-haiku-5-5')).toBe(false)
+  expect(modelRejectsSamplingParameters('claude-sonnet-5-5')).toBe(true)
+  expect(modelRejectsSamplingParameters('claude-haiku-5-5')).toBe(true)
+  expect(modelRejectsSamplingParameters('claude-opus-5')).toBe(true)
+  expect(modelRejectsSamplingParameters('claude-sonnet-5')).toBe(false)
   expect(
     getModelPricingString(modelPricedForFastModeToggle('claude-opus-5-5'), {
       speed: 'fast',

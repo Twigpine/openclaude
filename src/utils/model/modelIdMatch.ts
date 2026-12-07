@@ -70,3 +70,31 @@ export function isClaude5HaikuModelId(name: string): boolean {
 export function isClaudeFable52ModelId(name: string): boolean {
   return canonicalClaude5ModelId(name) === 'claude-fable-5-2'
 }
+
+/**
+ * Opus 5.5, Sonnet 5.5, and Fable 5.2 return HTTP 400 for `tool_choice`
+ * `tool` and `any`. Opus 5, Sonnet 5, and Haiku 5.5 still accept them.
+ */
+export function modelRejectsForcedToolChoice(name: string): boolean {
+  const id = canonicalClaude5ModelId(name)
+  return (
+    id === 'claude-opus-5-5' ||
+    id === 'claude-sonnet-5-5' ||
+    id === 'claude-fable-5-2'
+  )
+}
+
+/**
+ * These models return HTTP 400 for `temperature`, `top_p`, and `top_k`.
+ * Sonnet 5 still accepts sampling parameters.
+ */
+export function modelRejectsSamplingParameters(name: string): boolean {
+  const id = canonicalClaude5ModelId(name)
+  return (
+    id === 'claude-opus-5' ||
+    id === 'claude-opus-5-5' ||
+    id === 'claude-sonnet-5-5' ||
+    id === 'claude-fable-5-2' ||
+    id === 'claude-haiku-5-5'
+  )
+}
