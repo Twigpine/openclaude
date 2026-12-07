@@ -754,6 +754,8 @@ export function getPublicModelDisplayName(model: ModelName): string | null {
       return 'Sonnet 5.5'
     case 'claude-sonnet-5':
       return 'Sonnet 5'
+    case 'claude-haiku-5-5':
+      return 'Haiku 5.5'
     default:
       break
   }
@@ -1097,6 +1099,8 @@ export function getMarketingNameForModel(modelId: string): string | undefined {
       return 'Sonnet 5.5'
     case 'claude-sonnet-5':
       return 'Sonnet 5'
+    case 'claude-haiku-5-5':
+      return 'Haiku 5.5'
     default:
       break
   }

@@ -19,6 +19,7 @@ import {
   COST_OPUS_55,
   COST_OPUS_55_FAST,
   COST_OPUS_5_FAST,
+  COST_HAIKU_55,
   COST_SONNET_5,
   COST_SONNET_55,
   COST_TIER_5_25,
@@ -37,6 +38,7 @@ import {
 } from './modelIdMatch.js'
 import {
   firstPartyNameToCanonical,
+  getDefaultHaikuModel,
   getDefaultOpusModel,
   getDefaultSonnetModel,
   getMarketingNameForModel,
@@ -112,6 +114,7 @@ test('Claude 5 uses adaptive thinking, native 1M context, and documented prices'
     'claude-sonnet-5',
     'claude-opus-5-5',
     'claude-sonnet-5-5',
+    'claude-haiku-5-5',
     'global.anthropic.claude-opus-5',
   ]) {
     expect(modelSupportsAdaptiveThinking(model)).toBe(true)
@@ -145,6 +148,9 @@ test('Claude 5 uses adaptive thinking, native 1M context, and documented prices'
   )
   expect(getModelCosts('claude-sonnet-5-5', { speed: 'standard' } as never)).toEqual(
     COST_SONNET_55,
+  )
+  expect(getModelCosts('claude-haiku-5-5', { speed: 'standard' } as never)).toEqual(
+    COST_HAIKU_55,
   )
   expect(getModelCosts('claude-opus-5-5', { speed: 'standard' } as never)).not.toEqual(
     COST_TIER_5_25,
@@ -186,6 +192,10 @@ test('Claude 5 effort, fast mode, advisor, and betas follow the model docs', () 
   expect(isFastModeSupportedByModel('claude-opus-5-5')).toBe(true)
   expect(isFastModeSupportedByModel('claude-sonnet-5')).toBe(false)
   expect(isFastModeSupportedByModel('claude-sonnet-5-5')).toBe(false)
+  expect(isFastModeSupportedByModel('claude-haiku-5-5')).toBe(false)
+  expect(modelSupportsAdvisor('claude-haiku-5-5')).toBe(false)
+  expect(isValidAdvisorModel('claude-haiku-5-5')).toBe(false)
+  expect(getMarketingNameForModel('claude-haiku-5-5')).toBe('Haiku 5.5')
   expect(getAllModelBetas('claude-opus-5[1m]')).not.toContain(
     CONTEXT_1M_BETA_HEADER,
   )
@@ -201,6 +211,7 @@ test('Claude 5 effort, fast mode, advisor, and betas follow the model docs', () 
 test('first-party picker lists Claude 5 without moving opus or sonnet aliases', () => {
   expect(getDefaultOpusModel()).toBe('claude-opus-4-8')
   expect(getDefaultSonnetModel()).toBe('claude-sonnet-4-6')
+  expect(getDefaultHaikuModel()).toBe('claude-haiku-4-5-20251001')
 
   const values = getModelOptions().map(option => option.value)
   expect(values).toEqual(
@@ -209,6 +220,7 @@ test('first-party picker lists Claude 5 without moving opus or sonnet aliases', 
       'claude-opus-5',
       'claude-sonnet-5-5',
       'claude-sonnet-5',
+      'claude-haiku-5-5',
     ]),
   )
 
@@ -223,6 +235,7 @@ test('first-party picker lists Claude 5 without moving opus or sonnet aliases', 
       'claude-sonnet-5',
       'claude-opus-5-5',
       'claude-sonnet-5-5',
+      'claude-haiku-5-5',
     ]),
   )
 
@@ -268,6 +281,8 @@ test('ant fast mode prices Claude 5 and Bedrock does not list it', () => {
   const values = getModelOptions(true).map(option => option.value)
   expect(values).not.toContain('claude-opus-5')
   expect(values).not.toContain('global.anthropic.claude-opus-5')
+  expect(values).not.toContain('claude-haiku-5-5')
+  expect(values).not.toContain('global.anthropic.claude-haiku-5-5')
 })
 
 test('third-party defaults and picker stay on the previous Claude generation', () => {
@@ -281,4 +296,6 @@ test('third-party defaults and picker stay on the previous Claude generation', (
   expect(values).not.toContain('claude-opus-5-5')
   expect(values).not.toContain('claude-sonnet-5')
   expect(values).not.toContain('claude-sonnet-5-5')
+  expect(values).not.toContain('claude-haiku-5-5')
+  expect(values).not.toContain('global.anthropic.claude-haiku-5-5')
 })
