@@ -3,6 +3,12 @@ import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
 } from '../test/sharedMutationLock.js'
+import {
+  getAllowedSettingSources,
+  getFlagSettingsInline,
+  setAllowedSettingSources,
+  setFlagSettingsInline,
+} from '../bootstrap/state.js'
 import { resetSettingsCache } from './settings/settingsCache.js'
 
 const realProvidersModule = await import(
@@ -154,6 +160,28 @@ describe('useAdaptiveThinkingForModel', () => {
     delete process.env.OPENCLAUDE_DISABLE_ADAPTIVE_THINKING
     const enabled = await importFreshThinkingModule()
     expect(enabled.useAdaptiveThinkingForModel('claude-opus-4-6')).toBe(true)
+  })
+
+  test('Claude 5 stays adaptive under modelOverrides mapping an older id to Claude 5', async () => {
+    const previousSources = getAllowedSettingSources()
+    const previousInline = getFlagSettingsInline()
+    setAllowedSettingSources(['flagSettings'])
+    setFlagSettingsInline({
+      modelOverrides: {
+        'claude-opus-4-8': 'claude-opus-5',
+      },
+    })
+    resetSettingsCache()
+    process.env.OPENCLAUDE_DISABLE_ADAPTIVE_THINKING = '1'
+    try {
+      const mod = await importFreshThinkingModule()
+      expect(mod.useAdaptiveThinkingForModel('claude-opus-5')).toBe(true)
+      expect(mod.useAdaptiveThinkingForModel('claude-opus-4-8')).toBe(false)
+    } finally {
+      setAllowedSettingSources(previousSources)
+      setFlagSettingsInline(previousInline)
+      resetSettingsCache()
+    }
   })
 })
 
