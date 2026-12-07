@@ -223,8 +223,8 @@ import { insertBlockAfterToolResults } from '../../utils/contentArray.js'
 import { validateBoundedIntEnvVar } from '../../utils/envValidation.js'
 import { safeParseJSON } from '../../utils/json.js'
 import { getInferenceProfileBackingModel } from '../../utils/model/bedrock.js'
-import { modelRejectsSamplingParameters } from '../../utils/model/modelIdMatch.js'
 import {
+  isSamplingParametersRejected,
   normalizeModelStringForAPI,
   parseUserSpecifiedModel,
 } from '../../utils/model/model.js'
@@ -601,7 +601,7 @@ export async function verifyApiKey(
             model,
             max_tokens: 1,
             messages,
-            ...(!modelRejectsSamplingParameters(model) && { temperature: 1 }),
+            ...(!isSamplingParametersRejected(model) && { temperature: 1 }),
             ...(betas.length > 0 && { betas }),
             metadata: getAPIMetadata(),
             ...getExtraBodyParams(),
@@ -1926,7 +1926,9 @@ async function* queryModel(
     // Opus 5, Opus 5.5, Sonnet 5.5, Fable 5.2, and Haiku 5.5 reject the
     // field entirely, including when thinking is omitted.
     const temperature =
-      hasThinking || modelRejectsSamplingParameters(retryContext.model)
+      hasThinking ||
+      isSamplingParametersRejected(retryContext.model) ||
+      isSamplingParametersRejected(options.model)
         ? undefined
         : (options.temperatureOverride ?? 1)
 

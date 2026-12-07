@@ -15,8 +15,10 @@
 import { feature } from 'bun:bundle'
 import type { BetaToolUnion } from '@anthropic-ai/sdk/resources/beta/messages.js'
 import { z } from 'zod/v4'
-import { getSmallFastModel } from '../model/model.js'
-import { modelRejectsForcedToolChoice } from '../model/modelIdMatch.js'
+import {
+  getSmallFastModel,
+  isForcedToolChoiceRejected,
+} from '../model/model.js'
 import type { ToolPermissionContext } from '../../Tool.js'
 import { BASH_TOOL_NAME } from '../../tools/BashTool/toolName.js'
 import { isEnvTruthy } from '../envUtils.js'
@@ -208,7 +210,7 @@ export async function classifyBashCommand(
   ].join('\n')
 
   const model = getSmallFastModel()
-  const useStructuredOutput = modelRejectsForcedToolChoice(model)
+  const useStructuredOutput = isForcedToolChoiceRejected(model)
 
   try {
     const result = await sideQuery({

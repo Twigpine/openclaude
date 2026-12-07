@@ -37,7 +37,12 @@ import { capitalize } from '../stringUtils.js'
 import { DEFAULT_GEMINI_MODEL } from '../providerProfile.js'
 import { getAntModelOverrideConfig, resolveAntModel } from './antModels.js'
 import { getRouteDefaultModel, resolveActiveRouteIdFromEnv } from '../../integrations/routeMetadata.js'
-import { canonicalClaude5ModelId } from './modelIdMatch.js'
+import {
+  canonicalClaude5ModelId,
+  modelRejectsDisabledThinking,
+  modelRejectsForcedToolChoice,
+  modelRejectsSamplingParameters,
+} from './modelIdMatch.js'
 
 export type ModelShortName = string
 export type ModelName = string
@@ -616,6 +621,33 @@ export function getCanonicalName(fullModelName: ModelName): ModelShortName {
   // Resolve overridden model IDs (e.g. Bedrock ARNs) back to canonical names.
   // resolved is always a 1P-format ID, so firstPartyNameToCanonical can handle it.
   return firstPartyNameToCanonical(resolveOverriddenModel(fullModelName))
+}
+
+/**
+ * Override-aware capability checks: inspect both the literal model id and its
+ * `getCanonicalName()` result so opaque `modelOverrides` targets (such as
+ * Bedrock inference-profile ARNs) inherit the underlying model's API rules
+ * while keeping the provider-specific id for outgoing requests.
+ */
+export function isForcedToolChoiceRejected(model: ModelName): boolean {
+  return (
+    modelRejectsForcedToolChoice(model) ||
+    modelRejectsForcedToolChoice(getCanonicalName(model))
+  )
+}
+
+export function isSamplingParametersRejected(model: ModelName): boolean {
+  return (
+    modelRejectsSamplingParameters(model) ||
+    modelRejectsSamplingParameters(getCanonicalName(model))
+  )
+}
+
+export function isDisabledThinkingRejected(model: ModelName): boolean {
+  return (
+    modelRejectsDisabledThinking(model) ||
+    modelRejectsDisabledThinking(getCanonicalName(model))
+  )
 }
 
 // @[MODEL LAUNCH]: Update the default model description strings shown to users.

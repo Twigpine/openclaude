@@ -7,8 +7,10 @@ import { logForDebugging } from '../debug.js'
 import { errorMessage } from '../errors.js'
 import { lazySchema } from '../lazySchema.js'
 import { logError } from '../log.js'
-import { getMainLoopModel } from '../model/model.js'
-import { modelRejectsForcedToolChoice } from '../model/modelIdMatch.js'
+import {
+  getMainLoopModel,
+  isForcedToolChoiceRejected,
+} from '../model/model.js'
 import { sideQuery } from '../sideQuery.js'
 import { jsonStringify } from '../slowOperations.js'
 import { parseStructuredJsonResponse } from './classifierShared.js'
@@ -177,7 +179,7 @@ Explain this command in context.`
     const model = getMainLoopModel()
     // Opus 5.5, Sonnet 5.5, and Fable 5.2 reject forced tool_choice (`tool`/`any`).
     // Use native JSON-schema structured output on the selected model instead.
-    const useStructuredOutput = modelRejectsForcedToolChoice(model)
+    const useStructuredOutput = isForcedToolChoiceRejected(model)
 
     const response = await sideQuery({
       model,

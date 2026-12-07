@@ -28,8 +28,11 @@ import { errorMessage } from '../errors.js'
 import { lazySchema } from '../lazySchema.js'
 import { extractTextContent } from '../messages.js'
 import { resolveAntModel } from '../model/antModels.js'
-import { getMainLoopModel } from '../model/model.js'
-import { modelRejectsForcedToolChoice } from '../model/modelIdMatch.js'
+import {
+  getMainLoopModel,
+  isDisabledThinkingRejected,
+  isForcedToolChoiceRejected,
+} from '../model/model.js'
 import { getAutoModeConfig } from '../settings/settings.js'
 import { sideQuery } from '../sideQuery.js'
 import { jsonStringify } from '../slowOperations.js'
@@ -820,8 +823,9 @@ function getClassifierThinkingConfig(
   model: string,
 ): [false | undefined, number] {
   if (
-    process.env.USER_TYPE === 'ant' &&
-    resolveAntModel(model)?.alwaysOnThinking
+    isDisabledThinkingRejected(model) ||
+    (process.env.USER_TYPE === 'ant' &&
+      resolveAntModel(model)?.alwaysOnThinking)
   ) {
     return [undefined, 2048]
   }
@@ -1257,7 +1261,7 @@ export async function classifyYoloAction(
   // Opus 5.5, Sonnet 5.5, and Fable 5.2 reject forced tool_choice (`tool`/`any`).
   // Use native JSON-schema structured output on the configured model instead of
   // swapping the security classifier to a different model.
-  const useStructuredOutput = modelRejectsForcedToolChoice(model)
+  const useStructuredOutput = isForcedToolChoiceRejected(model)
   const effectiveSystemPrompt = useStructuredOutput
     ? replaceOutputFormatWithStructuredJson(systemPrompt)
     : systemPrompt

@@ -98,3 +98,16 @@ export function modelRejectsSamplingParameters(name: string): boolean {
     id === 'claude-haiku-5-5'
   )
 }
+
+/**
+ * Opus 5.5, Sonnet 5.5, and Fable 5.2 run adaptive thinking by default and
+ * return HTTP 400 for `thinking: { type: 'disabled' }`.
+ */
+export function modelRejectsDisabledThinking(name: string): boolean {
+  const id = canonicalClaude5ModelId(name)
+  return (
+    id === 'claude-opus-5-5' ||
+    id === 'claude-sonnet-5-5' ||
+    id === 'claude-fable-5-2'
+  )
+}
