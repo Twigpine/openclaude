@@ -1,4 +1,5 @@
 import memoize from 'lodash-es/memoize.js'
+import { matchesModelIdAtBoundary } from './modelIdMatch.js'
 import { importOptionalRuntimeModule } from '../optionalRuntimeModule.js'
 import { refreshAndGetAwsCredentials } from '../auth.js'
 import { getAWSRegion, isEnvTruthy } from '../envUtils.js'
@@ -48,7 +49,7 @@ export function findFirstMatch(
   profiles: string[],
   substring: string,
 ): string | null {
-  return profiles.find(p => p.includes(substring)) ?? null
+  return profiles.find(p => matchesModelIdAtBoundary(p, substring)) ?? null
 }
 
 async function getBedrockNoAuthConfig() {

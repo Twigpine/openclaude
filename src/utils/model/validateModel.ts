@@ -10,6 +10,7 @@ import {
   AuthenticationError,
 } from '@anthropic-ai/sdk'
 import { getModelStrings } from './modelStrings.js'
+import { matchesModelIdAtBoundary } from './modelIdMatch.js'
 import { getCachedOllamaModelOptions, isOllamaProvider } from './ollamaModels.js'
 import {
   getCachedNvidiaNimModelOptions,
@@ -222,6 +223,30 @@ function get3PFallbackSuggestion(model: string): string | undefined {
     return undefined
   }
   const lowerModel = model.toLowerCase()
+  if (
+    matchesModelIdAtBoundary(lowerModel, 'claude-opus-5-5') ||
+    matchesModelIdAtBoundary(lowerModel, 'claude_opus_5_5')
+  ) {
+    return getModelStrings().opus5
+  }
+  if (
+    matchesModelIdAtBoundary(lowerModel, 'claude-opus-5') ||
+    matchesModelIdAtBoundary(lowerModel, 'claude_opus_5')
+  ) {
+    return getModelStrings().opus48
+  }
+  if (
+    matchesModelIdAtBoundary(lowerModel, 'claude-sonnet-5-5') ||
+    matchesModelIdAtBoundary(lowerModel, 'claude_sonnet_5_5')
+  ) {
+    return getModelStrings().sonnet5
+  }
+  if (
+    matchesModelIdAtBoundary(lowerModel, 'claude-sonnet-5') ||
+    matchesModelIdAtBoundary(lowerModel, 'claude_sonnet_5')
+  ) {
+    return getModelStrings().sonnet46
+  }
   if (lowerModel.includes('opus-4-8') || lowerModel.includes('opus_4_8')) {
     return getModelStrings().opus47
   }

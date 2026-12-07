@@ -191,6 +191,20 @@ describe('Anthropic Messages body planning', () => {
       effort: 'max',
     })
 
+    const claude5 = createPlanner({
+      request: {
+        resolvedModel: 'claude-opus-5',
+        reasoning: { effort: 'high' },
+      },
+      effectiveTransport: 'anthropic_messages',
+    }).buildAnthropicMessagesBody()
+    expect(claude5).toMatchObject({
+      thinking: { type: 'adaptive' },
+      effort: 'high',
+    })
+    expect(claude5).not.toHaveProperty('thinking.budget_tokens')
+    expect(claude5).not.toHaveProperty('thinking.budgetTokens')
+
     const fixed = createPlanner({
       request: {
         resolvedModel: 'claude-sonnet-4',
