@@ -5358,8 +5358,8 @@ test('ProviderManager Codex OAuth waiting state masks the paste field and delega
 })
 
 test('ProviderManager treats only a bare "c" as the copy shortcut, keeping typed callback text intact', async () => {
-  delete process.env.CLAUDE_CODE_SIMPLE
-  delete process.env.CLAUDE_CODE_USE_GITHUB
+  delete process.env.OPENCLAUDE_SIMPLE
+  delete process.env.OPENCLAUDE_USE_GITHUB
   delete process.env.GITHUB_TOKEN
   delete process.env.GH_TOKEN
   delete process.env.SSH_CONNECTION
@@ -5399,12 +5399,16 @@ test('ProviderManager treats only a bare "c" as the copy shortcut, keeping typed
       8000,
     )
 
-    // Typing text that begins with "c" must reach the (masked) field instead
-    // of being swallowed by the copy shortcut. Type it one character at a
-    // time to cover per-keystroke entry, not just a bulk paste.
-    const callbackUrl = 'code=goodsecret&state=s'
+    // Per-keystroke entry must survive the copy shortcut. The shortcut only
+    // fires for a bare "c" in an empty field, so a real callback URL typed one
+    // character at a time (starting with "h") must submit intact, including
+    // the later "c" characters. Bulk paste of a "c"-leading string is covered
+    // by the separate copy-shortcut test below.
+    const callbackUrl =
+      'http://localhost:41100/auth/callback?code=goodsecret&state=s'
     for (const character of callbackUrl) {
       mounted.stdin.write(character)
+      await Bun.sleep(10)
     }
     await Bun.sleep(50)
     mounted.stdin.write('\r')
@@ -5417,8 +5421,8 @@ test('ProviderManager treats only a bare "c" as the copy shortcut, keeping typed
 })
 
 test('ProviderManager copies the auth URL on a bare "c" typed into the empty callback field', async () => {
-  delete process.env.CLAUDE_CODE_SIMPLE
-  delete process.env.CLAUDE_CODE_USE_GITHUB
+  delete process.env.OPENCLAUDE_SIMPLE
+  delete process.env.OPENCLAUDE_USE_GITHUB
   delete process.env.GITHUB_TOKEN
   delete process.env.GH_TOKEN
   delete process.env.SSH_CONNECTION
@@ -5433,6 +5437,11 @@ test('ProviderManager copies the auth URL on a bare "c" typed into the empty cal
       submitManualCallback,
     }),
   })
+  const realOsc = {
+    ...(await import(`../ink/termio/osc.js?ts=real-osc-${Date.now()}`)),
+  } as typeof import('../ink/termio/osc.js')
+  const setClipboard = mock(async (_text: string) => '')
+  mock.module('../ink/termio/osc.js', () => ({ ...realOsc, setClipboard }))
 
   const nonce = `${Date.now()}-${Math.random()}`
   const { ProviderManager } = await import(`./ProviderManager.js?ts=${nonce}`)
@@ -5456,19 +5465,21 @@ test('ProviderManager copies the auth URL on a bare "c" typed into the empty cal
       8000,
     )
 
-    // A lone "c" in the empty field is the copy shortcut, so it must not
-    // submit anything to the callback handler.
+    // A lone "c" in the empty field is the copy shortcut: it copies the auth
+    // URL and must not submit anything to the callback handler.
     mounted.stdin.write('c')
-    await Bun.sleep(50)
+    await waitForCondition(() => setClipboard.mock.calls.length > 0)
+    expect(setClipboard).toHaveBeenCalledWith('https://chatgpt.com/codex')
     expect(submitManualCallback).not.toHaveBeenCalled()
   } finally {
     await mounted.dispose()
+    mock.module('../ink/termio/osc.js', () => realOsc)
   }
 })
 
 test('ProviderManager Codex OAuth Esc from the manual callback field returns to the preset list', async () => {
-  delete process.env.CLAUDE_CODE_SIMPLE
-  delete process.env.CLAUDE_CODE_USE_GITHUB
+  delete process.env.OPENCLAUDE_SIMPLE
+  delete process.env.OPENCLAUDE_USE_GITHUB
   delete process.env.GITHUB_TOKEN
   delete process.env.GH_TOKEN
   delete process.env.SSH_CONNECTION
@@ -5518,8 +5529,8 @@ test('ProviderManager Codex OAuth Esc from the manual callback field returns to 
 })
 
 test('ProviderManager Codex OAuth opened from the brain step returns to the login picker on Esc', async () => {
-  delete process.env.CLAUDE_CODE_SIMPLE
-  delete process.env.CLAUDE_CODE_USE_GITHUB
+  delete process.env.OPENCLAUDE_SIMPLE
+  delete process.env.OPENCLAUDE_USE_GITHUB
   delete process.env.GITHUB_TOKEN
   delete process.env.GH_TOKEN
   delete process.env.SSH_CONNECTION
