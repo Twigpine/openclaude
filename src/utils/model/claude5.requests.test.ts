@@ -38,6 +38,9 @@ if (needsChild) {
   const { tmpdir } = await import('os')
   const { join } = await import('path')
   const {
+    getAllowedSettingSources,
+    getFlagSettingsInline,
+    getFlagSettingsPath,
     resetModelStringsForTestingOnly,
     setAllowedSettingSources,
     setFlagSettingsInline,
@@ -49,6 +52,7 @@ if (needsChild) {
   const { resetUsageLedgerForTesting } = await import(
     '../../services/usage/ledger.js'
   )
+  const { snapshotEnv } = await import('../../test/envSnapshot.js')
   const {
     acquireSharedMutationLock,
     releaseSharedMutationLock,
@@ -93,10 +97,15 @@ if (needsChild) {
     'USER_TYPE',
   ] as const
 
-  const originalEnv = { ...process.env }
-  const originalFetch = globalThis.fetch
-  const hadSavedMacro = Object.hasOwn(globalThis, 'MACRO')
-  const savedMacro = (globalThis as Record<string, unknown>).MACRO
+  let restoreEnv: (() => void) | undefined
+  let originalFetch: typeof fetch | undefined
+  let hadSavedMacro = false
+  let savedMacro: unknown
+  let previousFlagSettingsPath: string | undefined
+  let previousFlagSettingsInline: Record<string, unknown> | null = null
+  let previousAllowedSettingSources:
+    | ReturnType<typeof getAllowedSettingSources>
+    | undefined
   let configRoot: string | undefined
 
   function makeApiResponse(content: unknown[]): Response {
@@ -156,12 +165,18 @@ if (needsChild) {
 
   beforeEach(async () => {
     await acquireSharedMutationLock('utils/model/claude5.requests.test.ts')
+    restoreEnv = snapshotEnv(ENV_KEYS, { clear: true })
+    originalFetch = globalThis.fetch
+    hadSavedMacro = Object.hasOwn(globalThis, 'MACRO')
+    savedMacro = (globalThis as Record<string, unknown>).MACRO
+    previousFlagSettingsPath = getFlagSettingsPath()
+    previousFlagSettingsInline = getFlagSettingsInline()
+    previousAllowedSettingSources = [...getAllowedSettingSources()]
     setFlagSettingsPath(undefined)
     setFlagSettingsInline(null)
     setAllowedSettingSources([...SETTING_SOURCES])
     resetSettingsCache()
     configRoot = mkdtempSync(join(tmpdir(), 'claude5-requests-'))
-    for (const key of ENV_KEYS) delete process.env[key]
     process.env.ANTHROPIC_API_KEY = 'sk-test-claude5-requests'
     process.env.OPENCLAUDE_CONFIG_DIR = configRoot
     process.env.OPENCLAUDE_FEATURE_FLAGS_FILE = join(
@@ -183,17 +198,18 @@ if (needsChild) {
 
   afterEach(() => {
     try {
-      for (const key of ENV_KEYS) {
-        if (originalEnv[key] === undefined) {
-          delete process.env[key]
-        } else {
-          process.env[key] = originalEnv[key]
-        }
+      restoreEnv?.()
+      restoreEnv = undefined
+      if (originalFetch !== undefined) {
+        globalThis.fetch = originalFetch
+        originalFetch = undefined
       }
-      globalThis.fetch = originalFetch
-      setFlagSettingsPath(undefined)
-      setFlagSettingsInline(null)
-      setAllowedSettingSources([...SETTING_SOURCES])
+      setFlagSettingsPath(previousFlagSettingsPath)
+      setFlagSettingsInline(previousFlagSettingsInline)
+      if (previousAllowedSettingSources !== undefined) {
+        setAllowedSettingSources(previousAllowedSettingSources)
+        previousAllowedSettingSources = undefined
+      }
       resetSettingsCache()
       if (hadSavedMacro) {
         ;(globalThis as Record<string, unknown>).MACRO = savedMacro
