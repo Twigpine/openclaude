@@ -259,7 +259,11 @@ function haiku55PromptTokens(usage: {
   )
 }
 
-type KnownCostOptions = { recordedSpeed?: boolean }
+type KnownCostOptions = {
+  recordedSpeed?: boolean
+  /** Set when the token counts are a sum of several requests. */
+  requestCount?: number
+}
 
 function fastPriceSelected(
   usage: { speed?: Usage['speed'] },
@@ -296,7 +300,11 @@ function getKnownModelCosts(
       : COST_FABLE_52
   }
   if (shortName === firstPartyNameToCanonical(CLAUDE_HAIKU_5_5_CONFIG.firstParty)) {
-    return haiku55PromptTokens(usage) > 100_000
+    // A summed row is not one prompt. Without each request's size, the
+    // 100K threshold would treat two short requests as one long one.
+    const oneRequest =
+      options?.requestCount === undefined || options.requestCount === 1
+    return oneRequest && haiku55PromptTokens(usage) > 100_000
       ? COST_HAIKU_55_LONG
       : COST_HAIKU_55
   }

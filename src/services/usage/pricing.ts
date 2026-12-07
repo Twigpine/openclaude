@@ -27,5 +27,10 @@ export function estimateUsageRowCostUSD(row: UsageRollupRow): number | null {
   ) {
     return row.costUSD
   }
-  return calculateKnownUSDCost(row.model, usage, { recordedSpeed: true }) ?? null
+  return (
+    calculateKnownUSDCost(row.model, usage, {
+      recordedSpeed: true,
+      requestCount: row.requests,
+    }) ?? null
+  )
 }

@@ -241,26 +241,34 @@ describe('Anthropic Messages body planning', () => {
     for (const model of ['claude-opus-5', 'claude-sonnet-5-5', 'claude-fable-5-2']) {
       expect(shimWireEffort(model, 'max')).toBe('max')
       expect(shimWireEffort(model, 'xhigh')).toBe('xhigh')
-      const selected = resolveProviderRequest({
+      const chat = resolveProviderRequest({
         model,
         baseUrl: 'https://api.openai.com/v1',
-        reasoningEffortOverride: shimWireEffort(model, 'max'),
+        reasoningEffortOverride: 'max',
         processEnv: {},
       })
-      expect(selected.reasoning).toEqual({ effort: 'max' })
-      expect(
-        createPlanner({
-          request: {
-            resolvedModel: selected.resolvedModel,
-            reasoning: selected.reasoning,
-          },
-          effectiveTransport: 'anthropic_messages',
-        }).buildAnthropicMessagesBody(),
-      ).toMatchObject({
-        thinking: { type: 'adaptive' },
-        effort: 'max',
-      })
+      expect(chat.reasoning).toBeUndefined()
     }
+
+    const messages = resolveProviderRequest({
+      model: 'claude-haiku-5-5',
+      baseUrl: 'https://opencode.ai/zen/go/v1',
+      reasoningEffortOverride: 'max',
+      processEnv: {},
+    })
+    expect(messages.reasoning).toEqual({ effort: 'max' })
+    expect(
+      createPlanner({
+        request: {
+          resolvedModel: messages.resolvedModel,
+          reasoning: messages.reasoning,
+        },
+        effectiveTransport: 'anthropic_messages',
+      }).buildAnthropicMessagesBody(),
+    ).toMatchObject({
+      thinking: { type: 'adaptive' },
+      effort: 'max',
+    })
 
     expect(shimWireEffort('claude-opus-4-6', 'max')).toBe('xhigh')
     const older = resolveProviderRequest({

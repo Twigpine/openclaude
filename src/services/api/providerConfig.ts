@@ -1247,10 +1247,15 @@ export function resolveProviderRequest(options?: {
       : requestedReasoning
   const supportsMaxReasoning =
     catalogReasoningLevels?.includes('max') === true
-  // Claude 5 accepts `max` and `xhigh` as different levels. Other models keep
-  // the existing filter, which drops a bare `max` unless the catalog lists it.
+  // Claude 5 accepts `max` and `xhigh` as different levels on the Anthropic
+  // Messages path. Chat-completions routes keep the catalog filter, which
+  // drops a bare `max` unless the route lists it.
+  const usesAnthropicMessages =
+    runtimeShimContext?.openaiShimConfig.endpointPath === '/messages'
   const claude5Max =
-    normalizedReasoning?.effort === 'max' && isClaude5ModelId(resolvedModel)
+    usesAnthropicMessages &&
+    normalizedReasoning?.effort === 'max' &&
+    isClaude5ModelId(resolvedModel)
   const reasoning =
     claude5Max
       ? normalizedReasoning
