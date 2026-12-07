@@ -39,6 +39,8 @@ const contextEnvKeys = [
   'GEMINI_MODEL',
   'ANTHROPIC_DEFAULT_OPUS_MODEL',
   'OPENCLAUDE_USE_FOUNDRY',
+  'NVIDIA_NIM',
+  'NVIDIA_API_KEY',
 ] as const
 
 let restoreContextEnv: () => void
@@ -895,6 +897,24 @@ test('DashScope glm-4.7 uses provider-specific context and output caps', () => {
   expect(getModelMaxOutputTokens('glm-4.7')).toEqual({
     default: 16_384,
     upperLimit: 16_384,
+  })
+})
+
+test('NVIDIA NIM GLM-5.2 uses the endpoint serving cap, not the 1M model card', () => {
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
+  process.env.NVIDIA_NIM = '1'
+  process.env.OPENAI_BASE_URL = 'https://integrate.api.nvidia.com/v1'
+  delete process.env.OPENCLAUDE_MAX_OUTPUT_TOKENS
+
+  expect(resolveContextWindowForModel('z-ai/glm-5.2')).toEqual({
+    contextWindow: 202_752,
+    source: 'route-catalog',
+  })
+  expect(getContextWindowForModel('z-ai/glm-5.2?thinking=disabled')).toBe(202_752)
+  expect(getContextWindowForModel('glm-5.2')).toBe(202_752)
+  expect(getModelMaxOutputTokens('z-ai/glm-5.2')).toEqual({
+    default: 32_768,
+    upperLimit: 32_768,
   })
 })
 
