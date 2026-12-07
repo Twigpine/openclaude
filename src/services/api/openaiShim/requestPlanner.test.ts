@@ -343,6 +343,109 @@ describe('Anthropic Messages body planning', () => {
     })
     expect(chatOverride.reasoning).toBeUndefined()
   })
+
+  test('serializes output_config json_schema across Messages, chat completions, and Responses transports', () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        riskLevel: { type: 'string', enum: ['LOW', 'MEDIUM', 'HIGH'] },
+      },
+      required: ['riskLevel'],
+      additionalProperties: false,
+    }
+    const outputConfig = {
+      format: { type: 'json_schema', schema },
+    }
+    const dependencies = {
+      convertMessages: (messages: unknown) => messages,
+      convertSystemPrompt: () => '',
+      convertTools: () => [],
+      hasGeminiApiHost: () => false,
+      isGeminiMode: () => false,
+      shouldPreserveGeminiThoughtSignature: () => false,
+    }
+
+    // Anthropic Messages path forwards output_config verbatim.
+    const messagesRequest = resolveProviderRequest({
+      model: 'claude-haiku-5-5',
+      baseUrl: 'https://opencode.ai/zen/go/v1',
+      processEnv: {},
+      preferBaseUrlRoute: true,
+    })
+    const preparedMessages = prepareOpenAIRequest({
+      request: messagesRequest,
+      params: {
+        model: 'claude-haiku-5-5',
+        messages: [{ role: 'user', content: 'explain' }],
+        max_tokens: 256,
+        stream: false,
+        output_config: outputConfig,
+      },
+      requestProcessEnv: {},
+      providerOverride: {
+        model: 'claude-haiku-5-5',
+        baseURL: 'https://opencode.ai/zen/go/v1',
+        apiKey: 'test-key',
+      },
+      dependencies,
+    })
+    expect(preparedMessages.effectiveTransport).toBe('anthropic_messages')
+    expect(JSON.parse(preparedMessages.serializeBody())).toMatchObject({
+      output_config: outputConfig,
+    })
+
+    // Chat completions translates output_config.format to response_format.
+    const chatRequest = resolveProviderRequest({
+      model: 'claude-opus-5-5',
+      baseUrl: 'https://api.openai.com/v1',
+      processEnv: {},
+      preferBaseUrlRoute: true,
+    })
+    const preparedChat = prepareOpenAIRequest({
+      request: chatRequest,
+      params: {
+        model: 'claude-opus-5-5',
+        messages: [{ role: 'user', content: 'explain' }],
+        max_tokens: 256,
+        stream: false,
+        output_config: outputConfig,
+      },
+      requestProcessEnv: {},
+      dependencies,
+    })
+    expect(preparedChat.effectiveTransport).toBe('chat_completions')
+    expect(JSON.parse(preparedChat.serializeBody())).toMatchObject({
+      response_format: {
+        type: 'json_schema',
+        json_schema: {
+          name: 'structured_output',
+          strict: true,
+          schema,
+        },
+      },
+    })
+
+    // Responses API translates output_config.format to text.format.
+    const responsesBody = createPlanner({
+      effectiveTransport: 'responses',
+      params: {
+        messages: [{ role: 'user', content: 'explain' }],
+        max_tokens: 256,
+        stream: false,
+        output_config: outputConfig,
+      },
+    }).buildResponsesBody()
+    expect(responsesBody).toMatchObject({
+      text: {
+        format: {
+          type: 'json_schema',
+          name: 'structured_output',
+          strict: true,
+          schema,
+        },
+      },
+    })
+  })
 })
 
 describe('Gemini body planning', () => {
