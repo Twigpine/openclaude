@@ -265,11 +265,13 @@ export async function resolveDiscoveryRequestOptions<
   resolverOptions?: { refreshXaiOAuth?: boolean },
 ): Promise<T> {
   const next = { ...(options ?? {}) } as T
-  // Profile activation can change the global env while cache I/O is pending.
-  // Snapshot once so keyless discovery never picks up a later profile's key.
-  next.processEnv = { ...(next.processEnv ?? process.env) }
   if (supportsCustomDiscoveryAuth(routeId)) {
+    // Profile activation can change the global env while cache I/O is pending.
+    next.processEnv = { ...(next.processEnv ?? process.env) }
     return next
+  }
+  if (next.processEnv) {
+    next.processEnv = { ...next.processEnv }
   }
   if (getRouteDiscoveryApiKey(routeId, next) || routeId !== 'xai') {
     return next
@@ -502,10 +504,19 @@ export async function discoverModelsForRoute(
   const ttlMs = getDiscoveryCacheTtlMs(routeId)
   // Cache-only reads must not refresh an OAuth token: discovery can be
   // disabled by privacy policy, and a refresh can rotate the bearer before a
-  // fresh cached result is checked.
-  const cachedOptions = await resolveDiscoveryRequestOptions(routeId, options, {
-    refreshXaiOAuth: false,
-  })
+  // fresh cached result is checked. Snapshot processEnv before cache I/O so
+  // keyless discovery cannot pick up a later profile's ambient key.
+  const snapshotOptions = {
+    ...(options ?? {}),
+    processEnv: { ...(options?.processEnv ?? process.env) },
+  }
+  const cachedOptions = await resolveDiscoveryRequestOptions(
+    routeId,
+    snapshotOptions,
+    {
+      refreshXaiOAuth: false,
+    },
+  )
   const cacheKey = getDiscoveryCacheKey(routeId, cachedOptions)
   if (!cachedOptions.forceRefresh && ttlMs > 0) {
     const cached = await getCachedModels(cacheKey, ttlMs)
@@ -623,9 +634,17 @@ export async function refreshStartupDiscoveryForRoute(
   }
 
   const ttlMs = getDiscoveryCacheTtlMs(routeId)
-  const cachedOptions = await resolveDiscoveryRequestOptions(routeId, options, {
-    refreshXaiOAuth: false,
-  })
+  const snapshotOptions = {
+    ...(options ?? {}),
+    processEnv: { ...(options?.processEnv ?? process.env) },
+  }
+  const cachedOptions = await resolveDiscoveryRequestOptions(
+    routeId,
+    snapshotOptions,
+    {
+      refreshXaiOAuth: false,
+    },
+  )
   const cacheKey = getDiscoveryCacheKey(routeId, cachedOptions)
   if (ttlMs > 0) {
     const cached = await getCachedModels(cacheKey, ttlMs)
