@@ -9,6 +9,7 @@ import type { UsageRollupRow } from './types.js'
  * since a localhost URL can be a proxy to a paid provider.
  */
 export function estimateUsageRowCostUSD(row: UsageRollupRow): number | null {
+  if (typeof row.costUSD === 'number') return row.costUSD
   const usage = {
     input_tokens: row.input,
     output_tokens: row.output,
