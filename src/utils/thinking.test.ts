@@ -71,12 +71,14 @@ afterEach(() => {
   }
 })
 
-async function importFreshThinkingModule() {
+async function importFreshThinkingModule(
+  provider: ReturnType<typeof realProviders.getAPIProvider> = 'openai',
+) {
   mock.restore()
   mock.module('./model/providers.js', () => {
     return {
       ...realProviders,
-      getAPIProvider: () => 'openai',
+      getAPIProvider: () => provider,
     }
   })
   const nonce = `${Date.now()}-${Math.random()}`
@@ -189,9 +191,42 @@ describe('useAdaptiveThinkingForModel', () => {
     process.env.ANTHROPIC_BASE_URL = 'https://custom-anthropic.example/v1'
     process.env.ANTHROPIC_DEFAULT_OPUS_MODEL = 'claude-opus-5'
     process.env.ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES = 'thinking'
-    const mod = await importFreshThinkingModule()
+    const mod = await importFreshThinkingModule('firstParty')
     expect(mod.modelSupportsAdaptiveThinking('claude-opus-5')).toBe(false)
     expect(mod.useAdaptiveThinkingForModel('claude-opus-5')).toBe(false)
+  })
+
+  test('preserves explicit third-party adaptive_thinking exclusion for [1m]-tagged opaque Claude 5 overrides', async () => {
+    const opaqueArn =
+      'arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/opaque-opus5'
+    const taggedArn = `${opaqueArn}[1m]`
+    const previousSources = getAllowedSettingSources()
+    const previousInline = getFlagSettingsInline()
+    setAllowedSettingSources(['flagSettings'])
+    setFlagSettingsInline({
+      modelOverrides: {
+        'claude-opus-5': opaqueArn,
+      },
+    })
+    resetSettingsCache()
+    process.env.OPENCLAUDE_USE_BEDROCK = '1'
+    process.env.ANTHROPIC_DEFAULT_OPUS_MODEL = opaqueArn
+    process.env.ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES = 'thinking'
+    try {
+      const mod = await importFreshThinkingModule('bedrock')
+      expect(mod.modelSupportsAdaptiveThinking(opaqueArn)).toBe(false)
+      expect(mod.useAdaptiveThinkingForModel(opaqueArn)).toBe(false)
+      expect(mod.modelSupportsAdaptiveThinking(taggedArn)).toBe(false)
+      expect(mod.useAdaptiveThinkingForModel(taggedArn)).toBe(false)
+
+      delete process.env.ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES
+      expect(mod.modelSupportsAdaptiveThinking(taggedArn)).toBe(true)
+      expect(mod.useAdaptiveThinkingForModel(taggedArn)).toBe(true)
+    } finally {
+      setAllowedSettingSources(previousSources)
+      setFlagSettingsInline(previousInline)
+      resetSettingsCache()
+    }
   })
 
   test('keeps [1m]-tagged opaque Claude 5 overrides adaptive across providers with flag on or off', async () => {
@@ -214,7 +249,7 @@ describe('useAdaptiveThinkingForModel', () => {
         ['bedrock', { OPENCLAUDE_USE_BEDROCK: '1' }],
         ['vertex', { OPENCLAUDE_USE_VERTEX: '1' }],
       ] as const
-      for (const [, envOverrides] of providers) {
+      for (const [provider, envOverrides] of providers) {
         delete process.env.OPENCLAUDE_USE_FOUNDRY
         delete process.env.OPENCLAUDE_USE_BEDROCK
         delete process.env.OPENCLAUDE_USE_VERTEX
@@ -226,7 +261,7 @@ describe('useAdaptiveThinkingForModel', () => {
           } else {
             process.env.OPENCLAUDE_DISABLE_ADAPTIVE_THINKING = disableFlag
           }
-          const mod = await importFreshThinkingModule()
+          const mod = await importFreshThinkingModule(provider)
           expect(mod.modelSupportsAdaptiveThinking(taggedArn)).toBe(true)
           expect(mod.useAdaptiveThinkingForModel(taggedArn)).toBe(true)
         }
