@@ -770,6 +770,7 @@ describe('appendToPrunedUsageDay', () => {
     const saved = JSON.parse(readFileSync(getUsageRollupFile('2026-11', usageDir), 'utf8'))
     expect(saved.days[old].rows[0].input).toBe(120_000)
     expect(saved.days[old].rows[0].costUSD).toBeUndefined()
+    expect(estimateUsageRowCostUSD(saved.days[old].rows[0])).toBeCloseTo(0.012)
   })
 })
 
