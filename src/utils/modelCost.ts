@@ -247,6 +247,10 @@ function tokensToUSDCost(modelCosts: ModelCosts, usage: Usage): number {
   )
 }
 
+export type UsagePromptTier = 'standard' | 'long'
+
+export const HAIKU_55_LONG_PROMPT_THRESHOLD = 100_000
+
 function haiku55PromptTokens(usage: {
   input_tokens?: number
   cache_creation_input_tokens?: number | null
@@ -259,10 +263,35 @@ function haiku55PromptTokens(usage: {
   )
 }
 
+/**
+ * Built-in prompt-size pricing tier for a single request on models with
+ * prompt-size thresholds, or undefined for flat-rate models.
+ */
+export function getBuiltInPromptTier(
+  model: string,
+  usage: {
+    input_tokens?: number
+    cache_creation_input_tokens?: number | null
+    cache_read_input_tokens?: number | null
+  },
+): UsagePromptTier | undefined {
+  const shortName = getCanonicalName(model)
+  if (
+    shortName !== firstPartyNameToCanonical(CLAUDE_HAIKU_5_5_CONFIG.firstParty)
+  ) {
+    return undefined
+  }
+  return haiku55PromptTokens(usage) > HAIKU_55_LONG_PROMPT_THRESHOLD
+    ? 'long'
+    : 'standard'
+}
+
 type KnownCostOptions = {
   recordedSpeed?: boolean
   /** Set when the token counts are a sum of several requests. */
   requestCount?: number
+  /** Recorded prompt-size tier for a rollup row of a tiered model. */
+  promptTier?: UsagePromptTier
 }
 
 function fastPriceSelected(
@@ -300,13 +329,22 @@ function getKnownModelCosts(
       : COST_FABLE_52
   }
   if (shortName === firstPartyNameToCanonical(CLAUDE_HAIKU_5_5_CONFIG.firstParty)) {
-    // A summed row is not one prompt. Without each request's size, the
-    // 100K threshold would treat two short requests as one long one.
+    if (options?.promptTier === 'long') {
+      return COST_HAIKU_55_LONG
+    }
+    if (options?.promptTier === 'standard') {
+      return COST_HAIKU_55
+    }
+    const promptTokens = haiku55PromptTokens(usage)
+    if (promptTokens <= HAIKU_55_LONG_PROMPT_THRESHOLD) {
+      return COST_HAIKU_55
+    }
+    // A legacy multi-request row without a recorded tier cannot recover which
+    // individual requests crossed the 100K threshold, so treat its cost as
+    // unknown rather than mispricing it at a single tier.
     const oneRequest =
-      options?.requestCount === undefined || options.requestCount === 1
-    return oneRequest && haiku55PromptTokens(usage) > 100_000
-      ? COST_HAIKU_55_LONG
-      : COST_HAIKU_55
+      options?.requestCount === undefined || options.requestCount <= 1
+    return oneRequest ? COST_HAIKU_55_LONG : undefined
   }
   if (shortName === firstPartyNameToCanonical(CLAUDE_OPUS_5_5_CONFIG.firstParty)) {
     return fastPriceSelected(usage, options)

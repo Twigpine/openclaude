@@ -5,6 +5,7 @@ import {
   createRequestBodyPlanner,
   hydrateOpenAIShimCompatibilityEnv,
 } from './requestPlanner.js'
+import { prepareOpenAIRequest } from './requestPreparation.js'
 
 const envDependencies = (credential?: string) => ({
   isEnvTruthy: (value: string | undefined) => value === '1',
@@ -290,6 +291,57 @@ describe('Anthropic Messages body planning', () => {
       thinking: { type: 'adaptive' },
       effort: 'max',
     })
+  })
+
+  test('keeps max on an OpenCode Go Messages override when process env selects Bedrock', () => {
+    const processEnv: NodeJS.ProcessEnv = { OPENCLAUDE_USE_BEDROCK: '1' }
+    const providerOverride = {
+      model: 'claude-haiku-5-5?reasoning=max',
+      baseURL: 'https://opencode.ai/zen/go/v1',
+      apiKey: 'test-key',
+    }
+    const request = resolveProviderRequest({
+      model: providerOverride.model,
+      baseUrl: providerOverride.baseURL,
+      processEnv,
+      preferBaseUrlRoute: true,
+    })
+    expect(request.reasoning).toEqual({ effort: 'max' })
+
+    const prepared = prepareOpenAIRequest({
+      request,
+      params: {
+        model: providerOverride.model,
+        messages: [{ role: 'user', content: 'hello' }],
+        max_tokens: 128,
+        stream: false,
+      },
+      requestProcessEnv: processEnv,
+      providerOverride,
+      dependencies: {
+        convertMessages: (messages) => messages,
+        convertSystemPrompt: () => '',
+        convertTools: () => [],
+        hasGeminiApiHost: () => false,
+        isGeminiMode: () => false,
+        shouldPreserveGeminiThoughtSignature: () => false,
+      },
+    })
+    expect(prepared.effectiveTransport).toBe('anthropic_messages')
+    expect(JSON.parse(prepared.serializeBody())).toMatchObject({
+      model: 'claude-haiku-5-5',
+      thinking: { type: 'adaptive' },
+      effort: 'max',
+    })
+
+    // Chat-completions overrides still drop bare max under the same Bedrock env.
+    const chatOverride = resolveProviderRequest({
+      model: 'claude-haiku-5-5?reasoning=max',
+      baseUrl: 'https://api.openai.com/v1',
+      processEnv,
+      preferBaseUrlRoute: true,
+    })
+    expect(chatOverride.reasoning).toBeUndefined()
   })
 })
 

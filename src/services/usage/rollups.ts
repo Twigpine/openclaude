@@ -9,10 +9,8 @@ import {
   writeFile,
 } from 'fs/promises'
 
-import type { BetaUsage as Usage } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
-
 import { logForDebugging } from '../../utils/debug.js'
-import { calculateKnownUSDCost } from '../../utils/modelCost.js'
+import { getBuiltInPromptTier } from '../../utils/modelCost.js'
 import { lock } from '../../utils/lockfile.js'
 import { shouldSkipSessionPersistence } from '../../utils/sessionPersistencePolicy.js'
 import { jsonStringify } from '../../utils/slowOperations.js'
@@ -41,7 +39,12 @@ const ROW_COUNTERS = [
   'input', 'output', 'cacheRead', 'cacheWrite', 'webSearch',
 ] as const
 
-function rowKey(event: Pick<UsageEvent, 'model' | 'route' | 'local' | 'source' | 'project' | 'fast'>): string {
+function rowKey(
+  event: Pick<
+    UsageRollupRow,
+    'model' | 'route' | 'local' | 'source' | 'project' | 'fast' | 'promptTier'
+  >,
+): string {
   return [
     event.model,
     event.route,
@@ -49,38 +52,11 @@ function rowKey(event: Pick<UsageEvent, 'model' | 'route' | 'local' | 'source' |
     event.source,
     event.project,
     event.fast ? '1' : '0',
+    event.promptTier ?? '',
   ].join('\u0000')
 }
 
-function mergeStoredCost(existing: UsageRollupRow, added: UsageRollupRow): void {
-  if (
-    typeof existing.costUSD === 'number' &&
-    Number.isFinite(existing.costUSD) &&
-    typeof added.costUSD === 'number' &&
-    Number.isFinite(added.costUSD)
-  ) {
-    existing.costUSD += added.costUSD
-    return
-  }
-  delete existing.costUSD
-}
-
-function priceUsageEvent(event: UsageEvent): number | undefined {
-  return calculateKnownUSDCost(
-    event.model,
-    {
-      input_tokens: event.input,
-      output_tokens: event.output,
-      cache_read_input_tokens: event.cacheRead,
-      cache_creation_input_tokens: event.cacheWrite,
-      server_tool_use: { web_search_requests: event.webSearch },
-      ...(event.fast ? { speed: 'fast' as const } : {}),
-    } as Usage,
-    { recordedSpeed: true },
-  )
-}
-
-/** Sum events into one row per model/route/source/project/fast combination. */
+/** Sum events into one row per model/route/source/project/fast/tier combination. */
 export function aggregateUsageEvents(
   events: readonly UsageEvent[],
 ): Omit<UsageDayRollup, 'sourceBytes'> {
@@ -88,7 +64,12 @@ export function aggregateUsageEvents(
   const sessions = new Set<string>()
   for (const event of events) {
     sessions.add(event.session)
-    const key = rowKey(event)
+    const promptTier = getBuiltInPromptTier(event.model, {
+      input_tokens: event.input,
+      cache_creation_input_tokens: event.cacheWrite,
+      cache_read_input_tokens: event.cacheRead,
+    })
+    const key = rowKey({ ...event, promptTier })
     let row = rows.get(key)
     if (!row) {
       row = {
@@ -108,6 +89,7 @@ export function aggregateUsageEvents(
       }
       if (event.local) row.local = true
       if (event.fast) row.fast = true
+      if (promptTier) row.promptTier = promptTier
       rows.set(key, row)
     }
     row.requests++
@@ -122,17 +104,8 @@ export function aggregateUsageEvents(
     row.cacheRead += event.cacheRead
     row.cacheWrite += event.cacheWrite
     row.webSearch += event.webSearch
-    if (row.costUSD === undefined || Number.isFinite(row.costUSD)) {
-      const priced = priceUsageEvent(event)
-      if (priced === undefined) row.costUSD = Number.NaN
-      else row.costUSD = (row.costUSD ?? 0) + priced
-    }
   }
-  const built = [...rows.values()]
-  for (const row of built) {
-    if (!Number.isFinite(row.costUSD)) delete row.costUSD
-  }
-  return { rows: built, sessions: [...sessions].sort() }
+  return { rows: [...rows.values()], sessions: [...sessions].sort() }
 }
 
 function emptyRollupFile(): UsageRollupFile {
@@ -153,7 +126,9 @@ function isRollupRow(value: unknown): value is UsageRollupRow {
     typeof row.project === 'string' &&
     (row.local === undefined || row.local === true) &&
     (row.fast === undefined || row.fast === true) &&
-    (row.costUSD === undefined || isCount(row.costUSD)) &&
+    (row.promptTier === undefined ||
+      row.promptTier === 'standard' ||
+      row.promptTier === 'long') &&
     ROW_COUNTERS.every(field => isCount(row[field]))
   )
 }
@@ -413,7 +388,6 @@ export async function appendToPrunedUsageDay(
       if (!existing) rows.set(key, row)
       else {
         for (const field of ROW_COUNTERS) existing[field] += row[field]
-        mergeStoredCost(existing, row)
       }
     }
     saved.rows = [...rows.values()]
