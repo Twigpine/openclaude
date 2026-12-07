@@ -741,3 +741,27 @@ test('Gemini converter starts an empty message and maps blocked finishes', async
     usage: {},
   })
 })
+
+test('reads SSE data fields that omit the space after the colon', async () => {
+  const chunk = JSON.stringify(makeOpenAIChunk({ content: 'hi' }, 'stop'))
+  const events = await collect(
+    openaiStreamToAnthropic(
+      new Response(`data:${chunk}\n\ndata:[DONE]\n\n`, {
+        headers: { 'content-type': 'text/event-stream' },
+      }),
+      'test-model',
+      undefined,
+      false,
+      undefined,
+      createStreamDependencies(),
+    ),
+  )
+
+  expect(events).toContainEqual(
+    expect.objectContaining({
+      type: 'content_block_delta',
+      delta: { type: 'text_delta', text: 'hi' },
+    }),
+  )
+  expect(events.at(-1)).toMatchObject({ type: 'message_stop' })
+})

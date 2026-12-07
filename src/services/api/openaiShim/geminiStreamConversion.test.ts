@@ -264,3 +264,21 @@ test('reports SAFETY with no content as a blocked reply', async () => {
     delta: { stop_reason: 'end_turn' },
   })
 })
+
+test('reads SSE data fields that omit the space after the colon', async () => {
+  const payload = JSON.stringify({
+    candidates: [{ content: { parts: [{ text: 'hi' }] }, finishReason: 'STOP' }],
+  })
+  const events = await collectEvents(
+    new Response(`data:${payload}\n\ndata:[DONE]\n\n`, {
+      headers: { 'Content-Type': 'text/event-stream' },
+    }),
+  )
+
+  expect(events).toContainEqual(
+    expect.objectContaining({
+      type: 'content_block_delta',
+      delta: { type: 'text_delta', text: 'hi' },
+    }),
+  )
+})
