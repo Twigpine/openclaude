@@ -496,6 +496,53 @@ describe('applyProviderProfileToProcessEnv', () => {
     expect(startupEnv.OPENAI_BASE_URL).toBe('http://localhost:8000/v1')
   }, 20_000)
 
+  test('changing an applied rapid-mlx profile to custom with the same id clears the rapid-mlx marker', async () => {
+    const { applyActiveProviderProfileFromConfig } =
+      await importFreshProviderProfileModules()
+    const { resolveActiveRouteIdFromEnv } = await import(
+      '../integrations/routeMetadata.js'
+    )
+
+    const rapidMlxProfile = buildProfile({
+      id: 'shared_local_profile',
+      provider: 'rapid-mlx',
+      name: 'Rapid-MLX',
+      baseUrl: 'http://localhost:8000/v1',
+      model: 'local-model',
+      apiKey: '',
+    })
+
+    applyActiveProviderProfileFromConfig({
+      providerProfiles: [rapidMlxProfile],
+      activeProviderProfileId: rapidMlxProfile.id,
+    })
+    expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('rapid-mlx')
+    expect(resolveActiveRouteIdFromEnv(process.env)).toBe('rapid-mlx')
+
+    // Unchanged rapid-mlx profile stays aligned and retains its marker.
+    applyActiveProviderProfileFromConfig({
+      providerProfiles: [rapidMlxProfile],
+      activeProviderProfileId: rapidMlxProfile.id,
+    })
+    expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('rapid-mlx')
+
+    // Re-typing the same profile to custom must fail alignment and clear the marker.
+    const customProfile = buildProfile({
+      id: rapidMlxProfile.id,
+      provider: 'custom',
+      name: 'Local vLLM',
+      baseUrl: 'http://localhost:8000/v1',
+      model: 'local-model',
+      apiKey: '',
+    })
+    applyActiveProviderProfileFromConfig({
+      providerProfiles: [customProfile],
+      activeProviderProfileId: customProfile.id,
+    })
+    expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBeUndefined()
+    expect(resolveActiveRouteIdFromEnv(process.env)).toBe('custom')
+  }, 20_000)
+
   test('marks a profile-managed OPENAI_AUTH_* trio for retarget provenance', async () => {
     const { applyProviderProfileToProcessEnv } =
       await importFreshProviderProfileModules()

@@ -1996,3 +1996,24 @@ test.each([undefined, 'profile-a-secret'])(
     expect(resolveModelRuntimeLimits({ model: 'account-model', processEnv: env }).contextWindow).toBeUndefined()
   },
 )
+
+test('keyless rapid-mlx discovery does not send a later profile key activated during cache I/O', async () => {
+  const { discoverModelsForRoute } = await loadDiscoveryServiceModule()
+  delete process.env.OPENAI_API_KEY
+  delete process.env.OPENAI_API_KEYS
+  const authHeaders: Array<string | null> = []
+  setMockFetch(mock((_input, init) => {
+    authHeaders.push(new Headers(init?.headers).get('authorization'))
+    return Promise.resolve(Response.json({ data: [{ id: 'mlx-community/Qwen3.5-4B-MLX-4bit' }] }))
+  }) as unknown as typeof globalThis.fetch)
+
+  const pending = discoverModelsForRoute('rapid-mlx', {
+    baseUrl: 'http://rapid-mlx.local:8000/v1',
+    apiKey: undefined,
+  })
+  // Simulate a keyed OpenAI profile activating while the cache read is pending.
+  process.env.OPENAI_API_KEY = 'sk-later-profile-secret'
+
+  expect((await pending)?.source).toBe('network')
+  expect(authHeaders).toEqual([null])
+})

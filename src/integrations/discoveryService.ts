@@ -246,8 +246,7 @@ function getRouteDiscoveryApiKey(
     resolveRouteCredentialValue({
       routeId,
       baseUrl,
-      processEnv:
-        supportsCustomDiscoveryAuth(routeId) ? options?.processEnv ?? process.env : process.env,
+      processEnv: options?.processEnv ?? process.env,
     }),
   )
 }
@@ -266,9 +265,10 @@ export async function resolveDiscoveryRequestOptions<
   resolverOptions?: { refreshXaiOAuth?: boolean },
 ): Promise<T> {
   const next = { ...(options ?? {}) } as T
+  // Profile activation can change the global env while cache I/O is pending.
+  // Snapshot once so keyless discovery never picks up a later profile's key.
+  next.processEnv = { ...(next.processEnv ?? process.env) }
   if (supportsCustomDiscoveryAuth(routeId)) {
-    // Profile activation can change the global env while cache I/O is pending.
-    next.processEnv = { ...(next.processEnv ?? process.env) }
     return next
   }
   if (getRouteDiscoveryApiKey(routeId, next) || routeId !== 'xai') {
@@ -554,7 +554,9 @@ export async function discoverModelsForRoute(
   try {
     const discoveryOptions = await resolveDiscoveryRequestOptions(
       routeId,
-      supportsCustomDiscoveryAuth(routeId) ? cachedOptions : options,
+      routeId === 'xai'
+        ? { ...options, processEnv: cachedOptions.processEnv }
+        : cachedOptions,
     )
     const discoveryCacheKey = getDiscoveryCacheKey(routeId, discoveryOptions)
     const discovered = await runDiscovery(routeId, discoveryOptions)
@@ -641,7 +643,9 @@ export async function refreshStartupDiscoveryForRoute(
   }
 
   return discoverModelsForRoute(routeId, {
-    ...(supportsCustomDiscoveryAuth(routeId) ? cachedOptions : options),
+    ...(routeId === 'xai'
+      ? { ...options, processEnv: cachedOptions.processEnv }
+      : cachedOptions),
     forceRefresh: true,
   })
 }

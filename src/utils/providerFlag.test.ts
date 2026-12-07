@@ -13,6 +13,7 @@ import {
   applyModelFlagFromArgs,
   VALID_PROVIDERS,
 } from './providerFlag.js'
+import { aimlapiProvider } from '../tools/WebSearchTool/providers/aimlapi.js'
 import { resolveActiveRouteIdFromEnv } from '../integrations/routeMetadata.js'
 import { snapshotEnv } from '../test/envSnapshot.js'
 
@@ -2165,6 +2166,41 @@ test('rapid-mlx provider flag stamps explicit route identity and clears it on pr
   expect(applyProviderFlag('custom', [])).toEqual({})
   expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBeUndefined()
   expect(resolveActiveRouteIdFromEnv(process.env)).toBe('custom')
+})
+
+test('switching from explicit rapid-mlx to lmstudio replaces port 8000, while unstamped port 8000 is preserved', () => {
+  expect(applyProviderFlag('rapid-mlx', [])).toEqual({})
+  expect(process.env.OPENAI_BASE_URL).toBe('http://localhost:8000/v1')
+  expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('rapid-mlx')
+
+  expect(applyProviderFlag('lmstudio', [])).toEqual({})
+  expect(process.env.OPENAI_BASE_URL).toBe('http://localhost:1234/v1')
+  expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBeUndefined()
+  expect(resolveActiveRouteIdFromEnv(process.env)).toBe('lmstudio')
+
+  // An unstamped generic port-8000 endpoint (e.g. vLLM) must not be treated
+  // as a stale Rapid-MLX preset default.
+  process.env.OPENAI_BASE_URL = 'http://localhost:8000/v1'
+  delete process.env.OPENCLAUDE_PROVIDER_ROUTE_ID
+  expect(applyProviderFlag('lmstudio', [])).toEqual({})
+  expect(process.env.OPENAI_BASE_URL).toBe('http://localhost:8000/v1')
+})
+
+test('provider flag preserves non-rapid-mlx route markers that guard proxied aimlapi and ollama profiles', () => {
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_PROVIDER_ROUTE_ID = 'aimlapi'
+  process.env.OPENAI_BASE_URL = 'https://proxy.example.com/v1'
+  process.env.AIMLAPI_API_KEY = 'proxy-only-key'
+
+  expect(applyProviderFlag('aimlapi', [])).toEqual({})
+  expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('aimlapi')
+  expect(process.env.OPENAI_BASE_URL).toBe('https://proxy.example.com/v1')
+  expect(aimlapiProvider.isConfigured()).toBe(false)
+
+  process.env.OPENCLAUDE_PROVIDER_ROUTE_ID = 'ollama'
+  process.env.OPENAI_BASE_URL = 'https://models.example.com/v1'
+  expect(applyProviderFlag('ollama', [])).toEqual({})
+  expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('ollama')
 })
 
 

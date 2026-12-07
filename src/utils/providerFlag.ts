@@ -227,9 +227,11 @@ function getConfiguredOpenAIBaseUrl(): string | undefined {
 }
 
 function shouldReplaceStaleKnownBaseUrl(provider: string): boolean {
-  const currentRouteId = resolveRouteIdFromBaseUrl(
-    getConfiguredOpenAIBaseUrl(),
-  )
+  const currentRouteId =
+    resolveRouteIdFromBaseUrl(getConfiguredOpenAIBaseUrl()) ??
+    (process.env.OPENCLAUDE_PROVIDER_ROUTE_ID?.trim() === 'rapid-mlx'
+      ? 'rapid-mlx'
+      : null)
   if (!currentRouteId) {
     return false
   }
@@ -550,7 +552,6 @@ export function applyProviderFlag(
   // leave them truthy for subprocesses and the VS Code Control Center.
   clearProviderSelectionFlags(process.env)
   delete process.env.NVIDIA_NIM
-  delete process.env.OPENCLAUDE_PROVIDER_ROUTE_ID
   if (copiedOpenAIKeyProvider && provider !== copiedOpenAIKeyProvider) {
     delete process.env.OPENAI_API_KEY
   }
@@ -1112,6 +1113,15 @@ export function applyProviderFlag(
   if (provider !== 'api-route') {
     delete process.env.API_ROUTE_API_KEY
     delete process.env.API_ROUTE_MODEL
+  }
+  // Only clear the Rapid-MLX explicit marker when switching away from it;
+  // other route markers (such as aimlapi and ollama) guard proxy credentials
+  // and reverse-proxied tool routing and must remain intact.
+  if (
+    provider !== 'rapid-mlx' &&
+    process.env.OPENCLAUDE_PROVIDER_ROUTE_ID?.trim() === 'rapid-mlx'
+  ) {
+    delete process.env.OPENCLAUDE_PROVIDER_ROUTE_ID
   }
 
   return {}

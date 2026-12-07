@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, test } from 'bun:test'
 
 import type { RouteDiscoveryResult } from '../../integrations/discoveryService.js'
@@ -297,5 +300,73 @@ test('OpenGateway discovery filters expired models from bootstrap additionalMode
         process.env[key] = value
       }
     }
+  }
+})
+
+test('keyless rapid-mlx bootstrap discovery snapshots env and does not leak a later profile key', async () => {
+  const envKeys = [
+    'ANTHROPIC_CUSTOM_HEADERS',
+    'OPENCLAUDE_CONFIG_DIR',
+    'OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC',
+    'OPENCLAUDE_USE_OPENAI',
+    'OPENCLAUDE_PROVIDER_ROUTE_ID',
+    'OPENAI_API_KEY',
+    'OPENAI_API_KEYS',
+    'OPENAI_BASE_URL',
+    'OPENAI_MODEL',
+  ] as const
+  const savedEnv = new Map<string, string | undefined>(
+    envKeys.map(key => [key, process.env[key]]),
+  )
+  const originalFetch = globalThis.fetch
+  const tempConfigDir = mkdtempSync(join(tmpdir(), 'openclaude-bootstrap-test-'))
+
+  try {
+    process.env.OPENCLAUDE_CONFIG_DIR = tempConfigDir
+    delete process.env.OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC
+    delete process.env.ANTHROPIC_CUSTOM_HEADERS
+    delete process.env.OPENAI_API_KEY
+    delete process.env.OPENAI_API_KEYS
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_PROVIDER_ROUTE_ID = 'rapid-mlx'
+    process.env.OPENAI_BASE_URL = 'http://rapid-mlx-bootstrap.local:8000/v1'
+    process.env.OPENAI_MODEL = 'local-model'
+
+    const authHeaders: Array<string | null> = []
+    globalThis.fetch = ((_input: RequestInfo | URL, init?: RequestInit) => {
+      authHeaders.push(new Headers(init?.headers).get('authorization'))
+      return Promise.resolve(
+        Response.json({ data: [{ id: 'mlx-community/Qwen3.5-4B-MLX-4bit' }] }),
+      )
+    }) as typeof globalThis.fetch
+
+    const pending = fetchLocalOpenAIModelOptions({
+      getAdditionalModelOptionsCacheScope: () =>
+        'openai:http://rapid-mlx-bootstrap.local:8000/v1',
+      resolveProviderRequest: () =>
+        ({
+          baseUrl: 'http://rapid-mlx-bootstrap.local:8000/v1',
+        }) as ReturnType<typeof import('./providerConfig.js').resolveProviderRequest>,
+      listOpenAICompatibleModels: async () => [],
+    })
+    // Activate a keyed profile while cache I/O is pending.
+    process.env.OPENAI_API_KEY = 'sk-leaked-from-later-profile'
+
+    const payload = await pending
+    expect(payload?.additionalModelOptions.map(opt => opt.value)).toContain(
+      'mlx-community/Qwen3.5-4B-MLX-4bit',
+    )
+    expect(authHeaders).toEqual([null])
+  } finally {
+    globalThis.fetch = originalFetch
+    for (const key of envKeys) {
+      const value = savedEnv.get(key)
+      if (value === undefined) {
+        delete process.env[key]
+      } else {
+        process.env[key] = value
+      }
+    }
+    rmSync(tempConfigDir, { recursive: true, force: true })
   }
 })
