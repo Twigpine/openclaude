@@ -20,6 +20,7 @@ import {
   COST_OPUS_55_FAST,
   COST_OPUS_5_FAST,
   COST_HAIKU_55,
+  calculateUSDCost,
   COST_SONNET_5,
   COST_SONNET_55,
   COST_TIER_5_25,
@@ -154,6 +155,34 @@ test('Claude 5 uses adaptive thinking, native 1M context, and documented prices'
   )
   expect(getModelCosts('claude-opus-5-5', { speed: 'standard' } as never)).not.toEqual(
     COST_TIER_5_25,
+  )
+})
+
+test('Haiku 5.5 uses the higher rate only above 100K prompt tokens', () => {
+  const usage = (
+    input: number,
+    output = 0,
+    cacheWrite = 0,
+    cacheRead = 0,
+  ) => ({
+    input_tokens: input,
+    output_tokens: output,
+    cache_creation_input_tokens: cacheWrite,
+    cache_read_input_tokens: cacheRead,
+  }) as never
+
+  expect(calculateUSDCost('claude-haiku-5-5', usage(100_000))).toBeCloseTo(0.01)
+  expect(calculateUSDCost('claude-haiku-5-5', usage(100_001))).toBeCloseTo(
+    (100_001 / 1_000_000) * 0.5,
+  )
+  expect(calculateUSDCost('claude-haiku-5-5', usage(200_000, 1_000))).toBeCloseTo(
+    0.1025,
+  )
+  expect(calculateUSDCost('claude-haiku-5-5', usage(50_000, 0, 0, 50_000))).toBeCloseTo(
+    0.0055,
+  )
+  expect(calculateUSDCost('claude-haiku-5-5', usage(50_000, 0, 50_001, 0))).toBeCloseTo(
+    (50_000 / 1_000_000) * 0.5 + (50_001 / 1_000_000) * 0.625,
   )
 })
 
