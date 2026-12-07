@@ -61,6 +61,7 @@ const EXPECTED_PRESETS = [
   'commandcode',
   'requesty',
   'straitly',
+  'topxai',
   'opencode',
   'opencode-go',
   'clinepass',

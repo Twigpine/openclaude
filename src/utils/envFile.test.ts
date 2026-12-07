@@ -40,6 +40,7 @@ const TEST_ENV_KEYS = [
   'OPENCLAUDE_OLLAMA_NUM_CTX',
   'REQUESTY_API_KEY',
   'STRAITLY_API_KEY',
+  'TOPXAI_API_KEY',
   'OLLAMA_API_KEY',
   'OLLAMA_BASE_URL',
   ...PROVIDER_SELECTION_FLAGS,
@@ -433,6 +434,17 @@ describe('loadEnvFile', () => {
     expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
     expect(process.env.OPENAI_BASE_URL).toBeUndefined()
     expect(loaded).toEqual({ STRAITLY_API_KEY: 'straitly-key' })
+  })
+
+  it('loads the dedicated TopxAI credential without selecting a route', () => {
+    const filePath = writeTempEnvFile('TOPXAI_API_KEY=topxai-key')
+
+    const loaded = loadEnvFile(filePath)
+
+    expect(process.env.TOPXAI_API_KEY).toBe('topxai-key')
+    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
+    expect(process.env.OPENAI_BASE_URL).toBeUndefined()
+    expect(loaded).toEqual({ TOPXAI_API_KEY: 'topxai-key' })
   })
 
   it('loads the dedicated Command Code credential without selecting a route', () => {

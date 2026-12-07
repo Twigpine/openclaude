@@ -93,6 +93,11 @@ describe('loaded registry validation', () => {
       'straitly:straitly-deepseek-v4-1-flash-1017',
       'straitly:straitly-claude-sonnet-5-5',
       'straitly:straitly-gpt-6.1-sol',
+      // TopxAI serves its own topx-* models, which have no shared OpenClaude
+      // model descriptors, so they pin their published limits directly.
+      'topxai:topxai-topx-pip',
+      'topxai:topxai-topx-arc',
+      'topxai:topxai-topx-orb',
       // Cloudflare Workers AI serves provider-specific quantized builds
       // (`@cf/...`) with no shared cross-provider model descriptor, the same
       // situation as azure-deployment above. See gateways/cloudflare.ts (#1100).

@@ -549,6 +549,17 @@ export const PROVIDER_PRESET_MANIFEST = [
     ]
   },
   {
+    "preset": "topxai",
+    "routeKind": "gateway",
+    "routeId": "topxai",
+    "vendorId": "openai",
+    "gatewayId": "topxai",
+    "description": "TopxAI OpenAI-compatible API",
+    "apiKeyEnvVars": [
+      "TOPXAI_API_KEY"
+    ]
+  },
+  {
     "preset": "venice",
     "routeKind": "vendor",
     "routeId": "venice",
@@ -715,6 +726,7 @@ export const ORDERED_PROVIDER_PRESETS = [
   "runcrate",
   "straitly",
   "together",
+  "topxai",
   "venice",
   "xai",
   "xiaomi-mimo",

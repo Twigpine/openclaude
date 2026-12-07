@@ -629,6 +629,38 @@ export function isCanonicalStraitlyInferenceBaseUrl(
   }
 }
 
+const TOPXAI_CANONICAL_INFERENCE_BASE_URL = 'https://api.topxai.xyz/v1'
+
+/**
+ * TopxAI serves its OpenAI-compatible API at https://api.topxai.xyz/v1.
+ * Only that exact https origin with the /v1 path may receive TOPXAI_API_KEY.
+ */
+export function isCanonicalTopxaiInferenceBaseUrl(
+  value: string | undefined,
+): boolean {
+  const trimmed = value?.trim()
+  if (!trimmed) {
+    return false
+  }
+
+  try {
+    const canonical = new URL(TOPXAI_CANONICAL_INFERENCE_BASE_URL)
+    const candidate = new URL(trimmed)
+    return (
+      candidate.protocol === 'https:' &&
+      !candidate.port &&
+      !candidate.username &&
+      !candidate.password &&
+      !candidate.search &&
+      !candidate.hash &&
+      candidate.hostname.toLowerCase() === canonical.hostname.toLowerCase() &&
+      candidate.pathname.replace(/\/+$/, '') === '/v1'
+    )
+  } catch {
+    return false
+  }
+}
+
 const MERGE_GATEWAY_CANONICAL_INFERENCE_BASE_URL = 'https://api-gateway.merge.dev/v1/openai'
 
 export function isCanonicalMergeGatewayInferenceBaseUrl(
@@ -1453,6 +1485,13 @@ export function resolveRouteCredentialValue(
     routeId === 'straitly' &&
     options?.baseUrl !== undefined &&
     !isCanonicalStraitlyInferenceBaseUrl(options.baseUrl)
+  ) {
+    return undefined
+  }
+  if (
+    routeId === 'topxai' &&
+    options?.baseUrl !== undefined &&
+    !isCanonicalTopxaiInferenceBaseUrl(options.baseUrl)
   ) {
     return undefined
   }

@@ -10,6 +10,7 @@ import {
   isCanonicalApismartInferenceBaseUrl,
   isCanonicalRequestyInferenceBaseUrl,
   isCanonicalStraitlyInferenceBaseUrl,
+  isCanonicalTopxaiInferenceBaseUrl,
   isCloudflareBaseUrl,
   isConcentrateBaseUrl,
   isLongcatBaseUrl,
@@ -661,6 +662,76 @@ test('Straitly credential is limited to the canonical inference base URL', () =>
     resolveRouteCredentialValue({
       routeId: 'straitly',
       baseUrl: 'https://api.straitly.ai/v1/models',
+      processEnv,
+    }),
+  ).toBeUndefined()
+})
+
+test('isCanonicalTopxaiInferenceBaseUrl accepts only https://api.topxai.xyz/v1', () => {
+  for (const baseUrl of [
+    'https://api.topxai.xyz/v1',
+    'https://api.topxai.xyz/v1/',
+  ]) {
+    expect(isCanonicalTopxaiInferenceBaseUrl(baseUrl)).toBe(true)
+  }
+
+  for (const baseUrl of [
+    undefined,
+    '',
+    'not a url',
+    'http://api.topxai.xyz/v1',
+    'https://api.topxai.xyz:8443/v1',
+    'https://user:pass@api.topxai.xyz/v1',
+    'https://api.topxai.xyz/v1?x=1',
+    'https://api.topxai.xyz/v1#fragment',
+    'https://api.topxai.xyz',
+    'https://api.topxai.xyz/v1/models',
+    'https://api.topxai.xyz.evil.example/v1',
+    'https://evil-api.topxai.xyz/v1',
+    'https://topxai.xyz/v1',
+  ]) {
+    expect(isCanonicalTopxaiInferenceBaseUrl(baseUrl)).toBe(false)
+  }
+})
+
+test('TopxAI host resolves to the topxai route', () => {
+  expect(resolveRouteIdFromBaseUrl('https://api.topxai.xyz/v1')).toBe('topxai')
+  expect(
+    resolveRouteIdFromBaseUrl('https://api.topxai.xyz.evil.example/v1'),
+  ).toBe(null)
+})
+
+test('TopxAI credential is limited to the canonical inference base URL', () => {
+  const processEnv = {
+    TOPXAI_API_KEY: 'topxai-secret',
+    OPENAI_API_KEY: 'sk-openai-fallback',
+  }
+
+  expect(
+    resolveRouteCredentialValue({
+      routeId: 'topxai',
+      baseUrl: 'https://api.topxai.xyz/v1',
+      processEnv,
+    }),
+  ).toBe('topxai-secret')
+  expect(
+    resolveRouteCredentialValue({
+      routeId: 'topxai',
+      baseUrl: 'https://api.topxai.xyz/v1',
+      processEnv: { OPENAI_API_KEY: 'sk-openai-fallback' },
+    }),
+  ).toBe('sk-openai-fallback')
+  expect(
+    resolveRouteCredentialValue({
+      routeId: 'topxai',
+      baseUrl: 'http://api.topxai.xyz/v1',
+      processEnv,
+    }),
+  ).toBeUndefined()
+  expect(
+    resolveRouteCredentialValue({
+      routeId: 'topxai',
+      baseUrl: 'https://api.topxai.xyz/v1/models',
       processEnv,
     }),
   ).toBeUndefined()
