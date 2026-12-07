@@ -5351,6 +5351,62 @@ test('ProviderManager Codex OAuth waiting state masks the paste field and delega
   await mounted.dispose()
 })
 
+test('ProviderManager treats only a bare "c" as the copy shortcut, keeping typed callback text intact', async () => {
+  delete process.env.CLAUDE_CODE_SIMPLE
+  delete process.env.CLAUDE_CODE_USE_GITHUB
+  delete process.env.GITHUB_TOKEN
+  delete process.env.GH_TOKEN
+  delete process.env.SSH_CONNECTION
+  delete process.env.SSH_CLIENT
+
+  // The real ProviderManager renders a real TextInput here (useCodexOAuthFlow
+  // is the only mock), so this exercises the hook's copy-shortcut path.
+  const submitManualCallback = mock((_input: string) => ({ ok: true }))
+  mockProviderManagerDependencies(() => undefined, async () => undefined, {
+    useCodexOAuthFlow: () => ({
+      state: 'waiting',
+      authUrl: 'https://chatgpt.com/codex',
+      browserOpened: true,
+      submitManualCallback,
+    }),
+  })
+
+  const nonce = `${Date.now()}-${Math.random()}`
+  const { ProviderManager } = await import(`./ProviderManager.js?ts=${nonce}`)
+  const mounted = await mountProviderManager(ProviderManager, {
+    mode: 'first-run',
+  })
+
+  try {
+    await waitForFrameOutput(mounted.getOutput, frame =>
+      frame.includes('Select your third-party provider below:'),
+    )
+    await searchToPreset(mounted.stdin, mounted.getOutput, 'Codex OAuth')
+    await waitForFrameOutput(
+      mounted.getOutput,
+      frame => frame.split('\n').some(line => /^[ \t]*[❯>]\s+.*Codex OAuth/.test(line)),
+    )
+    mounted.stdin.write('\r')
+    await waitForFrameOutput(
+      mounted.getOutput,
+      frame => frame.includes('Paste callback URL here if prompted'),
+      8000,
+    )
+
+    // Typing text that begins with "c" must reach the (masked) field instead
+    // of being swallowed by the copy shortcut.
+    const callbackUrl = 'code=goodsecret&state=s'
+    mounted.stdin.write(callbackUrl)
+    await Bun.sleep(50)
+    mounted.stdin.write('\r')
+
+    await waitForCondition(() => submitManualCallback.mock.calls.length > 0)
+    expect(submitManualCallback).toHaveBeenCalledWith(callbackUrl)
+  } finally {
+    await mounted.dispose()
+  }
+})
+
 test('ProviderManager Codex OAuth waiting state shows the SSH banner and surfaces a bad-callback error', async () => {
   delete process.env.CLAUDE_CODE_SIMPLE
   delete process.env.CLAUDE_CODE_USE_GITHUB

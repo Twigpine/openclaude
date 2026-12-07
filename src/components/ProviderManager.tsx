@@ -682,14 +682,8 @@ function CodexManualCallbackInput({
       <Text>Paste callback URL here if prompted › </Text>
       <TextInput
         value={value}
-        onChange={nextValue => {
-          if (nextValue.toLowerCase() === 'c') {
-            onCopy()
-            setValue('')
-            return
-          }
-          setValue(nextValue)
-        }}
+        onChange={setValue}
+        onCopyShortcut={onCopy}
         cursorOffset={cursorOffset}
         onChangeCursorOffset={setCursorOffset}
         columns={inputColumns}

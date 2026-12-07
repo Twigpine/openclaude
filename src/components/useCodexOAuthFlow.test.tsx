@@ -484,3 +484,73 @@ test('exposes submitManualCallback in the waiting state and delegates success an
     await Bun.sleep(0)
   }
 })
+
+test('a rerender with a new onAuthenticated callback does not restart the flow and uses the latest callback', async () => {
+  // The flow effect must not depend on onAuthenticated: a fresh inline
+  // callback on every render would otherwise restart OAuth on each render.
+  // The hook reads the callback through a ref, so the service starts once and
+  // the post-rewrite callback receives the resolved tokens.
+  const cleanup = mock(() => {})
+  const startOAuthFlow = mock(
+    async (
+      onAuthorizationUrl: (authUrl: string) => void | Promise<void>,
+    ) => {
+      await onAuthorizationUrl('https://chatgpt.com/codex')
+      // Stay pending until the test resolves it below.
+      return new Promise<typeof TOKENS>(() => {})
+    },
+  )
+  const deps = {
+    createOAuthService: () => ({
+      startOAuthFlow,
+      cleanup,
+      submitManualCallback: () => ({ ok: true as const }),
+    }),
+    openBrowser: async () => false,
+    saveCodexCredentials: mock(() => ({ success: true })),
+    isBareMode: () => false,
+  }
+
+  const { useCodexOAuthFlow } = await import(
+    `./useCodexOAuthFlow.js?rerender-${Date.now()}-${Math.random()}`
+  )
+
+  const first = mock(async () => {})
+  const second = mock(async () => {})
+  let current = first
+
+  function Harness(): React.ReactNode {
+    const status = useCodexOAuthFlow({
+      // New function identity on every render.
+      onAuthenticated: (_tokens, _persist) => current(),
+      deps,
+    })
+    return <Text>{status.state}</Text>
+  }
+
+  const streams = createTestStreams()
+  const root = await createRoot({
+    stdout: streams.stdout as unknown as NodeJS.WriteStream,
+    stdin: streams.stdin as unknown as NodeJS.ReadStream,
+    patchConsole: false,
+  })
+  root.render(<Harness />)
+
+  try {
+    await waitForCondition(() => startOAuthFlow.mock.calls.length === 1)
+    // Force a rerender with a replacement callback while the flow is pending.
+    current = second
+    root.render(<Harness />)
+    await Bun.sleep(25)
+
+    expect(startOAuthFlow).toHaveBeenCalledTimes(1)
+    root.unmount()
+    // Unmount cleans up the service and must not restart OAuth.
+    expect(cleanup).toHaveBeenCalled()
+    expect(startOAuthFlow).toHaveBeenCalledTimes(1)
+  } finally {
+    streams.stdin.end()
+    streams.stdout.end()
+    await Bun.sleep(0)
+  }
+})

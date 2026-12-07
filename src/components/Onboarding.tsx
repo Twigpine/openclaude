@@ -70,7 +70,7 @@ export function Onboarding({
     </Box>;
   const agreementStep = <Box flexDirection="column" gap={1} width={agreementWidth}>
       <Text color="claude">Welcome to the OpenClaude family.</Text>
-      <Text>Here, LLMs are not just a tool, they feels like actual work buddies, ready to explore your codebase and help with your digital work. We really want your experience here to feel smooth, safe, and genuinely enjoyable. So, before you dive in, please take a quick moment to check out the following guidelines.</Text>
+      <Text>Here, LLMs are not just a tool, they feel like actual work buddies, ready to explore your codebase and help with your digital work. We really want your experience here to feel smooth, safe, and genuinely enjoyable. So, before you dive in, please take a quick moment to check out the following guidelines.</Text>
       <Box
         flexDirection="column"
         gap={1}
