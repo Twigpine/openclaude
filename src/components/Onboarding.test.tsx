@@ -148,7 +148,7 @@ async function mountOnboarding(): Promise<{
   })
 
   root.render(
-    <ThemeProvider initialState="dark">
+    <ThemeProvider initialState="dark" onThemeSave={() => {}}>
       <AppStateProvider>
         <KeybindingSetup>
           <Onboarding onDone={() => {}} />

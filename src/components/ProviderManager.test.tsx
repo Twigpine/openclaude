@@ -66,6 +66,8 @@ const ORIGINAL_ENV = {
   AIMLAPI_INFERENCE_URL: process.env.AIMLAPI_INFERENCE_URL,
   OPENAI_API_KEY: process.env.OPENAI_API_KEY,
   OPENAI_API_KEYS: process.env.OPENAI_API_KEYS,
+  SSH_CONNECTION: process.env.SSH_CONNECTION,
+  SSH_CLIENT: process.env.SSH_CLIENT,
 }
 
 function extractLastFrame(output: string): string {
