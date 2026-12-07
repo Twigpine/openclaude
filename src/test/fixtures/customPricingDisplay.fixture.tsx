@@ -124,7 +124,10 @@ try {
   const { AppStateProvider, getDefaultAppState, useAppStateStore } =
     await import('../../state/AppState.js')
   const { createRoot } = await import('../../ink.js')
+  // The shortcut quotes this model when fast mode stays on it. The assertions
+  // reload the custom Opus price, so the selected model has to be that Opus.
   let appState = getDefaultAppState()
+  appState = { ...appState, mainLoopModel: 'claude-opus-4-8' }
   const shortcut = await handleFastModeShortcut(
     true,
     () => appState,
