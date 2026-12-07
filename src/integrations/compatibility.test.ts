@@ -38,6 +38,7 @@ const EXPECTED_PRESETS = [
   'orcarouter',
   'runcrate',
   'lmstudio',
+  'rapid-mlx',
   'dashscope-cn',
   'dashscope-intl',
   'custom',

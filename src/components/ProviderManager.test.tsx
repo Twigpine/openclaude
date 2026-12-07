@@ -186,6 +186,7 @@ const PRESET_ORDER = [
   'LM Studio',
   'Atomic Chat',
   'Ollama',
+  'Rapid-MLX',
   'LongCat',
   'Merge Gateway',
   'MiniMax',
