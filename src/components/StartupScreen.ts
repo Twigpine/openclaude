@@ -122,7 +122,11 @@ export function detectProvider(modelOverride?: string): { name: string; model: s
     })
     const baseUrl = resolvedRequest.baseUrl
     const isLocal = isLocalProviderUrl(baseUrl)
-    const routeId = resolveRouteIdFromBaseUrl(baseUrl)
+    const routeId =
+      resolveRouteIdFromBaseUrl(baseUrl) ??
+      (process.env.OPENCLAUDE_PROVIDER_ROUTE_ID?.trim() === 'rapid-mlx'
+        ? 'rapid-mlx'
+        : null)
     let name = 'OpenAI'
     // Explicit dedicated-provider env flags win.
     if (process.env.NVIDIA_NIM) name = 'NVIDIA NIM'

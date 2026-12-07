@@ -550,6 +550,7 @@ export function applyProviderFlag(
   // leave them truthy for subprocesses and the VS Code Control Center.
   clearProviderSelectionFlags(process.env)
   delete process.env.NVIDIA_NIM
+  delete process.env.OPENCLAUDE_PROVIDER_ROUTE_ID
   if (copiedOpenAIKeyProvider && provider !== copiedOpenAIKeyProvider) {
     delete process.env.OPENAI_API_KEY
   }
@@ -1020,6 +1021,9 @@ export function applyProviderFlag(
 
     default:
       process.env.OPENCLAUDE_USE_OPENAI = '1'
+      if (provider === 'rapid-mlx') {
+        process.env.OPENCLAUDE_PROVIDER_ROUTE_ID = 'rapid-mlx'
+      }
       applyOpenAIBaseUrlDefault(provider, defaultBaseUrl)
       if (
         (provider === 'merge-gateway' &&

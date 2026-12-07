@@ -155,6 +155,12 @@ test('falls back to a generic local openai-compatible label', async () => {
   expect(
     getLocalOpenAICompatibleProviderLabel('http://127.0.0.1:8080/v1'),
   ).toBe('Local OpenAI-compatible')
+  expect(
+    getLocalOpenAICompatibleProviderLabel('http://localhost:8000/v1'),
+  ).toBe('Local OpenAI-compatible')
+  expect(
+    getLocalOpenAICompatibleProviderLabel('http://127.0.0.1:8000/v1'),
+  ).toBe('Local OpenAI-compatible')
 })
 
 test('ollama generation readiness reports unreachable when tags endpoint is down', async () => {

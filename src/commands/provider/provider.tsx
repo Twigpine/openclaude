@@ -231,9 +231,15 @@ function getConfiguredOpenAICompatibleProviderLabel(
   options?: {
     processEnv?: SecretSourceEnv
     model?: string
+    routeId?: string
   },
 ): string {
-  const routeId = resolveRouteIdFromBaseUrl(baseUrl)
+  const explicitRouteId =
+    options?.routeId?.trim() ||
+    options?.processEnv?.OPENCLAUDE_PROVIDER_ROUTE_ID?.trim()
+  const routeId =
+    resolveRouteIdFromBaseUrl(baseUrl) ??
+    (explicitRouteId === 'rapid-mlx' ? 'rapid-mlx' : null)
   if (routeId) {
     return getRouteLabel(routeId) ?? 'OpenAI-compatible'
   }
@@ -479,6 +485,7 @@ function buildSavedProfileSummary(
       return {
         providerLabel: getConfiguredOpenAICompatibleProviderLabel(baseUrl, {
           model: env.OPENAI_MODEL,
+          routeId: env.OPENCLAUDE_PROVIDER_ROUTE_ID,
         }),
         modelLabel: getSafeDisplayValue(
           env.OPENAI_MODEL ?? 'gpt-4o',

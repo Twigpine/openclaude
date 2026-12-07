@@ -2155,4 +2155,16 @@ test.each([
   else expect(process.env.OPENAI_API_KEY).toBe(expected)
 })
 
+test('rapid-mlx provider flag stamps explicit route identity and clears it on provider switch', () => {
+  expect(applyProviderFlag('rapid-mlx', [])).toEqual({})
+  expect(process.env.OPENCLAUDE_USE_OPENAI).toBe('1')
+  expect(process.env.OPENAI_BASE_URL).toBe('http://localhost:8000/v1')
+  expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('rapid-mlx')
+  expect(resolveActiveRouteIdFromEnv(process.env)).toBe('rapid-mlx')
+
+  expect(applyProviderFlag('custom', [])).toEqual({})
+  expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBeUndefined()
+  expect(resolveActiveRouteIdFromEnv(process.env)).toBe('custom')
+})
+
 

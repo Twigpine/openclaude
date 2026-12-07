@@ -3981,3 +3981,46 @@ test('OpenAI profile builder materializes the canonical Orca key only at its rou
   })
   assert.equal(custom?.ORCAROUTER_API_KEY, undefined)
 })
+
+test('Rapid-MLX relaunch preserves explicit route identity on port 8000 without claiming generic launches', async () => {
+  const persistedRapidMlx = await buildLaunchEnv({
+    profile: 'openai',
+    persisted: profile('openai', {
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'rapid-mlx',
+      OPENAI_BASE_URL: 'http://localhost:8000/v1',
+      OPENAI_MODEL: 'mlx-community/Qwen3.5-4B-MLX-4bit',
+    }),
+    goal: 'coding',
+    processEnv: {},
+  })
+  assert.equal(persistedRapidMlx.OPENCLAUDE_PROVIDER_ROUTE_ID, 'rapid-mlx')
+  assert.equal(resolveActiveRouteIdFromEnv(persistedRapidMlx), 'rapid-mlx')
+
+  const overriddenUrl = await buildLaunchEnv({
+    profile: 'openai',
+    persisted: profile('openai', {
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'rapid-mlx',
+      OPENAI_BASE_URL: 'http://localhost:8000/v1',
+      OPENAI_MODEL: 'mlx-community/Qwen3.5-4B-MLX-4bit',
+    }),
+    goal: 'coding',
+    processEnv: {
+      OPENAI_BASE_URL: 'http://localhost:9000/v1',
+    },
+  })
+  assert.equal(overriddenUrl.OPENCLAUDE_PROVIDER_ROUTE_ID, undefined)
+  assert.equal(resolveActiveRouteIdFromEnv(overriddenUrl), 'custom')
+
+  const genericPort8000 = await buildLaunchEnv({
+    profile: 'openai',
+    persisted: null,
+    goal: 'coding',
+    processEnv: {
+      OPENCLAUDE_USE_OPENAI: '1',
+      OPENAI_BASE_URL: 'http://localhost:8000/v1',
+      OPENAI_MODEL: 'vllm-model',
+    },
+  })
+  assert.equal(genericPort8000.OPENCLAUDE_PROVIDER_ROUTE_ID, undefined)
+  assert.equal(resolveActiveRouteIdFromEnv(genericPort8000), 'custom')
+})

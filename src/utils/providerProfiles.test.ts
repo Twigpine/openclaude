@@ -413,6 +413,89 @@ describe('applyProviderProfileToProcessEnv', () => {
     expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('ollama')
   }, 20_000)
 
+  test('stamps rapid-mlx route identity only for explicit rapid-mlx profiles', async () => {
+    const {
+      applyProviderProfileToProcessEnv,
+      resolveProfileCapabilityRouteId,
+    } = await importFreshProviderProfileModules()
+
+    applyProviderProfileToProcessEnv(
+      buildProfile({
+        provider: 'rapid-mlx',
+        name: 'Rapid-MLX',
+        baseUrl: 'http://localhost:8000/v1',
+        model: 'mlx-community/Qwen3.5-4B-MLX-4bit',
+        apiKey: '',
+      }),
+    )
+
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBe('1')
+    expect(process.env.OPENAI_BASE_URL).toBe('http://localhost:8000/v1')
+    expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('rapid-mlx')
+    expect(
+      resolveProfileCapabilityRouteId('rapid-mlx', 'http://localhost:8000/v1'),
+    ).toBe('rapid-mlx')
+
+    applyProviderProfileToProcessEnv(
+      buildProfile({
+        provider: 'custom',
+        name: 'Local vLLM',
+        baseUrl: 'http://localhost:8000/v1',
+        model: 'Qwen/Qwen3-8B',
+        apiKey: '',
+      }),
+    )
+
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBe('1')
+    expect(process.env.OPENAI_BASE_URL).toBe('http://localhost:8000/v1')
+    expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBeUndefined()
+    expect(
+      resolveProfileCapabilityRouteId('custom', 'http://localhost:8000/v1'),
+    ).toBe('custom')
+  }, 20_000)
+
+  test('activating a rapid-mlx profile persists route identity for relaunch', async () => {
+    const fetchMock = mock(() =>
+      Promise.resolve(new Response(JSON.stringify({ data: [] }))),
+    )
+    globalThis.fetch = fetchMock as unknown as typeof fetch
+    const { setActiveProviderProfile } = await importFreshProviderProfileModules()
+    const profile = buildProfile({
+      id: 'rapid_mlx_local',
+      provider: 'rapid-mlx',
+      name: 'Rapid-MLX',
+      baseUrl: 'http://localhost:8000/v1',
+      model: 'mlx-community/Qwen3.5-4B-MLX-4bit',
+      apiKey: '',
+    })
+    saveMockGlobalConfig(current => ({
+      ...current,
+      providerProfiles: [profile],
+    }))
+
+    setActiveProviderProfile(profile.id, { configDir: testConfigDir ?? undefined })
+    await Promise.resolve()
+
+    const persisted = JSON.parse(
+      readFileSync(join(testConfigDir!, '.openclaude-profile.json'), 'utf8'),
+    )
+    expect(persisted.env).toEqual({
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'rapid-mlx',
+      OPENAI_BASE_URL: 'http://localhost:8000/v1',
+      OPENAI_MODEL: 'mlx-community/Qwen3.5-4B-MLX-4bit',
+    })
+
+    const { buildStartupEnvFromProfile } = await import(
+      `./providerProfile.js?ts=${Date.now()}-${Math.random()}`
+    )
+    const startupEnv = await buildStartupEnvFromProfile({
+      persisted,
+      processEnv: {},
+    })
+    expect(startupEnv.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('rapid-mlx')
+    expect(startupEnv.OPENAI_BASE_URL).toBe('http://localhost:8000/v1')
+  }, 20_000)
+
   test('marks a profile-managed OPENAI_AUTH_* trio for retarget provenance', async () => {
     const { applyProviderProfileToProcessEnv } =
       await importFreshProviderProfileModules()
@@ -4022,6 +4105,7 @@ describe('getProviderPresetDefaults', () => {
   test('rapid-mlx preset defaults to the local Rapid-MLX endpoint without a key', async () => {
     const { getProviderPresetDefaults } = await importFreshProviderProfileModules()
     delete process.env.OPENAI_MODEL
+    process.env.OPENAI_API_KEY = 'ambient-openai-key'
 
     const defaults = getProviderPresetDefaults('rapid-mlx')
 
@@ -4029,6 +4113,7 @@ describe('getProviderPresetDefaults', () => {
     expect(defaults.name).toBe('Rapid-MLX')
     expect(defaults.baseUrl).toBe('http://localhost:8000/v1')
     expect(defaults.model).toBe('local-model')
+    expect(defaults.apiKey).toBe('')
     expect(defaults.requiresApiKey).toBe(false)
   })
 
