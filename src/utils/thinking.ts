@@ -176,9 +176,10 @@ export function modelSupportsAdaptiveThinking(model: string): boolean {
     return supported3P
   }
   const canonical = getCanonicalName(model)
-  // Claude 5 rejects legacy budget_tokens thinking. Match the exact id so
-  // claude-opus-5-5 is not classified by the shorter claude-opus-5 token.
-  if (isClaude5ModelId(canonical)) {
+  // Claude 5 rejects legacy budget_tokens thinking. Match both the literal id
+  // and its canonical name so a modelOverride targeting a Claude 5 id (or an
+  // opaque ARN overriding one) still stays on adaptive thinking.
+  if (isClaude5ModelId(model) || isClaude5ModelId(canonical)) {
     return true
   }
   // Supported by a subset of Claude 4 models
@@ -234,6 +235,7 @@ export function shouldEnableThinkingByDefault(): boolean {
  * thinking shape.
  */
 export function useAdaptiveThinkingForModel(model: string): boolean {
+  if (isClaude5ModelId(model)) return true
   if (!modelSupportsAdaptiveThinking(model)) return false
   if (!isEnvTruthy(process.env.OPENCLAUDE_DISABLE_ADAPTIVE_THINKING)) return true
   return isClaude5ModelId(getCanonicalName(model))

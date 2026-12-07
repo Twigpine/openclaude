@@ -278,7 +278,11 @@ export const getAllModelBetas = memoize((model: string): string[] => {
     betaHeaders.push(OAUTH_BETA_HEADER)
   }
   // Claude 5 has a native 1M window. The older context-1m beta is for Claude 4.
-  if (has1mContext(model) && !isClaude5ModelId(model)) {
+  if (
+    has1mContext(model) &&
+    !isClaude5ModelId(model) &&
+    !isClaude5ModelId(getCanonicalName(model))
+  ) {
     betaHeaders.push(CONTEXT_1M_BETA_HEADER)
   }
   if (
