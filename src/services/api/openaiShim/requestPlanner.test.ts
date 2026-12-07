@@ -445,6 +445,89 @@ describe('Anthropic Messages body planning', () => {
         },
       },
     })
+
+    // Schemas with optional properties (e.g. prompt hooks where `reason` is optional)
+    // emit `strict: false` so OpenAI strict-mode validation does not reject them.
+    const hookSchema = {
+      type: 'object',
+      properties: {
+        ok: { type: 'boolean' },
+        reason: { type: 'string' },
+      },
+      required: ['ok'],
+      additionalProperties: false,
+    }
+    const hookOutputConfig = {
+      format: { type: 'json_schema', schema: hookSchema },
+    }
+    const hookResponsesBody = createPlanner({
+      effectiveTransport: 'responses',
+      params: {
+        messages: [{ role: 'user', content: 'check' }],
+        max_tokens: 256,
+        stream: false,
+        output_config: hookOutputConfig,
+      },
+    }).buildResponsesBody()
+    expect(hookResponsesBody).toMatchObject({
+      text: {
+        format: {
+          type: 'json_schema',
+          name: 'structured_output',
+          strict: false,
+          schema: hookSchema,
+        },
+      },
+    })
+    const hookChat = prepareOpenAIRequest({
+      request: chatRequest,
+      params: {
+        model: 'claude-opus-5-5',
+        messages: [{ role: 'user', content: 'check' }],
+        max_tokens: 256,
+        stream: false,
+        output_config: hookOutputConfig,
+      },
+      requestProcessEnv: {},
+      dependencies,
+    })
+    expect(JSON.parse(hookChat.serializeBody())).toMatchObject({
+      response_format: {
+        type: 'json_schema',
+        json_schema: {
+          name: 'structured_output',
+          strict: false,
+          schema: hookSchema,
+        },
+      },
+    })
+
+    // DeepSeek chat completions does not support `response_format.type: 'json_schema'`;
+    // omit `response_format` so prompted JSON (e.g. generateSessionName) keeps working.
+    const deepseekRequest = resolveProviderRequest({
+      model: 'deepseek-chat',
+      baseUrl: 'https://api.deepseek.com/v1',
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1', OPENAI_BASE_URL: 'https://api.deepseek.com/v1' },
+    })
+    const preparedDeepseek = prepareOpenAIRequest({
+      request: deepseekRequest,
+      params: {
+        model: 'deepseek-chat',
+        messages: [{ role: 'user', content: 'name session' }],
+        max_tokens: 64,
+        stream: false,
+        output_config: outputConfig,
+      },
+      requestProcessEnv: {
+        OPENCLAUDE_USE_OPENAI: '1',
+        OPENAI_BASE_URL: 'https://api.deepseek.com/v1',
+      },
+      dependencies,
+    })
+    expect(preparedDeepseek.effectiveTransport).toBe('chat_completions')
+    expect(JSON.parse(preparedDeepseek.serializeBody())).not.toHaveProperty(
+      'response_format',
+    )
   })
 })
 
