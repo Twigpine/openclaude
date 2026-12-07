@@ -386,6 +386,8 @@ if (needsChild) {
       expect(bodies[0]).not.toHaveProperty('tool_choice')
       expect(bodies[0]).not.toHaveProperty('tools')
       expect(bodies[0]).not.toHaveProperty('temperature')
+      expect(bodies[0]).not.toHaveProperty('thinking')
+      expect(bodies[0]?.max_tokens).toBe(4096 + 2048)
       expect(bodies[0]?.output_config).toMatchObject({
         format: { type: 'json_schema' },
       })
@@ -437,6 +439,8 @@ if (needsChild) {
         name: 'classify_result',
       })
       expect(bodies[0]?.temperature).toBe(0)
+      expect(bodies[0]?.thinking).toEqual({ type: 'disabled' })
+      expect(bodies[0]?.max_tokens).toBe(4096)
       expect(bodies[0]).not.toHaveProperty('output_config')
     })
 
@@ -466,6 +470,86 @@ if (needsChild) {
       expect(bodies[0]).not.toHaveProperty('tool_choice')
       expect(bodies[0]).not.toHaveProperty('output_config')
       expect(bodies[0]).not.toHaveProperty('temperature')
+      expect(bodies[0]).not.toHaveProperty('thinking')
+      expect(bodies[0]?.max_tokens).toBe(256 + 2048)
+    })
+
+    test('resolves opaque modelOverrides ARNs to underlying Opus 5.5 request rules', async () => {
+      const opaqueArn =
+        'arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/opaque-opus55'
+      setAllowedSettingSources(['flagSettings'])
+      setFlagSettingsInline({
+        modelOverrides: {
+          'claude-opus-5-5': opaqueArn,
+        },
+      })
+      resetSettingsCache()
+
+      // sideQuery preserves the opaque ARN while omitting unsupported temperature & disabled thinking.
+      const sideCapture = installFetchCapture()
+      await sideQuery({
+        querySource: 'model_validation',
+        model: opaqueArn,
+        system: 'test',
+        messages: [{ role: 'user', content: 'hello' }],
+        temperature: 0,
+        thinking: false,
+      })
+      expect(sideCapture.bodies).toHaveLength(1)
+      expect(sideCapture.bodies[0]?.model).toBe(opaqueArn)
+      expect(sideCapture.bodies[0]).not.toHaveProperty('temperature')
+      expect(sideCapture.bodies[0]).not.toHaveProperty('thinking')
+
+      // Permission explainer keeps the opaque ARN and switches to json_schema output.
+      process.env.ANTHROPIC_MODEL = opaqueArn
+      const explainCapture = installFetchCapture([
+        {
+          type: 'text',
+          text: JSON.stringify({
+            explanation: 'Lists files',
+            reasoning: 'Read-only inspection',
+            risk: 'None',
+            riskLevel: 'LOW',
+          }),
+        },
+      ])
+      const explained = await generatePermissionExplanation({
+        toolName: 'Bash',
+        toolInput: { command: 'ls' },
+        signal: new AbortController().signal,
+      })
+      expect(explained?.riskLevel).toBe('LOW')
+      expect(explainCapture.bodies).toHaveLength(1)
+      expect(explainCapture.bodies[0]?.model).toBe(opaqueArn)
+      expect(explainCapture.bodies[0]).not.toHaveProperty('tool_choice')
+      expect(explainCapture.bodies[0]?.output_config).toMatchObject({
+        format: { type: 'json_schema' },
+      })
+
+      // XML classifier keeps the opaque ARN, omits disabled thinking, and adds thinking headroom.
+      process.env.USER_TYPE = 'ant'
+      process.env.OPENCLAUDE_TWO_STAGE_CLASSIFIER = 'fast'
+      process.env.OPENCLAUDE_AUTO_MODE_MODEL = opaqueArn
+      const xmlCapture = installFetchCapture([
+        {
+          type: 'text',
+          text: '<block>no</block><reason>Safe command</reason>',
+        },
+      ])
+      const xmlVerdict = await classifyYoloAction(
+        [],
+        action,
+        tools,
+        getEmptyToolPermissionContext(),
+        new AbortController().signal,
+      )
+      expect(xmlVerdict.shouldBlock).toBe(false)
+      expect(xmlVerdict.model).toBe(opaqueArn)
+      expect(xmlCapture.bodies).toHaveLength(1)
+      expect(xmlCapture.bodies[0]?.model).toBe(opaqueArn)
+      expect(xmlCapture.bodies[0]).not.toHaveProperty('thinking')
+      expect(xmlCapture.bodies[0]).not.toHaveProperty('temperature')
+      expect(xmlCapture.bodies[0]?.max_tokens).toBe(256 + 2048)
     })
   })
 

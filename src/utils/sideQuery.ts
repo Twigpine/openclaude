@@ -20,8 +20,11 @@ import { recordUsageEvent } from '../services/usage/ledger.js'
 import { applyAnthropicAttributionPolicy } from './anthropicAttribution.js'
 import { getModelBetas, modelSupportsStructuredOutputs } from './betas.js'
 import { computeFingerprint } from './fingerprint.js'
-import { modelRejectsSamplingParameters } from './model/modelIdMatch.js'
-import { normalizeModelStringForAPI } from './model/model.js'
+import {
+  isDisabledThinkingRejected,
+  isSamplingParametersRejected,
+  normalizeModelStringForAPI,
+} from './model/model.js'
 
 type MessageParam = Anthropic.MessageParam
 type TextBlockParam = Anthropic.TextBlockParam
@@ -181,9 +184,19 @@ export async function sideQuery(opts: SideQueryOptions): Promise<BetaMessage> {
     attributionPolicy,
   )
 
+  const normalizedModel = normalizeModelStringForAPI(model)
+  const rejectsDisabledThinking =
+    isDisabledThinkingRejected(model) ||
+    isDisabledThinkingRejected(normalizedModel)
+  const rejectsSamplingParameters =
+    isSamplingParametersRejected(model) ||
+    isSamplingParametersRejected(normalizedModel)
+
   let thinkingConfig: BetaThinkingConfigParam | undefined
   if (thinking === false) {
-    thinkingConfig = { type: 'disabled' }
+    if (!rejectsDisabledThinking) {
+      thinkingConfig = { type: 'disabled' }
+    }
   } else if (thinking !== undefined) {
     thinkingConfig = {
       type: 'enabled',
@@ -191,7 +204,6 @@ export async function sideQuery(opts: SideQueryOptions): Promise<BetaMessage> {
     }
   }
 
-  const normalizedModel = normalizeModelStringForAPI(model)
   const start = Date.now()
   // biome-ignore lint/plugin: this IS the wrapper that handles OAuth attribution
   const response = await client.beta.messages.create(
@@ -204,7 +216,7 @@ export async function sideQuery(opts: SideQueryOptions): Promise<BetaMessage> {
       ...(tool_choice && { tool_choice }),
       ...(output_format && { output_config: { format: output_format } }),
       ...(temperature !== undefined &&
-        !modelRejectsSamplingParameters(normalizedModel) && { temperature }),
+        !rejectsSamplingParameters && { temperature }),
       ...(stop_sequences && { stop_sequences }),
       ...(thinkingConfig && { thinking: thinkingConfig }),
       ...(betas.length > 0 && { betas }),
