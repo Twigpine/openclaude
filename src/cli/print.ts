@@ -373,6 +373,13 @@ import { removeTeammateFromTeamFile } from '../utils/swarm/teamHelpers.js'
 import { unassignTeammateTasks } from '../utils/tasks.js'
 import { getRunningTasks } from '../utils/task/framework.js'
 import { isBackgroundTask } from '../tasks/types.js'
+import { isLocalShellTask } from '../tasks/LocalShellTask/guards.js'
+import { killTask as killShellTask } from '../tasks/LocalShellTask/killShellTasks.js'
+import {
+  getPrintBackgroundShellWaitMs,
+  onlyShellTasks,
+  ShellOnlyWaitTracker,
+} from './printBackgroundShells.js'
 import { stopTask } from '../tasks/stopTask.js'
 import { drainSdkEvents } from '../utils/sdkEventQueue.js'
 import { initializeGrowthBook } from '../services/analytics/growthbook.js'
@@ -1945,6 +1952,7 @@ function runHeadlessStreaming(
 
   // Idle timeout management
   const idleTimeout = createIdleTimeoutManager(() => !running)
+  const shellOnlyWait = new ShellOnlyWaitTracker(getPrintBackgroundShellWaitMs())
 
   // Mutable commands and agents for hot reloading
   let currentCommands = commands
@@ -2597,10 +2605,39 @@ function runHeadlessStreaming(
         waitingForAgents = false
         {
           const state = getAppState()
-          const hasRunningBg = getRunningTasks(state).some(
+          const runningBg = getRunningTasks(state).filter(
             t => isBackgroundTask(t) && t.type !== 'in_process_teammate',
           )
+          let hasRunningBg = runningBg.length > 0
           const hasMainThreadQueued = peek(isMainThread) !== undefined
+          // With input closed, only background shells left (a dev server,
+          // a watcher) and nothing queued, nothing can end this wait but
+          // the shells themselves. Bound it, then stop them and exit.
+          if (
+            shellOnlyWait.shouldStopShells(
+              inputClosed && !hasMainThreadQueued && onlyShellTasks(runningBg),
+            )
+          ) {
+            const settling = runningBg.flatMap(t =>
+              isLocalShellTask(t) && t.shellCommand?.whenKillSettled
+                ? [t.shellCommand.whenKillSettled.bind(t.shellCommand)]
+                : [],
+            )
+            for (const t of runningBg) killShellTask(t.id, setAppState)
+            // Let tree-kill reach the shells' children (the server itself)
+            // before this process exits and orphans them.
+            await Promise.race([
+              Promise.all(settling.map(wait => wait())),
+              sleep(3000),
+            ])
+            logForDiagnosticsNoPII('info', 'print_background_shells_stopped', {
+              count: runningBg.length,
+            })
+            process.stderr.write(
+              `Stopped ${runningBg.length} background shell task(s) still running after the final result (set OPENCLAUDE_PRINT_BACKGROUND_SHELL_WAIT_MS to change the wait).\n`,
+            )
+            hasRunningBg = false
+          }
           if (hasRunningBg || hasMainThreadQueued) {
             waitingForAgents = true
             if (!hasMainThreadQueued) {

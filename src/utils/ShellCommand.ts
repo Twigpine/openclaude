@@ -53,6 +53,12 @@ export type ShellCommand = {
   background: (backgroundTaskId: string) => boolean
   result: Promise<ExecResult>
   kill: () => void
+  /**
+   * Resolves once a kill() has signalled the whole process tree. tree-kill
+   * discovers descendants asynchronously, so a process that exits right
+   * after kill() must await this or the children outlive it.
+   */
+  whenKillSettled?: () => Promise<void>
   status: 'running' | 'backgrounded' | 'completed' | 'killed'
   /**
    * Cleans up stream resources (event listeners).
@@ -401,9 +407,18 @@ class ShellCommandImpl implements ShellCommand {
     this.#status = 'killed'
     this.#exitSignal = code === SIGTERM ? 'SIGTERM' : 'SIGKILL'
     if (this.#childProcess.pid) {
-      treeKill(this.#childProcess.pid, 'SIGKILL')
+      const pid = this.#childProcess.pid
+      this.#killSettled = new Promise(resolve => {
+        treeKill(pid, 'SIGKILL', () => resolve())
+      })
     }
     this.#resolveExitCode(code ?? SIGKILL)
+  }
+
+  #killSettled: Promise<void> = Promise.resolve()
+
+  whenKillSettled(): Promise<void> {
+    return this.#killSettled
   }
 
   kill(): void {

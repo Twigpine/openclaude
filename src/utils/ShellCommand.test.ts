@@ -163,3 +163,40 @@ test('already-aborted user-cancel kills a real child promptly', async () => {
     command.cleanup()
   }
 })
+
+test('whenKillSettled resolves after the whole process tree was signalled', async () => {
+  if (process.platform === 'win32') return
+  const { mkdtempSync, readFileSync, existsSync } = await import('fs')
+  const { tmpdir } = await import('os')
+  const { join } = await import('path')
+  const dir = mkdtempSync(join(tmpdir(), 'shellcmd-kill-'))
+  const pidFile = join(dir, 'grandchild.pid')
+  const child = spawn('sh', ['-c', `sleep 30 & echo $! > ${pidFile}; wait`], { stdio: 'ignore' })
+  const command = wrapSpawn(
+    child,
+    new AbortController().signal,
+    30_000,
+    new TaskOutput('shellcommand-test-kill-settled', null),
+  )
+  const deadline = Date.now() + 5000
+  while (!existsSync(pidFile) || readFileSync(pidFile, 'utf8').trim() === '') {
+    if (Date.now() > deadline) throw new Error('grandchild did not start')
+    await new Promise(r => setTimeout(r, 10))
+  }
+  const grandchild = Number(readFileSync(pidFile, 'utf8').trim())
+
+  command.kill()
+  await command.whenKillSettled!()
+  const alive = () => {
+    try {
+      process.kill(grandchild, 0)
+      return true
+    } catch {
+      return false
+    }
+  }
+  const until = Date.now() + 2000
+  while (alive() && Date.now() < until) await new Promise(r => setTimeout(r, 20))
+  expect(alive()).toBe(false)
+  command.cleanup()
+})
