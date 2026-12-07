@@ -9,7 +9,7 @@ import { acquireEnvMutex, releaseEnvMutex } from '../src/entrypoints/sdk/shared.
 // The stub reads ~/.claude/feature-flags.json for local flag overrides.
 // ---------------------------------------------------------------------------
 
-const originalFlagsFile = process.env.CLAUDE_FEATURE_FLAGS_FILE
+const originalFlagsFile = process.env.OPENCLAUDE_FEATURE_FLAGS_FILE
 const testDir = join(tmpdir(), `growthbook-stub-test-${process.pid}`)
 const flagsFile = join(testDir, 'test-flags.json')
 let envLockAcquired = false
@@ -25,7 +25,7 @@ beforeAll(async () => {
   mkdirSync(testDir, { recursive: true })
 
   // Point the stub at our test flags file before import
-  process.env.CLAUDE_FEATURE_FLAGS_FILE = flagsFile
+  process.env.OPENCLAUDE_FEATURE_FLAGS_FILE = flagsFile
 
   stub = await import('../src/services/analytics/growthbook.js')
 })
@@ -44,9 +44,9 @@ describe('growthbook stub — local feature flag overrides', () => {
     try {
       rmSync(testDir, { recursive: true, force: true })
       if (originalFlagsFile === undefined) {
-        delete process.env.CLAUDE_FEATURE_FLAGS_FILE
+        delete process.env.OPENCLAUDE_FEATURE_FLAGS_FILE
       } else {
-        process.env.CLAUDE_FEATURE_FLAGS_FILE = originalFlagsFile
+        process.env.OPENCLAUDE_FEATURE_FLAGS_FILE = originalFlagsFile
       }
     } finally {
       if (envLockAcquired) {

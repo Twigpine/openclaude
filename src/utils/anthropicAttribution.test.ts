@@ -12,8 +12,8 @@ import {
 import { asSystemPrompt } from './systemPromptType.js'
 
 const originalAttributionSetting =
-  process.env.CLAUDE_CODE_ATTRIBUTION_HEADER
-const originalFeatureFlagsFile = process.env.CLAUDE_FEATURE_FLAGS_FILE
+  process.env.OPENCLAUDE_ATTRIBUTION_HEADER
+const originalFeatureFlagsFile = process.env.OPENCLAUDE_FEATURE_FLAGS_FILE
 
 beforeEach(async () => {
   await acquireSharedMutationLock('anthropicAttribution.test.ts')
@@ -22,14 +22,14 @@ beforeEach(async () => {
 afterEach(() => {
   try {
     if (originalAttributionSetting === undefined) {
-      delete process.env.CLAUDE_CODE_ATTRIBUTION_HEADER
+      delete process.env.OPENCLAUDE_ATTRIBUTION_HEADER
     } else {
-      process.env.CLAUDE_CODE_ATTRIBUTION_HEADER = originalAttributionSetting
+      process.env.OPENCLAUDE_ATTRIBUTION_HEADER = originalAttributionSetting
     }
     if (originalFeatureFlagsFile === undefined) {
-      delete process.env.CLAUDE_FEATURE_FLAGS_FILE
+      delete process.env.OPENCLAUDE_FEATURE_FLAGS_FILE
     } else {
-      process.env.CLAUDE_FEATURE_FLAGS_FILE = originalFeatureFlagsFile
+      process.env.OPENCLAUDE_FEATURE_FLAGS_FILE = originalFeatureFlagsFile
     }
     resetGrowthBook()
   } finally {
@@ -173,7 +173,7 @@ describe('applyAnthropicAttributionPolicy', () => {
   })
 })
 
-describe('CLAUDE_CODE_ATTRIBUTION_HEADER parsing', () => {
+describe('OPENCLAUDE_ATTRIBUTION_HEADER parsing', () => {
   for (const [label, value, expected] of [
     ['unset', undefined, true],
     ['enabled', '1', true],
@@ -182,12 +182,12 @@ describe('CLAUDE_CODE_ATTRIBUTION_HEADER parsing', () => {
     ['malformed', 'sometimes', true],
   ] as const) {
     test(`${label} preserves the existing setting contract`, () => {
-      process.env.CLAUDE_FEATURE_FLAGS_FILE =
+      process.env.OPENCLAUDE_FEATURE_FLAGS_FILE =
         '/nonexistent/openclaude-attribution-feature-flags.json'
       if (value === undefined) {
-        delete process.env.CLAUDE_CODE_ATTRIBUTION_HEADER
+        delete process.env.OPENCLAUDE_ATTRIBUTION_HEADER
       } else {
-        process.env.CLAUDE_CODE_ATTRIBUTION_HEADER = value
+        process.env.OPENCLAUDE_ATTRIBUTION_HEADER = value
       }
       resetGrowthBook()
 

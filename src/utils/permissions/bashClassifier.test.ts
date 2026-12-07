@@ -8,7 +8,7 @@ import { snapshotEnv } from '../../test/envSnapshot.js'
 import { getEmptyToolPermissionContext } from '../../Tool.js'
 import type { ToolPermissionContext } from '../../Tool.js'
 
-const ENV_KEYS = ['CLAUDE_CODE_DISABLE_BASH_CLASSIFIER'] as const
+const ENV_KEYS = ['OPENCLAUDE_DISABLE_BASH_CLASSIFIER'] as const
 let restoreEnv: () => void = () => {}
 let importCounter = 0
 const classifierEnabled = feature('BASH_CLASSIFIER') ? true : false
@@ -65,7 +65,7 @@ test('createPromptRuleContent writes the prompt prefix', async () => {
 test('isClassifierPermissionsEnabled tracks the build flag and env kill-switch', async () => {
   const { isClassifierPermissionsEnabled } = await importClassifier()
   expect(isClassifierPermissionsEnabled()).toBe(classifierEnabled)
-  process.env.CLAUDE_CODE_DISABLE_BASH_CLASSIFIER = '1'
+  process.env.OPENCLAUDE_DISABLE_BASH_CLASSIFIER = '1'
   expect(isClassifierPermissionsEnabled()).toBe(false)
 })
 
@@ -271,7 +271,7 @@ test('classifyBashCommand propagates aborts', async () => {
 })
 
 test('classifyBashCommand does not call the model when the env kill-switch is set', async () => {
-  process.env.CLAUDE_CODE_DISABLE_BASH_CLASSIFIER = '1'
+  process.env.OPENCLAUDE_DISABLE_BASH_CLASSIFIER = '1'
   const calls = mockSideQuery(async () => {
     throw new Error('should not be called')
   })

@@ -28,7 +28,7 @@ test('resolveProviderRequest exposes model-query thinking defaults', () => {
 test('resolveProviderRequest forces LongCat onto chat completions', () => {
   const request = resolveProviderRequest({
     processEnv: {
-      CLAUDE_CODE_USE_OPENAI: '1',
+      OPENCLAUDE_USE_OPENAI: '1',
       LONGCAT_API_KEY: 'longcat-key',
       OPENAI_BASE_URL: 'https://api.longcat.chat/openai/v1',
       OPENAI_MODEL: 'LongCat-2.0',
@@ -67,7 +67,7 @@ test('resolveProviderRequest maps K3 context choices against an explicit Kimi ba
     model: 'k3-256k',
     baseUrl: 'https://api.kimi.com/coding/v1',
     processEnv: {
-      CLAUDE_CODE_USE_OPENAI: '1',
+      OPENCLAUDE_USE_OPENAI: '1',
       OPENAI_BASE_URL: 'https://api.openai.com/v1',
     },
   })
@@ -265,7 +265,7 @@ test('resolveProviderRequest ignores CLINE_API_MODEL without CLINE_API_KEY', () 
 test('resolveProviderRequest ignores ClinePass model when GitHub mode is active', () => {
   const request = resolveProviderRequest({
     processEnv: {
-      CLAUDE_CODE_USE_GITHUB: '1',
+      OPENCLAUDE_USE_GITHUB: '1',
       CLINE_API_KEY: 'cp-key',
       CLINE_API_MODEL: 'cline-pass/qwen3.7-max',
     },
@@ -467,7 +467,7 @@ test('resolveProviderRequest pairs bare Codex-alias launches with the Codex back
   // paired with the public OpenAI fallback URL (#2066).
   for (const model of ['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.5']) {
     const request = resolveProviderRequest({
-      processEnv: { CLAUDE_CODE_USE_OPENAI: '1', OPENAI_MODEL: model },
+      processEnv: { OPENCLAUDE_USE_OPENAI: '1', OPENAI_MODEL: model },
     })
     expect(request.requestedModel).toBe(model)
     expect(request.transport).toBe('codex_responses')
@@ -478,7 +478,7 @@ test('resolveProviderRequest pairs bare Codex-alias launches with the Codex back
 test('resolveProviderRequest keeps an explicit default base URL on the direct route for Codex aliases', () => {
   const request = resolveProviderRequest({
     processEnv: {
-      CLAUDE_CODE_USE_OPENAI: '1',
+      OPENCLAUDE_USE_OPENAI: '1',
       OPENAI_BASE_URL: 'https://api.openai.com/v1',
       OPENAI_MODEL: 'gpt-5.6-terra',
     },
@@ -492,7 +492,7 @@ test('resolveProviderRequest promotes [1m]-tagged Codex aliases identically to u
   for (const baseUrl of [undefined, 'https://api.openai.com/v1', 'https://gateway.example/v1']) {
     for (const model of ['gpt-5.6-sol', 'gpt-5.5', 'codexplan', 'codexspark']) {
       const processEnv = {
-        CLAUDE_CODE_USE_OPENAI: '1',
+        OPENCLAUDE_USE_OPENAI: '1',
         OPENAI_BASE_URL: baseUrl,
         OPENAI_MODEL: `${model}?reasoning=medium`,
       }
@@ -547,7 +547,7 @@ test('resolveProviderRequest scopes GPT-5.6 alias effort defaults to the Codex t
   // default must NOT leak (#1961's contract: gateways do not inherit
   // first-party effort metadata) — while an explicit ?reasoning= pick flows.
   const processEnv = {
-    CLAUDE_CODE_USE_OPENAI: '1',
+    OPENCLAUDE_USE_OPENAI: '1',
     OPENAI_BASE_URL: 'https://gateway.example/v1',
     OPENAI_API_KEY: 'test-key',
   }

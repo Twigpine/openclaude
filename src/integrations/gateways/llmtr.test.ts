@@ -122,7 +122,7 @@ test('LLMTR dedicated credentials require an already selected LLMTR route', () =
   expect(
     resolveActiveRouteIdFromEnv(
       {
-        CLAUDE_CODE_USE_OPENAI: '1',
+        OPENCLAUDE_USE_OPENAI: '1',
         OPENAI_BASE_URL: 'https://proxy.example/v1',
       },
       {

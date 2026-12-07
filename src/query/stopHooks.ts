@@ -146,7 +146,7 @@ export async function* handleStopHooks(
   // string matches.
   if (
     feature('TEMPLATES') &&
-    process.env.CLAUDE_JOB_DIR &&
+    process.env.OPENCLAUDE_JOB_DIR &&
     querySource.startsWith('repl_main_thread') &&
     !toolUseContext.agentId
   ) {
@@ -157,7 +157,7 @@ export async function* handleStopHooks(
       (m): m is AssistantMessage => m.type === 'assistant',
     )
     const p = jobClassifierModule!
-      .classifyAndWriteState(process.env.CLAUDE_JOB_DIR, turnAssistantMessages)
+      .classifyAndWriteState(process.env.OPENCLAUDE_JOB_DIR, turnAssistantMessages)
       .catch(err => {
         logForDebugging(`[job] classifier error: ${errorMessage(err)}`, {
           level: 'error',
@@ -174,7 +174,7 @@ export async function* handleStopHooks(
   // or forked agents contending for resources during shutdown.
   if (!isBareMode()) {
     // Inline env check for dead code elimination in external builds
-    if (!isEnvDefinedFalsy(process.env.CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION)) {
+    if (!isEnvDefinedFalsy(process.env.OPENCLAUDE_ENABLE_PROMPT_SUGGESTION)) {
       void executePromptSuggestion(stopHookContext)
     }
     if (

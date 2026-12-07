@@ -18,16 +18,16 @@ export function getSwarmSocketName(): string {
  * If not set, defaults to process.execPath (the current Claude binary).
  * This allows customization for different environments or testing.
  */
-export const TEAMMATE_COMMAND_ENV_VAR = 'CLAUDE_CODE_TEAMMATE_COMMAND'
+export const TEAMMATE_COMMAND_ENV_VAR = 'OPENCLAUDE_TEAMMATE_COMMAND'
 
 /**
  * Environment variable set on spawned teammates to indicate their assigned color.
  * Used for colored output and pane identification.
  */
-export const TEAMMATE_COLOR_ENV_VAR = 'CLAUDE_CODE_AGENT_COLOR'
+export const TEAMMATE_COLOR_ENV_VAR = 'OPENCLAUDE_AGENT_COLOR'
 
 /**
  * Environment variable set on spawned teammates to require plan mode before implementation.
  * When set to 'true', teammates must enter plan mode and get approval before writing code.
  */
-export const PLAN_MODE_REQUIRED_ENV_VAR = 'CLAUDE_CODE_PLAN_MODE_REQUIRED'
+export const PLAN_MODE_REQUIRED_ENV_VAR = 'OPENCLAUDE_PLAN_MODE_REQUIRED'

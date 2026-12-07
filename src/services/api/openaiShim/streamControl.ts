@@ -56,7 +56,7 @@ export function createReaderCanceller(
 }
 
 export function getStreamIdleTimeoutMs(): number {
-  const raw = process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS?.trim()
+  const raw = process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS?.trim()
   if (!raw || !/^\d+$/.test(raw)) return DEFAULT_STREAM_IDLE_TIMEOUT_MS
   const parsed = Number(raw)
   return Number.isSafeInteger(parsed) && parsed > 0

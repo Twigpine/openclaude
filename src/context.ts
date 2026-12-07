@@ -172,7 +172,7 @@ export const getRepoMapContext = memoize(
     const runtimeEnabled = isEnvTruthy(process.env.REPO_MAP)
     if (!feature('REPO_MAP') && !runtimeEnabled) return null
     if (isBareMode()) return null
-    if (isEnvTruthy(process.env.CLAUDE_CODE_REMOTE)) return null
+    if (isEnvTruthy(process.env.OPENCLAUDE_REMOTE)) return null
 
     try {
       const startTime = Date.now()
@@ -225,7 +225,7 @@ export const getSystemContext = memoize(
     logForDiagnosticsNoPII('info', 'system_context_started')
 
     const gitStatusPromise =
-      isEnvTruthy(process.env.CLAUDE_CODE_REMOTE) ||
+      isEnvTruthy(process.env.OPENCLAUDE_REMOTE) ||
       !shouldIncludeGitInstructions()
         ? Promise.resolve(null)
         : getGitStatus()
@@ -269,11 +269,11 @@ export const getUserContext = memoize(
     const startTime = Date.now()
     logForDiagnosticsNoPII('info', 'user_context_started')
 
-    // CLAUDE_CODE_DISABLE_CLAUDE_MDS: hard off, always.
+    // OPENCLAUDE_DISABLE_CLAUDE_MDS: hard off, always.
     // --bare: skip auto-discovery (cwd walk), BUT honor explicit --add-dir.
     // --bare means "skip what I didn't ask for", not "ignore what I asked for".
     const shouldDisableClaudeMd =
-      isEnvTruthy(process.env.CLAUDE_CODE_DISABLE_CLAUDE_MDS) ||
+      isEnvTruthy(process.env.OPENCLAUDE_DISABLE_CLAUDE_MDS) ||
       (isBareMode() && getAdditionalDirectoriesForClaudeMd().length === 0)
     // Await the async I/O (readFile/readdir directory walk) so the event
     // loop yields naturally at the first fs.readFile.

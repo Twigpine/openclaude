@@ -17,7 +17,7 @@ export default defineVendor({
   validation: {
     kind: 'gemini-credential',
     routing: {
-      enablementEnvVar: 'CLAUDE_CODE_USE_GEMINI_VERTEX',
+      enablementEnvVar: 'OPENCLAUDE_USE_GEMINI_VERTEX',
     },
     missingCredentialMessage:
       'Gemini Vertex requires GEMINI_VERTEX_PROJECT, GOOGLE_CLOUD_PROJECT, GCLOUD_PROJECT, or GOOGLE_PROJECT_ID.',

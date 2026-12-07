@@ -29,16 +29,16 @@ import * as secureStorage from '../../utils/secureStorage/index'
 const KEY = 'OPENCLAUDE_TEST_SESSION_ENV_TURN'
 
 const authEnvKeys = [
-  'OPENCLAUDE_CONFIG_DIR', 'CLAUDE_CODE_SIMPLE', 'CLAUDE_CODE_OAUTH_TOKEN',
+  'OPENCLAUDE_CONFIG_DIR', 'OPENCLAUDE_SIMPLE', 'OPENCLAUDE_OAUTH_TOKEN',
   'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL',
-  'CLAUDE_CODE_USE_OPENAI', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX',
-  'CLAUDE_CODE_USE_FOUNDRY', 'CLAUDE_CODE_USE_GITHUB', 'CLAUDE_CODE_USE_GEMINI',
-  'CLAUDE_CODE_USE_GEMINI_VERTEX', 'CLAUDE_CODE_USE_MISTRAL',
+  'OPENCLAUDE_USE_OPENAI', 'OPENCLAUDE_USE_BEDROCK', 'OPENCLAUDE_USE_VERTEX',
+  'OPENCLAUDE_USE_FOUNDRY', 'OPENCLAUDE_USE_GITHUB', 'OPENCLAUDE_USE_GEMINI',
+  'OPENCLAUDE_USE_GEMINI_VERTEX', 'OPENCLAUDE_USE_MISTRAL',
   'MINIMAX_API_KEY', 'MIMO_API_KEY', 'XAI_API_KEY', 'NEARAI_API_KEY',
   'FIREWORKS_API_KEY', 'LONGCAT_API_KEY', 'AIMLAPI_API_KEY', 'APISMART_API_KEY',
   'CONCENTRATE_API_KEY', 'API_ROUTE_API_KEY', 'GEMINI_AUTH_MODE',
   'GEMINI_ACCESS_TOKEN', 'GITHUB_TOKEN', 'GH_TOKEN', 'GITHUB_COPILOT_KEY',
-  'CLAUDE_CODE_GITHUB_TOKEN_HYDRATED', 'OPENAI_API_KEY', 'OPENAI_API_KEYS',
+  'OPENCLAUDE_GITHUB_TOKEN_HYDRATED', 'OPENAI_API_KEY', 'OPENAI_API_KEYS',
 ]
 
 /** What the engine saw in the environment, one entry per yielded message. */
@@ -84,6 +84,7 @@ afterAll(() => {
 
 afterEach(() => {
   delete process.env[KEY]
+  delete process.env.CLAUDE_CODE_TEST_SESSION_ENV_TURN
   seen = []
   resetEnvMutexForTesting()
 })
@@ -105,6 +106,36 @@ describe('SDKSessionOptions.env through a turn', () => {
     }
 
     expect(seen).toEqual(['during', 'during'])
+    expect(process.env[KEY]).toBe('before')
+    one.close()
+  })
+
+  test('LEGACY OVERRIDE KEYS ARE CANONICALIZED', async () => {
+    process.env[KEY] = 'before'
+    const one = session({ CLAUDE_CODE_TEST_SESSION_ENV_TURN: 'during' })
+
+    for await (const _ of one.sendMessage('hi')) {
+      // The engine reads the canonical name even though the caller used the
+      // legacy CLAUDE_CODE_* spelling.
+    }
+
+    expect(seen).toEqual(['during', 'during'])
+    expect(process.env[KEY]).toBe('before')
+    one.close()
+  })
+
+  test('CANONICAL OVERRIDES WIN OVER LEGACY ALIASES', async () => {
+    process.env[KEY] = 'before'
+    const one = session({
+      CLAUDE_CODE_TEST_SESSION_ENV_TURN: 'legacy',
+      [KEY]: 'canonical',
+    })
+
+    for await (const _ of one.sendMessage('hi')) {
+      // The explicit canonical value must survive regardless of key order.
+    }
+
+    expect(seen).toEqual(['canonical', 'canonical'])
     expect(process.env[KEY]).toBe('before')
     one.close()
   })
@@ -263,7 +294,7 @@ describe('SDKSessionOptions.env through a turn', () => {
         'ANTHROPIC_CUSTOM_HEADERS', 'OPENAI_API_KEY', 'OPENAI_API_KEYS',
         'OPENAI_BASE_URL', 'OPENAI_MODEL', 'OPENAI_API_FORMAT',
         'OPENAI_AZURE_STYLE', 'OPENAI_AUTH_HEADER', 'OPENAI_AUTH_SCHEME',
-        'OPENAI_AUTH_HEADER_VALUE', 'CLAUDE_CODE_USE_OPENAI', route.key,
+        'OPENAI_AUTH_HEADER_VALUE', 'OPENCLAUDE_USE_OPENAI', route.key,
       ]
       const restore = snapshotEnv(keys, { clear: true })
       const originalFetch = globalThis.fetch
@@ -282,7 +313,7 @@ describe('SDKSessionOptions.env through a turn', () => {
         if (route.native) {
           process.env.ANTHROPIC_API_KEY = 'ambient-native-key'
           process.env.ANTHROPIC_MODEL = 'ambient-model'
-          process.env.CLAUDE_CODE_USE_OPENAI = '1'
+          process.env.OPENCLAUDE_USE_OPENAI = '1'
         }
         if (route.key === 'API_ROUTE_API_KEY') {
           process.env.OPENAI_API_KEYS = 'ambient-pool-key'
@@ -339,7 +370,7 @@ describe('SDKSessionOptions.env through a turn', () => {
         // A stable credentials file prevents ENOENT/mtime invalidation from
         // hiding a token cached under another environment.
         writeFileSync(join(configDir, '.credentials.json'), '{}')
-        process.env.CLAUDE_CODE_OAUTH_TOKEN = 'ambient-token'
+        process.env.OPENCLAUDE_OAUTH_TOKEN = 'ambient-token'
         clearOAuthTokenCache()
         const request = async () => {
           const client = await getAnthropicClient({
@@ -362,7 +393,7 @@ describe('SDKSessionOptions.env through a turn', () => {
         // clearing caches between any of the observed requests.
         await request()
         for (const token of ['first-token', 'second-token']) {
-          const one = session({ CLAUDE_CODE_OAUTH_TOKEN: token })
+          const one = session({ OPENCLAUDE_OAUTH_TOKEN: token })
           const engine = engineSeeingEnv(1)
           engine.submitMessage = async function* () {
             await request()
@@ -381,7 +412,7 @@ describe('SDKSessionOptions.env through a turn', () => {
           } finally {
             one.close()
           }
-          expect(process.env.CLAUDE_CODE_OAUTH_TOKEN).toBe('ambient-token')
+          expect(process.env.OPENCLAUDE_OAUTH_TOKEN).toBe('ambient-token')
           await request()
         }
         expect(authorization).toEqual([
@@ -527,15 +558,15 @@ describe('SDKSessionOptions.env through a turn', () => {
         })
         const outputs = [
           'GEMINI_ACCESS_TOKEN', 'GITHUB_TOKEN', 'GITHUB_COPILOT_KEY',
-          'CLAUDE_CODE_GITHUB_TOKEN_HYDRATED',
+          'OPENCLAUDE_GITHUB_TOKEN_HYDRATED',
         ]
         for (const key of outputs) {
           if (original !== undefined) process.env[key] = original
         }
         const before = outputs.map(key => [Object.hasOwn(process.env, key), process.env[key]])
         const one = session(route === 'gemini'
-          ? { CLAUDE_CODE_USE_GEMINI: '1', GEMINI_AUTH_MODE: 'access-token' }
-          : { CLAUDE_CODE_USE_GITHUB: '1' })
+          ? { OPENCLAUDE_USE_GEMINI: '1', GEMINI_AUTH_MODE: 'access-token' }
+          : { OPENCLAUDE_USE_GITHUB: '1' })
         try {
           const engine = engineSeeingEnv(1)
           engine.submitMessage = async function* () {

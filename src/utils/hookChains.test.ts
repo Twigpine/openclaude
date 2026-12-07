@@ -20,7 +20,7 @@ const realAnalytics = await import(
 type HookChainsModule = typeof import('./hookChains.js')
 
 const tempDirs: string[] = []
-const originalHookChainsEnabled = process.env.CLAUDE_CODE_ENABLE_HOOK_CHAINS
+const originalHookChainsEnabled = process.env.OPENCLAUDE_ENABLE_HOOK_CHAINS
 
 /** Write a hook-chain fixture configuration in a temporary directory owned by the test. */
 async function makeConfigFile(config: unknown): Promise<string> {
@@ -54,7 +54,7 @@ async function importHookChainsModule(options?: {
 
 beforeEach(async () => {
   await acquireSharedMutationLock('utils/hookChains.test.ts')
-  process.env.CLAUDE_CODE_ENABLE_HOOK_CHAINS = '1'
+  process.env.OPENCLAUDE_ENABLE_HOOK_CHAINS = '1'
 })
 
 afterEach(async () => {
@@ -64,9 +64,9 @@ afterEach(async () => {
     mock.module('../services/analytics/index.js', () => realAnalytics)
 
     if (originalHookChainsEnabled === undefined) {
-      delete process.env.CLAUDE_CODE_ENABLE_HOOK_CHAINS
+      delete process.env.OPENCLAUDE_ENABLE_HOOK_CHAINS
     } else {
-      process.env.CLAUDE_CODE_ENABLE_HOOK_CHAINS = originalHookChainsEnabled
+      process.env.OPENCLAUDE_ENABLE_HOOK_CHAINS = originalHookChainsEnabled
     }
 
     await Promise.all(
@@ -79,7 +79,7 @@ afterEach(async () => {
 
 describe('hookChains schema validation', () => {
   test('returns disabled config when env gate is unset', async () => {
-    delete process.env.CLAUDE_CODE_ENABLE_HOOK_CHAINS
+    delete process.env.OPENCLAUDE_ENABLE_HOOK_CHAINS
     const mod = await importHookChainsModule()
 
     const configPath = await makeConfigFile({

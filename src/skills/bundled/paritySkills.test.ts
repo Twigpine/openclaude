@@ -42,7 +42,7 @@ test(
     `
     try {
       const child = Bun.spawn([process.execPath, '-e', script], {
-        env: { ...process.env, CLAUDE_CODE_TMPDIR: tempDir },
+        env: { ...process.env, OPENCLAUDE_TMPDIR: tempDir },
         stdout: 'pipe',
         stderr: 'pipe',
       })

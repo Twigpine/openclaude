@@ -9,7 +9,7 @@ beforeEach(() => {
   restoreEnv = snapshotEnv([
     'SENTRY_DSN',
     'DISABLE_TELEMETRY',
-    'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC',
+    'OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC',
   ], { clear: true })
 })
 
@@ -35,9 +35,9 @@ test('isSentryEnabled is false when SENTRY_DSN is set but DISABLE_TELEMETRY is s
   expect(isSentryEnabled()).toBe(false)
 })
 
-test('isSentryEnabled is false when SENTRY_DSN is set but CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set', async () => {
+test('isSentryEnabled is false when SENTRY_DSN is set but OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC is set', async () => {
   process.env.SENTRY_DSN = 'https://example@o0.ingest.sentry.io/0'
-  process.env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = '1'
+  process.env.OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC = '1'
   const { isSentryEnabled } = await import('./sentry.js')
   expect(isSentryEnabled()).toBe(false)
 })

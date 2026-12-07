@@ -58,7 +58,7 @@ async function runSkillsList(
       cwd: projectDir,
       env: {
         ...process.env,
-        CLAUDE_CODE_USE_OPENAI: '1',
+        OPENCLAUDE_USE_OPENAI: '1',
         OPENAI_BASE_URL: 'https://api.openai.com/v1',
         OPENAI_API_KEY: '',
         CLAUDE_CONFIG_DIR: configDir,

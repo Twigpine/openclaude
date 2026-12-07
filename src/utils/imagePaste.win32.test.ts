@@ -14,7 +14,7 @@ const originalExecaExports = { ...actualExecaModule }
 const originalImageResizerExports = { ...actualImageResizerModule }
 const originalPlatform = process.platform
 const originalTemp = process.env.TEMP
-const originalClaudeCodeTmpdir = process.env.CLAUDE_CODE_TMPDIR
+const originalClaudeCodeTmpdir = process.env.OPENCLAUDE_TMPDIR
 
 let tempDirs: string[] = []
 
@@ -42,9 +42,9 @@ afterEach(async () => {
     process.env.TEMP = originalTemp
   }
   if (originalClaudeCodeTmpdir === undefined) {
-    delete process.env.CLAUDE_CODE_TMPDIR
+    delete process.env.OPENCLAUDE_TMPDIR
   } else {
-    process.env.CLAUDE_CODE_TMPDIR = originalClaudeCodeTmpdir
+    process.env.OPENCLAUDE_TMPDIR = originalClaudeCodeTmpdir
   }
   for (const tempDir of tempDirs) {
     rmSync(tempDir, { recursive: true, force: true })
@@ -142,7 +142,7 @@ describe('Windows clipboard image handling', () => {
     setPlatform('win32')
     const tempDir = mkdtempSync(join(tmpdir(), 'openclaude-image-paste-'))
     tempDirs.push(tempDir)
-    process.env.CLAUDE_CODE_TMPDIR = tempDir
+    process.env.OPENCLAUDE_TMPDIR = tempDir
     const screenshotPath = join(tempDir, 'claude_cli_latest_screenshot.png')
     const imageBuffer = Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -207,7 +207,7 @@ describe('Windows clipboard image handling', () => {
     setPlatform('win32')
     const tempDir = mkdtempSync(join(tmpdir(), 'openclaude-image-paste-'))
     tempDirs.push(tempDir)
-    process.env.CLAUDE_CODE_TMPDIR = tempDir
+    process.env.OPENCLAUDE_TMPDIR = tempDir
     const screenshotPath = join(tempDir, 'claude_cli_latest_screenshot.png')
     const imageBuffer = Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',

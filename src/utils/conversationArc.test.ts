@@ -52,8 +52,8 @@ describe('conversationArc', () => {
     memDir = mkdtempSync(join(tmpdir(), 'conversation-arc-test-'))
     resetArc()
     resetGlobalGraph()
-    delete process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY
-    delete process.env.CLAUDE_CODE_SIMPLE
+    delete process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY
+    delete process.env.OPENCLAUDE_SIMPLE
     // Auto-memory defaults off in non-interactive sessions (which includes
     // the test process); these tests exercise interactive-session behavior.
     originalInteractive = getIsInteractive()
@@ -201,7 +201,7 @@ describe('conversationArc', () => {
     })
 
     it('tracks phase in memory while persistence is disabled', async () => {
-      process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '1'
+      process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY = '1'
       const arc = initializeArc(memDir)
 
       await updateArcPhase([createMessage('user', 'implement the login flow')])
@@ -437,7 +437,7 @@ describe('conversationArc', () => {
 
     it('does not create arc artifacts when auto-memory is disabled', async () => {
       // Mock isAutoMemoryEnabled returning false via env var
-      process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '1'
+      process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY = '1'
       try {
         const autoMemDir = getAutoMemPath()
         clearArcArtifacts(autoMemDir)
@@ -456,7 +456,7 @@ describe('conversationArc', () => {
         const files = readdirSync(autoMemDir)
         expect(files.length).toBe(0)
       } finally {
-        delete process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY
+        delete process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY
       }
     })
 
@@ -495,7 +495,7 @@ describe('conversationArc', () => {
     })
 
     it('query.ts path: does not append arc when auto-memory is disabled', async () => {
-      process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '1'
+      process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY = '1'
       try {
         const autoMemDir = getAutoMemPath()
         clearArcArtifacts(autoMemDir)
@@ -513,7 +513,7 @@ describe('conversationArc', () => {
         expect(promptWithArc).toEqual(mockSystemPrompt)
         expect(promptWithArc.length).toBe(2)
       } finally {
-        delete process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY
+        delete process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY
       }
     })
 

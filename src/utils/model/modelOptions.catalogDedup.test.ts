@@ -124,7 +124,7 @@ async function getRouteCatalogModelOptions(
 ): Promise<ModelOption[]> {
   activeCatalogEntries = entries
   activeOpenAIProvider = true
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://openrouter.ai/api/v1'
   process.env.OPENAI_API_KEY = 'sk-test'
   process.env.OPENAI_MODEL = model
@@ -133,7 +133,7 @@ async function getRouteCatalogModelOptions(
 }
 
 const originalEnv = {
-  CLAUDE_CODE_USE_OPENAI: process.env.CLAUDE_CODE_USE_OPENAI,
+  OPENCLAUDE_USE_OPENAI: process.env.OPENCLAUDE_USE_OPENAI,
   OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
   OPENAI_MODEL: process.env.OPENAI_MODEL,
   OPENAI_API_KEY: process.env.OPENAI_API_KEY,
@@ -308,7 +308,7 @@ test('scoped additional options are canonicalized against the catalog and dedupl
       { value: 'standalone', label: 'Standalone', description: 'Standalone' },
     ],
   }))
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_API_KEY = 'sk-test'
 
   const options = await getRouteCatalogModelOptions(
@@ -350,7 +350,7 @@ test('scoped additional option aliased to a catalog entry canonicalizes to the e
       { value: 'alias-name', label: 'Alias Cached', description: 'Alias Cached' },
     ],
   }))
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_API_KEY = 'sk-test'
 
   const options = await getRouteCatalogModelOptions(
@@ -385,7 +385,7 @@ test('large catalogs with mixed duplicates resolve to ids without dropping uniqu
   }
 
   activeOpenAIProvider = true
-  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://openrouter.ai/api/v1'
   process.env.OPENAI_API_KEY = 'sk-test'
   process.env.OPENAI_MODEL = 'uniq/model-0'

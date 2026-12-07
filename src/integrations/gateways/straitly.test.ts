@@ -144,7 +144,7 @@ test('sends STRAITLY_API_KEY only to the canonical Straitly URL', async () => {
       'https://proxy.example/v1',
     ])}) {
       for (const openAIKey of [undefined, 'openai-key']) {
-        process.env.CLAUDE_CODE_USE_OPENAI = '1';
+        process.env.OPENCLAUDE_USE_OPENAI = '1';
         process.env.OPENAI_BASE_URL = baseUrl;
         process.env.OPENAI_MODEL = 'deepseek/deepseek-v4-1-flash-1017';
         process.env.STRAITLY_API_KEY = 'straitly-key';

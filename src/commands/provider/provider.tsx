@@ -292,7 +292,7 @@ export function buildCurrentProviderSummary(options?: {
   const persisted = options?.persisted ?? loadProfileFile()
   const savedProfileLabel = persisted?.profile ?? 'none'
 
-  if (isEnvTruthy(processEnv.CLAUDE_CODE_USE_GEMINI_VERTEX)) {
+  if (isEnvTruthy(processEnv.OPENCLAUDE_USE_GEMINI_VERTEX)) {
     const project = getGeminiVertexProjectId(processEnv) ??
       (geminiVertexAdcWillResolveProject(processEnv) ? '<ADC-resolved project>' : '<set GEMINI_VERTEX_PROJECT>')
     const endpoint = `https://aiplatform.googleapis.com/v1/projects/${project}/locations/${getGeminiVertexLocation(processEnv)}`
@@ -304,7 +304,7 @@ export function buildCurrentProviderSummary(options?: {
     }
   }
 
-  if (isEnvTruthy(processEnv.CLAUDE_CODE_USE_GEMINI)) {
+  if (isEnvTruthy(processEnv.OPENCLAUDE_USE_GEMINI)) {
     const geminiMetadata = getProviderPresetUiMetadata('gemini', processEnv)
     return {
       providerLabel: geminiMetadata.label,
@@ -320,7 +320,7 @@ export function buildCurrentProviderSummary(options?: {
     }
   }
 
-  if (isEnvTruthy(processEnv.CLAUDE_CODE_USE_MISTRAL)) {
+  if (isEnvTruthy(processEnv.OPENCLAUDE_USE_MISTRAL)) {
     const mistralMetadata = getProviderPresetUiMetadata('mistral', processEnv)
     return {
       providerLabel: mistralMetadata.label,
@@ -336,7 +336,7 @@ export function buildCurrentProviderSummary(options?: {
     }
   }
 
-  if (isEnvTruthy(processEnv.CLAUDE_CODE_USE_GITHUB)) {
+  if (isEnvTruthy(processEnv.OPENCLAUDE_USE_GITHUB)) {
     return {
       providerLabel: 'GitHub Models',
       modelLabel: getSafeDisplayValue(
@@ -353,7 +353,7 @@ export function buildCurrentProviderSummary(options?: {
     }
   }
 
-  if (isEnvTruthy(processEnv.CLAUDE_CODE_USE_OPENAI)) {
+  if (isEnvTruthy(processEnv.OPENCLAUDE_USE_OPENAI)) {
     const request = resolveProviderRequest({
       model: processEnv.OPENAI_MODEL,
       baseUrl: processEnv.OPENAI_BASE_URL,
@@ -377,7 +377,7 @@ export function buildCurrentProviderSummary(options?: {
     providerLabel: 'Anthropic',
     modelLabel: getSafeDisplayValue(
       processEnv.ANTHROPIC_MODEL ??
-        processEnv.CLAUDE_MODEL ??
+        processEnv.OPENCLAUDE_MODEL ??
         'claude-sonnet-4-6',
       secretSource,
     ),

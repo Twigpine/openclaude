@@ -43,7 +43,7 @@ type Props = {
 // ramp the multiplier; idle gaps reset to `base` (default 1). Some emulators
 // pre-multiply at their layer (ghostty discrete=3 sends 3 SGR events/notch;
 // iTerm2 "faster scroll" similar) — base=1 is correct there. Others send 1
-// event/notch — users on those can set CLAUDE_CODE_SCROLL_SPEED=3 to match
+// event/notch — users on those can set OPENCLAUDE_SCROLL_SPEED=3 to match
 // vim/nvim/opencode app-side defaults. We can't detect which, so knob it.
 const WHEEL_ACCEL_WINDOW_MS = 40;
 const WHEEL_ACCEL_STEP = 0.3;
@@ -306,7 +306,7 @@ function normalizeScrollSpeed(n: number): number {
   return Number.isNaN(n) || n <= 0 ? 1 : Math.min(n, MAX_SCROLL_SPEED);
 }
 
-/** Read CLAUDE_CODE_SCROLL_SPEED then the persisted scrollSpeed config,
+/** Read OPENCLAUDE_SCROLL_SPEED then the persisted scrollSpeed config,
  *  default 1, clamp (0, MAX_SCROLL_SPEED]. Some terminals pre-multiply
  *  wheel events (ghostty discrete=3, iTerm2 "faster scroll") — base=1 is
  *  correct there. Others send 1 event/notch — set the speed to 3 to match
@@ -314,7 +314,7 @@ function normalizeScrollSpeed(n: number): number {
  *  hence the knob. Called lazily from initAndLogWheelAccel so
  *  globalSettings.env has loaded. */
 export function readScrollSpeedBase(): number {
-  const raw = process.env.CLAUDE_CODE_SCROLL_SPEED;
+  const raw = process.env.OPENCLAUDE_SCROLL_SPEED;
   if (raw) return normalizeScrollSpeed(parseFloat(raw));
   return normalizeScrollSpeed(getGlobalConfig().scrollSpeed ?? 1);
 }

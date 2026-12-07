@@ -17,10 +17,10 @@ const originalEnv = {
   OPENAI_MODEL: process.env.OPENAI_MODEL,
   OPENAI_API_FORMAT: process.env.OPENAI_API_FORMAT,
   OPENAI_AZURE_STYLE: process.env.OPENAI_AZURE_STYLE,
-  CLAUDE_CODE_USE_GITHUB: process.env.CLAUDE_CODE_USE_GITHUB,
-  CLAUDE_CODE_USE_OPENAI: process.env.CLAUDE_CODE_USE_OPENAI,
-  CLAUDE_CODE_USE_GEMINI: process.env.CLAUDE_CODE_USE_GEMINI,
-  CLAUDE_CODE_USE_MISTRAL: process.env.CLAUDE_CODE_USE_MISTRAL,
+  OPENCLAUDE_USE_GITHUB: process.env.OPENCLAUDE_USE_GITHUB,
+  OPENCLAUDE_USE_OPENAI: process.env.OPENCLAUDE_USE_OPENAI,
+  OPENCLAUDE_USE_GEMINI: process.env.OPENCLAUDE_USE_GEMINI,
+  OPENCLAUDE_USE_MISTRAL: process.env.OPENCLAUDE_USE_MISTRAL,
   OPENCLAUDE_OLLAMA_NUM_CTX: process.env.OPENCLAUDE_OLLAMA_NUM_CTX,
   OLLAMA_CONTEXT_LENGTH: process.env.OLLAMA_CONTEXT_LENGTH,
 }
@@ -35,10 +35,10 @@ beforeEach(async () => {
   delete process.env.OPENAI_MODEL
   delete process.env.OPENAI_API_FORMAT
   delete process.env.OPENAI_AZURE_STYLE
-  delete process.env.CLAUDE_CODE_USE_GITHUB
-  delete process.env.CLAUDE_CODE_USE_OPENAI
-  delete process.env.CLAUDE_CODE_USE_GEMINI
-  delete process.env.CLAUDE_CODE_USE_MISTRAL
+  delete process.env.OPENCLAUDE_USE_GITHUB
+  delete process.env.OPENCLAUDE_USE_OPENAI
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.OPENCLAUDE_USE_MISTRAL
   delete process.env.OPENCLAUDE_OLLAMA_NUM_CTX
   delete process.env.OLLAMA_CONTEXT_LENGTH
 })
@@ -212,6 +212,34 @@ test('converts native NDJSON streams to OpenAI SSE with tool finish and usage', 
   expect(body).toContain('"name":"read_file"')
   expect(body).toContain('"finish_reason":"tool_calls"')
   expect(body).toContain('"total_tokens":5')
+})
+
+test('keeps tool call indexes unique across Ollama stream chunks', async () => {
+  const native = [
+    JSON.stringify({
+      model: 'llama3',
+      message: { tool_calls: [{ function: { name: 'read_file', arguments: { path: 'a.txt' } } }] },
+      done: false,
+    }),
+    JSON.stringify({
+      model: 'llama3',
+      message: { tool_calls: [{ function: { name: 'read_file', arguments: { path: 'b.txt' } } }] },
+      done: false,
+    }),
+    JSON.stringify({ model: 'llama3', message: { content: '' }, done: true, done_reason: 'stop' }),
+  ].join('\n')
+  const converted = convertOllamaStreamingResponse(
+    new Response(native),
+    'fallback',
+    () => 'chatcmpl-stream',
+  )
+  const body = await converted.text()
+  const indexes = body
+    .split('\n')
+    .filter(line => line.startsWith('data: {'))
+    .flatMap(line => JSON.parse(line.slice(6)).choices?.[0]?.delta?.tool_calls ?? [])
+    .map((toolCall: { index: number }) => toolCall.index)
+  expect(indexes).toEqual([0, 1])
 })
 
 test('uses native Ollama chat endpoint when local base URL omits /v1', async () => {

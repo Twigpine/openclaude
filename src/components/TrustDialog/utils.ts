@@ -5,6 +5,7 @@ import {
 } from 'src/utils/settings/settings.js'
 import type { SettingsJson } from 'src/utils/settings/types.js'
 import { BASH_TOOL_NAME } from '../../tools/BashTool/toolName.js'
+import { toCanonicalEnvName } from '../../utils/envRebrand.js'
 import { SAFE_ENV_VARS } from '../../utils/managedEnvConstants.js'
 import { getPermissionRulesForSource } from '../../utils/permissions/permissionsLoader.js'
 
@@ -227,9 +228,10 @@ function hasDangerousEnvVars(settings: SettingsJson | null): boolean {
   if (!settings?.env) {
     return false
   }
-  return Object.keys(settings.env).some(
-    key => !SAFE_ENV_VARS.has(key.toUpperCase()),
-  )
+  return Object.keys(settings.env).some(key => {
+    const upper = key.toUpperCase()
+    return !SAFE_ENV_VARS.has(toCanonicalEnvName(upper) ?? upper)
+  })
 }
 
 /**

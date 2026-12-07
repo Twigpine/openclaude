@@ -47,8 +47,8 @@ describe('runtime CA certificates through CONNECT', () => {
     const restoreEnv = snapshotEnv([
       'HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy',
       'NO_PROXY', 'no_proxy', 'NODE_EXTRA_CA_CERTS', 'NODE_OPTIONS',
-      'CLAUDE_CODE_CLIENT_CERT', 'CLAUDE_CODE_CLIENT_KEY',
-      'CLAUDE_CODE_CLIENT_KEY_PASSPHRASE', 'CLAUDE_CODE_PROXY_RESOLVES_HOSTS',
+      'OPENCLAUDE_CLIENT_CERT', 'OPENCLAUDE_CLIENT_KEY',
+      'OPENCLAUDE_CLIENT_KEY_PASSPHRASE', 'OPENCLAUDE_PROXY_RESOLVES_HOSTS',
       'NODE_TLS_REJECT_UNAUTHORIZED',
     ], { clear: true })
     const defaults = {

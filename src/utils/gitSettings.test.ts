@@ -18,7 +18,7 @@ let settingsFixture: Record<string, unknown> = {}
 
 beforeEach(() => {
   originalCwdState = getCwdState()
-  restoreEnv = snapshotEnv(['CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS'], { clear: true })
+  restoreEnv = snapshotEnv(['OPENCLAUDE_DISABLE_GIT_INSTRUCTIONS'], { clear: true })
   tempRoot = mkdtempSync(join(tmpdir(), 'gitsettings-test-'))
   // Isolate filesystem lookups without changing the shared process's Git environment.
   // Hide ancestor repositories when tmpdir() happens to be inside a checkout.
@@ -104,15 +104,15 @@ test('env kill switch wins even inside a git repository', () => {
   const repoDir = join(tempRoot, 'repo4')
   mkdirSync(join(repoDir, '.git'), { recursive: true })
   setCwdState(repoDir)
-  process.env.CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS = '1'
+  process.env.OPENCLAUDE_DISABLE_GIT_INSTRUCTIONS = '1'
   expect(shouldIncludeGitInstructions()).toBe(false)
 })
 
-test('explicit CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS=0 forces instructions on outside a repository', () => {
+test('explicit OPENCLAUDE_DISABLE_GIT_INSTRUCTIONS=0 forces instructions on outside a repository', () => {
   const plainDir = join(tempRoot, 'plain-env-forced-on')
   mkdirSync(plainDir)
   setCwdState(plainDir)
-  process.env.CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS = '0'
+  process.env.OPENCLAUDE_DISABLE_GIT_INSTRUCTIONS = '0'
   // The defined-falsy env value short-circuits before repository detection.
   expect(shouldIncludeGitInstructions()).toBe(true)
 })

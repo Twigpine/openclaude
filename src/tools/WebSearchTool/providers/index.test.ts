@@ -28,10 +28,10 @@ const WEB_SEARCH_ENV_KEYS = [
   'LINKUP_API_KEY',
   'OLLAMA_API_KEY',
   'OLLAMA_BASE_URL',
-  'CLAUDE_CODE_USE_OPENAI',
+  'OPENCLAUDE_USE_OPENAI',
   'OPENAI_BASE_URL',
   'OPENAI_API_BASE',
-  'CLAUDE_CODE_PROVIDER_ROUTE_ID',
+  'OPENCLAUDE_PROVIDER_ROUTE_ID',
 ] as const
 let restoreWebSearchEnv: () => void = () => {}
 
@@ -72,10 +72,10 @@ function configureAutoModeWithOnlyBrave(): void {
   delete process.env.LINKUP_API_KEY
   delete process.env.OLLAMA_API_KEY
   delete process.env.OLLAMA_BASE_URL
-  delete process.env.CLAUDE_CODE_USE_OPENAI
+  delete process.env.OPENCLAUDE_USE_OPENAI
   delete process.env.OPENAI_BASE_URL
   delete process.env.OPENAI_API_BASE
-  delete process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID
+  delete process.env.OPENCLAUDE_PROVIDER_ROUTE_ID
 }
 
 function mockDuckDuckGoSearch(
@@ -309,7 +309,7 @@ describe('runSearch', () => {
 
   test('aimlapi mode on a proxy aimlapi profile is not configured and sends nothing', async () => {
     process.env.WEB_SEARCH_PROVIDER = 'aimlapi'
-    process.env.CLAUDE_CODE_PROVIDER_ROUTE_ID = 'aimlapi'
+    process.env.OPENCLAUDE_PROVIDER_ROUTE_ID = 'aimlapi'
     process.env.OPENAI_BASE_URL = 'https://proxy.example.com/v1'
     process.env.AIMLAPI_API_KEY = 'proxy-credential'
     process.env.OPENAI_API_KEY = 'proxy-credential'
@@ -410,7 +410,7 @@ describe('runSearch', () => {
 
   test('active Ollama search falls through to DuckDuckGo when Ollama is unavailable', async () => {
     process.env.WEB_SEARCH_PROVIDER = 'auto'
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'http://localhost:11434/v1'
     delete process.env.OLLAMA_API_KEY
     delete process.env.OLLAMA_BASE_URL
@@ -550,10 +550,10 @@ function clearKeyedSearchProviders(): void {
     'LINKUP_API_KEY',
     'OLLAMA_API_KEY',
     'OLLAMA_BASE_URL',
-    'CLAUDE_CODE_USE_OPENAI',
+    'OPENCLAUDE_USE_OPENAI',
     'OPENAI_BASE_URL',
     'OPENAI_API_BASE',
-    'CLAUDE_CODE_PROVIDER_ROUTE_ID',
+    'OPENCLAUDE_PROVIDER_ROUTE_ID',
   ]) {
     delete process.env[key]
   }

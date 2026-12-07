@@ -83,7 +83,7 @@ export function getGlobBaseDirectory(path: string): string {
  * produces mixed separators (`C:\Users\Name/.openclaude`) and, for any
  * helper that strips `~/` including the slash, glues the names together
  * (`C:\Users\Name.openclaude`). Plugin cache overrides such as
- * CLAUDE_CODE_PLUGIN_CACHE_DIR=`~/.openclaude/plugins` go through this
+ * OPENCLAUDE_PLUGIN_CACHE_DIR=`~/.openclaude/plugins` go through this
  * helper (issue #2183).
  */
 export function expandTilde(path: string): string {

@@ -505,7 +505,7 @@ export function checkInstalledChromeEntrypoint(
         ...npmEnv(home),
         APPDATA: join(home, 'AppData', 'Roaming'),
         LOCALAPPDATA: join(home, 'AppData', 'Local'),
-        CLAUDE_CODE_DEBUG_LOG_LEVEL: 'debug',
+        OPENCLAUDE_DEBUG_LOG_LEVEL: 'debug',
         OPENCLAUDE_CONFIG_DIR: setupConfigDir,
         OPENCLAUDE_SKIP_CHROME_NATIVE_HOST_REGISTRATION: '1',
       },

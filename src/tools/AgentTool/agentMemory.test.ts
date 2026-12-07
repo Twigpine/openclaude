@@ -6,7 +6,7 @@ import {
 } from '../../test/sharedMutationLock.js'
 import { getAgentMemoryRoot, isAgentMemoryPath } from './agentMemory.js'
 
-describe('getAgentMemoryRoot with CLAUDE_CODE_REMOTE_MEMORY_DIR', () => {
+describe('getAgentMemoryRoot with OPENCLAUDE_REMOTE_MEMORY_DIR', () => {
   // The configured base itself contains the agent-memory-local segment. The
   // generated layout is <base>/projects/<project>/agent-memory-local, so the
   // containment root must anchor at the segment below projects/, not at the
@@ -18,16 +18,16 @@ describe('getAgentMemoryRoot with CLAUDE_CODE_REMOTE_MEMORY_DIR', () => {
 
   beforeAll(async () => {
     await acquireSharedMutationLock('tools/AgentTool/agentMemory.test.ts')
-    savedEnv = process.env.CLAUDE_CODE_REMOTE_MEMORY_DIR
-    process.env.CLAUDE_CODE_REMOTE_MEMORY_DIR = remoteBase
+    savedEnv = process.env.OPENCLAUDE_REMOTE_MEMORY_DIR
+    process.env.OPENCLAUDE_REMOTE_MEMORY_DIR = remoteBase
   })
 
   afterAll(() => {
     try {
       if (savedEnv === undefined) {
-        delete process.env.CLAUDE_CODE_REMOTE_MEMORY_DIR
+        delete process.env.OPENCLAUDE_REMOTE_MEMORY_DIR
       } else {
-        process.env.CLAUDE_CODE_REMOTE_MEMORY_DIR = savedEnv
+        process.env.OPENCLAUDE_REMOTE_MEMORY_DIR = savedEnv
       }
     } finally {
       releaseSharedMutationLock()

@@ -15,10 +15,10 @@ const realRunAgent = { ...runAgentNs }
 const realLocalAgentTask = { ...localAgentTaskNs }
 
 const ENV_VARS = [
-  'CLAUDE_CODE_DISABLE_ULTRATHINK',
-  'CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES',
-  'CLAUDE_CODE_DISABLE_FILE_MENTIONS',
-  'CLAUDE_CODE_RESUME_HINT_COMMAND',
+  'OPENCLAUDE_DISABLE_ULTRATHINK',
+  'OPENCLAUDE_DISABLE_AGENT_PROGRESS_SUMMARIES',
+  'OPENCLAUDE_DISABLE_FILE_MENTIONS',
+  'OPENCLAUDE_RESUME_HINT_COMMAND',
 ]
 
 let restoreEnv: () => void
@@ -42,28 +42,28 @@ afterEach(() => {
   }
 })
 
-describe('CLAUDE_CODE_DISABLE_ULTRATHINK', () => {
+describe('OPENCLAUDE_DISABLE_ULTRATHINK', () => {
   test('disables the keyword trigger without touching the shared gate', () => {
     const gate = isUltrathinkEnabled()
     expect(isUltrathinkDisabledByEnv()).toBe(false)
-    process.env.CLAUDE_CODE_DISABLE_ULTRATHINK = '1'
+    process.env.OPENCLAUDE_DISABLE_ULTRATHINK = '1'
     expect(isUltrathinkDisabledByEnv()).toBe(true)
     expect(isUltrathinkKeywordArmed()).toBe(false)
     expect(isUltrathinkEnabled()).toBe(gate)
-    process.env.CLAUDE_CODE_DISABLE_ULTRATHINK = '0'
+    process.env.OPENCLAUDE_DISABLE_ULTRATHINK = '0'
     expect(isUltrathinkDisabledByEnv()).toBe(false)
   })
 })
 
-describe('CLAUDE_CODE_DISABLE_FILE_MENTIONS', () => {
+describe('OPENCLAUDE_DISABLE_FILE_MENTIONS', () => {
   test('disables file-mention reads when truthy and preserves behavior when unset', () => {
     expect(isFileMentionsDisabledByEnv()).toBe(false)
-    process.env.CLAUDE_CODE_DISABLE_FILE_MENTIONS = '1'
+    process.env.OPENCLAUDE_DISABLE_FILE_MENTIONS = '1'
     expect(isFileMentionsDisabledByEnv()).toBe(true)
   })
 })
 
-describe('CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES', () => {
+describe('OPENCLAUDE_DISABLE_AGENT_PROGRESS_SUMMARIES', () => {
   test('skips the scheduled summary fork when set and reaches it when unset', async () => {
     vi.useFakeTimers()
     try {
@@ -89,7 +89,7 @@ describe('CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES', () => {
         `../services/AgentSummary/agentSummary.js?ts=${Date.now()}-${Math.random()}`
       )
 
-      process.env.CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES = '1'
+      process.env.OPENCLAUDE_DISABLE_AGENT_PROGRESS_SUMMARIES = '1'
       const disabled = startAgentSummarization(
         'task-off',
         'agent-1' as never,
@@ -102,7 +102,7 @@ describe('CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES', () => {
       expect(runForkedAgent).not.toHaveBeenCalled()
       disabled.stop()
 
-      delete process.env.CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES
+      delete process.env.OPENCLAUDE_DISABLE_AGENT_PROGRESS_SUMMARIES
       const enabled = startAgentSummarization(
         'task-on',
         'agent-1' as never,
@@ -120,10 +120,10 @@ describe('CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES', () => {
   })
 })
 
-describe('CLAUDE_CODE_RESUME_HINT_COMMAND', () => {
+describe('OPENCLAUDE_RESUME_HINT_COMMAND', () => {
   test('defaults to openclaude and honors the override', () => {
     expect(getResumeHintCommand()).toBe('openclaude')
-    process.env.CLAUDE_CODE_RESUME_HINT_COMMAND = 'mycmd'
+    process.env.OPENCLAUDE_RESUME_HINT_COMMAND = 'mycmd'
     expect(getResumeHintCommand()).toBe('mycmd')
   })
 })

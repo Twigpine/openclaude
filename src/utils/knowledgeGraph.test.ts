@@ -24,9 +24,9 @@ let memoryDir: string
 const originalEnv = {
   openClaudeConfigDir: process.env.OPENCLAUDE_CONFIG_DIR,
   claudeConfigDir: process.env.CLAUDE_CONFIG_DIR,
-  memoryPathOverride: process.env.CLAUDE_COWORK_MEMORY_PATH_OVERRIDE,
-  disableAutoMemory: process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY,
-  simple: process.env.CLAUDE_CODE_SIMPLE,
+  memoryPathOverride: process.env.OPENCLAUDE_COWORK_MEMORY_PATH_OVERRIDE,
+  disableAutoMemory: process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY,
+  simple: process.env.OPENCLAUDE_SIMPLE,
 }
 
 function restoreEnv(name: string, value: string | undefined): void {
@@ -68,11 +68,11 @@ async function setUpKnowledgeGraphTest(): Promise<void> {
   memoryDir = mkdtempSync(join(tmpdir(), 'kg-mem-'))
   process.env.OPENCLAUDE_CONFIG_DIR = configDir
   process.env.CLAUDE_CONFIG_DIR = configDir
-  process.env.CLAUDE_COWORK_MEMORY_PATH_OVERRIDE = memoryDir
+  process.env.OPENCLAUDE_COWORK_MEMORY_PATH_OVERRIDE = memoryDir
   setClaudeConfigHomeDirForTesting(configDir)
   setFsImplementation({ ...getFsImplementation(), cwd: () => projectCwd })
-  delete process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY
-  delete process.env.CLAUDE_CODE_SIMPLE
+  delete process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY
+  delete process.env.OPENCLAUDE_SIMPLE
   getAutoMemPath.cache?.clear?.()
   setGovernancePolicySettingsForSourceForTesting(() => ({
     memory: { requireApprovalBeforeWrite: false },
@@ -87,9 +87,9 @@ function tearDownKnowledgeGraphTest(): void {
     setClaudeConfigHomeDirForTesting(undefined)
     restoreEnv('OPENCLAUDE_CONFIG_DIR', originalEnv.openClaudeConfigDir)
     restoreEnv('CLAUDE_CONFIG_DIR', originalEnv.claudeConfigDir)
-    restoreEnv('CLAUDE_COWORK_MEMORY_PATH_OVERRIDE', originalEnv.memoryPathOverride)
-    restoreEnv('CLAUDE_CODE_DISABLE_AUTO_MEMORY', originalEnv.disableAutoMemory)
-    restoreEnv('CLAUDE_CODE_SIMPLE', originalEnv.simple)
+    restoreEnv('OPENCLAUDE_COWORK_MEMORY_PATH_OVERRIDE', originalEnv.memoryPathOverride)
+    restoreEnv('OPENCLAUDE_DISABLE_AUTO_MEMORY', originalEnv.disableAutoMemory)
+    restoreEnv('OPENCLAUDE_SIMPLE', originalEnv.simple)
     getAutoMemPath.cache?.clear?.()
     setGovernancePolicySettingsForSourceForTesting(null)
     if (projectCwd) rmSync(projectCwd, { recursive: true, force: true })
@@ -119,7 +119,7 @@ describe('knowledgeGraph legacy migration', () => {
   afterEach(tearDownKnowledgeGraphTest)
 
   it('does not write to memdir when auto-memory is disabled (P1#2)', () => {
-    process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '1'
+    process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY = '1'
     writeLegacyJson({
       entities: [{ id: 'e1', type: 'fact', name: 'env secret thing', attributes: { kind: 'secret' } }],
       relations: [],

@@ -1,3 +1,6 @@
+// Mirror legacy CLAUDE_* env names before any startup guard or provider
+// validation reads canonical names.
+import './../utils/envRebrandBootstrap.js';
 import { feature } from 'bun:bundle';
 import {
   BACKGROUND_SESSION_CLEANUP_WORKER_ENV,
@@ -40,9 +43,9 @@ if (typeof globalThis.File === 'undefined') {
 // OpenClaude: disable experimental API betas by default.
 // Tool search (defer_loading), global cache scope, and context management
 // require internal API support not available to external accounts → 500.
-// Users can opt-in with CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=false.
+// Users can opt-in with OPENCLAUDE_DISABLE_EXPERIMENTAL_BETAS=false.
 // eslint-disable-next-line custom-rules/no-top-level-side-effects
-process.env.CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS ??= 'true'
+process.env.OPENCLAUDE_DISABLE_EXPERIMENTAL_BETAS ??= 'true'
 
 // Bugfix for corepack auto-pinning, which adds yarnpkg to peoples' package.jsons
 // eslint-disable-next-line custom-rules/no-top-level-side-effects
@@ -234,8 +237,8 @@ applyChildProcessHeapOptions(process.env, process.execArgv)
 // module-level consts at import time — init() runs too late. feature() gate
 // DCEs this entire block from external builds.
 // eslint-disable-next-line custom-rules/no-top-level-side-effects, custom-rules/no-process-env-top-level
-if (feature('ABLATION_BASELINE') && process.env.CLAUDE_CODE_ABLATION_BASELINE) {
-  for (const k of ['CLAUDE_CODE_SIMPLE', 'CLAUDE_CODE_DISABLE_THINKING', 'DISABLE_INTERLEAVED_THINKING', 'DISABLE_COMPACT', 'DISABLE_AUTO_COMPACT', 'CLAUDE_CODE_DISABLE_AUTO_MEMORY', 'CLAUDE_CODE_DISABLE_BACKGROUND_TASKS']) {
+if (feature('ABLATION_BASELINE') && process.env.OPENCLAUDE_ABLATION_BASELINE) {
+  for (const k of ['OPENCLAUDE_SIMPLE', 'OPENCLAUDE_DISABLE_THINKING', 'DISABLE_INTERLEAVED_THINKING', 'DISABLE_COMPACT', 'DISABLE_AUTO_COMPACT', 'OPENCLAUDE_DISABLE_AUTO_MEMORY', 'OPENCLAUDE_DISABLE_BACKGROUND_TASKS']) {
     // eslint-disable-next-line custom-rules/no-top-level-side-effects, custom-rules/no-process-env-top-level
     process.env[k] ??= '1';
   }
@@ -532,7 +535,7 @@ export async function main(
 
   const { applyStartupEnvFromProfile } = await importers.providerProfile()
   let startupProfileWarning: string | undefined
-  // Built-in Anthropic has no positive CLAUDE_CODE_USE_* flag, so process-env
+  // Built-in Anthropic has no positive OPENCLAUDE_USE_* flag, so process-env
   // inference cannot preserve an explicit `--provider anthropic` selection.
   // Other providers retain their existing profile/credential recovery path.
   const startupProfileError = appliedExplicitAnthropic
@@ -620,7 +623,7 @@ export async function main(
     }
   }
 
-  // Hydrate GitHub credentials after profile is applied so CLAUDE_CODE_USE_GITHUB from profile is available
+  // Hydrate GitHub credentials after profile is applied so OPENCLAUDE_USE_GITHUB from profile is available
   {
     const {
       hydrateGithubModelsTokenFromSecureStorage,
@@ -879,7 +882,7 @@ export async function main(
   // --bare: set SIMPLE early so gates fire during module eval / commander
   // option building (not just inside the action handler).
   if (args.includes('--bare')) {
-    process.env.CLAUDE_CODE_SIMPLE = '1';
+    process.env.OPENCLAUDE_SIMPLE = '1';
   }
 
   // No special flags detected, load and run the full CLI

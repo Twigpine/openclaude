@@ -219,8 +219,8 @@ describe('cli.tsx — NODE_OPTIONS --max-old-space-size (issue #402)', () => {
 
 describe('cli.tsx — --provider startup ordering', () => {
   const providerEnvKeys = [
-    'CLAUDE_CODE_USE_OPENAI',
-    'CLAUDE_CODE_USE_GEMINI',
+    'OPENCLAUDE_USE_OPENAI',
+    'OPENCLAUDE_USE_GEMINI',
     'OPENAI_API_KEY',
     'OPENAI_BASE_URL',
     'OPENAI_MODEL',
@@ -318,7 +318,7 @@ describe('cli.tsx — --provider startup ordering', () => {
 
   it('preserves explicit --provider-env-file values through settings and startup profile env merges', () => {
     const filePath = writeProviderEnvFile([
-      'CLAUDE_CODE_USE_OPENAI=1',
+      'OPENCLAUDE_USE_OPENAI=1',
       'OPENAI_API_KEY=file-key',
       'OPENAI_BASE_URL=https://file.example/v1',
       'OPENAI_MODEL=file-model',
@@ -334,14 +334,14 @@ describe('cli.tsx — --provider startup ordering', () => {
     applyLoadedEnvFileValues(loaded)
 
     applyProfileEnvToProcessEnv(process.env, {
-      CLAUDE_CODE_USE_OPENAI: '1',
+      OPENCLAUDE_USE_OPENAI: '1',
       OPENAI_API_KEY: 'profile-key',
       OPENAI_BASE_URL: 'https://profile.example/v1',
       OPENAI_MODEL: 'profile-model',
     })
     applyLoadedEnvFileValues(loaded)
 
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBe('1')
     expect(process.env.OPENAI_API_KEY).toBe('file-key')
     expect(process.env.OPENAI_BASE_URL).toBe('https://file.example/v1')
     expect(process.env.OPENAI_MODEL).toBe('file-model')
@@ -349,7 +349,7 @@ describe('cli.tsx — --provider startup ordering', () => {
 
   it('keeps explicit --provider values ahead of provider env-file reapply checkpoints', () => {
     const filePath = writeProviderEnvFile([
-      'CLAUDE_CODE_USE_OPENAI=1',
+      'OPENCLAUDE_USE_OPENAI=1',
       'OPENAI_API_KEY=file-key',
       'OPENAI_BASE_URL=https://file.example/v1',
       'OPENAI_MODEL=file-model',
@@ -367,8 +367,8 @@ describe('cli.tsx — --provider startup ordering', () => {
     applyLoadedEnvFileValues(loaded)
     reapplyRememberedProviderFlag()
 
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_USE_GEMINI).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_GEMINI).toBe('1')
     expect(process.env.GEMINI_MODEL).toBe('gemini-2.0-flash')
   })
 
@@ -899,7 +899,7 @@ describe('cli.tsx — background routing behavior', () => {
     const originalConsoleError = console.error
     const originalModel = process.env.OPENAI_MODEL
     const originalBaseUrl = process.env.OPENAI_BASE_URL
-    const originalUseOpenAI = process.env.CLAUDE_CODE_USE_OPENAI
+    const originalUseOpenAI = process.env.OPENCLAUDE_USE_OPENAI
     const originalApiKey = process.env.OPENAI_API_KEY
     const exitMock = mock((_code?: number | string | null) => undefined as never)
     const consoleErrorMock = mock((_message?: unknown) => {})
@@ -934,9 +934,9 @@ describe('cli.tsx — background routing behavior', () => {
         process.env.OPENAI_BASE_URL = originalBaseUrl
       }
       if (originalUseOpenAI === undefined) {
-        delete process.env.CLAUDE_CODE_USE_OPENAI
+        delete process.env.OPENCLAUDE_USE_OPENAI
       } else {
-        process.env.CLAUDE_CODE_USE_OPENAI = originalUseOpenAI
+        process.env.OPENCLAUDE_USE_OPENAI = originalUseOpenAI
       }
       if (originalApiKey === undefined) {
         delete process.env.OPENAI_API_KEY
@@ -1262,12 +1262,12 @@ describe('built Node CLI startup regressions', () => {
         TEMP: process.env.TEMP,
         OPENCLAUDE_CONFIG_DIR: root,
         GIT_CEILING_DIRECTORIES: root,
-        CLAUDE_CODE_USE_OPENAI: '1',
+        OPENCLAUDE_USE_OPENAI: '1',
         OPENAI_BASE_URL: 'http://127.0.0.1:1/v1',
         OPENAI_API_KEY: 'unused-test-key',
         AIMLAPI_API_KEY: 'unused-aimlapi-test-key',
         OPENCLAUDE_DISABLE_EARLY_INPUT: '1',
-        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+        OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
       },
       stdin: 'pipe',
       stdout: 'ignore',

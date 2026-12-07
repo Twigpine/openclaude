@@ -117,7 +117,7 @@ test("GMI's Anthropic-compatible endpoint on the same host stays a custom Anthro
   ).toBe('custom-anthropic')
   expect(
     resolveActiveRouteIdFromEnv({
-      CLAUDE_CODE_USE_OPENAI: '1',
+      OPENCLAUDE_USE_OPENAI: '1',
       OPENAI_BASE_URL: 'https://api.gmi-serving.com/v1',
       GMI_API_KEY: 'gmi-key',
     }),

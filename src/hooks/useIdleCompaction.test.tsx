@@ -7,21 +7,21 @@ import type { Message } from '../types/message.js'
 import { getGlobalConfig, saveGlobalConfig } from '../utils/config.js'
 
 const savedEnv = {
-  minTokens: process.env.CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS,
+  minTokens: process.env.OPENCLAUDE_IDLE_COMPACT_MIN_TOKENS,
   disableCompact: process.env.DISABLE_COMPACT,
 }
 const savedIdleCompaction = getGlobalConfig().idleCompaction
 
 function setKnownBaseline(): void {
   saveGlobalConfig(current => ({ ...current, idleCompaction: true }))
-  delete process.env.CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS
+  delete process.env.OPENCLAUDE_IDLE_COMPACT_MIN_TOKENS
   delete process.env.DISABLE_COMPACT
 }
 
 function restoreIsolation(): void {
   saveGlobalConfig(current => ({ ...current, idleCompaction: savedIdleCompaction }))
   for (const [key, value] of [
-    ['CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS', savedEnv.minTokens],
+    ['OPENCLAUDE_IDLE_COMPACT_MIN_TOKENS', savedEnv.minTokens],
     ['DISABLE_COMPACT', savedEnv.disableCompact],
   ] as const) {
     if (value === undefined) delete process.env[key]
@@ -115,7 +115,7 @@ describe('useIdleCompaction', () => {
   afterEach(restoreIsolation)
 
   test('fires after the idle delay when the session is over the minimum', async () => {
-    process.env.CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS = '1'
+    process.env.OPENCLAUDE_IDLE_COMPACT_MIN_TOKENS = '1'
     const calls: (readonly Message[])[] = []
     const onIdle = mock(async (m: readonly Message[]) => {
       calls.push(m)
@@ -131,7 +131,7 @@ describe('useIdleCompaction', () => {
   })
 
   test('does not arm while a turn is loading', async () => {
-    process.env.CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS = '1'
+    process.env.OPENCLAUDE_IDLE_COMPACT_MIN_TOKENS = '1'
     const onIdle = mock(async () => true)
     const { root } = await mount(true, onIdle)
     try {
@@ -143,7 +143,7 @@ describe('useIdleCompaction', () => {
   })
 
   test('a loading flip cancels the pending timer and re-arms after it ends', async () => {
-    process.env.CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS = '1'
+    process.env.OPENCLAUDE_IDLE_COMPACT_MIN_TOKENS = '1'
     const onIdle = mock(async () => true)
     const { root, setLoading, renders } = await mount(false, onIdle)
     try {
@@ -164,7 +164,7 @@ describe('useIdleCompaction', () => {
   })
 
   test('a successful compaction does not re-arm at the same estimate', async () => {
-    process.env.CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS = '1'
+    process.env.OPENCLAUDE_IDLE_COMPACT_MIN_TOKENS = '1'
     const onIdle = mock(async () => true)
     const { root, setLoading, renders } = await mount(false, onIdle)
     try {
@@ -183,7 +183,7 @@ describe('useIdleCompaction', () => {
   })
 
   test('an unapplied callback does not dedupe the estimate', async () => {
-    process.env.CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS = '1'
+    process.env.OPENCLAUDE_IDLE_COMPACT_MIN_TOKENS = '1'
     const onIdle = mock(async () => false)
     const { root, setLoading, renders } = await mount(false, onIdle)
     try {
@@ -201,7 +201,7 @@ describe('useIdleCompaction', () => {
   })
 
   test('a rejected callback is logged and does not dedupe the estimate', async () => {
-    process.env.CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS = '1'
+    process.env.OPENCLAUDE_IDLE_COMPACT_MIN_TOKENS = '1'
     const onIdle = mock(async () => {
       throw new Error('compaction failed')
     })
@@ -222,7 +222,7 @@ describe('useIdleCompaction', () => {
   })
 
   test('unmount clears the pending timer', async () => {
-    process.env.CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS = '1'
+    process.env.OPENCLAUDE_IDLE_COMPACT_MIN_TOKENS = '1'
     const onIdle = mock(async () => true)
     const { root } = await mount(false, onIdle)
     root.unmount()
@@ -231,7 +231,7 @@ describe('useIdleCompaction', () => {
   })
 
   test('does not arm when idle compaction is disabled', async () => {
-    process.env.CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS = '1'
+    process.env.OPENCLAUDE_IDLE_COMPACT_MIN_TOKENS = '1'
     saveGlobalConfig(current => ({ ...current, idleCompaction: false }))
     const onIdle = mock(async () => true)
     const { root } = await mount(false, onIdle)

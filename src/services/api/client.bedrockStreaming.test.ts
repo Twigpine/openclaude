@@ -5,10 +5,10 @@ import { acquireSharedMutationLock, releaseSharedMutationLock } from '../../test
 import { asMockFetch } from '../../test/typedMocks.js'
 
 const envKeys = [
-  'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_SKIP_BEDROCK_AUTH',
-  'CLAUDE_CODE_USE_FOUNDRY', 'CLAUDE_CODE_USE_VERTEX',
-  'CLAUDE_CODE_USE_OPENAI', 'CLAUDE_CODE_USE_GEMINI',
-  'CLAUDE_CODE_USE_GITHUB', 'CLAUDE_CODE_USE_MISTRAL',
+  'OPENCLAUDE_USE_BEDROCK', 'OPENCLAUDE_SKIP_BEDROCK_AUTH',
+  'OPENCLAUDE_USE_FOUNDRY', 'OPENCLAUDE_USE_VERTEX',
+  'OPENCLAUDE_USE_OPENAI', 'OPENCLAUDE_USE_GEMINI',
+  'OPENCLAUDE_USE_GITHUB', 'OPENCLAUDE_USE_MISTRAL',
   'AWS_BEARER_TOKEN_BEDROCK', 'ANTHROPIC_BASE_URL',
   'ANTHROPIC_BEDROCK_BASE_URL', 'AWS_REGION',
   'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN',
@@ -22,8 +22,8 @@ beforeEach(async () => {
   restoreEnv = snapshotEnv(envKeys, { clear: true })
   originalMacro = Object.getOwnPropertyDescriptor(globalThis, 'MACRO')
   ;(globalThis as Record<string, unknown>).MACRO = { VERSION: 'test-version' }
-  process.env.CLAUDE_CODE_USE_BEDROCK = '1'
-  process.env.CLAUDE_CODE_SKIP_BEDROCK_AUTH = '1'
+  process.env.OPENCLAUDE_USE_BEDROCK = '1'
+  process.env.OPENCLAUDE_SKIP_BEDROCK_AUTH = '1'
   process.env.AWS_REGION = 'us-east-1'
   process.env.ANTHROPIC_BEDROCK_BASE_URL = 'https://bedrock.example.test'
 })
@@ -68,7 +68,7 @@ for (const auth of ['skip', 'bearer', 'sigv4'] as const) {
   test(`the real Bedrock client decodes AWS streaming frames with ${auth} auth`, async () => {
     if (auth === 'bearer') process.env.AWS_BEARER_TOKEN_BEDROCK = 'bedrock-test-token'
     if (auth === 'sigv4') {
-      delete process.env.CLAUDE_CODE_SKIP_BEDROCK_AUTH
+      delete process.env.OPENCLAUDE_SKIP_BEDROCK_AUTH
       process.env.AWS_ACCESS_KEY_ID = 'test-access-key'
       process.env.AWS_SECRET_ACCESS_KEY = 'test-secret-key'
       process.env.AWS_SESSION_TOKEN = 'test-session-token'

@@ -972,10 +972,10 @@ export function resolveProviderRequest(options?: {
   processEnv?: NodeJS.ProcessEnv
 }): ResolvedProviderRequest {
   const processEnv = options?.processEnv ?? process.env
-  const isGithubMode = isEnvTruthy(processEnv.CLAUDE_CODE_USE_GITHUB)
-  const isMistralMode = isEnvTruthy(processEnv.CLAUDE_CODE_USE_MISTRAL)
-  const isGeminiVertexMode = isEnvTruthy(processEnv.CLAUDE_CODE_USE_GEMINI_VERTEX)
-  const isGeminiMode = isGeminiVertexMode || isEnvTruthy(processEnv.CLAUDE_CODE_USE_GEMINI)
+  const isGithubMode = isEnvTruthy(processEnv.OPENCLAUDE_USE_GITHUB)
+  const isMistralMode = isEnvTruthy(processEnv.OPENCLAUDE_USE_MISTRAL)
+  const isGeminiVertexMode = isEnvTruthy(processEnv.OPENCLAUDE_USE_GEMINI_VERTEX)
+  const isGeminiMode = isGeminiVertexMode || isEnvTruthy(processEnv.OPENCLAUDE_USE_GEMINI)
   const geminiVertexModel = getGeminiVertexModel(processEnv)
   const isClinePassMode = Boolean(processEnv.CLINE_API_KEY?.trim())
   const isApismartMode = hasUsableOpenAICredential(processEnv.APISMART_API_KEY)
@@ -1278,10 +1278,10 @@ export function resolveProviderRequest(options?: {
 }
 
 export function getAdditionalModelOptionsCacheScope(): string | null {
-  if (!isEnvTruthy(process.env.CLAUDE_CODE_USE_OPENAI)) {
+  if (!isEnvTruthy(process.env.OPENCLAUDE_USE_OPENAI)) {
     const anotherProviderSelected = PROVIDER_SELECTION_FLAGS.some(
       flag =>
-        flag !== 'CLAUDE_CODE_USE_OPENAI' && isEnvTruthy(process.env[flag]),
+        flag !== 'OPENCLAUDE_USE_OPENAI' && isEnvTruthy(process.env[flag]),
     )
     if (!anotherProviderSelected) {
       return 'firstParty'

@@ -50,11 +50,12 @@ import { getCommandcodeChatCompletionsModelError } from '../integrations/gateway
 
 const ENV_KEYS = [
   CODE_MODE_ENV_VAR,
-  'CLAUDE_CODE_USE_COWORK_PLUGINS',
+  'OPENCLAUDE_USE_COWORK_PLUGINS',
   'GEMINI_ACCESS_TOKEN',
-  'CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST',
-  'CLAUDE_CODE_USE_GEMINI',
-  'CLAUDE_CODE_USE_MISTRAL',
+  'OPENCLAUDE_PROVIDER_MANAGED_BY_HOST',
+  'OPENCLAUDE_USE_GEMINI',
+  'OPENCLAUDE_USE_MISTRAL',
+  'OPENCLAUDE_USE_OPENAI',
   'CLAUDE_CODE_USE_OPENAI',
   'CMD_API_KEY',
   'COMMANDCODE_API_KEY',
@@ -187,6 +188,40 @@ describe('Code Mode settings env boundary', () => {
     }
   })
 
+  it('canonicalizes legacy provider flags from settings env', () => {
+    const key = 'OPENCLAUDE_USE_OPENAI'
+    const { restore } = writeSettingsFiles({
+      user: { env: { CLAUDE_CODE_USE_OPENAI: '1' } },
+    })
+    try {
+      delete process.env[key]
+      applySafeConfigEnvironmentVariables()
+
+      expect(process.env[key]).toBe('1')
+    } finally {
+      delete process.env[key]
+      restore()
+    }
+  })
+
+  it('prefers a canonical settings env key over its legacy alias', () => {
+    const key = 'OPENCLAUDE_USE_OPENAI'
+    const { restore } = writeSettingsFiles({
+      user: {
+        env: { CLAUDE_CODE_USE_OPENAI: '1', OPENCLAUDE_USE_OPENAI: '0' },
+      },
+    })
+    try {
+      delete process.env[key]
+      applySafeConfigEnvironmentVariables()
+
+      expect(process.env[key]).toBe('0')
+    } finally {
+      delete process.env[key]
+      restore()
+    }
+  })
+
   it('filters project and local settings after trust', () => {
     const { restore } = writeSettingsFiles({
       project: { env: { [CODE_MODE_ENV_VAR]: '1' } },
@@ -252,7 +287,7 @@ describe('Code Mode settings env boundary', () => {
 
   it('filters project and local settings under alternate casing after trust', () => {
     const lowercaseKey = CODE_MODE_ENV_VAR.toLowerCase()
-    const mixedCaseKey = 'Claude_Code_Experimental_Code_Mode'
+    const mixedCaseKey = 'OpenClaude_Experimental_Code_Mode'
     const { restore } = writeSettingsFiles({
       project: { env: { [lowercaseKey]: '1' } },
       local: { env: { [mixedCaseKey]: '1' } },
@@ -315,8 +350,8 @@ describe('host-managed API Route settings boundary', () => {
     ['post-trust', applyConfigEnvironmentVariables],
   ] as const) {
     it(`preserves host routing against API Route settings during ${name} merge`, () => {
-      process.env.CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST = '1'
-      process.env.CLAUDE_CODE_USE_OPENAI = '1'
+      process.env.OPENCLAUDE_PROVIDER_MANAGED_BY_HOST = '1'
+      process.env.OPENCLAUDE_USE_OPENAI = '1'
       process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
       process.env.OPENAI_MODEL = 'host-model'
       process.env.OPENAI_API_KEY = 'host-key'
@@ -368,7 +403,7 @@ describe('remembered custom Anthropic validation', () => {
         })?.error).toBeUndefined()
         saveGlobalConfig(current => ({
           ...current,
-          env: { ANTHROPIC_BASE_URL: ' ', CLAUDE_CODE_USE_FOUNDRY: '1' },
+          env: { ANTHROPIC_BASE_URL: ' ', OPENCLAUDE_USE_FOUNDRY: '1' },
         }))
 
         expect(() => applySettings()).toThrow('ANTHROPIC_BASE_URL')
@@ -379,7 +414,7 @@ describe('remembered custom Anthropic validation', () => {
           env: { ANTHROPIC_BASE_URL: 'https://proxy.example/v1' },
         }))
         expect(() => applySettings()).not.toThrow()
-        expect(process.env.CLAUDE_CODE_USE_FOUNDRY).toBeUndefined()
+        expect(process.env.OPENCLAUDE_USE_FOUNDRY).toBeUndefined()
         expect(process.env.ANTHROPIC_BASE_URL).toBe('https://proxy.example/v1')
       } finally {
         clearRememberedProviderFlagForTests()
@@ -395,8 +430,8 @@ describe('remembered custom Anthropic validation', () => {
     for (const key of [
       ...envKeys,
       'HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'NO_PROXY', 'no_proxy',
-      'NODE_EXTRA_CA_CERTS', 'NODE_OPTIONS', 'CLAUDE_CODE_CLIENT_CERT',
-      'CLAUDE_CODE_CLIENT_KEY', 'CLAUDE_CODE_CLIENT_KEY_PASSPHRASE',
+      'NODE_EXTRA_CA_CERTS', 'NODE_OPTIONS', 'OPENCLAUDE_CLIENT_CERT',
+      'OPENCLAUDE_CLIENT_KEY', 'OPENCLAUDE_CLIENT_KEY_PASSPHRASE',
     ]) delete childEnv[key]
     const child = Bun.spawnSync([
       process.execPath, 'run',
@@ -416,8 +451,8 @@ describe('remembered custom Anthropic validation', () => {
 
 describe('applyConfigEnvironmentVariables', () => {
   it('preserves the complete host-managed Command Code route against settings env', () => {
-    process.env.CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST = '1'
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_PROVIDER_MANAGED_BY_HOST = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'https://api.commandcode.ai/provider/v1'
     process.env.OPENAI_MODEL = 'leader-model'
     process.env.OPENAI_API_KEY = 'leader-primary-key'
@@ -427,13 +462,13 @@ describe('applyConfigEnvironmentVariables', () => {
     saveGlobalConfig(current => ({
       ...current,
       env: {
-        CLAUDE_CODE_USE_OPENAI: '0',
+        OPENCLAUDE_USE_OPENAI: '0',
         OPENAI_BASE_URL: 'https://settings.example/v1',
         OPENAI_MODEL: 'settings-model',
         OPENAI_API_KEY: 'settings-key',
         OPENAI_AZURE_STYLE: '1',
-        CLAUDE_CODE_USE_GEMINI: '1',
-        CLAUDE_CODE_USE_MISTRAL: '1',
+        OPENCLAUDE_USE_GEMINI: '1',
+        OPENCLAUDE_USE_MISTRAL: '1',
         CMD_API_KEY: 'stale-settings-primary-key',
         COMMANDCODE_API_KEY: 'stale-settings-fallback-key',
         COMMAND_CODE_API_KEY: 'stale-settings-official-key',
@@ -442,15 +477,15 @@ describe('applyConfigEnvironmentVariables', () => {
 
     applyConfigEnvironmentVariables()
 
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBe('1')
     expect(process.env.OPENAI_BASE_URL).toBe(
       'https://api.commandcode.ai/provider/v1',
     )
     expect(process.env.OPENAI_MODEL).toBe('leader-model')
     expect(process.env.OPENAI_API_KEY).toBe('leader-primary-key')
     expect(process.env.OPENAI_AZURE_STYLE).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_USE_GEMINI).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_USE_MISTRAL).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_GEMINI).toBeUndefined()
+    expect(process.env.OPENCLAUDE_USE_MISTRAL).toBeUndefined()
     expect(
       isAzureStyleBaseUrl(process.env.OPENAI_BASE_URL, process.env),
     ).toBe(false)
@@ -461,7 +496,7 @@ describe('applyConfigEnvironmentVariables', () => {
 
   it('restores remembered provider env-file values after full settings env merge', () => {
     const filePath = writeTempEnvFile([
-      'CLAUDE_CODE_USE_OPENAI=1',
+      'OPENCLAUDE_USE_OPENAI=1',
       'OPENAI_API_KEY=file-key',
       'OPENAI_BASE_URL=https://file.example/v1',
       'OPENAI_MODEL=file-model',
@@ -471,7 +506,7 @@ describe('applyConfigEnvironmentVariables', () => {
     saveGlobalConfig(current => ({
       ...current,
       env: {
-        CLAUDE_CODE_USE_OPENAI: '1',
+        OPENCLAUDE_USE_OPENAI: '1',
         OPENAI_API_KEY: 'settings-key',
         OPENAI_BASE_URL: 'https://settings.example/v1',
         OPENAI_MODEL: 'settings-model',
@@ -480,7 +515,7 @@ describe('applyConfigEnvironmentVariables', () => {
 
     applyConfigEnvironmentVariables()
 
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBe('1')
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBe('1')
     expect(process.env.OPENAI_API_KEY).toBe('file-key')
     expect(process.env.OPENAI_BASE_URL).toBe('https://file.example/v1')
     expect(process.env.OPENAI_MODEL).toBe('file-model')
@@ -574,7 +609,7 @@ describe('standalone --model with an active saved profile', () => {
         providerProfiles: [],
         activeProviderProfileId: undefined,
       }))
-      process.env.CLAUDE_CODE_USE_OPENAI = '1'
+      process.env.OPENCLAUDE_USE_OPENAI = '1'
       process.env.OPENAI_BASE_URL = 'http://localhost:11434/v1'
       applyModelFlagFromArgs(['--model', 'qwen3:30b'], {
         rememberForSettingsEnv: true,
@@ -585,7 +620,7 @@ describe('standalone --model with an active saved profile', () => {
       // The built-in GitHub activation clears profile markers and selects its
       // own model without creating a saved profile ID.
       clearProviderProfileEnvFromProcessEnv()
-      process.env.CLAUDE_CODE_USE_GITHUB = '1'
+      process.env.OPENCLAUDE_USE_GITHUB = '1'
       process.env.OPENAI_MODEL = 'github:copilot'
       applySettings()
 

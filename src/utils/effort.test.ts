@@ -33,15 +33,15 @@ const routingEnvKeys = [
   'ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES',
   'ANTHROPIC_DEFAULT_SONNET_MODEL',
   'ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES',
-  'CLAUDE_CODE_ALWAYS_ENABLE_EFFORT',
-  'CLAUDE_CODE_EFFORT_LEVEL',
-  'CLAUDE_CODE_USE_BEDROCK',
-  'CLAUDE_CODE_USE_FOUNDRY',
-  'CLAUDE_CODE_USE_GEMINI',
-  'CLAUDE_CODE_USE_GITHUB',
-  'CLAUDE_CODE_USE_MISTRAL',
-  'CLAUDE_CODE_USE_OPENAI',
-  'CLAUDE_CODE_USE_VERTEX',
+  'OPENCLAUDE_ALWAYS_ENABLE_EFFORT',
+  'OPENCLAUDE_EFFORT_LEVEL',
+  'OPENCLAUDE_USE_BEDROCK',
+  'OPENCLAUDE_USE_FOUNDRY',
+  'OPENCLAUDE_USE_GEMINI',
+  'OPENCLAUDE_USE_GITHUB',
+  'OPENCLAUDE_USE_MISTRAL',
+  'OPENCLAUDE_USE_OPENAI',
+  'OPENCLAUDE_USE_VERTEX',
   'GEMINI_API_KEY',
   'MIMO_API_KEY',
   'MINIMAX_API_KEY',
@@ -123,9 +123,9 @@ describe('getDefaultEffortForModel — default-Opus effort gate (#1769)', () => 
   })
 })
 
-describe('CLAUDE_CODE_ALWAYS_ENABLE_EFFORT precedence', () => {
+describe('OPENCLAUDE_ALWAYS_ENABLE_EFFORT precedence', () => {
   test('keeps API-rejecting Claude models excluded across every public effort predicate', async () => {
-    process.env.CLAUDE_CODE_ALWAYS_ENABLE_EFFORT = '1'
+    process.env.OPENCLAUDE_ALWAYS_ENABLE_EFFORT = '1'
 
     const {
       modelSupportsEffort,
@@ -170,7 +170,7 @@ describe('CLAUDE_CODE_ALWAYS_ENABLE_EFFORT precedence', () => {
   })
 
   test('preserves supported Claude controls and selected wire values', async () => {
-    process.env.CLAUDE_CODE_ALWAYS_ENABLE_EFFORT = '1'
+    process.env.OPENCLAUDE_ALWAYS_ENABLE_EFFORT = '1'
 
     const {
       modelSupportsEffort,
@@ -229,11 +229,11 @@ describe('CLAUDE_CODE_ALWAYS_ENABLE_EFFORT precedence', () => {
       modelSupportsWireEffort(model, context),
     ]
 
-    delete process.env.CLAUDE_CODE_ALWAYS_ENABLE_EFFORT
+    delete process.env.OPENCLAUDE_ALWAYS_ENABLE_EFFORT
     expect(support()).toEqual([false, false, false])
     expect(resolveAppliedEffort(model, 'medium', context)).toBeUndefined()
 
-    process.env.CLAUDE_CODE_ALWAYS_ENABLE_EFFORT = '1'
+    process.env.OPENCLAUDE_ALWAYS_ENABLE_EFFORT = '1'
     expect(support()).toEqual([true, true, true])
     expect(resolveAppliedEffort(model, 'medium', context)).toBe('medium')
   })
@@ -247,15 +247,15 @@ describe('CLAUDE_CODE_ALWAYS_ENABLE_EFFORT precedence', () => {
       routeId: 'custom',
       useRuntimeFallback: false,
       processEnv: {
-        CLAUDE_CODE_ALWAYS_ENABLE_EFFORT: '1',
+        OPENCLAUDE_ALWAYS_ENABLE_EFFORT: '1',
       } as NodeJS.ProcessEnv,
     }
 
-    delete process.env.CLAUDE_CODE_ALWAYS_ENABLE_EFFORT
+    delete process.env.OPENCLAUDE_ALWAYS_ENABLE_EFFORT
     expect(modelSupportsEffort(model, context)).toBe(true)
     expect(resolveAppliedEffort(model, 'medium', context)).toBe('medium')
 
-    process.env.CLAUDE_CODE_ALWAYS_ENABLE_EFFORT = '1'
+    process.env.OPENCLAUDE_ALWAYS_ENABLE_EFFORT = '1'
     context.processEnv = {}
     expect(modelSupportsEffort(model, context)).toBe(false)
     expect(resolveAppliedEffort(model, 'medium', context)).toBeUndefined()
@@ -264,7 +264,7 @@ describe('CLAUDE_CODE_ALWAYS_ENABLE_EFFORT precedence', () => {
   test('uses the scoped environment for compatibility and catalog route fallbacks', async () => {
     const { resolveModelReasoningControl } = await importFreshEffortModule()
     const scopedOpenAIEnv = {
-      CLAUDE_CODE_USE_OPENAI: '1',
+      OPENCLAUDE_USE_OPENAI: '1',
       OPENAI_API_KEY: 'scoped-key',
       OPENAI_BASE_URL: 'https://api.openai.com/v1',
     } as NodeJS.ProcessEnv
@@ -304,7 +304,7 @@ describe('CLAUDE_CODE_ALWAYS_ENABLE_EFFORT precedence', () => {
       resolveModelReasoningControl('gpt-5.6', {
         apiProvider: 'openai',
         processEnv: {
-          CLAUDE_CODE_USE_OPENAI: '1',
+          OPENCLAUDE_USE_OPENAI: '1',
           OPENAI_API_KEY: 'scoped-key',
           OPENAI_API_BASE: 'https://gateway.example.test/v1',
         },
@@ -314,9 +314,9 @@ describe('CLAUDE_CODE_ALWAYS_ENABLE_EFFORT precedence', () => {
   })
 
   test('ambient custom-route predicates do not advertise native transport effort', async () => {
-    delete process.env.CLAUDE_CODE_USE_GEMINI
+    delete process.env.OPENCLAUDE_USE_GEMINI
     delete process.env.GEMINI_API_KEY
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_API_KEY = 'test-key'
     process.env.OPENAI_BASE_URL = 'https://gateway.example.test/v1'
     process.env.OPENAI_MODEL = 'claude-opus-4-5'

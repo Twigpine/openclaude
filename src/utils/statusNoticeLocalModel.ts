@@ -149,10 +149,10 @@ export function resolveActiveProviderBaseUrl(
   processEnv: NodeJS.ProcessEnv = process.env,
 ): string | undefined {
   if (
-    isEnvTruthy(processEnv.CLAUDE_CODE_USE_FOUNDRY) ||
-    isEnvTruthy(processEnv.CLAUDE_CODE_USE_BEDROCK) ||
-    isEnvTruthy(processEnv.CLAUDE_CODE_USE_VERTEX) ||
-    isEnvTruthy(processEnv.CLAUDE_CODE_USE_GEMINI_VERTEX)
+    isEnvTruthy(processEnv.OPENCLAUDE_USE_FOUNDRY) ||
+    isEnvTruthy(processEnv.OPENCLAUDE_USE_BEDROCK) ||
+    isEnvTruthy(processEnv.OPENCLAUDE_USE_VERTEX) ||
+    isEnvTruthy(processEnv.OPENCLAUDE_USE_GEMINI_VERTEX)
   ) {
     return undefined
   }

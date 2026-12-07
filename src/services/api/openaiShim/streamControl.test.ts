@@ -10,14 +10,14 @@ import {
   throwIfStreamAborted,
 } from './streamControl.js'
 
-const originalTimeout = process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS
+const originalTimeout = process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS
 const originalBaseUrl = process.env.OPENAI_BASE_URL
 const originalApiKey = process.env.OPENAI_API_KEY
 const originalFetch = globalThis.fetch
 
 beforeEach(async () => {
   await acquireSharedMutationLock('openaiShim-streamControl.test.ts')
-  delete process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS
+  delete process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS
   process.env.OPENAI_BASE_URL = 'https://api.anthropic-shaped.example.com/v1'
   process.env.OPENAI_API_KEY = 'test-key'
 })
@@ -25,7 +25,7 @@ beforeEach(async () => {
 afterEach(() => {
   try {
     for (const [key, value] of [
-      ['CLAUDE_STREAM_IDLE_TIMEOUT_MS', originalTimeout],
+      ['OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS', originalTimeout],
       ['OPENAI_BASE_URL', originalBaseUrl],
       ['OPENAI_API_KEY', originalApiKey],
     ] as const) {
@@ -166,15 +166,15 @@ test('readWithIdleTimeout contains a throwing custom error factory', async () =>
 
 test('stream idle timeout parser validates and bounds overrides', () => {
   expect(getStreamIdleTimeoutMs()).toBe(90_000)
-  process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS = '25'
+  process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS = '25'
   expect(getStreamIdleTimeoutMs()).toBe(25)
-  process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS = ' 25 '
+  process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS = ' 25 '
   expect(getStreamIdleTimeoutMs()).toBe(25)
-  process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS = '3000000000'
+  process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS = '3000000000'
   expect(getStreamIdleTimeoutMs()).toBe(2_147_483_647)
 
   for (const invalid of ['9007199254740993', '25ms', '0', '-5']) {
-    process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS = invalid
+    process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS = invalid
     expect(getStreamIdleTimeoutMs()).toBe(90_000)
   }
 })
@@ -201,7 +201,7 @@ test('reader cancellation is idempotent and abort checks throw AbortError', () =
 })
 
 test('Anthropic-compatible passthrough stream rejects with idle timeout when it stalls', async () => {
-  process.env.CLAUDE_STREAM_IDLE_TIMEOUT_MS = '20'
+  process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS = '20'
   const stalled = makeStallingResponse([{ type: 'message_start' }])
   const stream = anthropicSsePassthrough<{ type: string }>(
     stalled.response,
