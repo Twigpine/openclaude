@@ -105,6 +105,22 @@ export const CLAUDE_HAIKU_4_5_CONFIG = {
   xai: 'grok-4.6',
 } as const satisfies LegacyProviderModelConfig
 
+export const CLAUDE_HAIKU_5_5_CONFIG = {
+  firstParty: 'claude-haiku-5-5',
+  bedrock: 'global.anthropic.claude-haiku-5-5',
+  vertex: 'claude-haiku-5-5',
+  foundry: 'claude-haiku-5-5',
+  openai: 'gpt-4o-mini',
+  gemini: 'gemini-3.1-flash-lite',
+  mistral: 'ministral-3b-latest',
+  github: 'github:copilot',
+  codex: 'gpt-5.6-sol',
+  'nvidia-nim': 'nvidia/llama-3.1-nemotron-70b-instruct',
+  minimax: 'MiniMax-M2.5',
+  'xiaomi-mimo': 'mimo-v2.5-pro',
+  xai: 'grok-4.6',
+} as const satisfies LegacyProviderModelConfig
+
 export const CLAUDE_SONNET_4_CONFIG = {
   firstParty: 'claude-sonnet-4-20250514',
   bedrock: 'us.anthropic.claude-sonnet-4-20250514-v1:0',
@@ -317,6 +333,7 @@ export const CLAUDE_SONNET_5_CONFIG = {
 export const LEGACY_PROVIDER_MODEL_CONFIGS = {
   haiku35: CLAUDE_3_5_HAIKU_CONFIG,
   haiku45: CLAUDE_HAIKU_4_5_CONFIG,
+  haiku55: CLAUDE_HAIKU_5_5_CONFIG,
   sonnet35: CLAUDE_3_5_V2_SONNET_CONFIG,
   sonnet37: CLAUDE_3_7_SONNET_CONFIG,
   sonnet40: CLAUDE_SONNET_4_CONFIG,

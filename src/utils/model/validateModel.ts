@@ -247,6 +247,12 @@ function get3PFallbackSuggestion(model: string): string | undefined {
   ) {
     return getModelStrings().sonnet46
   }
+  if (
+    matchesModelIdAtBoundary(lowerModel, 'claude-haiku-5-5') ||
+    matchesModelIdAtBoundary(lowerModel, 'claude_haiku_5_5')
+  ) {
+    return getModelStrings().haiku45
+  }
   if (lowerModel.includes('opus-4-8') || lowerModel.includes('opus_4_8')) {
     return getModelStrings().opus47
   }

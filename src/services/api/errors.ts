@@ -1403,6 +1403,12 @@ function get3PModelFallbackSuggestion(model: string): string | undefined {
   ) {
     return getModelStrings().sonnet46
   }
+  if (
+    matchesModelIdAtBoundary(m, 'claude-haiku-5-5') ||
+    matchesModelIdAtBoundary(m, 'claude_haiku_5_5')
+  ) {
+    return getModelStrings().haiku45
+  }
   if (m.includes('opus-4-8') || m.includes('opus_4_8')) {
     return getModelStrings().opus47
   }

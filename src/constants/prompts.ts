@@ -712,6 +712,8 @@ function getKnowledgeCutoff(modelId: string): string | null {
     return 'May 2026'
   } else if (canonical === 'claude-sonnet-5') {
     return 'January 2026'
+  } else if (canonical === 'claude-haiku-5-5') {
+    return 'June 2026'
   } else if (
     canonical.includes('claude-opus-4-8') ||
     canonical.includes('claude-opus-4-7')

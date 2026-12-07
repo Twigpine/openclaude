@@ -388,6 +388,13 @@ function getFirstPartyClaude5Options(fastMode = false): ModelOption[] {
       descriptionForModel:
         'Claude Sonnet 5. 1M context, adaptive thinking, effort through max.',
     },
+    {
+      value: getModelStrings().haiku55,
+      label: 'Haiku 5.5',
+      description: `Haiku 5.5 · 1M context${getPricingSuffix(getModelStrings().haiku55)}`,
+      descriptionForModel:
+        'Claude Haiku 5.5. 1M context, adaptive thinking, effort through max.',
+    },
   ]
 }
 
