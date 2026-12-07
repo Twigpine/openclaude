@@ -67,6 +67,13 @@ type ShimRequestParams = {
   top_p?: number
   tools?: ToolDefinition[]
   tool_choice?: unknown
+  output_config?: {
+    format?: {
+      type?: string
+      schema?: Record<string, unknown>
+    }
+    [key: string]: unknown
+  }
 }
 
 type RequestBodyPlannerContext = {
@@ -189,6 +196,18 @@ export function createRequestBodyPlanner(context: RequestBodyPlannerContext) {
       }
     }
 
+    const outputFormat = params.output_config?.format
+    if (outputFormat?.type === 'json_schema' && outputFormat.schema) {
+      responsesBody.text = {
+        format: {
+          type: 'json_schema',
+          name: 'structured_output',
+          strict: true,
+          schema: outputFormat.schema,
+        },
+      }
+    }
+
     for (const field of shimConfig.removeBodyFields ?? []) {
       delete responsesBody[field]
     }
@@ -237,6 +256,9 @@ export function createRequestBodyPlanner(context: RequestBodyPlannerContext) {
     }
     if (!omitTools.anthropic && params.tool_choice) {
       anthropicBody.tool_choice = params.tool_choice
+    }
+    if (params.output_config) {
+      anthropicBody.output_config = params.output_config
     }
 
     if (request.reasoning?.effort) {

@@ -321,6 +321,25 @@ export function prepareOpenAIRequest({
     body.reasoning = { enabled }
     if (!enabled) delete body.reasoning_effort
   }
+  const outputFormat = (
+    params.output_config as
+      | { format?: { type?: string; schema?: Record<string, unknown> } }
+      | undefined
+  )?.format
+  if (
+    effectiveTransport === 'chat_completions' &&
+    outputFormat?.type === 'json_schema' &&
+    outputFormat.schema
+  ) {
+    body.response_format = {
+      type: 'json_schema',
+      json_schema: {
+        name: 'structured_output',
+        strict: true,
+        schema: outputFormat.schema,
+      },
+    }
+  }
   for (const field of shimConfig.removeBodyFields ?? []) delete body[field]
 
   if (
