@@ -37,10 +37,7 @@ import { capitalize } from '../stringUtils.js'
 import { DEFAULT_GEMINI_MODEL } from '../providerProfile.js'
 import { getAntModelOverrideConfig, resolveAntModel } from './antModels.js'
 import { getRouteDefaultModel, resolveActiveRouteIdFromEnv } from '../../integrations/routeMetadata.js'
-import {
-  canonicalClaude5ModelId,
-  modelRejectsForcedToolChoice,
-} from './modelIdMatch.js'
+import { canonicalClaude5ModelId } from './modelIdMatch.js'
 
 export type ModelShortName = string
 export type ModelName = string
@@ -293,7 +290,11 @@ export function getDefaultOpusModel(): ModelName {
   return getModelStrings().opus48
 }
 
-function getBuiltInDefaultSonnetModel(): ModelName {
+// @[MODEL LAUNCH]: Update the default Sonnet model (3P providers may lag so keep defaults unchanged).
+export function getDefaultSonnetModel(): ModelName {
+  if (process.env.ANTHROPIC_DEFAULT_SONNET_MODEL) {
+    return process.env.ANTHROPIC_DEFAULT_SONNET_MODEL
+  }
   // Gemini provider
   if (getAPIProvider() === 'gemini') {
     return process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL
@@ -339,37 +340,6 @@ function getBuiltInDefaultSonnetModel(): ModelName {
     return getModelStrings().sonnet45
   }
   return getModelStrings().sonnet46
-}
-
-// @[MODEL LAUNCH]: Update the default Sonnet model (3P providers may lag so keep defaults unchanged).
-export function getDefaultSonnetModel(): ModelName {
-  if (process.env.ANTHROPIC_DEFAULT_SONNET_MODEL) {
-    return process.env.ANTHROPIC_DEFAULT_SONNET_MODEL
-  }
-  return getBuiltInDefaultSonnetModel()
-}
-
-/**
- * Return a model that accepts forced `tool_choice` (`tool` / `any`).
- *
- * Opus 5.5, Sonnet 5.5, and Fable 5.2 return HTTP 400 for forced tool choice.
- * Prefer the configured default Sonnet when it accepts forced tool choice;
- * if `ANTHROPIC_DEFAULT_SONNET_MODEL` also names an incompatible model, fall
- * back to the provider's built-in default Sonnet instead.
- */
-export function resolveForcedToolChoiceModel(model: ModelName): ModelName {
-  if (!modelRejectsForcedToolChoice(model)) {
-    return model
-  }
-  const defaultSonnet = getDefaultSonnetModel()
-  if (!modelRejectsForcedToolChoice(defaultSonnet)) {
-    return defaultSonnet
-  }
-  const builtInSonnet = getBuiltInDefaultSonnetModel()
-  if (!modelRejectsForcedToolChoice(builtInSonnet)) {
-    return builtInSonnet
-  }
-  return model
 }
 
 // @[MODEL LAUNCH]: Update the default Haiku model (3P providers may lag so keep defaults unchanged).

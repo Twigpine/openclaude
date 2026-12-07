@@ -15,10 +15,8 @@
 import { feature } from 'bun:bundle'
 import type { BetaToolUnion } from '@anthropic-ai/sdk/resources/beta/messages.js'
 import { z } from 'zod/v4'
-import {
-  getSmallFastModel,
-  resolveForcedToolChoiceModel,
-} from '../model/model.js'
+import { getSmallFastModel } from '../model/model.js'
+import { modelRejectsForcedToolChoice } from '../model/modelIdMatch.js'
 import type { ToolPermissionContext } from '../../Tool.js'
 import { BASH_TOOL_NAME } from '../../tools/BashTool/toolName.js'
 import { isEnvTruthy } from '../envUtils.js'
@@ -29,6 +27,7 @@ import { sideQuery } from '../sideQuery.js'
 import {
   extractToolUseBlock,
   parseClassifierResponse,
+  parseStructuredJsonResponse,
 } from './classifierShared.js'
 import { permissionRuleValueFromString } from './permissionRuleParser.js'
 
@@ -136,6 +135,11 @@ const BASH_CLASSIFIER_TOOL_SCHEMA: BetaToolUnion = {
   },
 }
 
+const BASH_CLASSIFIER_OUTPUT_SCHEMA = {
+  ...BASH_CLASSIFIER_TOOL_SCHEMA.input_schema,
+  additionalProperties: false,
+}
+
 const responseSchema = z.object({
   reasoning: z.string(),
   matched_index: z.number().int(),
@@ -149,7 +153,13 @@ const BEHAVIOR_INTENT: Record<ClassifierBehavior, string> = {
   allow: 'the user has pre-approved and never wants to be asked about',
 }
 
-function buildSystemPrompt(behavior: ClassifierBehavior): string {
+function buildSystemPrompt(
+  behavior: ClassifierBehavior,
+  useStructuredOutput: boolean,
+): string {
+  const outputInstruction = useStructuredOutput
+    ? 'Answer only with JSON matching the required output schema.'
+    : `Answer only through the ${BASH_CLASSIFIER_TOOL_NAME} tool.`
   return `You decide whether a shell command falls within one of a set of natural-language permission descriptions. Each description names a class of commands ${BEHAVIOR_INTENT[behavior]}.
 
 Matching rules:
@@ -159,7 +169,7 @@ Matching rules:
 - Pick the single best-matching description index, or -1 when none apply.
 - Confidence: "high" only when the command unambiguously fits; "medium" when plausible but uncertain; "low" when unlikely. When in doubt choose the lower confidence — a wrong answer changes what the user is or is not asked about.
 
-Answer only through the ${BASH_CLASSIFIER_TOOL_NAME} tool.`
+${outputInstruction}`
 }
 
 export async function classifyBashCommand(
@@ -197,18 +207,33 @@ export async function classifyBashCommand(
       .join('\n')}\n</descriptions>`,
   ].join('\n')
 
+  const model = getSmallFastModel()
+  const useStructuredOutput = modelRejectsForcedToolChoice(model)
+
   try {
     const result = await sideQuery({
-      model: resolveForcedToolChoiceModel(getSmallFastModel()),
+      model,
       system: [
         {
           type: 'text' as const,
-          text: buildSystemPrompt(behavior),
+          text: buildSystemPrompt(behavior, useStructuredOutput),
         },
       ],
       messages: [{ role: 'user' as const, content: userContent }],
-      tools: [BASH_CLASSIFIER_TOOL_SCHEMA],
-      tool_choice: { type: 'tool' as const, name: BASH_CLASSIFIER_TOOL_NAME },
+      ...(useStructuredOutput
+        ? {
+            output_format: {
+              type: 'json_schema' as const,
+              schema: BASH_CLASSIFIER_OUTPUT_SCHEMA,
+            },
+          }
+        : {
+            tools: [BASH_CLASSIFIER_TOOL_SCHEMA],
+            tool_choice: {
+              type: 'tool' as const,
+              name: BASH_CLASSIFIER_TOOL_NAME,
+            },
+          }),
       temperature: 0,
       maxRetries: getDefaultMaxRetries(),
       max_tokens: 1024,
@@ -216,11 +241,26 @@ export async function classifyBashCommand(
       querySource: 'bash_permission_classifier',
     })
 
-    const toolUse = extractToolUseBlock(result.content, BASH_CLASSIFIER_TOOL_NAME)
-    if (!toolUse) {
-      return unavailableNoMatch('Classifier returned no structured verdict')
+    let parsed: z.infer<typeof responseSchema> | null
+    if (useStructuredOutput) {
+      const structured = parseStructuredJsonResponse(
+        result.content,
+        responseSchema,
+      )
+      if (!structured) {
+        return unavailableNoMatch('Classifier returned no structured verdict')
+      }
+      parsed = structured.parsed
+    } else {
+      const toolUse = extractToolUseBlock(
+        result.content,
+        BASH_CLASSIFIER_TOOL_NAME,
+      )
+      if (!toolUse) {
+        return unavailableNoMatch('Classifier returned no structured verdict')
+      }
+      parsed = parseClassifierResponse(toolUse, responseSchema)
     }
-    const parsed = parseClassifierResponse(toolUse, responseSchema)
     if (!parsed) {
       return unavailableNoMatch('Classifier returned an unparseable verdict')
     }

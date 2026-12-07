@@ -48,7 +48,6 @@ import {
   getDefaultOpusModel,
   getDefaultSonnetModel,
   getMarketingNameForModel,
-  resolveForcedToolChoiceModel,
 } from './model.js'
 import { getModelOptions } from './modelOptions.js'
 
@@ -237,6 +236,7 @@ test('Claude 5 effort, fast mode, advisor, and betas follow the model docs', () 
   expect(isFastModeSupportedByModel('claude-fable-5-2')).toBe(true)
   expect(modelSupportsAdvisor('claude-fable-5-2')).toBe(true)
   expect(isValidAdvisorModel('claude-fable-5-2')).toBe(true)
+  expect(modelSupportsStructuredOutputs('claude-fable-5-2')).toBe(true)
   expect(getMarketingNameForModel('claude-fable-5-2')).toBe('Fable 5.2')
   expect(isFastModeSupportedByModel('claude-opus-5')).toBe(true)
   expect(isFastModeSupportedByModel('claude-opus-5-5')).toBe(true)
@@ -379,20 +379,4 @@ test('third-party defaults and picker stay on the previous Claude generation', (
   expect(values).not.toContain('global.anthropic.claude-haiku-5-5')
   expect(values).not.toContain('claude-fable-5-2')
   expect(values).not.toContain('global.anthropic.claude-fable-5-2')
-})
-
-test('resolveForcedToolChoiceModel ignores incompatible ANTHROPIC_DEFAULT_SONNET_MODEL', () => {
-  process.env.ANTHROPIC_DEFAULT_SONNET_MODEL = 'claude-sonnet-5-5'
-  expect(resolveForcedToolChoiceModel('claude-opus-5-5')).toBe('claude-sonnet-4-6')
-  expect(resolveForcedToolChoiceModel('claude-sonnet-5-5')).toBe('claude-sonnet-4-6')
-  expect(resolveForcedToolChoiceModel('claude-fable-5-2')).toBe('claude-sonnet-4-6')
-  expect(resolveForcedToolChoiceModel('claude-sonnet-5')).toBe('claude-sonnet-5')
-
-  process.env.ANTHROPIC_DEFAULT_SONNET_MODEL = 'claude-sonnet-5'
-  expect(resolveForcedToolChoiceModel('claude-opus-5-5')).toBe('claude-sonnet-5')
-
-  process.env.OPENCLAUDE_USE_BEDROCK = '1'
-  process.env.ANTHROPIC_DEFAULT_SONNET_MODEL = 'claude-sonnet-5-5'
-  resetModelStringsForTestingOnly()
-  expect(resolveForcedToolChoiceModel('claude-opus-5-5')).toContain('claude-sonnet-4-5')
 })

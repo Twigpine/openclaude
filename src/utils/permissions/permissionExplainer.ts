@@ -7,12 +7,11 @@ import { logForDebugging } from '../debug.js'
 import { errorMessage } from '../errors.js'
 import { lazySchema } from '../lazySchema.js'
 import { logError } from '../log.js'
-import {
-  getMainLoopModel,
-  resolveForcedToolChoiceModel,
-} from '../model/model.js'
+import { getMainLoopModel } from '../model/model.js'
+import { modelRejectsForcedToolChoice } from '../model/modelIdMatch.js'
 import { sideQuery } from '../sideQuery.js'
 import { jsonStringify } from '../slowOperations.js'
+import { parseStructuredJsonResponse } from './classifierShared.js'
 
 export type RiskLevel = 'LOW' | 'MEDIUM' | 'HIGH'
 
@@ -175,19 +174,29 @@ ${conversationContext ? `\nRecent conversation context:\n${conversationContext}`
 
 Explain this command in context.`
 
-    // Opus 5.5, Sonnet 5.5, and Fable 5.2 reject a forced tool choice.
-    // Fall back to a provider-compatible Sonnet so the structured explanation
-    // can be parsed the same way even if ANTHROPIC_DEFAULT_SONNET_MODEL also
-    // points at an incompatible model.
-    const model = resolveForcedToolChoiceModel(getMainLoopModel())
+    const model = getMainLoopModel()
+    // Opus 5.5, Sonnet 5.5, and Fable 5.2 reject forced tool_choice (`tool`/`any`).
+    // Use native JSON-schema structured output on the selected model instead.
+    const useStructuredOutput = modelRejectsForcedToolChoice(model)
 
-    // Use sideQuery with forced tool choice for guaranteed structured output
     const response = await sideQuery({
       model,
       system: SYSTEM_PROMPT,
       messages: [{ role: 'user', content: userPrompt }],
-      tools: [EXPLAIN_COMMAND_TOOL],
-      tool_choice: { type: 'tool', name: 'explain_command' },
+      ...(useStructuredOutput
+        ? {
+            output_format: {
+              type: 'json_schema' as const,
+              schema: {
+                ...EXPLAIN_COMMAND_TOOL.input_schema,
+                additionalProperties: false,
+              },
+            },
+          }
+        : {
+            tools: [EXPLAIN_COMMAND_TOOL],
+            tool_choice: { type: 'tool', name: 'explain_command' },
+          }),
       signal,
       querySource: 'permission_explainer',
     })
@@ -197,32 +206,56 @@ Explain this command in context.`
       `Permission explainer: API returned in ${latencyMs}ms, stop_reason=${response.stop_reason}`,
     )
 
-    // Extract structured data from tool use block
-    const toolUseBlock = response.content.find(c => c.type === 'tool_use')
-    if (toolUseBlock && toolUseBlock.type === 'tool_use') {
-      logForDebugging(
-        `Permission explainer: tool input: ${jsonStringify(toolUseBlock.input).slice(0, 500)}`,
+    // Extract structured data from tool use block or JSON structured output
+    let parsedExplanation: PermissionExplanation | null = null
+    if (useStructuredOutput) {
+      const structured = parseStructuredJsonResponse(
+        response.content,
+        RiskAssessmentSchema(),
       )
-      const result = RiskAssessmentSchema().safeParse(toolUseBlock.input)
-
-      if (result.success) {
-        const explanation: PermissionExplanation = {
-          riskLevel: result.data.riskLevel,
-          explanation: result.data.explanation,
-          reasoning: result.data.reasoning,
-          risk: result.data.risk,
-        }
-
-        logEvent('tengu_permission_explainer_generated', {
-          tool_name: sanitizeToolNameForAnalytics(toolName),
-          risk_level: RISK_LEVEL_NUMERIC[explanation.riskLevel],
-          latency_ms: latencyMs,
-        })
+      if (structured) {
         logForDebugging(
-          `Permission explainer: ${explanation.riskLevel} risk for ${toolName} (${latencyMs}ms)`,
+          `Permission explainer: structured output: ${structured.rawText.slice(0, 500)}`,
         )
-        return explanation
+        if (structured.parsed) {
+          parsedExplanation = {
+            riskLevel: structured.parsed.riskLevel,
+            explanation: structured.parsed.explanation,
+            reasoning: structured.parsed.reasoning,
+            risk: structured.parsed.risk,
+          }
+        }
       }
+    } else {
+      const toolUseBlock = response.content.find(c => c.type === 'tool_use')
+      if (toolUseBlock && toolUseBlock.type === 'tool_use') {
+        logForDebugging(
+          `Permission explainer: tool input: ${jsonStringify(toolUseBlock.input).slice(0, 500)}`,
+        )
+        const result = RiskAssessmentSchema().safeParse(toolUseBlock.input)
+        if (result.success) {
+          parsedExplanation = {
+            riskLevel: result.data.riskLevel,
+            explanation: result.data.explanation,
+            reasoning: result.data.reasoning,
+            risk: result.data.risk,
+          }
+        }
+      }
+    }
+
+    if (parsedExplanation) {
+      const explanation = parsedExplanation
+
+      logEvent('tengu_permission_explainer_generated', {
+        tool_name: sanitizeToolNameForAnalytics(toolName),
+        risk_level: RISK_LEVEL_NUMERIC[explanation.riskLevel],
+        latency_ms: latencyMs,
+      })
+      logForDebugging(
+        `Permission explainer: ${explanation.riskLevel} risk for ${toolName} (${latencyMs}ms)`,
+      )
+      return explanation
     }
 
     // No valid JSON in response

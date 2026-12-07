@@ -28,10 +28,8 @@ import { errorMessage } from '../errors.js'
 import { lazySchema } from '../lazySchema.js'
 import { extractTextContent } from '../messages.js'
 import { resolveAntModel } from '../model/antModels.js'
-import {
-  getMainLoopModel,
-  resolveForcedToolChoiceModel,
-} from '../model/model.js'
+import { getMainLoopModel } from '../model/model.js'
+import { modelRejectsForcedToolChoice } from '../model/modelIdMatch.js'
 import { getAutoModeConfig } from '../settings/settings.js'
 import { sideQuery } from '../sideQuery.js'
 import { jsonStringify } from '../slowOperations.js'
@@ -43,6 +41,7 @@ import {
 import {
   extractToolUseBlock,
   parseClassifierResponse,
+  parseStructuredJsonResponse,
 } from './classifierShared.js'
 import { getClaudeTempDir } from './filesystem.js'
 
@@ -288,6 +287,11 @@ const YOLO_CLASSIFIER_TOOL_SCHEMA: BetaToolUnion = {
     },
     required: ['thinking', 'shouldBlock', 'reason'],
   },
+}
+
+const YOLO_CLASSIFIER_OUTPUT_SCHEMA = {
+  ...YOLO_CLASSIFIER_TOOL_SCHEMA.input_schema,
+  additionalProperties: false,
 }
 
 type TranscriptBlock =
@@ -786,6 +790,15 @@ function replaceOutputFormatWithXml(systemPrompt: string): string {
   return systemPrompt.replace(toolUseLine, xmlFormat)
 }
 
+function replaceOutputFormatWithStructuredJson(systemPrompt: string): string {
+  const toolUseLine =
+    'Use the classify_result tool to report your classification.'
+  return systemPrompt.replace(
+    toolUseLine,
+    'Respond with JSON matching the required output schema to report your classification.',
+  )
+}
+
 /**
  * Thinking config for classifier calls. The classifier wants short text-only
  * responses — API thinking blocks are ignored by extractTextContent() and waste tokens.
@@ -1217,17 +1230,16 @@ export async function classifyYoloAction(
     cache_control: cacheControl,
   })
 
-  const selectedModel = getClassifierModel()
+  const model = getClassifierModel()
 
   // Dispatch to 2-stage XML classifier if enabled via GrowthBook.
-  // The XML stages do not send `tool_choice`, so keep the configured model.
   if (isTwoStageClassifierEnabled()) {
     return classifyYoloActionXml(
       prefixMessages,
       systemPrompt,
       userPrompt,
       userContentBlocks,
-      selectedModel,
+      model,
       promptLengths,
       signal,
       {
@@ -1242,7 +1254,13 @@ export async function classifyYoloAction(
     )
   }
 
-  const model = resolveForcedToolChoiceModel(selectedModel)
+  // Opus 5.5, Sonnet 5.5, and Fable 5.2 reject forced tool_choice (`tool`/`any`).
+  // Use native JSON-schema structured output on the configured model instead of
+  // swapping the security classifier to a different model.
+  const useStructuredOutput = modelRejectsForcedToolChoice(model)
+  const effectiveSystemPrompt = useStructuredOutput
+    ? replaceOutputFormatWithStructuredJson(systemPrompt)
+    : systemPrompt
   const [disableThinking, thinkingPadding] = getClassifierThinkingConfig(model)
   try {
     const start = Date.now()
@@ -1252,7 +1270,7 @@ export async function classifyYoloAction(
       system: [
         {
           type: 'text' as const,
-          text: systemPrompt,
+          text: effectiveSystemPrompt,
           cache_control: getCacheControl({ querySource: 'auto_mode' }),
         },
       ],
@@ -1262,11 +1280,20 @@ export async function classifyYoloAction(
         ...prefixMessages,
         { role: 'user' as const, content: userContentBlocks },
       ],
-      tools: [YOLO_CLASSIFIER_TOOL_SCHEMA],
-      tool_choice: {
-        type: 'tool' as const,
-        name: YOLO_CLASSIFIER_TOOL_NAME,
-      },
+      ...(useStructuredOutput
+        ? {
+            output_format: {
+              type: 'json_schema' as const,
+              schema: YOLO_CLASSIFIER_OUTPUT_SCHEMA,
+            },
+          }
+        : {
+            tools: [YOLO_CLASSIFIER_TOOL_SCHEMA],
+            tool_choice: {
+              type: 'tool' as const,
+              name: YOLO_CLASSIFIER_TOOL_NAME,
+            },
+          }),
       maxRetries: getDefaultMaxRetries(),
       signal,
       querySource: 'auto_mode' as const,
@@ -1303,34 +1330,63 @@ export async function classifyYoloAction(
       )
     }
 
-    // Extract the tool use result using shared utility
-    const toolUseBlock = extractToolUseBlock(
-      result.content,
-      YOLO_CLASSIFIER_TOOL_NAME,
-    )
-
-    if (!toolUseBlock) {
-      logForDebugging('Auto mode classifier: No tool use block found', {
-        level: 'warn',
-      })
-      logAutoModeOutcome('parse_failure', model, { failureKind: 'no_tool_use' })
-      return {
-        shouldBlock: true,
-        reason: 'Classifier returned no tool use block - blocking for safety',
-        model,
-        usage,
-        durationMs,
-        promptLengths,
-        stage1RequestId,
-        stage1MsgId,
+    let parsed: z.infer<ReturnType<typeof yoloClassifierResponseSchema>> | null
+    if (useStructuredOutput) {
+      const structured = parseStructuredJsonResponse(
+        result.content,
+        yoloClassifierResponseSchema(),
+      )
+      if (!structured) {
+        logForDebugging(
+          'Auto mode classifier: No structured output text block found',
+          { level: 'warn' },
+        )
+        logAutoModeOutcome('parse_failure', model, {
+          failureKind: 'no_structured_output',
+        })
+        return {
+          shouldBlock: true,
+          reason:
+            'Classifier returned no structured output - blocking for safety',
+          model,
+          usage,
+          durationMs,
+          promptLengths,
+          stage1RequestId,
+          stage1MsgId,
+        }
       }
-    }
+      parsed = structured.parsed
+    } else {
+      // Extract the tool use result using shared utility
+      const toolUseBlock = extractToolUseBlock(
+        result.content,
+        YOLO_CLASSIFIER_TOOL_NAME,
+      )
 
-    // Parse response using shared utility
-    const parsed = parseClassifierResponse(
-      toolUseBlock,
-      yoloClassifierResponseSchema(),
-    )
+      if (!toolUseBlock) {
+        logForDebugging('Auto mode classifier: No tool use block found', {
+          level: 'warn',
+        })
+        logAutoModeOutcome('parse_failure', model, { failureKind: 'no_tool_use' })
+        return {
+          shouldBlock: true,
+          reason: 'Classifier returned no tool use block - blocking for safety',
+          model,
+          usage,
+          durationMs,
+          promptLengths,
+          stage1RequestId,
+          stage1MsgId,
+        }
+      }
+
+      // Parse response using shared utility
+      parsed = parseClassifierResponse(
+        toolUseBlock,
+        yoloClassifierResponseSchema(),
+      )
+    }
     if (!parsed) {
       logForDebugging('Auto mode classifier: Invalid response schema', {
         level: 'warn',
