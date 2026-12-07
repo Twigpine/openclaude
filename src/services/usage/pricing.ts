@@ -18,5 +18,7 @@ export function estimateUsageRowCostUSD(row: UsageRollupRow): number | null {
     server_tool_use: { web_search_requests: row.webSearch },
     ...(row.fast && { speed: 'fast' }),
   } as Usage
-  return calculateKnownUSDCost(row.model, usage) ?? null
+  // The row records a finished request. Its speed is not the current session's
+  // fast-mode setting.
+  return calculateKnownUSDCost(row.model, usage, { recordedSpeed: true }) ?? null
 }
