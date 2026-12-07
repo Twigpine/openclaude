@@ -226,6 +226,19 @@ export function shouldEnableThinkingByDefault(): boolean {
   return true
 }
 
+/**
+ * Whether the request should use adaptive thinking.
+ *
+ * `OPENCLAUDE_DISABLE_ADAPTIVE_THINKING` selects the legacy budget body for
+ * older models. Claude 5 rejects that body, so the flag cannot change its
+ * thinking shape.
+ */
+export function useAdaptiveThinkingForModel(model: string): boolean {
+  if (!modelSupportsAdaptiveThinking(model)) return false
+  if (!isEnvTruthy(process.env.OPENCLAUDE_DISABLE_ADAPTIVE_THINKING)) return true
+  return isClaude5ModelId(getCanonicalName(model))
+}
+
 export function shouldUseThinkingForModel(
   model: string,
   thinkingConfig: ThinkingConfig,

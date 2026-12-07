@@ -10,9 +10,8 @@ import { useKeybindings } from '../../keybindings/useKeybinding.js';
 import { type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS, logEvent } from '../../services/analytics/index.js';
 import { type AppState, useAppState, useSetAppState } from '../../state/AppState.js';
 import type { LocalJSXCommandOnDone } from '../../types/command.js';
-import { clearFastModeCooldown, FAST_MODE_MODEL_DISPLAY, getFastModeModel, getFastModeRuntimeState, getFastModeUnavailableReason, isFastModeEnabled, isFastModeSupportedByModel, prefetchFastModeStatus } from '../../utils/fastMode.js';
+import { clearFastModeCooldown, FAST_MODE_MODEL_DISPLAY, getFastModeModel, getFastModeRuntimeState, getFastModeUnavailableReason, isFastModeEnabled, isFastModeSupportedByModel, modelPricedForFastModeToggle, prefetchFastModeStatus } from '../../utils/fastMode.js';
 import { formatDuration } from '../../utils/format.js';
-import { getDefaultOpusModel } from '../../utils/model/model.js';
 import { getModelPricingString } from '../../utils/modelCost.js';
 import { updateSettingsForSource } from '../../utils/settings/settings.js';
 function applyFastMode(enable: boolean, setAppState: (f: (prev: AppState) => AppState) => void): void {
@@ -63,7 +62,7 @@ export function FastModePicker(t0) {
   const isUnavailable = unavailableReason !== null;
   // Settings are reloadable while the process is running, so do not pin this
   // external-store-derived price in the compiler memo cache.
-  const pricing = getModelPricingString(getDefaultOpusModel(), {
+  const pricing = getModelPricingString(modelPricedForFastModeToggle(model), {
     speed: 'fast'
   }) ?? '';
   let t3;
@@ -80,7 +79,7 @@ export function FastModePicker(t0) {
       if (enableFastMode) {
         const fastIcon = getFastIconString(enableFastMode);
         const modelUpdated = !isFastModeSupportedByModel(model) ? ` · model set to ${FAST_MODE_MODEL_DISPLAY}` : "";
-        const confirmationPricing = getModelPricingString(getDefaultOpusModel(), {
+        const confirmationPricing = getModelPricingString(modelPricedForFastModeToggle(model), {
           speed: 'fast'
         }) ?? '';
         onDone(`${fastIcon} Fast mode ON${modelUpdated} · ${confirmationPricing}`);
@@ -236,7 +235,7 @@ export async function handleFastModeShortcut(enable: boolean, getAppState: () =>
   if (enable) {
     const fastIcon = getFastIconString(true);
     const modelUpdated = !isFastModeSupportedByModel(mainLoopModel) ? ` · model set to ${FAST_MODE_MODEL_DISPLAY}` : '';
-    const pricing = getModelPricingString(getDefaultOpusModel(), {
+    const pricing = getModelPricingString(modelPricedForFastModeToggle(mainLoopModel), {
       speed: 'fast'
     }) ?? '';
     return `${fastIcon} Fast mode ON${modelUpdated} · ${pricing}`;

@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test'
+import { resolveProviderRequest } from '../providerConfig.js'
+import { shimWireEffort } from '../../../utils/effort.js'
 import {
   createRequestBodyPlanner,
   hydrateOpenAIShimCompatibilityEnv,
@@ -233,6 +235,53 @@ describe('Anthropic Messages body planning', () => {
       effectiveTransport: 'anthropic_messages',
     }).buildAnthropicMessagesBody()
     expect(fixed.thinking).toEqual({ type: 'enabled', budgetTokens: 16_000 })
+  })
+
+  test('keeps Claude 5 max distinct from xhigh through the shim request path', () => {
+    for (const model of ['claude-opus-5', 'claude-sonnet-5-5', 'claude-fable-5-2']) {
+      expect(shimWireEffort(model, 'max')).toBe('max')
+      expect(shimWireEffort(model, 'xhigh')).toBe('xhigh')
+      const selected = resolveProviderRequest({
+        model,
+        baseUrl: 'https://api.openai.com/v1',
+        reasoningEffortOverride: shimWireEffort(model, 'max'),
+        processEnv: {},
+      })
+      expect(selected.reasoning).toEqual({ effort: 'max' })
+      expect(
+        createPlanner({
+          request: {
+            resolvedModel: selected.resolvedModel,
+            reasoning: selected.reasoning,
+          },
+          effectiveTransport: 'anthropic_messages',
+        }).buildAnthropicMessagesBody(),
+      ).toMatchObject({
+        thinking: { type: 'adaptive' },
+        effort: 'max',
+      })
+    }
+
+    expect(shimWireEffort('claude-opus-4-6', 'max')).toBe('xhigh')
+    const older = resolveProviderRequest({
+      model: 'claude-opus-4-6',
+      baseUrl: 'https://api.openai.com/v1',
+      reasoningEffortOverride: shimWireEffort('claude-opus-4-6', 'max'),
+      processEnv: {},
+    })
+    expect(older.reasoning).toEqual({ effort: 'xhigh' })
+    expect(
+      createPlanner({
+        request: {
+          resolvedModel: older.resolvedModel,
+          reasoning: older.reasoning,
+        },
+        effectiveTransport: 'anthropic_messages',
+      }).buildAnthropicMessagesBody(),
+    ).toMatchObject({
+      thinking: { type: 'adaptive' },
+      effort: 'max',
+    })
   })
 })
 

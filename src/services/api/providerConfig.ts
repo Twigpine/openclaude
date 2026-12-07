@@ -41,6 +41,7 @@ import {
   openAIShimSupportsApiFormatForModel,
   resolveOpenAIShimRuntimeContext,
 } from '../../integrations/runtimeMetadata.js'
+import { isClaude5ModelId } from '../../utils/model/modelIdMatch.js'
 
 export const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1'
 export const DEFAULT_CODEX_BASE_URL = 'https://chatgpt.com/backend-api/codex'
@@ -1246,13 +1247,19 @@ export function resolveProviderRequest(options?: {
       : requestedReasoning
   const supportsMaxReasoning =
     catalogReasoningLevels?.includes('max') === true
+  // Claude 5 accepts `max` and `xhigh` as different levels. Other models keep
+  // the existing filter, which drops a bare `max` unless the catalog lists it.
+  const claude5Max =
+    normalizedReasoning?.effort === 'max' && isClaude5ModelId(resolvedModel)
   const reasoning =
-    (normalizedReasoning?.effort === 'max' && !supportsMaxReasoning) ||
-      (catalogReasoningLevels !== undefined &&
-        normalizedReasoning?.effort !== undefined &&
-        !catalogReasoningLevels.includes(normalizedReasoning.effort))
-      ? undefined
-      : normalizedReasoning
+    claude5Max
+      ? normalizedReasoning
+      : (normalizedReasoning?.effort === 'max' && !supportsMaxReasoning) ||
+          (catalogReasoningLevels !== undefined &&
+            normalizedReasoning?.effort !== undefined &&
+            !catalogReasoningLevels.includes(normalizedReasoning.effort))
+        ? undefined
+        : normalizedReasoning
 
   return {
     transport,

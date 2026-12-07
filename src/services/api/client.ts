@@ -16,7 +16,7 @@ import {
   resolveModelReasoningControl,
   modelSupportsShimReasoningEffort,
   modelSupportsWireEffort,
-  standardEffortToOpenAI,
+  shimWireEffort,
   type OpenAIShimEffortLevel,
 } from 'src/utils/effort.js'
 import { getUserAgent } from 'src/utils/http.js'
@@ -620,7 +620,7 @@ export async function getAnthropicClient({
           appliedEffortLevel === 'max' &&
           k3ReasoningControl
             ? 'max'
-          : standardEffortToOpenAI(appliedEffortLevel))
+          : shimWireEffort(effortModel ?? '', appliedEffortLevel))
       : undefined
   // Normalize env-only routes before snapshotting custom headers. Dedicated
   // routes such as Concentrate deliberately clear inherited proxy headers;

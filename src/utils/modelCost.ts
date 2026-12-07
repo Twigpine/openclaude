@@ -182,8 +182,11 @@ export const DEFAULT_UNKNOWN_MODEL_COST = COST_TIER_5_25
 /**
  * Get the cost tier for Opus 4.6 based on fast mode.
  */
-export function getOpus46CostTier(fastMode: boolean): ModelCosts {
-  if (isFastModeEnabled() && fastMode) {
+export function getOpus46CostTier(
+  fastMode: boolean,
+  options?: { recordedSpeed?: boolean },
+): ModelCosts {
+  if (fastMode && (options?.recordedSpeed === true || isFastModeEnabled())) {
     return COST_TIER_30_150
   }
   return COST_TIER_5_25
@@ -256,6 +259,17 @@ function haiku55PromptTokens(usage: {
   )
 }
 
+type KnownCostOptions = { recordedSpeed?: boolean }
+
+function fastPriceSelected(
+  usage: { speed?: Usage['speed'] },
+  options?: KnownCostOptions,
+): boolean {
+  // A stored event already records that the request ran at fast speed.
+  // The current session's provider or disable flag must not reprice it.
+  return usage.speed === 'fast' && (options?.recordedSpeed === true || isFastModeEnabled())
+}
+
 function getKnownModelCosts(
   model: string,
   usage: {
@@ -264,6 +278,7 @@ function getKnownModelCosts(
     cache_creation_input_tokens?: number | null
     cache_read_input_tokens?: number | null
   },
+  options?: KnownCostOptions,
 ): ModelCosts | undefined {
   // Custom prices match the exact resolved model id before any canonical
   // first-party fallback. This intentionally does not normalize case, aliases,
@@ -276,7 +291,7 @@ function getKnownModelCosts(
   const shortName = getCanonicalName(model)
 
   if (shortName === firstPartyNameToCanonical(CLAUDE_FABLE_5_2_CONFIG.firstParty)) {
-    return usage.speed === 'fast' && isFastModeEnabled()
+    return fastPriceSelected(usage, options)
       ? COST_FABLE_52_FAST
       : COST_FABLE_52
   }
@@ -286,12 +301,12 @@ function getKnownModelCosts(
       : COST_HAIKU_55
   }
   if (shortName === firstPartyNameToCanonical(CLAUDE_OPUS_5_5_CONFIG.firstParty)) {
-    return usage.speed === 'fast' && isFastModeEnabled()
+    return fastPriceSelected(usage, options)
       ? COST_OPUS_55_FAST
       : COST_OPUS_55
   }
   if (shortName === firstPartyNameToCanonical(CLAUDE_OPUS_5_CONFIG.firstParty)) {
-    return usage.speed === 'fast' && isFastModeEnabled()
+    return fastPriceSelected(usage, options)
       ? COST_OPUS_5_FAST
       : COST_TIER_5_25
   }
@@ -306,7 +321,7 @@ function getKnownModelCosts(
     shortName === firstPartyNameToCanonical(CLAUDE_OPUS_4_6_CONFIG.firstParty)
   ) {
     const isFastMode = usage.speed === 'fast'
-    return getOpus46CostTier(isFastMode)
+    return getOpus46CostTier(isFastMode, options)
   }
 
   // MODEL_COSTS is a plain object, so a bare `MODEL_COSTS[shortName]` inherits
@@ -356,8 +371,9 @@ export function calculateUSDCost(resolvedModel: string, usage: Usage): number {
 export function calculateKnownUSDCost(
   model: string,
   usage: Usage,
+  options?: KnownCostOptions,
 ): number | undefined {
-  const modelCosts = getKnownModelCosts(model, usage)
+  const modelCosts = getKnownModelCosts(model, usage, options)
   return modelCosts ? tokensToUSDCost(modelCosts, usage) : undefined
 }
 
