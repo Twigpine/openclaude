@@ -1,3 +1,4 @@
+import type { BetaUsage as Usage } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'fs'
 import { appendFile, mkdir, writeFile } from 'fs/promises'
@@ -19,6 +20,7 @@ import {
   startOfLocalDay,
   toLocalDateKey,
 } from './paths.js'
+import { calculateKnownUSDCost } from '../../utils/modelCost.js'
 import { estimateUsageRowCostUSD } from './pricing.js'
 import {
   aggregateUsageEvents,
@@ -168,6 +170,35 @@ describe('aggregateUsageEvents', () => {
       }),
     ])
     expect(long.rows[0]?.costUSD).toBeCloseTo(0.1025)
+  })
+
+  test('prices a recorded fast request when this session cannot use fast mode', () => {
+    const previous = process.env.OPENCLAUDE_DISABLE_FAST_MODE
+    process.env.OPENCLAUDE_DISABLE_FAST_MODE = '1'
+    try {
+      const live = calculateKnownUSDCost('claude-opus-5-5', {
+        input_tokens: 1_000_000,
+        output_tokens: 0,
+        cache_read_input_tokens: 0,
+        cache_creation_input_tokens: 0,
+        speed: 'fast',
+      } as Usage)
+      expect(live).toBeCloseTo(4)
+      const { rows } = aggregateUsageEvents([
+        makeUsageEvent({
+          model: 'claude-opus-5-5',
+          fast: true,
+          input: 1_000_000,
+          output: 0,
+          cacheRead: 0,
+          cacheWrite: 0,
+        }),
+      ])
+      expect(rows[0]?.costUSD).toBeCloseTo(8)
+    } finally {
+      if (previous === undefined) delete process.env.OPENCLAUDE_DISABLE_FAST_MODE
+      else process.env.OPENCLAUDE_DISABLE_FAST_MODE = previous
+    }
   })
 })
 
@@ -603,6 +634,71 @@ describe('appendToPrunedUsageDay', () => {
     expect(readFileSync(getUsageRollupFile('2026-11', usageDir), 'utf8')).toBe(
       contents,
     )
+  })
+
+  test('adds stored costs when delayed usage joins a priced row', async () => {
+    const old = '2026-11-01'
+    const priced = {
+      ...savedRow,
+      model: 'claude-haiku-5-5',
+      input: 60_000,
+      output: 0,
+      costUSD: 0.006,
+    }
+    await mkdir(getUsageRollupsDir(usageDir), { recursive: true })
+    await writeFile(
+      getUsageRollupFile('2026-11', usageDir),
+      rollupWithDay({ rows: [priced] }),
+    )
+
+    expect(
+      await appendToPrunedUsageDay(old, [
+        makeUsageEvent({
+          ts: at(old),
+          model: 'claude-haiku-5-5',
+          input: 60_000,
+          output: 0,
+          cacheRead: 0,
+          cacheWrite: 0,
+        }),
+      ], usageDir),
+    ).toBe(true)
+
+    const saved = JSON.parse(readFileSync(getUsageRollupFile('2026-11', usageDir), 'utf8'))
+    expect(saved.days[old].rows[0]).toMatchObject({ requests: 2, input: 120_000 })
+    expect(saved.days[old].rows[0].costUSD).toBeCloseTo(0.012)
+  })
+
+  test('drops the stored cost when one side of a pruned merge has no price', async () => {
+    const old = '2026-11-01'
+    const unpriced = {
+      ...savedRow,
+      model: 'claude-haiku-5-5',
+      input: 60_000,
+      output: 0,
+    }
+    await mkdir(getUsageRollupsDir(usageDir), { recursive: true })
+    await writeFile(
+      getUsageRollupFile('2026-11', usageDir),
+      rollupWithDay({ rows: [unpriced] }),
+    )
+
+    expect(
+      await appendToPrunedUsageDay(old, [
+        makeUsageEvent({
+          ts: at(old),
+          model: 'claude-haiku-5-5',
+          input: 60_000,
+          output: 0,
+          cacheRead: 0,
+          cacheWrite: 0,
+        }),
+      ], usageDir),
+    ).toBe(true)
+
+    const saved = JSON.parse(readFileSync(getUsageRollupFile('2026-11', usageDir), 'utf8'))
+    expect(saved.days[old].rows[0].input).toBe(120_000)
+    expect(saved.days[old].rows[0].costUSD).toBeUndefined()
   })
 })
 

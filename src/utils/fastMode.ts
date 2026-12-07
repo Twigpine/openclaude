@@ -22,6 +22,7 @@ import { logForDebugging } from './debug.js'
 import { isEnvTruthy } from './envUtils.js'
 import {
   getDefaultMainLoopModelSetting,
+  getDefaultOpusModel,
   isOpus1mMergeEnabled,
   type ModelSetting,
   parseUserSpecifiedModel,
@@ -166,6 +167,21 @@ export function getInitialFastModeSetting(model: ModelSetting): boolean {
     return false
   }
   return settings.fastMode === true
+}
+
+/**
+ * Model whose fast-mode price the confirmation should show.
+ * A model that already supports fast mode stays selected. Otherwise enabling
+ * fast mode switches to the default Opus, and that is the price to quote.
+ */
+export function modelPricedForFastModeToggle(
+  currentModel: ModelSetting,
+): string {
+  if (isFastModeSupportedByModel(currentModel)) {
+    const model = currentModel ?? getDefaultMainLoopModelSetting()
+    return parseUserSpecifiedModel(model)
+  }
+  return getDefaultOpusModel()
 }
 
 export function isFastModeSupportedByModel(

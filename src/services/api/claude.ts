@@ -202,8 +202,8 @@ import { isMcpInstructionsDeltaEnabled } from 'src/utils/mcpInstructionsDelta.js
 import { calculateUSDCost } from 'src/utils/modelCost.js'
 import { endQueryProfile, queryCheckpoint } from 'src/utils/queryProfiler.js'
 import {
-  modelSupportsAdaptiveThinking,
   shouldUseThinkingForModel,
+  useAdaptiveThinkingForModel,
   type ThinkingConfig,
 } from 'src/utils/thinking.js'
 import {
@@ -1787,10 +1787,7 @@ async function* queryModel(
     // without notifying the model launch DRI and research. This is a sensitive
     // setting that can greatly affect model quality and bashing.
     if (hasThinking) {
-      if (
-        !isEnvTruthy(process.env.OPENCLAUDE_DISABLE_ADAPTIVE_THINKING) &&
-        modelSupportsAdaptiveThinking(retryContext.model)
-      ) {
+      if (useAdaptiveThinkingForModel(retryContext.model)) {
         // For models that support adaptive thinking, always use adaptive
         // thinking without a budget.
         thinking = {

@@ -957,6 +957,19 @@ export function standardEffortToOpenAI(level: EffortLevel): OpenAIEffortLevel {
   return level as OpenAIEffortLevel
 }
 
+/**
+ * Effort value the OpenAI-compatible client hands to an Anthropic Messages shim.
+ * Older models still use `xhigh` as the wire form of `max`. Claude 5 accepts
+ * both, so a selected `max` must not be rewritten before the request planner.
+ */
+export function shimWireEffort(
+  model: string,
+  level: EffortLevel,
+): OpenAIShimEffortLevel {
+  if (level === 'max' && isClaude5ModelId(model)) return 'max'
+  return standardEffortToOpenAI(level)
+}
+
 function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1)
 }

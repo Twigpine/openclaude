@@ -14,7 +14,7 @@ import {
   getAvailableEffortLevels,
   modelSupportsEffort,
 } from '../effort.js'
-import { isFastModeSupportedByModel } from '../fastMode.js'
+import { isFastModeSupportedByModel, modelPricedForFastModeToggle } from '../fastMode.js'
 import {
   COST_FABLE_52,
   COST_FABLE_52_FAST,
@@ -23,6 +23,7 @@ import {
   COST_OPUS_5_FAST,
   COST_HAIKU_55,
   calculateUSDCost,
+  getModelPricingString,
   COST_SONNET_5,
   COST_SONNET_55,
   COST_TIER_5_25,
@@ -239,6 +240,21 @@ test('Claude 5 effort, fast mode, advisor, and betas follow the model docs', () 
   expect(isFastModeSupportedByModel('claude-sonnet-5')).toBe(false)
   expect(isFastModeSupportedByModel('claude-sonnet-5-5')).toBe(false)
   expect(isFastModeSupportedByModel('claude-haiku-5-5')).toBe(false)
+  expect(
+    getModelPricingString(modelPricedForFastModeToggle('claude-opus-5-5'), {
+      speed: 'fast',
+    }),
+  ).toBe('$8/$40 per Mtok')
+  expect(
+    getModelPricingString(modelPricedForFastModeToggle('claude-fable-5-2'), {
+      speed: 'fast',
+    }),
+  ).toBe('$16/$80 per Mtok')
+  expect(
+    getModelPricingString(modelPricedForFastModeToggle('claude-sonnet-5-5'), {
+      speed: 'fast',
+    }),
+  ).toBe('$30/$150 per Mtok')
   expect(modelSupportsAdvisor('claude-haiku-5-5')).toBe(false)
   expect(isValidAdvisorModel('claude-haiku-5-5')).toBe(false)
   expect(getMarketingNameForModel('claude-haiku-5-5')).toBe('Haiku 5.5')

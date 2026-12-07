@@ -30,6 +30,7 @@ const ENV_KEYS = [
   'ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES',
   'ANTHROPIC_DEFAULT_HAIKU_MODEL',
   'ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES',
+  'OPENCLAUDE_DISABLE_ADAPTIVE_THINKING',
   'OPENCLAUDE_DISABLE_THINKING',
   'USER_TYPE',
 ]
@@ -140,6 +141,19 @@ describe('modelSupportsAdaptiveThinking — Claude 4 allowlist', () => {
     expect(modelSupportsAdaptiveThinking('claude-opus-4-7')).toBe(true)
     // A non-allowlisted Claude 4 opus is still excluded on non-1P providers.
     expect(modelSupportsAdaptiveThinking('claude-opus-4-2')).toBe(false)
+  })
+})
+
+describe('useAdaptiveThinkingForModel', () => {
+  test('Claude 5 stays adaptive when the legacy disable flag is set', async () => {
+    process.env.OPENCLAUDE_DISABLE_ADAPTIVE_THINKING = '1'
+    const disabled = await importFreshThinkingModule()
+    expect(disabled.useAdaptiveThinkingForModel('claude-opus-5')).toBe(true)
+    expect(disabled.useAdaptiveThinkingForModel('claude-fable-5-2')).toBe(true)
+    expect(disabled.useAdaptiveThinkingForModel('claude-opus-4-6')).toBe(false)
+    delete process.env.OPENCLAUDE_DISABLE_ADAPTIVE_THINKING
+    const enabled = await importFreshThinkingModule()
+    expect(enabled.useAdaptiveThinkingForModel('claude-opus-4-6')).toBe(true)
   })
 })
 

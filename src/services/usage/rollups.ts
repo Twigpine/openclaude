@@ -52,15 +52,32 @@ function rowKey(event: Pick<UsageEvent, 'model' | 'route' | 'local' | 'source' |
   ].join('\u0000')
 }
 
+function mergeStoredCost(existing: UsageRollupRow, added: UsageRollupRow): void {
+  if (
+    typeof existing.costUSD === 'number' &&
+    Number.isFinite(existing.costUSD) &&
+    typeof added.costUSD === 'number' &&
+    Number.isFinite(added.costUSD)
+  ) {
+    existing.costUSD += added.costUSD
+    return
+  }
+  delete existing.costUSD
+}
+
 function priceUsageEvent(event: UsageEvent): number | undefined {
-  return calculateKnownUSDCost(event.model, {
-    input_tokens: event.input,
-    output_tokens: event.output,
-    cache_read_input_tokens: event.cacheRead,
-    cache_creation_input_tokens: event.cacheWrite,
-    server_tool_use: { web_search_requests: event.webSearch },
-    ...(event.fast ? { speed: 'fast' as const } : {}),
-  } as Usage)
+  return calculateKnownUSDCost(
+    event.model,
+    {
+      input_tokens: event.input,
+      output_tokens: event.output,
+      cache_read_input_tokens: event.cacheRead,
+      cache_creation_input_tokens: event.cacheWrite,
+      server_tool_use: { web_search_requests: event.webSearch },
+      ...(event.fast ? { speed: 'fast' as const } : {}),
+    } as Usage,
+    { recordedSpeed: true },
+  )
 }
 
 /** Sum events into one row per model/route/source/project/fast combination. */
@@ -396,6 +413,7 @@ export async function appendToPrunedUsageDay(
       if (!existing) rows.set(key, row)
       else {
         for (const field of ROW_COUNTERS) existing[field] += row[field]
+        mergeStoredCost(existing, row)
       }
     }
     saved.rows = [...rows.values()]
