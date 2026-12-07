@@ -1,7 +1,6 @@
 import type { BetaUsage as Usage } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
 
 import { calculateKnownUSDCost } from '../../utils/modelCost.js'
-import { getModelPricingOverride } from '../../utils/settings/modelPricing.js'
 import type { UsageRollupRow } from './types.js'
 
 /**
@@ -18,19 +17,11 @@ export function estimateUsageRowCostUSD(row: UsageRollupRow): number | null {
     server_tool_use: { web_search_requests: row.webSearch },
     ...(row.fast && { speed: 'fast' }),
   } as Usage
-  // An exact modelPricing override replaces the price that was stored when
-  // the row was built. Without an override, the stored per-request total
-  // keeps Haiku 5.5's 100K threshold from being applied to a sum.
-  if (
-    typeof row.costUSD === 'number' &&
-    getModelPricingOverride(row.model) === undefined
-  ) {
-    return row.costUSD
-  }
   return (
     calculateKnownUSDCost(row.model, usage, {
       recordedSpeed: true,
       requestCount: row.requests,
+      promptTier: row.promptTier,
     }) ?? null
   )
 }

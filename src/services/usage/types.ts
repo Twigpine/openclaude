@@ -6,6 +6,8 @@
  * responses, file contents, base URLs, or credentials.
  */
 
+import type { UsagePromptTier } from '../../utils/modelCost.js'
+
 export const USAGE_EVENT_VERSION = 1
 export const USAGE_ROLLUP_VERSION = 1
 
@@ -55,18 +57,20 @@ export type UsageRollupRow = UsageTokenCounts & {
   local?: true
   source: string
   project: string
+  /** Fast-mode request (priced differently on some models). */
   fast?: true
+  /**
+   * Prompt-size pricing tier for models with per-request prompt thresholds
+   * (e.g. Haiku 5.5's 100K boundary). Absent for flat-rate models and legacy
+   * unpartitioned rollup rows.
+   */
+  promptTier?: UsagePromptTier
   requests: number
   unreported: number
   /** Requests whose provider did not report prompt-cache usage. */
   noCacheRequests: number
   /** Input-side tokens (input + cache read + cache write) of those requests. */
   noCacheInputTokens: number
-  /**
-   * Sum of per-request prices. Absent when the row was built before
-   * per-request pricing or a request had no known price.
-   */
-  costUSD?: number
 }
 
 export type UsageDayRollup = {

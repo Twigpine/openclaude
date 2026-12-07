@@ -28,8 +28,10 @@ import { errorMessage } from '../errors.js'
 import { lazySchema } from '../lazySchema.js'
 import { extractTextContent } from '../messages.js'
 import { resolveAntModel } from '../model/antModels.js'
-import { modelRejectsForcedToolChoice } from '../model/modelIdMatch.js'
-import { getDefaultSonnetModel, getMainLoopModel } from '../model/model.js'
+import {
+  getMainLoopModel,
+  resolveForcedToolChoiceModel,
+} from '../model/model.js'
 import { getAutoModeConfig } from '../settings/settings.js'
 import { sideQuery } from '../sideQuery.js'
 import { jsonStringify } from '../slowOperations.js'
@@ -1216,18 +1218,16 @@ export async function classifyYoloAction(
   })
 
   const selectedModel = getClassifierModel()
-  const model = modelRejectsForcedToolChoice(selectedModel)
-    ? getDefaultSonnetModel()
-    : selectedModel
 
-  // Dispatch to 2-stage XML classifier if enabled via GrowthBook
+  // Dispatch to 2-stage XML classifier if enabled via GrowthBook.
+  // The XML stages do not send `tool_choice`, so keep the configured model.
   if (isTwoStageClassifierEnabled()) {
     return classifyYoloActionXml(
       prefixMessages,
       systemPrompt,
       userPrompt,
       userContentBlocks,
-      model,
+      selectedModel,
       promptLengths,
       signal,
       {
@@ -1241,6 +1241,8 @@ export async function classifyYoloAction(
       getTwoStageMode(),
     )
   }
+
+  const model = resolveForcedToolChoiceModel(selectedModel)
   const [disableThinking, thinkingPadding] = getClassifierThinkingConfig(model)
   try {
     const start = Date.now()

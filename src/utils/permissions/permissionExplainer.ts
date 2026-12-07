@@ -7,8 +7,10 @@ import { logForDebugging } from '../debug.js'
 import { errorMessage } from '../errors.js'
 import { lazySchema } from '../lazySchema.js'
 import { logError } from '../log.js'
-import { modelRejectsForcedToolChoice } from '../model/modelIdMatch.js'
-import { getDefaultSonnetModel, getMainLoopModel } from '../model/model.js'
+import {
+  getMainLoopModel,
+  resolveForcedToolChoiceModel,
+} from '../model/model.js'
 import { sideQuery } from '../sideQuery.js'
 import { jsonStringify } from '../slowOperations.js'
 
@@ -173,13 +175,11 @@ ${conversationContext ? `\nRecent conversation context:\n${conversationContext}`
 
 Explain this command in context.`
 
-    const selectedModel = getMainLoopModel()
     // Opus 5.5, Sonnet 5.5, and Fable 5.2 reject a forced tool choice.
-    // The default Sonnet still accepts it, so the structured explanation
-    // can be parsed the same way.
-    const model = modelRejectsForcedToolChoice(selectedModel)
-      ? getDefaultSonnetModel()
-      : selectedModel
+    // Fall back to a provider-compatible Sonnet so the structured explanation
+    // can be parsed the same way even if ANTHROPIC_DEFAULT_SONNET_MODEL also
+    // points at an incompatible model.
+    const model = resolveForcedToolChoiceModel(getMainLoopModel())
 
     // Use sideQuery with forced tool choice for guaranteed structured output
     const response = await sideQuery({

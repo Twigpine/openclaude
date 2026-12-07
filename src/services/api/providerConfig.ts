@@ -971,6 +971,7 @@ export function resolveProviderRequest(options?: {
   reasoningEffortOverride?: ReasoningEffort
   apiFormat?: OpenAICompatibleApiFormat | string
   processEnv?: NodeJS.ProcessEnv
+  preferBaseUrlRoute?: boolean
 }): ResolvedProviderRequest {
   const processEnv = options?.processEnv ?? process.env
   const isGithubMode = isEnvTruthy(processEnv.OPENCLAUDE_USE_GITHUB)
@@ -1249,9 +1250,15 @@ export function resolveProviderRequest(options?: {
     catalogReasoningLevels?.includes('max') === true
   // Claude 5 accepts `max` and `xhigh` as different levels on the Anthropic
   // Messages path. Chat-completions routes keep the catalog filter, which
-  // drops a bare `max` unless the route lists it.
+  // drops a bare `max` unless the route lists it. Match override dispatch's
+  // `preferBaseUrlRoute` selection so an explicit Messages override keeps
+  // `max` even when the inherited environment selects another provider route.
+  const endpointRuntimeContext =
+    (options?.preferBaseUrlRoute ?? explicitBaseUrl !== undefined)
+      ? explicitBaseUrlRuntimeContext
+      : runtimeShimContext
   const usesAnthropicMessages =
-    runtimeShimContext?.openaiShimConfig.endpointPath === '/messages'
+    endpointRuntimeContext?.openaiShimConfig.endpointPath === '/messages'
   const claude5Max =
     usesAnthropicMessages &&
     normalizedReasoning?.effort === 'max' &&

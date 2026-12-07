@@ -264,6 +264,7 @@ export function createShimRequest(
         baseUrl: providerOverride?.baseURL,
         reasoningEffortOverride: reasoningEffort,
         processEnv,
+        preferBaseUrlRoute: Boolean(providerOverride),
       })
       const response = await doRequest(request, params, options, processEnv)
       httpResponse = response
