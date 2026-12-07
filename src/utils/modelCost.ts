@@ -129,14 +129,23 @@ export const COST_HAIKU_35 = {
   webSearchRequests: 0.01,
 } as const satisfies ModelCosts
 
-// Haiku 5.5 standard rate for prompts of 100K tokens or fewer: $0.10 / $0.50.
+// Haiku 5.5 for prompts of 100K tokens or fewer: $0.10 / $0.50.
 // Cache write is 1.25x and cache read is 0.1x, matching the other Haiku tiers.
-// Prompts above 100K are $0.50 / $2.50; this table records the standard rate.
 export const COST_HAIKU_55 = {
   inputTokens: 0.1,
   outputTokens: 0.5,
   promptCacheWriteTokens: 0.125,
   promptCacheReadTokens: 0.01,
+  webSearchRequests: 0.01,
+} as const satisfies ModelCosts
+
+// Prompts above 100K tokens are published at $0.50 / $2.50, exactly 5x the
+// standard input and output rates, so cache uses that same 5x scale.
+export const COST_HAIKU_55_LONG = {
+  inputTokens: 0.5,
+  outputTokens: 2.5,
+  promptCacheWriteTokens: 0.625,
+  promptCacheReadTokens: 0.05,
   webSearchRequests: 0.01,
 } as const satisfies ModelCosts
 
@@ -215,9 +224,26 @@ function tokensToUSDCost(modelCosts: ModelCosts, usage: Usage): number {
   )
 }
 
+function haiku55PromptTokens(usage: {
+  input_tokens?: number
+  cache_creation_input_tokens?: number | null
+  cache_read_input_tokens?: number | null
+}): number {
+  return (
+    (usage.input_tokens ?? 0) +
+    (usage.cache_creation_input_tokens ?? 0) +
+    (usage.cache_read_input_tokens ?? 0)
+  )
+}
+
 function getKnownModelCosts(
   model: string,
-  usage: { speed?: Usage['speed'] },
+  usage: {
+    speed?: Usage['speed']
+    input_tokens?: number
+    cache_creation_input_tokens?: number | null
+    cache_read_input_tokens?: number | null
+  },
 ): ModelCosts | undefined {
   // Custom prices match the exact resolved model id before any canonical
   // first-party fallback. This intentionally does not normalize case, aliases,
@@ -229,6 +255,11 @@ function getKnownModelCosts(
 
   const shortName = getCanonicalName(model)
 
+  if (shortName === firstPartyNameToCanonical(CLAUDE_HAIKU_5_5_CONFIG.firstParty)) {
+    return haiku55PromptTokens(usage) > 100_000
+      ? COST_HAIKU_55_LONG
+      : COST_HAIKU_55
+  }
   if (shortName === firstPartyNameToCanonical(CLAUDE_OPUS_5_5_CONFIG.firstParty)) {
     return usage.speed === 'fast' && isFastModeEnabled()
       ? COST_OPUS_55_FAST
