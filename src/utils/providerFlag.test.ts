@@ -2240,6 +2240,23 @@ test('switching an inherited proxied aimlapi profile to rapid-mlx clears proxy A
   expect(hasAimlapiMcpCredential()).toBe(true)
 })
 
+test('switching a sentinel-only aimlapi profile to rapid-mlx keeps the key withheld', () => {
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_PROVIDER_ROUTE_ID = 'aimlapi'
+  process.env.OPENAI_BASE_URL = 'null'
+  process.env.AIMLAPI_API_KEY = 'sentinel-withheld-key'
+
+  expect(aimlapiProvider.isConfigured()).toBe(false)
+  expect(hasAimlapiMcpCredential()).toBe(false)
+
+  expect(applyProviderFlag('rapid-mlx', [])).toEqual({})
+  expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('rapid-mlx')
+  expect(process.env.OPENAI_BASE_URL).toBe('http://localhost:8000/v1')
+  expect(process.env.AIMLAPI_API_KEY).toBeUndefined()
+  expect(aimlapiProvider.isConfigured()).toBe(false)
+  expect(hasAimlapiMcpCredential()).toBe(false)
+})
+
 test('provider flag preserves non-rapid-mlx route markers that guard proxied aimlapi and ollama profiles', () => {
   process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENCLAUDE_PROVIDER_ROUTE_ID = 'aimlapi'

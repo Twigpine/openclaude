@@ -1037,7 +1037,10 @@ export function applyProviderFlag(
         // AIMLAPI_API_KEY and relies on OPENCLAUDE_PROVIDER_ROUTE_ID=aimlapi to
         // withhold it from AI/ML API Toolbox/MCP endpoints. Clear that proxy
         // credential before overwriting the route marker.
-        const aimlapiBaseUrl = getConfiguredOpenAIBaseUrl()
+        const aimlapiBaseUrl =
+          getConfiguredOpenAIBaseUrl() ??
+          (process.env.OPENAI_BASE_URL?.trim() ||
+            process.env.OPENAI_API_BASE?.trim())
         if (
           process.env.OPENCLAUDE_PROVIDER_ROUTE_ID?.trim() === 'aimlapi' &&
           aimlapiBaseUrl &&
