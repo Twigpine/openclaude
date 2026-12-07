@@ -29,6 +29,7 @@ import {
   resolveRouteIdFromBaseUrl,
 } from '../integrations/index.js'
 import { PRESET_VENDOR_MAP } from '../integrations/compatibility.js'
+import { isCanonicalAimlapiInferenceBaseUrl } from '../integrations/aimlapi/config.js'
 import { getCommandcodeChatCompletionsModelError } from '../integrations/gateways/commandcode.js'
 import {
   isCanonicalApiRouteInferenceBaseUrl,
@@ -38,6 +39,7 @@ import {
   isCanonicalCommandcodeInferenceBaseUrl,
   isCanonicalMergeGatewayInferenceBaseUrl,
   isGmiCloudBaseUrl,
+  normalizeComparableBaseUrl,
   resolveActiveRouteIdFromEnv,
 } from '../integrations/routeMetadata.js'
 import { hasUsableOpenAICredential } from '../services/api/credentialPool.js'
@@ -227,11 +229,19 @@ function getConfiguredOpenAIBaseUrl(): string | undefined {
 }
 
 function shouldReplaceStaleKnownBaseUrl(provider: string): boolean {
+  const configuredBaseUrl = getConfiguredOpenAIBaseUrl()
+  const rapidMlxDefaultBaseUrl = getGateway('rapid-mlx')?.defaultBaseUrl
+  const isStampedRapidMlxDefault =
+    process.env.OPENCLAUDE_PROVIDER_ROUTE_ID?.trim() === 'rapid-mlx' &&
+    Boolean(
+      configuredBaseUrl &&
+        rapidMlxDefaultBaseUrl &&
+        normalizeComparableBaseUrl(configuredBaseUrl) ===
+          normalizeComparableBaseUrl(rapidMlxDefaultBaseUrl),
+    )
   const currentRouteId =
-    resolveRouteIdFromBaseUrl(getConfiguredOpenAIBaseUrl()) ??
-    (process.env.OPENCLAUDE_PROVIDER_ROUTE_ID?.trim() === 'rapid-mlx'
-      ? 'rapid-mlx'
-      : null)
+    resolveRouteIdFromBaseUrl(configuredBaseUrl) ??
+    (isStampedRapidMlxDefault ? 'rapid-mlx' : null)
   if (!currentRouteId) {
     return false
   }
@@ -1023,6 +1033,20 @@ export function applyProviderFlag(
     default:
       process.env.OPENCLAUDE_USE_OPENAI = '1'
       if (provider === 'rapid-mlx') {
+        // An inherited proxied aimlapi profile exports its proxy credential as
+        // AIMLAPI_API_KEY and relies on OPENCLAUDE_PROVIDER_ROUTE_ID=aimlapi to
+        // withhold it from AI/ML API Toolbox/MCP endpoints. Clear that proxy
+        // credential before overwriting the route marker.
+        const aimlapiBaseUrl =
+          process.env.OPENAI_BASE_URL?.trim() ||
+          process.env.OPENAI_API_BASE?.trim()
+        if (
+          process.env.OPENCLAUDE_PROVIDER_ROUTE_ID?.trim() === 'aimlapi' &&
+          aimlapiBaseUrl &&
+          !isCanonicalAimlapiInferenceBaseUrl(aimlapiBaseUrl)
+        ) {
+          delete process.env.AIMLAPI_API_KEY
+        }
         process.env.OPENCLAUDE_PROVIDER_ROUTE_ID = 'rapid-mlx'
       }
       applyOpenAIBaseUrlDefault(provider, defaultBaseUrl)

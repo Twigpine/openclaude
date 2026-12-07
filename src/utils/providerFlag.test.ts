@@ -14,6 +14,7 @@ import {
   VALID_PROVIDERS,
 } from './providerFlag.js'
 import { aimlapiProvider } from '../tools/WebSearchTool/providers/aimlapi.js'
+import { hasAimlapiMcpCredential } from '../plugins/bundled/aimlapiMcp.js'
 import { resolveActiveRouteIdFromEnv } from '../integrations/routeMetadata.js'
 import { snapshotEnv } from '../test/envSnapshot.js'
 
@@ -46,6 +47,7 @@ const ENV_KEYS = [
   'OPENAI_AUTH_HEADER',
   'OPENAI_AUTH_SCHEME',
   'OPENAI_AUTH_HEADER_VALUE',
+  'AIMLAPI_API_KEY',
   'LLMTR_API_KEY',
   'CMD_API_KEY',
   'COMMANDCODE_API_KEY',
@@ -2184,6 +2186,44 @@ test('switching from explicit rapid-mlx to lmstudio replaces port 8000, while un
   delete process.env.OPENCLAUDE_PROVIDER_ROUTE_ID
   expect(applyProviderFlag('lmstudio', [])).toEqual({})
   expect(process.env.OPENAI_BASE_URL).toBe('http://localhost:8000/v1')
+})
+
+test('switching away from rapid-mlx preserves custom endpoints while clearing the rapid-mlx marker', () => {
+  process.env.OPENAI_BASE_URL = 'http://localhost:9000/v1'
+  expect(applyProviderFlag('rapid-mlx', [])).toEqual({})
+  expect(process.env.OPENAI_BASE_URL).toBe('http://localhost:9000/v1')
+  expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('rapid-mlx')
+
+  expect(applyProviderFlag('openai', [])).toEqual({})
+  expect(process.env.OPENAI_BASE_URL).toBe('http://localhost:9000/v1')
+  expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBeUndefined()
+})
+
+test('switching an inherited proxied aimlapi profile to rapid-mlx clears proxy AIMLAPI_API_KEY, while canonical aimlapi keeps its key', () => {
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
+  process.env.OPENCLAUDE_PROVIDER_ROUTE_ID = 'aimlapi'
+  process.env.OPENAI_BASE_URL = 'https://proxy.example.com/v1'
+  process.env.AIMLAPI_API_KEY = 'proxy-only-key'
+
+  expect(applyProviderFlag('rapid-mlx', [])).toEqual({})
+  expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('rapid-mlx')
+  expect(process.env.OPENAI_BASE_URL).toBe('https://proxy.example.com/v1')
+  expect(process.env.AIMLAPI_API_KEY).toBeUndefined()
+  expect(aimlapiProvider.isConfigured()).toBe(false)
+  expect(hasAimlapiMcpCredential()).toBe(false)
+
+  // Switching from a canonical AI/ML API profile keeps the official key
+  // available for Toolbox/MCP while replacing the canonical inference URL.
+  process.env.OPENCLAUDE_PROVIDER_ROUTE_ID = 'aimlapi'
+  process.env.OPENAI_BASE_URL = 'https://api.aimlapi.com/v1'
+  process.env.AIMLAPI_API_KEY = 'canonical-aimlapi-key'
+
+  expect(applyProviderFlag('rapid-mlx', [])).toEqual({})
+  expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('rapid-mlx')
+  expect(process.env.OPENAI_BASE_URL).toBe('http://localhost:8000/v1')
+  expect(process.env.AIMLAPI_API_KEY).toBe('canonical-aimlapi-key')
+  expect(aimlapiProvider.isConfigured()).toBe(true)
+  expect(hasAimlapiMcpCredential()).toBe(true)
 })
 
 test('provider flag preserves non-rapid-mlx route markers that guard proxied aimlapi and ollama profiles', () => {
