@@ -760,7 +760,11 @@ addition to the `OPENCLAUDE_OPENAI_CONTEXT_WINDOWS` /
   real window, use an **exact** `OPENCLAUDE_OPENAI_CONTEXT_WINDOWS` entry for a
   catalogued model. For a custom or discovered model, use `modelLimits` or an
   exact env entry. Use `/set-context-window <tokens>` for the current session
-  only.
+  only. NVIDIA NIM's `z-ai/glm-5.2` is already pinned in that route's catalog:
+  the endpoint serves 202,752 context tokens and at most 32,768 output tokens.
+  Its model card and `/v1/models` payload can still say 1M, because Z.AI's 1M
+  window is the separate `glm-5.2[1m]` id, which NIM does not offer. An exact
+  env override still raises that catalog cap.
 - **Saving from the command** — `/set-context-window [model] <tokens> --save`
   applies the session override and also writes
   `modelLimits["<model>"].contextWindow` to your user `settings.json`, keeping
