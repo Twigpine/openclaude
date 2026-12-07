@@ -195,6 +195,22 @@ describe('aggregateUsageEvents', () => {
         }),
       ])
       expect(rows[0]?.costUSD).toBeCloseTo(8)
+      expect(estimateUsageRowCostUSD({
+        model: 'claude-fable-5-2',
+        route: 'anthropic',
+        source: 'repl_main_thread',
+        project: '/work/app',
+        requests: 1,
+        unreported: 0,
+        noCacheRequests: 0,
+        noCacheInputTokens: 0,
+        input: 100_000,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        webSearch: 0,
+        fast: true,
+      })).toBeCloseTo(1.6)
     } finally {
       if (previous === undefined) delete process.env.OPENCLAUDE_DISABLE_FAST_MODE
       else process.env.OPENCLAUDE_DISABLE_FAST_MODE = previous
