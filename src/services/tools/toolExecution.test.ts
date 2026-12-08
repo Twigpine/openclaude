@@ -17,6 +17,8 @@ import { AskUserQuestionTool } from '../../tools/AskUserQuestionTool/AskUserQues
 import { BashTool } from '../../tools/BashTool/BashTool.js'
 import { BASH_TOOL_NAME } from '../../tools/BashTool/toolName.js'
 import { FILE_EDIT_TOOL_NAME } from '../../tools/FileEditTool/constants.js'
+import { FileReadTool } from '../../tools/FileReadTool/FileReadTool.js'
+import { FILE_READ_TOOL_NAME } from '../../tools/FileReadTool/constants.js'
 import { FILE_WRITE_TOOL_NAME } from '../../tools/FileWriteTool/constants.js'
 import { MCPTool } from '../../tools/MCPTool/MCPTool.js'
 import { NOTEBOOK_EDIT_TOOL_NAME } from '../../tools/NotebookEditTool/constants.js'
@@ -1166,6 +1168,30 @@ describe('null optional tool arguments (#2040)', () => {
       await collectRunToolUse(tool, { command: 'ls' }, context)
       await collectRunToolUse(tool, { command: 'ls', timeout: null }, context)
       const third = await collectRunToolUse(tool, { command: 'ls' }, context)
+
+      expect(firstToolResultText(third.at(-1)?.message)).toContain('consecutive calls')
+      expect(captured).toHaveLength(2)
+    } finally {
+      resetDoomLoop(agentId)
+    }
+  })
+
+  test('applies tool-specific normalization before the doom-loop comparison', async () => {
+    const agentId = asAgentId('doom-loop-read-normalization')
+    const captured: unknown[] = []
+    const tool = createToolFixture(FileReadTool.inputSchema, {
+      name: FILE_READ_TOOL_NAME,
+      async call(input) {
+        captured.push(input)
+        return { data: 'read' }
+      },
+    })
+    const context = createLifecycleToolUseContext([tool], new CountingQueryLifecycleTracker())
+    context.agentId = agentId
+    try {
+      await collectRunToolUse(tool, { file_path: '/tmp/a.txt', pages: '', offset: null }, context)
+      await collectRunToolUse(tool, { file_path: '/tmp/a.txt', pages: ' ', offset: null }, context)
+      const third = await collectRunToolUse(tool, { file_path: '/tmp/a.txt', pages: '', offset: null }, context)
 
       expect(firstToolResultText(third.at(-1)?.message)).toContain('consecutive calls')
       expect(captured).toHaveLength(2)
