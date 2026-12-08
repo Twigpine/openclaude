@@ -266,22 +266,35 @@ recognizes:
 
 - JSON in the shape `{"name": "...", "arguments": {...}}` or
   `{"type": "function", "function": {...}}`, on its own or in a fenced block
-  (with or without a `json` label), when it ends the reply or the text after it starts with `{`
-  (even if that text is not JSON). The conditions listed for the last case
-  below do not apply here.
+  (with or without a `json` label), when it ends the reply or the text after
+  it starts with `{` (even if that text is not JSON). The conditions listed
+  for the last case below do not apply here.
 - `<tool_call>` blocks used by Qwen-family templates.
-- A single fenced block followed by more explanation, but only when all of
-  these hold:
-  - it is the only fenced block in the reply, with both fence markers on
-    their own lines;
-  - it contains exactly `{"name": "...", "arguments": {...}}`;
-  - the reply has no reasoning (`<think>`) or `<tool_call>` markup;
-  - nothing else in the reply was recovered.
+- A fenced call followed by more explanation, but only when all of these
+  hold:
+  - The reply contains exactly two ```` ``` ```` markers anywhere, including
+    inline backticks in prose.
+  - Its only fence lines (lines starting with ```` ``` ```` or `~~~`) are
+    an opening ```` ```json ```` or ```` ``` ```` line and a closing
+    ```` ``` ```` line, each on its own line.
+  - The lines between them contain only the call.
+  - The call is exactly `{"name": "...", "arguments": {...}}`: a non-blank
+    `name` string, an `arguments` object, and no other keys.
+  - The reply has no reasoning tags: `<think>`, `<thinking>`,
+    `<reasoning>`, `<thought>` or `<reasoning_scratchpad>`, opening or
+    closing.
+  - The reply has no `<tool_call`, `<function=` or `<arg_key>` text
+    anywhere.
+  - Nothing else in the reply was recovered as a call.
+
+  If any condition fails, the reply stays text for this case, even when the
+  call itself looks valid.
 
 This recovery is a heuristic based on the reply's text. It can run a call that
 the model only meant as an example, for instance a single fenced example in
-exactly the format above. Keep permission prompts enabled for tools such as
-`Bash` when you use a model that writes tool calls as text.
+exactly the format above, even when the text after it says not to run it.
+Keep permission prompts enabled for tools such as `Bash` when you use a model
+that writes tool calls as text.
 
 ### Atomic Chat (local, Apple Silicon)
 
