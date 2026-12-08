@@ -265,7 +265,8 @@ runs them as normal tool calls, with the usual permission checks. It
 recognizes:
 
 - JSON in the shape `{"name": "...", "arguments": {...}}` or
-  `{"type": "function", "function": {...}}`, on its own or in a fenced block
+  `{"type": "function", "function": {...}}`, with `"name"` or `"type"` as its
+  first key when it is not fenced, on its own or in a fenced block
   (with or without a `json` label), when it ends the reply or the text after
   it starts with `{` (even if that text is not JSON). The conditions listed
   for the last case below do not apply here.
