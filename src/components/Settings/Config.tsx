@@ -7,11 +7,12 @@ import * as React from 'react';
 import { useState, useCallback } from 'react';
 import { useKeybinding, useKeybindings } from '../../keybindings/useKeybinding.js';
 import figures from 'figures';
-import { type GlobalConfig, saveGlobalConfig, getCurrentProjectConfig, type OutputStyle, MAX_MESSAGES_COMPACTION_THRESHOLDS, normalizeMaxMessagesCompactionThreshold } from '../../utils/config.js';
+import { type GlobalConfig, saveGlobalConfig, getCurrentProjectConfig, type OutputStyle, normalizeMaxMessagesCompactionThreshold } from '../../utils/config.js';
 import { normalizeApiKeyForConfig } from '../../utils/authPortable.js';
 import { getGlobalConfig, getAutoUpdaterDisabledReason, formatAutoUpdaterDisabledReason, getRemoteControlAtStartup } from '../../utils/config.js';
 import { normalizeCompactTailTurns } from '../../utils/relevancePruning.js';
 import { normalizeReplMaxTurns, REPL_MAX_TURNS_OPTIONS } from '../../utils/replMaxTurns.js';
+import { getMaxMessagesCompactionThresholdPicker } from '../../utils/maxActiveMessages.js';
 import { formatQueryIdleTimeoutMs } from '../../utils/queryGuardConfig.js';
 import { createQueryIdleTimeoutSetting } from './queryIdleTimeoutSetting.js';
 import chalk from 'chalk';
@@ -276,6 +277,7 @@ export function Config({
     });
   }
 
+  const maxMessagesCompactionThresholdPicker = getMaxMessagesCompactionThresholdPicker(globalConfig.maxMessagesCompactionThreshold);
   // TODO: Add MCP servers
   const settingsItems: Setting[] = [
   // Global settings
@@ -318,11 +320,12 @@ export function Config({
   }, {
     id: 'maxMessagesCompactionThreshold',
     label: 'Message-count compaction',
-    value: normalizeMaxMessagesCompactionThreshold(globalConfig.maxMessagesCompactionThreshold),
-    options: [...MAX_MESSAGES_COMPACTION_THRESHOLDS],
+    // Keeps a hand-edited custom value selectable alongside the presets.
+    value: maxMessagesCompactionThresholdPicker.value,
+    options: maxMessagesCompactionThresholdPicker.options,
     type: 'enum' as const,
     onChange(maxMessagesCompactionThreshold: string) {
-      const normalizedThreshold = normalizeMaxMessagesCompactionThreshold(maxMessagesCompactionThreshold);
+      const normalizedThreshold = maxMessagesCompactionThresholdPicker.parseOption(maxMessagesCompactionThreshold);
       saveGlobalConfig(current => ({
         ...current,
         maxMessagesCompactionThreshold: normalizedThreshold

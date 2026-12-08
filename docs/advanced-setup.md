@@ -1197,7 +1197,12 @@ compaction via the in-app `/config` command:
 
 Message-count compaction defaults to `200` messages. Select
 **Message-count compaction** to choose a different threshold (`100`, `500`, or
-`1000`), or set it to `off` to disable the setting's proactive guard. The
+`1000`), or set it to `off` to disable the setting's proactive guard. A custom
+positive whole number saved as `maxMessagesCompactionThreshold` in the global
+config (for example `"350"`) is also honored, stays selectable in `/config`, and
+is limited to the active-message hard cap when that cap is enabled; `/config`
+shows the capped value in that case. Zero, negative, fractional, or malformed
+values fall back to the `200` default. The
 built-in hard cap remains, and an `OPENCLAUDE_MAX_ACTIVE_MESSAGES` override
 remains active when configured. The configurable guard requires meaningful
 token pressure (at least half the model's auto-compact threshold), so a

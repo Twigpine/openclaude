@@ -1,7 +1,12 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import {
+  isValidMaxMessagesCompactionThreshold,
+  normalizeMaxMessagesCompactionThreshold,
+} from './config.js'
+import {
   getMaxActiveMessagesHardCap,
+  getMaxMessagesCompactionThresholdPicker,
   getMessageCountCompactionTrigger,
   isAboveMaxActiveMessagesLimit,
   resolveMaxActiveMessagesLimit,
@@ -93,11 +98,120 @@ test('message-count compaction trigger follows the query-loop setting semantics'
   expect(trigger('off', undefined, true)).toBe(1000)
   expect(trigger('off', '50', false)).toBe(50)
   // Invalid persisted values normalize to the default without counting as explicit.
-  expect(trigger('7', undefined, true)).toBe(200)
-  expect(trigger('7', undefined, false)).toBe(1000)
+  expect(trigger('7.5', undefined, true)).toBe(200)
+  expect(trigger('7.5', undefined, false)).toBe(1000)
 
   process.env.OPENCLAUDE_MAX_ACTIVE_MESSAGES_HARD_CAP = '0'
   expect(trigger(undefined, undefined, false)).toBe(0)
   expect(trigger('off', undefined, true)).toBe(0)
   expect(trigger('100', undefined, false)).toBe(100)
+})
+
+test('custom message-count thresholds accept only safe positive integer strings', () => {
+  for (const value of [
+    'off',
+    '100',
+    '200',
+    '500',
+    '1000',
+    '1',
+    '350',
+    '5000',
+  ] as const) {
+    expect(isValidMaxMessagesCompactionThreshold(value)).toBe(true)
+    expect(normalizeMaxMessagesCompactionThreshold(value)).toBe(value)
+  }
+  expect(
+    isValidMaxMessagesCompactionThreshold(String(Number.MAX_SAFE_INTEGER)),
+  ).toBe(true)
+
+  for (const value of [
+    '0',
+    '-5',
+    '-0',
+    '2.5',
+    '350.0',
+    '1e3',
+    '0350',
+    ' 350',
+    '350 ',
+    '+350',
+    '0x10',
+    '35O',
+    '',
+    'Infinity',
+    'NaN',
+    '9007199254740992',
+    '9007199254740993',
+    '99999999999999999999',
+    350,
+    null,
+    undefined,
+  ]) {
+    expect(isValidMaxMessagesCompactionThreshold(value)).toBe(false)
+    expect(normalizeMaxMessagesCompactionThreshold(value)).toBe('200')
+  }
+})
+
+test('custom message-count threshold resolves, clamps to the hard cap, and keeps env precedence', () => {
+  delete process.env.OPENCLAUDE_MAX_ACTIVE_MESSAGES_HARD_CAP
+  const resolve = (setting: unknown, legacyEnv: string | undefined) =>
+    resolveMessageCountCompactionLimit(setting, legacyEnv)
+
+  expect(resolve('350', undefined)).toEqual({
+    activeMessageLimit: 350,
+    hasActiveMessageLimitOverride: true,
+  })
+  // An explicit custom setting beats the legacy env var, like a preset.
+  expect(resolve('350', '50').activeMessageLimit).toBe(350)
+  // Above the default hard cap, the effective limit is the cap.
+  expect(resolve('5000', undefined).activeMessageLimit).toBe(1000)
+  // Invalid custom values keep the default fallback and are not explicit.
+  for (const invalid of ['0', '-5', '2.5', 'abc', '9007199254740993']) {
+    expect(resolve(invalid, undefined)).toEqual({
+      activeMessageLimit: 200,
+      hasActiveMessageLimitOverride: false,
+    })
+  }
+  // 'off' and unset still defer to the legacy env var.
+  expect(resolve('off', '50').activeMessageLimit).toBe(50)
+  expect(resolve(undefined, '50').activeMessageLimit).toBe(50)
+
+  // A configured hard cap bounds custom values; disabling it leaves them as-is.
+  process.env.OPENCLAUDE_MAX_ACTIVE_MESSAGES_HARD_CAP = '300'
+  expect(resolve('350', undefined).activeMessageLimit).toBe(300)
+  expect(resolve('250', undefined).activeMessageLimit).toBe(250)
+  process.env.OPENCLAUDE_MAX_ACTIVE_MESSAGES_HARD_CAP = '0'
+  expect(resolve('5000', undefined).activeMessageLimit).toBe(5000)
+})
+
+test('/config threshold picker keeps a custom value selectable alongside the presets', () => {
+  const presets = ['off', '100', '200', '500', '1000']
+
+  const custom = getMaxMessagesCompactionThresholdPicker('350', 1000)
+  expect(custom.value).toBe('350')
+  expect(custom.options).toEqual([...presets, '350'])
+  expect(custom.parseOption('350')).toBe('350')
+  expect(custom.parseOption('off')).toBe('off')
+  expect(custom.parseOption('500')).toBe('500')
+
+  // A clamped custom value shows the effective cap but persists unchanged.
+  const clamped = getMaxMessagesCompactionThresholdPicker('5000', 1000)
+  expect(clamped.value).toBe('5000 (capped at 1000)')
+  expect(clamped.options).toEqual([...presets, '5000 (capped at 1000)'])
+  expect(clamped.parseOption(clamped.value)).toBe('5000')
+  expect(getMaxMessagesCompactionThresholdPicker('5000', 0).value).toBe('5000')
+
+  // Presets, the default, and invalid values keep the original preset list.
+  for (const [setting, value] of [
+    ['500', '500'],
+    ['off', 'off'],
+    [undefined, '200'],
+    ['2.5', '200'],
+    ['1000', '1000'],
+  ] as const) {
+    const picker = getMaxMessagesCompactionThresholdPicker(setting, 300)
+    expect(picker.value).toBe(value)
+    expect(picker.options).toEqual(presets)
+  }
 })

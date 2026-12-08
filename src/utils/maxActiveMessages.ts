@@ -1,5 +1,7 @@
 import {
   isValidMaxMessagesCompactionThreshold,
+  MAX_MESSAGES_COMPACTION_THRESHOLDS,
+  type MaxMessagesCompactionThreshold,
   normalizeMaxMessagesCompactionThreshold,
 } from './config.js'
 
@@ -48,6 +50,41 @@ export function resolveMaxActiveMessagesLimit(
     return Math.min(configuredLimit, hardCap)
   }
   return configuredLimit > 0 ? configuredLimit : hardCap
+}
+
+export type MaxMessagesCompactionThresholdPicker = {
+  value: string
+  options: string[]
+  parseOption(option: string): MaxMessagesCompactionThreshold
+}
+
+/**
+ * /config picker for the message-count threshold. Presets and 'off' stay
+ * selectable; a saved custom value is kept as an extra option, labeled with
+ * the effective limit when the active-message hard cap clamps it.
+ */
+export function getMaxMessagesCompactionThresholdPicker(
+  configuredSetting: unknown,
+  hardCap = getMaxActiveMessagesHardCap(),
+): MaxMessagesCompactionThresholdPicker {
+  const threshold = normalizeMaxMessagesCompactionThreshold(configuredSetting)
+  const limit = parseMaxActiveMessagesLimit(threshold)
+  const value =
+    hardCap > 0 &&
+    limit > hardCap &&
+    !MAX_MESSAGES_COMPACTION_THRESHOLDS.includes(
+      threshold as (typeof MAX_MESSAGES_COMPACTION_THRESHOLDS)[number],
+    )
+      ? `${threshold} (capped at ${hardCap})`
+      : threshold
+  return {
+    value,
+    options: [...new Set<string>([...MAX_MESSAGES_COMPACTION_THRESHOLDS, value])],
+    parseOption: option =>
+      option === value
+        ? threshold
+        : normalizeMaxMessagesCompactionThreshold(option),
+  }
 }
 
 export type MessageCountCompactionLimit = {

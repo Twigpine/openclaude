@@ -445,6 +445,37 @@ test('unset message threshold forces compaction at the 200-message default', asy
   expect(seenTracking[0]?.hardCapForced).toBe(false)
 })
 
+test('custom persisted message threshold replaces the 200-message default', async () => {
+  saveGlobalConfig(current => ({
+    ...current,
+    maxMessagesCompactionThreshold: '350',
+  }))
+
+  const belowCustom = await runMessageCountHardCapQuery(manySmallMessages(350))
+  expect(belowCustom.terminal.reason).toBe('max_turns')
+  expect(belowCustom.seenTracking[0]?.forceReason).toBeUndefined()
+
+  const aboveCustom = await runMessageCountHardCapQuery(manySmallMessages(351))
+  expect(aboveCustom.terminal.reason).toBe('max_turns')
+  expect(aboveCustom.seenTracking[0]?.forceReason).toBe('message-count')
+})
+
+test('custom persisted message threshold is bounded by the hard cap', async () => {
+  saveGlobalConfig(current => ({
+    ...current,
+    maxMessagesCompactionThreshold: '5000',
+  }))
+  process.env.OPENCLAUDE_MAX_ACTIVE_MESSAGES_HARD_CAP = '400'
+
+  const atCap = await runMessageCountHardCapQuery(manySmallMessages(400))
+  expect(atCap.terminal.reason).toBe('max_turns')
+  expect(atCap.seenTracking[0]?.forceReason).toBeUndefined()
+
+  const aboveCap = await runMessageCountHardCapQuery(manySmallMessages(401))
+  expect(aboveCap.terminal.reason).toBe('max_turns')
+  expect(aboveCap.seenTracking[0]?.forceReason).toBe('message-count')
+})
+
 test('invalid legacy message threshold keeps the 200-message default', async () => {
   process.env.OPENCLAUDE_MAX_ACTIVE_MESSAGES = 'not-a-number'
 
