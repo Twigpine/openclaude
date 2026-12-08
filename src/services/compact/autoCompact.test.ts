@@ -41,6 +41,8 @@ let hasSharedMutationLock = false
 
 type ImportAutoCompactOptions = {
   autoCompactEnabled?: boolean
+  // Read on every getGlobalConfig() call, so mutations apply mid-session.
+  configOverrides?: { autoCompactTokenPercent?: unknown }
   compactConversation?: ReturnType<typeof mock>
   trySessionMemoryCompaction?: ReturnType<typeof mock>
 }
@@ -55,6 +57,7 @@ async function importAutoCompact(options: ImportAutoCompactOptions = {}) {
     ...realConfig,
     getGlobalConfig: () => ({
       autoCompactEnabled: options.autoCompactEnabled ?? true,
+      ...options.configOverrides,
     }),
   }))
   if (options.compactConversation) {
@@ -420,6 +423,84 @@ describe('getAutoCompactThreshold', () => {
     const largerWindowThreshold = getAutoCompactThreshold('claude-sonnet-4')
 
     expect(largerWindowThreshold).toBeGreaterThanOrEqual(smallerWindowThreshold)
+  })
+})
+
+describe('getAutoCompactThreshold token-percent setting (#2300)', () => {
+  // Effective context 100k (120k window minus the 20k output reservation);
+  // the normal buffer-based threshold is 70k.
+  beforeEach(() => {
+    process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW = '120000'
+    process.env.OPENCLAUDE_MAX_OUTPUT_TOKENS = '20000'
+    delete process.env.OPENCLAUDE_AUTOCOMPACT_PCT_OVERRIDE
+  })
+
+  test('applies a saved percentage of effective context', async () => {
+    const { getAutoCompactThreshold, getEffectiveContextWindowSize } =
+      await importAutoCompact({
+        configOverrides: { autoCompactTokenPercent: 50 },
+      })
+
+    expect(getEffectiveContextWindowSize('claude-sonnet-4')).toBe(100_000)
+    expect(getAutoCompactThreshold('claude-sonnet-4')).toBe(50_000)
+  })
+
+  test('is earlier-only: a high percentage keeps the normal threshold', async () => {
+    const { getAutoCompactThreshold } = await importAutoCompact({
+      configOverrides: { autoCompactTokenPercent: 95 },
+    })
+
+    expect(getAutoCompactThreshold('claude-sonnet-4')).toBe(70_000)
+  })
+
+  test('a saved percentage takes precedence over the environment override', async () => {
+    process.env.OPENCLAUDE_AUTOCOMPACT_PCT_OVERRIDE = '40'
+    const { getAutoCompactThreshold } = await importAutoCompact({
+      configOverrides: { autoCompactTokenPercent: 60 },
+    })
+
+    expect(getAutoCompactThreshold('claude-sonnet-4')).toBe(60_000)
+  })
+
+  test('without a saved value, the environment override and default are unchanged', async () => {
+    const { getAutoCompactThreshold } = await importAutoCompact()
+
+    expect(getAutoCompactThreshold('claude-sonnet-4')).toBe(70_000)
+    process.env.OPENCLAUDE_AUTOCOMPACT_PCT_OVERRIDE = '40'
+    expect(getAutoCompactThreshold('claude-sonnet-4')).toBe(40_000)
+  })
+
+  test('ignores invalid saved values and defers to the environment', async () => {
+    process.env.OPENCLAUDE_AUTOCOMPACT_PCT_OVERRIDE = '40'
+    const configOverrides: { autoCompactTokenPercent?: unknown } = {}
+    const { getAutoCompactThreshold } = await importAutoCompact({
+      configOverrides,
+    })
+
+    for (const invalid of [0, 100, 150, 7.5, 'abc', null]) {
+      configOverrides.autoCompactTokenPercent = invalid
+      expect(getAutoCompactThreshold('claude-sonnet-4')).toBe(40_000)
+    }
+  })
+
+  test('changes apply to subsequent decisions in the same session', async () => {
+    const configOverrides: { autoCompactTokenPercent?: unknown } = {
+      autoCompactTokenPercent: 50,
+    }
+    const { getAutoCompactThreshold, calculateTokenWarningState } =
+      await importAutoCompact({ configOverrides })
+
+    expect(
+      calculateTokenWarningState(55_000, 'claude-sonnet-4')
+        .isAboveAutoCompactThreshold,
+    ).toBe(true)
+
+    configOverrides.autoCompactTokenPercent = undefined
+    expect(getAutoCompactThreshold('claude-sonnet-4')).toBe(70_000)
+    expect(
+      calculateTokenWarningState(55_000, 'claude-sonnet-4')
+        .isAboveAutoCompactThreshold,
+    ).toBe(false)
   })
 })
 
