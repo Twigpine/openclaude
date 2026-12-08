@@ -605,6 +605,10 @@ export async function* openaiStreamToAnthropic(
       // message instead of "stream ended without [DONE]".
       const inStreamError = (chunk as unknown as { error?: { message?: string; type?: string; code?: string } }).error
       if (inStreamError && typeof inStreamError === 'object') {
+        if (isOllamaStream && ollamaTextBuffer) {
+          yield* emitTextDelta(ollamaTextBuffer)
+          ollamaTextBuffer = ''
+        }
         const message =
           typeof inStreamError.message === 'string'
             ? inStreamError.message

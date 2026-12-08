@@ -518,9 +518,16 @@ test('the façade throws APIError when native Ollama streaming returns an in-str
     stream: true,
   }).withResponse()
 
+  const events: Array<Record<string, unknown>> = []
   await expect((async () => {
-    for await (const _event of streamResult.data) {
-      // consume until in-stream error throws
+    for await (const event of streamResult.data) {
+      events.push(event)
     }
   })()).rejects.toThrow('model runner has unexpectedly stopped')
+
+  expect(events.some(event =>
+    event.type === 'content_block_delta' &&
+    (event.delta as { type?: string; text?: string } | undefined)?.type === 'text_delta' &&
+    (event.delta as { text?: string } | undefined)?.text === 'Hi',
+  )).toBe(true)
 })
