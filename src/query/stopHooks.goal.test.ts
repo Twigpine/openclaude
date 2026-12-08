@@ -2,12 +2,13 @@ type QueryEvent = ReturnType<typeof import('../query.js').query> extends AsyncGe
 import type { ToolUseContext } from '../Tool.js'
 import type { AssistantMessage } from '../types/message.js'
 import type { Message } from '../types/message.js'
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, test, vi } from 'bun:test'
 
 import { getDefaultAppState, type AppState } from '../state/AppStateStore.js'
 import { createGoalState } from '../services/goal/state.js'
 import { asSystemPrompt } from '../utils/systemPromptType.js'
 import { INTERRUPT_MESSAGE } from '../utils/messages.js'
+import { QueryGuard } from '../utils/QueryGuard.js'
 import { handleStopHooks } from './stopHooks.js'
 import type { GoalEvaluationDeps } from '../services/goal/controller.js'
 
@@ -234,6 +235,125 @@ describe('goal continuation stop-hook precedence', () => {
     expect(yieldedUserMessages).toHaveLength(1)
     expect<Message>(yieldedUserMessages[0]).toBe(returned.blockingErrors[0])
     expect(yieldedUserMessages[0].message.content as string).toContain('Run tests.')
+  })
+
+  test('goal continuation starts a fresh query hard-maximum window', async () => {
+    const appStateRef = {
+      current: {
+        ...getDefaultAppState(),
+        goal: createGoalState('finish implementation'),
+      },
+    }
+    const goalEvaluationDeps: GoalEvaluationDeps = {
+      evaluateGoal: async () => ({
+        complete: false,
+        confidence: 0.7,
+        decision: 'incomplete',
+        reason: 'Tests have not been run.',
+        nextInstruction: 'Run tests.',
+      }),
+      saveGoalState: async () => {},
+    }
+    vi.useFakeTimers()
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const guard = new QueryGuard({
+        idleTimeoutMs: 60_000,
+        hardMaxQueryMs: 1_000,
+      })
+      const gen = guard.tryStart()!
+      // Wired the same way as the REPL's queryActivity.
+      const toolUseContext = {
+        ...makeToolUseContext(appStateRef),
+        queryActivity: {
+          registerActivity: (reason: string) =>
+            guard.registerActivity(reason, gen),
+          acquireLease: input => guard.acquireLease(input, gen),
+          renewHardMaxWindow: () => guard.renewHardMaxWindow(gen),
+        },
+      } as ToolUseContext
+
+      vi.advanceTimersByTime(900)
+      const { returned } = await drain(
+        handleStopHooks(
+          [],
+          [assistant('assistant-1', 'Done.')],
+          asSystemPrompt([]),
+          {},
+          {},
+          toolUseContext,
+          'sdk',
+          false,
+          goalEvaluationDeps,
+          {
+            executeStopHooks: async function* () {},
+            isTeammate: () => false,
+          },
+        ),
+      )
+      expect(returned.blockingErrors).toHaveLength(1)
+
+      // The continuation turn outlives the first turn's hard-max boundary.
+      vi.advanceTimersByTime(900)
+      expect(guard.isActive).toBe(true)
+
+      vi.advanceTimersByTime(100)
+      expect(guard.isActive).toBe(false)
+    } finally {
+      consoleError.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  test('completed goal does not renew the query hard-maximum window', async () => {
+    const appStateRef = {
+      current: {
+        ...getDefaultAppState(),
+        goal: createGoalState('finish implementation'),
+      },
+    }
+    const goalEvaluationDeps: GoalEvaluationDeps = {
+      evaluateGoal: async () => ({
+        complete: true,
+        confidence: 0.9,
+        decision: 'complete',
+        reason: 'All tests pass.',
+        nextInstruction: null,
+      }),
+      saveGoalState: async () => {},
+    }
+    let renewals = 0
+    const toolUseContext = {
+      ...makeToolUseContext(appStateRef),
+      queryActivity: {
+        registerActivity: () => {},
+        acquireLease: () => ({ id: '', release() {} }),
+        renewHardMaxWindow: () => {
+          renewals++
+        },
+      },
+    } as ToolUseContext
+
+    const { returned } = await drain(
+      handleStopHooks(
+        [],
+        [assistant('assistant-1', 'Done.')],
+        asSystemPrompt([]),
+        {},
+        {},
+        toolUseContext,
+        'sdk',
+        false,
+        goalEvaluationDeps,
+        {
+          executeStopHooks: async function* () {},
+          isTeammate: () => false,
+        },
+      ),
+    )
+
+    expect(returned.blockingErrors).toHaveLength(0)
+    expect(renewals).toBe(0)
   })
 })
 

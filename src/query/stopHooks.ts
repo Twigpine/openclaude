@@ -548,6 +548,10 @@ export async function* handleStopHooks(
         deps: goalEvaluationDeps,
       })
       if (goalBlockingErrors.length > 0) {
+        // Each goal continuation is its own turn (bounded by the goal's
+        // maxTurns), so give it a fresh query hard-maximum window instead of
+        // stopping the whole goal run one hard maximum after it started.
+        toolUseContext.queryActivity?.renewHardMaxWindow?.()
         for (const userMessage of goalBlockingErrors) {
           yield userMessage
         }

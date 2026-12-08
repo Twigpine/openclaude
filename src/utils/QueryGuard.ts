@@ -126,6 +126,7 @@ export class QueryGuard {
   // Deadline arithmetic is monotonic so NTP/manual wall-clock jumps cannot
   // manufacture an immediate timeout or postpone an already-scheduled one.
   private _queryStartedAt = 0
+  private _hardMaxWindowStartedAt = 0
   private _lastActivityAt = 0
   private _suspendCount = 0
   private _suspendedAt = 0
@@ -209,6 +210,7 @@ export class QueryGuard {
     this._totalSuspendedMs = 0
     this._lastContext = null
     this._queryStartedAt = performance.now()
+    this._hardMaxWindowStartedAt = this._queryStartedAt
     this._traceActivityCount = 0
     this._lastTraceActivityAt = 0
     this._lastActivityAt = this._queryStartedAt
@@ -322,6 +324,23 @@ export class QueryGuard {
         yieldedEventCount: this._traceActivityCount,
       })
     }
+    this._scheduleTimeout()
+  }
+
+  /**
+   * Start a fresh hard-maximum window for the current query. Use only when the
+   * query moves on to a new bounded unit of work that has its own budget, such
+   * as a /goal continuation turn (goal turns are capped by the goal's
+   * maxTurns). Stale generations are ignored so a cancelled query cannot extend
+   * a newer turn.
+   */
+  renewHardMaxWindow(generation = this._generation): void {
+    if (this._status !== 'running' || generation !== this._generation) return
+    const now = performance.now()
+    this._hardMaxWindowStartedAt = now
+    this._totalSuspendedMs = 0
+    if (this._suspendCount > 0) this._suspendedAt = now
+    this._lastActivityAt = now
     this._scheduleTimeout()
   }
 
@@ -658,7 +677,7 @@ export class QueryGuard {
 
   private _getHardMaxDeadlineAt(now: number): number {
     return (
-      this._queryStartedAt +
+      this._hardMaxWindowStartedAt +
       this._hardMaxQueryMs +
       this._totalSuspendedMs +
       this._getCurrentSuspendedMs(now)
