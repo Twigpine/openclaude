@@ -520,11 +520,15 @@ export async function* runToolUse(
 
   // Doom loop detection: block after N consecutive identical tool calls.
   // Keyed by agent so concurrent subagents don't pollute each other's counters.
-  // Hash the input that will run, so `timeout: null` and an omitted timeout
-  // count as the same call.
-  const doomLoop = checkDoomLoop(toolName, omitRejectedNullFields(tool, toolUse.input), {
-    agentKey: toolUseContext.doomLoopKey ?? toolUseContext.agentId,
-  })
+  // Hash the input that will run (as checkPermissionsAndCallTool normalizes
+  // it), so `timeout: null` and an omitted timeout count as the same call.
+  const doomLoop = checkDoomLoop(
+    toolName,
+    omitRejectedNullFields(tool, normalizeToolInputForValidation(tool, toolUse.input)),
+    {
+      agentKey: toolUseContext.doomLoopKey ?? toolUseContext.agentId,
+    },
+  )
   if (doomLoop.blocked) {
     const error = `Blocked: ${doomLoop.count} consecutive calls to this tool with identical input — you are likely in a loop. Change the input, try a different tool, or ask the user for help. A deliberate repeat is fine once something observable has changed (new output to check, a modified file, an updated instruction).`
     recordDoomLoopBlock(toolName, error, toolUseContext.doomLoopKey ?? toolUseContext.agentId)
