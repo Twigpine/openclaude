@@ -1223,6 +1223,23 @@ message count, memory pressure, or context-overflow recovery. It shows `none`
 before the first compaction and `reason not recorded` for automatic compactions
 saved by earlier versions.
 
+### Token-percent compaction
+
+Select **Token-percent compaction** in `/config` to auto-compact earlier, at a
+percentage of effective context (the context window after the output
+reservation and any `OPENCLAUDE_AUTO_COMPACT_WINDOW` cap). Presets run from
+`50%` through `90%`; a whole-number value from `1` through `99` saved as
+`"autoCompactTokenPercent"` in `~/.openclaude.json` is also kept. The setting
+only moves compaction earlier: OpenClaude uses the lower of the percentage
+threshold and the normal threshold, so a high percentage never postpones
+compaction. It does not turn auto-compact on or off.
+
+A saved percentage takes precedence over the
+`OPENCLAUDE_AUTOCOMPACT_PCT_OVERRIDE` environment variable. **Default / use
+environment** clears the saved value, so that variable applies when set (its
+percentage is shown on the option) and the normal threshold applies otherwise.
+`/ctx` shows the resulting token threshold as **Auto-compact at**.
+
 ### Idle compaction
 
 A session left idle for roughly 54 minutes with at least 200,000 estimated

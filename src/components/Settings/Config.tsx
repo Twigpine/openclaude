@@ -14,6 +14,8 @@ import { normalizeCompactTailTurns } from '../../utils/relevancePruning.js';
 import { normalizeReplMaxTurns, REPL_MAX_TURNS_OPTIONS } from '../../utils/replMaxTurns.js';
 import { formatQueryIdleTimeoutMs } from '../../utils/queryGuardConfig.js';
 import { createQueryIdleTimeoutSetting } from './queryIdleTimeoutSetting.js';
+import { createAutoCompactTokenPercentSetting } from './autoCompactTokenPercentSetting.js';
+import { normalizeAutoCompactTokenPercent } from '../../utils/autoCompactTokenPercent.js';
 import chalk from 'chalk';
 import { getModeColor, permissionModeTitle, permissionModeFromString, toExternalPermissionMode, isExternalPermissionMode, PERMISSION_MODES, type ExternalPermissionMode, type PermissionMode } from '../../utils/permissions/PermissionMode.js';
 import { getAutoModeEnabledState, hasAutoModeOptInAnySource, transitionPlanAutoMode } from '../../utils/permissions/permissionSetup.js';
@@ -335,7 +337,16 @@ export function Config({
         threshold: normalizedThreshold as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS
       });
     }
-  }, {
+  }, createAutoCompactTokenPercentSetting(globalConfig, process.env.OPENCLAUDE_AUTOCOMPACT_PCT_OVERRIDE, {
+    saveGlobalConfig,
+    getGlobalConfig,
+    setGlobalConfig,
+    logChange(percent) {
+      logEvent('tengu_auto_compact_token_percent_changed', {
+        percent
+      });
+    }
+  }), {
     id: 'compactTailTurns',
     label: 'Compaction: recent messages kept',
     // Display and persist through the SAME normalization autoCompact applies,
@@ -1367,6 +1378,10 @@ export function Config({
     if (globalConfig.maxMessagesCompactionThreshold !== initialConfig.current.maxMessagesCompactionThreshold) {
       const threshold = normalizeMaxMessagesCompactionThreshold(globalConfig.maxMessagesCompactionThreshold);
       formattedChanges.push(threshold === 'off' ? 'Disabled message-count compaction' : `Set message-count compaction to ${threshold}`);
+    }
+    if (globalConfig.autoCompactTokenPercent !== initialConfig.current.autoCompactTokenPercent) {
+      const percent = normalizeAutoCompactTokenPercent(globalConfig.autoCompactTokenPercent);
+      formattedChanges.push(`${percent === undefined ? 'Set token-percent compaction to default (use environment)' : `Set token-percent compaction to ${percent}% of effective context`}; /ctx shows the token threshold`);
     }
     if (globalConfig.compactTailTurns !== initialConfig.current.compactTailTurns) {
       formattedChanges.push(`Set compaction recent messages kept to ${normalizeCompactTailTurns(globalConfig.compactTailTurns)}`);

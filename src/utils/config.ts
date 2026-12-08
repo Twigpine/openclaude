@@ -713,6 +713,13 @@ export type GlobalConfig = {
   // chosen threshold, regardless of token usage.
   maxMessagesCompactionThreshold?: MaxMessagesCompactionThreshold
 
+  // Token-percent auto-compaction trigger. Set via /config. An integer from
+  // 1 through 99: auto-compact at that percentage of effective context, or at
+  // the normal threshold if that is earlier. Takes precedence over
+  // OPENCLAUDE_AUTOCOMPACT_PCT_OVERRIDE; unset (or invalid) defers to that
+  // environment variable and then to the normal threshold.
+  autoCompactTokenPercent?: number
+
   // Use a different (e.g. cheaper/faster) model for compaction.
   // Defaults to mainLoopModel when unset.
   compactModel?: string
@@ -837,6 +844,7 @@ export const GLOBAL_CONFIG_KEYS = [
   'knowledgeGraphEnabled',
   'logoColor',
   'maxMessagesCompactionThreshold',
+  'autoCompactTokenPercent',
   'compactModel',
   'disabledMcpServers',
 ] as const
