@@ -264,9 +264,12 @@ responses from Ollama endpoints, OpenClaude tries to recover these calls and
 runs them as normal tool calls, with the usual permission checks. It
 recognizes:
 
-- JSON in the shape `{"name": "...", "arguments": {...}}` or
-  `{"type": "function", "function": {...}}`, with `"name"` or `"type"` as its
-  first key when it is not fenced, on its own or in a fenced block
+- JSON in the shape `{"name": "...", "arguments": ...}` or
+  `{"type": "function", "function": {"name": "...", "arguments": ...}}`,
+  where `arguments` is an object or a JSON-encoded string such as
+  `"{\"command\":\"ls\"}"` (missing or unparseable arguments become `{}`),
+  with `"name"` or `"type"` as its first key when it is not fenced, on its
+  own or in a fenced block
   (with or without a `json` label), when it ends the reply or the text after
   it starts with `{` (even if that text is not JSON). The conditions listed
   for the last case below do not apply here.
@@ -280,7 +283,8 @@ recognizes:
     ```` ``` ```` line, each on its own line.
   - The lines between them contain only the call.
   - The call is exactly `{"name": "...", "arguments": {...}}`: a non-blank
-    `name` string, an `arguments` object, and no other keys.
+    `name` string, an `arguments` object (not a JSON-encoded string), and no
+    other keys.
   - The reply has no reasoning tags: `<think>`, `<thinking>`,
     `<reasoning>`, `<thought>` or `<reasoning_scratchpad>`, opening or
     closing.
