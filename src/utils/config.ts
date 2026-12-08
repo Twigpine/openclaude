@@ -194,14 +194,32 @@ export const MAX_MESSAGES_COMPACTION_THRESHOLDS = [
   '500',
   '1000',
 ] as const
+// Presets offered by /config. A hand-edited safe integer string of at least
+// the smallest preset (e.g. '350') is also a valid persisted threshold. Lower
+// values are rejected: compaction keeps a boundary, a summary and recent
+// turns, so a tiny limit would block every request after compaction succeeds.
+const MIN_CUSTOM_MAX_MESSAGES_COMPACTION_THRESHOLD = 100
 export type MaxMessagesCompactionThreshold =
-  (typeof MAX_MESSAGES_COMPACTION_THRESHOLDS)[number]
+  | (typeof MAX_MESSAGES_COMPACTION_THRESHOLDS)[number]
+  | `${number}`
 
 export function isValidMaxMessagesCompactionThreshold(
   value: unknown,
 ): value is MaxMessagesCompactionThreshold {
-  return MAX_MESSAGES_COMPACTION_THRESHOLDS.includes(
-    value as MaxMessagesCompactionThreshold,
+  if (typeof value !== 'string') {
+    return false
+  }
+  if (
+    MAX_MESSAGES_COMPACTION_THRESHOLDS.includes(
+      value as (typeof MAX_MESSAGES_COMPACTION_THRESHOLDS)[number],
+    )
+  ) {
+    return true
+  }
+  return (
+    /^[1-9]\d*$/.test(value) &&
+    Number.isSafeInteger(Number(value)) &&
+    Number(value) >= MIN_CUSTOM_MAX_MESSAGES_COMPACTION_THRESHOLD
   )
 }
 
@@ -708,7 +726,9 @@ export type GlobalConfig = {
   logoColor?: string
 
   // Message-count-based compaction threshold. Set via /config.
-  // 'off' = disabled. Otherwise, one of '100', '200', '500', '1000'.
+  // 'off' = disabled. Otherwise, a preset ('100', '200', '500', '1000') or a
+  // hand-edited safe integer string of at least 100, bounded by the
+  // active-message hard cap when that cap is enabled.
   // When enabled, triggers forced compaction if the message count exceeds the
   // chosen threshold, regardless of token usage.
   maxMessagesCompactionThreshold?: MaxMessagesCompactionThreshold
