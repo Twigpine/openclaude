@@ -25,10 +25,11 @@ afterEach(() => {
   }
 })
 
-test('MiniMax picker offers Flash first, M3, and unchanged vision models', () => {
+test('MiniMax picker offers M4 first, Flash, M3, and unchanged vision models', () => {
   const values = getCachedMiniMaxModelOptions().map(option => option.value)
 
   expect(values).toEqual([
+    'MiniMax-M4',
     'MiniMax-M3.1-Flash',
     'MiniMax-M3',
     'MiniMax-Vision-01',
