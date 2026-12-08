@@ -276,8 +276,10 @@ usual permission checks:
   - nothing else in the reply was recovered.
 
 Because of the last case, a reply that shows a single example call in exactly
-that fenced format can run it. JSON in running prose, replies with several
-fenced blocks, and calls inside reasoning stay text.
+that fenced format can run it. That rule keeps the fenced call as text when the
+reply has several fenced blocks or reasoning or `<tool_call>` markup. Bare JSON
+followed by prose always stays text. A call that ends the reply, as in the
+first case, can still run after earlier prose or fences.
 
 ### Atomic Chat (local, Apple Silicon)
 
