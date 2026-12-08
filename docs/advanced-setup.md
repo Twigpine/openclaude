@@ -540,8 +540,12 @@ already present as dev dependencies, so source/dev builds need no extra steps.
 ## Node.js heap size
 
 The installed CLI relaunches Node with `--max-old-space-size=8192` unless a heap
-limit is already present in `NODE_OPTIONS` or `process.execArgv`. That fixed cap
-is too large for small containers and too small for high-RAM workstations.
+limit is already present in `NODE_OPTIONS` or `process.execArgv`. On 32-bit Node
+builds (for example `armv7l`) the default is `1024` instead, because 32-bit V8
+wraps a value of `4096` or more into a heap of a few megabytes and aborts at
+startup. Explicit heap settings are used as given, so keep them below `4096` on
+32-bit hosts. That fixed cap is too large for small containers and too small for
+high-RAM workstations.
 
 To size the V8 old-space heap as a percentage of available memory (cgroup or OS
 constraint when Node reports a real byte cap, otherwise total system RAM), pass
@@ -562,7 +566,7 @@ Heap size precedence, earlier wins:
 2. `--max-old-space-size-percentage`
 3. `OPENCLAUDE_NODE_MAX_OLD_SPACE_SIZE_PERCENTAGE`
 4. `OPENCLAUDE_NODE_MAX_OLD_SPACE_SIZE_MB`
-5. Default `8192`
+5. Default `8192` (`1024` on 32-bit Node)
 
 Putting the native flag in `NODE_OPTIONS` or
 `node --max-old-space-size-percentage=…` only works on Node versions that accept
@@ -572,7 +576,7 @@ not append `8192`. Launcher-only flags (`--max-old-space-size-percentage`,
 `--max-memory=`) are still stripped so Commander can start. That native-flag
 short-circuit also skips OpenClaude’s numbered precedence, including
 `--max-memory`. If a valid percentage is requested but available memory cannot
-be measured, OpenClaude prints one warning on stderr and uses `8192` instead
+be measured, OpenClaude prints one warning on stderr and uses the default instead
 of an unrelated megabyte environment value.
 
 ## Experimental Code Mode
@@ -681,8 +685,8 @@ host. Without this variable the behavior is unchanged.
 | `OPENCLAUDE_OLLAMA_NUM_CTX` | Ollama only | Request-level Ollama context window. Defaults to `32768`; set a larger value for longer same-session history if your model and hardware can handle it. |
 | `OLLAMA_BASE_URL` | Ollama only | Optional Ollama server base URL used for model discovery and the signed-in local Web Search proxy. The Ollama provider profile normally supplies the equivalent `OPENAI_BASE_URL`. |
 | `OLLAMA_API_KEY` | Ollama Web Search only | Enables hosted Ollama search at `https://ollama.com/api/web_search` and acts as a fallback when the configured local Ollama search endpoint is unavailable. |
-| `OPENCLAUDE_NODE_MAX_OLD_SPACE_SIZE_MB` | No | Explicit V8 old-space heap cap in megabytes for the Node launcher. Used only when `--max-memory`, `--max-old-space-size-percentage`, and `OPENCLAUDE_NODE_MAX_OLD_SPACE_SIZE_PERCENTAGE` are all unset. Default `8192`. |
-| `OPENCLAUDE_NODE_MAX_OLD_SPACE_SIZE_PERCENTAGE` | No | Size the V8 old-space heap as a percentage (greater than 0, up to 100) of constrained/container memory when Node reports it, otherwise total system RAM. Converted to `--max-old-space-size` for compatibility across supported Node versions. Precedence, earlier wins: `--max-memory` → `--max-old-space-size-percentage` → this variable → `OPENCLAUDE_NODE_MAX_OLD_SPACE_SIZE_MB` → default `8192`. |
+| `OPENCLAUDE_NODE_MAX_OLD_SPACE_SIZE_MB` | No | Explicit V8 old-space heap cap in megabytes for the Node launcher. Used only when `--max-memory`, `--max-old-space-size-percentage`, and `OPENCLAUDE_NODE_MAX_OLD_SPACE_SIZE_PERCENTAGE` are all unset. Default `8192` (`1024` on 32-bit Node). |
+| `OPENCLAUDE_NODE_MAX_OLD_SPACE_SIZE_PERCENTAGE` | No | Size the V8 old-space heap as a percentage (greater than 0, up to 100) of constrained/container memory when Node reports it, otherwise total system RAM. Converted to `--max-old-space-size` for compatibility across supported Node versions. Precedence, earlier wins: `--max-memory` → `--max-old-space-size-percentage` → this variable → `OPENCLAUDE_NODE_MAX_OLD_SPACE_SIZE_MB` → default `8192` (`1024` on 32-bit Node). |
 | `OPENCLAUDE_OPENAI_CONTEXT_WINDOWS` | No | JSON map of OpenAI-compatible model names to context windows, such as `{"custom-model":1000000}`. Use this when a custom provider does not expose context metadata from `/v1/models`. |
 | `OPENCLAUDE_OPENAI_MAX_OUTPUT_TOKENS` | No | JSON map of OpenAI-compatible model names to max output tokens, such as `{"custom-model":32768}`. Use this when a custom provider does not expose output-limit metadata from `/v1/models`. |
 | `OPENCODE_API_KEY` | OpenCode Zen / Go | Shared API key for OpenCode Zen (pay-as-you-go) and OpenCode Go (subscription); get yours from https://opencode.ai |

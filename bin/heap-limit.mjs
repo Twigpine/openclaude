@@ -3,11 +3,23 @@ import os from 'node:os'
 export const HEAP_SIZE_ENV = 'OPENCLAUDE_NODE_MAX_OLD_SPACE_SIZE_MB'
 export const HEAP_PERCENTAGE_ENV = 'OPENCLAUDE_NODE_MAX_OLD_SPACE_SIZE_PERCENTAGE'
 export const DEFAULT_HEAP_SIZE_MB = 8192
+// 32-bit V8 multiplies --max-old-space-size by 1 MiB in a 32-bit size_t, so
+// 4096 or more wraps (8192 MiB -> 0) and leaves a heap of a few megabytes that
+// aborts at startup (issue #2138). Default well below that on 32-bit hosts.
+export const DEFAULT_32BIT_HEAP_SIZE_MB = 1024
+const THIRTY_TWO_BIT_ARCHES = new Set(['arm', 'ia32', 'mips', 'mipsel', 'ppc', 's390'])
 export const HEAP_SIZE_FLAG = '--max-old-space-size'
 export const HEAP_PERCENTAGE_FLAG = '--max-old-space-size-percentage'
 export const MAX_MEMORY_FLAG = '--max-memory'
 
 /** @typedef {{ constrainedMemory?: () => unknown, totalmem?: () => unknown }} MemorySources */
+
+/**
+ * @param {string} [arch]
+ */
+export function defaultHeapSizeMb(arch = process.arch) {
+  return THIRTY_TWO_BIT_ARCHES.has(arch) ? DEFAULT_32BIT_HEAP_SIZE_MB : DEFAULT_HEAP_SIZE_MB
+}
 
 /**
  * @param {string[]} args
@@ -158,6 +170,7 @@ export function stripLauncherHeapArgs(args) {
  *   env?: NodeJS.ProcessEnv,
  *   availableBytes?: number,
  *   memorySources?: MemorySources,
+ *   arch?: string,
  * }} [input]
  */
 export function resolveHeapSizeMb(input = {}) {
@@ -165,6 +178,7 @@ export function resolveHeapSizeMb(input = {}) {
   const env = input.env ?? {}
   const availableBytes =
     input.availableBytes ?? getAvailableMemoryBytes(input.memorySources)
+  const defaultMb = defaultHeapSizeMb(input.arch)
 
   const maxMem = parsePositiveIntegerMb(findEqualsFlagValue(argv, MAX_MEMORY_FLAG))
   if (maxMem != null) {
@@ -182,7 +196,7 @@ export function resolveHeapSizeMb(input = {}) {
     // Valid percentage requested; memory size unknown. Do not treat this as
     // "no percentage" and fall through to an unrelated MB env value.
     return {
-      mb: DEFAULT_HEAP_SIZE_MB,
+      mb: defaultMb,
       source: 'percentage-unavailable',
       percentage: argvPercentage,
     }
@@ -195,7 +209,7 @@ export function resolveHeapSizeMb(input = {}) {
       return { mb, source: 'env-percentage', percentage: envPercentage }
     }
     return {
-      mb: DEFAULT_HEAP_SIZE_MB,
+      mb: defaultMb,
       source: 'percentage-unavailable',
       percentage: envPercentage,
     }
@@ -204,7 +218,7 @@ export function resolveHeapSizeMb(input = {}) {
   const envMb = parsePositiveIntegerMb(env[HEAP_SIZE_ENV])
   if (envMb != null) return { mb: envMb, source: 'env-mb' }
 
-  return { mb: DEFAULT_HEAP_SIZE_MB, source: 'default' }
+  return { mb: defaultMb, source: 'default' }
 }
 
 /**

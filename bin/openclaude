@@ -23,12 +23,27 @@ import * as nodeModule from 'node:module'
 // intentionally self-contained; keep them in sync with the canonical helpers
 // in bin/node-compile-cache.mjs and bin/heap-limit.mjs.
 const FALLBACK_DEFAULT_HEAP_SIZE_MB = 8192
+const FALLBACK_DEFAULT_32BIT_HEAP_SIZE_MB = 1024
+const FALLBACK_32BIT_ARCHES = new Set([
+  'arm',
+  'ia32',
+  'mips',
+  'mipsel',
+  'ppc',
+  's390',
+])
 const FALLBACK_HEAP_SIZE_ENV = 'OPENCLAUDE_NODE_MAX_OLD_SPACE_SIZE_MB'
 const FALLBACK_HEAP_PERCENTAGE_ENV =
   'OPENCLAUDE_NODE_MAX_OLD_SPACE_SIZE_PERCENTAGE'
 const FALLBACK_HEAP_SIZE_FLAG = '--max-old-space-size'
 const FALLBACK_HEAP_PERCENTAGE_FLAG = '--max-old-space-size-percentage'
 const FALLBACK_MAX_MEMORY_FLAG = '--max-memory'
+
+function fallbackDefaultHeapSizeMb() {
+  return FALLBACK_32BIT_ARCHES.has(process.arch)
+    ? FALLBACK_DEFAULT_32BIT_HEAP_SIZE_MB
+    : FALLBACK_DEFAULT_HEAP_SIZE_MB
+}
 
 function fallbackHasNodeFlag(args, flag) {
   return args.some(arg => arg === flag || arg.startsWith(`${flag}=`))
@@ -136,6 +151,7 @@ function fallbackStripLauncherHeapArgs(args) {
 
 function fallbackResolveHeapSizeMb({ argv = [], env = {} } = {}) {
   const availableBytes = fallbackGetAvailableMemoryBytes()
+  const defaultMb = fallbackDefaultHeapSizeMb()
   const maxMem = fallbackParsePositiveIntegerMb(
     fallbackFindEqualsFlagValue(argv, FALLBACK_MAX_MEMORY_FLAG),
   )
@@ -160,14 +176,14 @@ function fallbackResolveHeapSizeMb({ argv = [], env = {} } = {}) {
       }
     }
     return {
-      mb: FALLBACK_DEFAULT_HEAP_SIZE_MB,
+      mb: defaultMb,
       source: 'percentage-unavailable',
       percentage,
     }
   }
   const envMb = fallbackParsePositiveIntegerMb(env[FALLBACK_HEAP_SIZE_ENV])
   if (envMb != null) return { mb: envMb, source: 'env-mb' }
-  return { mb: FALLBACK_DEFAULT_HEAP_SIZE_MB, source: 'default' }
+  return { mb: defaultMb, source: 'default' }
 }
 
 function fallbackFormatPercentageUnavailableStderr(
@@ -294,7 +310,9 @@ function relaunchWithLongSessionHeapIfNeeded() {
       env: process.env,
     })
     if (resolved.source === 'percentage-unavailable') {
-      console.error(formatPercentageUnavailableStderr(resolved.percentage))
+      console.error(
+        formatPercentageUnavailableStderr(resolved.percentage, resolved.mb),
+      )
     }
     applyResolvedHeapEnv(resolved)
     execArgv.push(`${HEAP_SIZE_FLAG}=${resolved.mb}`)
