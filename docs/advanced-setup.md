@@ -266,7 +266,9 @@ recognizes:
 
 - JSON in the shape `{"name": "...", "arguments": {...}}` or
   `{"type": "function", "function": {...}}`, on its own or in a fenced
-  `json` block at the end of the reply or followed only by more such JSON.
+  `json` block, when it ends the reply or the text after it starts with `{`
+  (even if that text is not JSON). The conditions listed for the last case
+  below do not apply here.
 - `<tool_call>` blocks used by Qwen-family templates.
 - A single fenced block followed by more explanation, but only when all of
   these hold:
