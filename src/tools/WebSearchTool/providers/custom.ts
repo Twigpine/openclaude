@@ -560,7 +560,10 @@ function buildRequest(query: string) {
     headers['Content-Type'] = 'application/json'
     const bodyTemplate = process.env.WEB_BODY_TEMPLATE
     if (bodyTemplate) {
-      const body = bodyTemplate.replace(/\{query\}/g, query)
+      // The body is sent as JSON, so escape the query for use inside a JSON
+      // string. A replacer function keeps "$" sequences in the query literal.
+      const escapedQuery = JSON.stringify(query).slice(1, -1)
+      const body = bodyTemplate.replace(/\{query\}/g, () => escapedQuery)
       const maxBodyBytes = readPositiveEnvNumber(process.env.WEB_CUSTOM_MAX_BODY_KB, DEFAULT_MAX_BODY_KB) * 1024
       if (Buffer.byteLength(body) > maxBodyBytes) {
         throw new Error(

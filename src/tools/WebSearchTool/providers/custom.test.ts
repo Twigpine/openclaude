@@ -336,6 +336,55 @@ describe('built-in preset request shapes', () => {
 })
 
 // ---------------------------------------------------------------------------
+// WEB_BODY_TEMPLATE — query interpolation
+// ---------------------------------------------------------------------------
+
+describe('WEB_BODY_TEMPLATE', () => {
+  const ENV_KEYS = [
+    'WEB_PROVIDER', 'WEB_KEY', 'WEB_SEARCH_API', 'WEB_URL_TEMPLATE',
+    'WEB_METHOD', 'WEB_BODY_TEMPLATE',
+  ]
+  const savedEnv: Record<string, string | undefined> = {}
+  const originalFetch = globalThis.fetch
+  const originalConsoleWarn = console.warn
+
+  beforeEach(() => {
+    for (const k of ENV_KEYS) {
+      savedEnv[k] = process.env[k]
+      delete process.env[k]
+    }
+    console.warn = () => {}
+  })
+
+  afterEach(() => {
+    for (const [k, v] of Object.entries(savedEnv)) {
+      if (v === undefined) delete process.env[k]
+      else process.env[k] = v
+    }
+    globalThis.fetch = originalFetch
+    console.warn = originalConsoleWarn
+  })
+
+  test('escapes the query so the POST body stays valid JSON', async () => {
+    process.env.WEB_SEARCH_API = 'https://api.example.com/search'
+    process.env.WEB_METHOD = 'POST'
+    process.env.WEB_BODY_TEMPLATE = '{"input":{"text":"{query}"}}'
+
+    let capturedBody = ''
+    globalThis.fetch = (async (_input: Parameters<typeof fetch>[0], init: Parameters<typeof fetch>[1]) => {
+      capturedBody = String(init?.body)
+      return new Response(JSON.stringify({ results: [] }), { status: 200 })
+    }) as typeof fetch
+
+    const query = 'say "hi" in C:\\temp\nthen $& and $$'
+    const { customProvider } = await importFreshCustomProvider()
+    await customProvider.search({ query })
+
+    expect(JSON.parse(capturedBody)).toEqual({ input: { text: query } })
+  })
+})
+
+// ---------------------------------------------------------------------------
 // isPrivateHostname — SSRF guard
 // ---------------------------------------------------------------------------
 
