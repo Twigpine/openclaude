@@ -135,42 +135,107 @@ async function importFreshProviderConfigModule() {
   return import(`./providerConfig.js?ts=${Date.now()}-${Math.random()}`)
 }
 
+async function collectStreamResult(responseText: string) {
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(responseText))
+      controller.close()
+    },
+  })
+
+  let text = ''
+  let outputTokens: number | undefined
+  for await (const event of codexStreamToAnthropic(new Response(stream), 'gpt-5.4')) {
+    const { delta, usage } = event as {
+      delta?: { text?: string }
+      usage?: { output_tokens?: number }
+    }
+    if (event.type === 'content_block_delta') text += delta?.text ?? ''
+    if (event.type === 'message_delta') outputTokens = usage?.output_tokens
+  }
+  return { text, outputTokens }
+}
+
+const completedData =
+  '{"type":"response.completed","response":{"status":"completed","output":[],"usage":{"input_tokens":3,"output_tokens":7}}}'
+
 test('reads Codex SSE fields that omit the space after the colon', async () => {
-  const types = await collectStreamEventTypes(
+  const result = await collectStreamResult(
     [
       'event:response.output_text.delta',
       'data:{"delta":"hi"}',
       '',
       'event:response.completed',
-      'data:{"response":{"status":"completed","output":[]}}',
-      '',
-      'data:[DONE]',
+      `data:${completedData}`,
       '',
       '',
     ].join('\n'),
   )
 
-  expect(types).toContain('content_block_delta')
-  expect(types.at(-1)).toBe('message_stop')
+  expect(result).toEqual({ text: 'hi', outputTokens: 7 })
 })
 
 test('falls back to data.type when a Codex SSE event: line is empty', async () => {
-  const types = await collectStreamEventTypes(
+  const result = await collectStreamResult(
     [
       'event:',
       'data:{"type":"response.output_text.delta","delta":"hi"}',
       '',
       'event:',
-      'data:{"type":"response.completed","response":{"status":"completed","output":[]}}',
-      '',
-      'data:[DONE]',
+      `data:${completedData}`,
       '',
       '',
     ].join('\n'),
   )
 
-  expect(types).toContain('content_block_delta')
-  expect(types.at(-1)).toBe('message_stop')
+  expect(result).toEqual({ text: 'hi', outputTokens: 7 })
+})
+
+test('uses the last event: field of a Codex SSE frame', async () => {
+  const result = await collectStreamResult(
+    [
+      'event:',
+      'event: response.output_text.delta',
+      'data: {"delta":"hi"}',
+      '',
+      'event: response.completed',
+      `data: ${completedData}`,
+      '',
+      '',
+    ].join('\n'),
+  )
+
+  expect(result).toEqual({ text: 'hi', outputTokens: 7 })
+})
+
+test('completes on a Codex [DONE] frame that starts with an empty data: line', async () => {
+  const { response, close } = makeStallingCodexResponse(
+    [
+      'event: response.output_text.delta',
+      'data: {"delta":"hi"}',
+      '',
+      'data:',
+      'data: [DONE]',
+      '',
+      '',
+    ].join('\n'),
+  )
+
+  let text = ''
+  const drain = async () => {
+    for await (const event of codexStreamToAnthropic(response, 'gpt-5.4')) {
+      const { delta } = event as { delta?: { text?: string } }
+      if (event.type === 'content_block_delta') text += delta?.text ?? ''
+    }
+  }
+
+  try {
+    await waitForPromise(drain(), 1000, 'stream did not complete on [DONE]')
+  } finally {
+    close()
+  }
+
+  expect(text).toBe('hi')
 })
 
 describe('Codex provider config', () => {
