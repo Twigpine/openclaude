@@ -1115,7 +1115,6 @@ describe('null optional tool arguments (#2040)', () => {
       {
         command: 'npm run build',
         description: 'Build the project',
-        run_in_background: false,
         timeout: null,
       },
       context,
@@ -1123,7 +1122,7 @@ describe('null optional tool arguments (#2040)', () => {
 
     expect(firstToolResultText(updates.at(-1)?.message)).not.toContain('InputValidationError')
     expect(captured).toEqual([
-      { command: 'npm run build', description: 'Build the project', run_in_background: false },
+      { command: 'npm run build', description: 'Build the project' },
     ])
   })
 
