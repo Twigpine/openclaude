@@ -256,6 +256,53 @@ to repeat the first topic from the current chat. Questions like "do you remember
 conversation?" can trigger generic local-model disclaimers even when history is
 present.
 
+#### Tool Calls Written As Text
+
+Some local models, such as `qwen2.5-coder`, sometimes write a tool call into
+their reply instead of returning a structured tool call. For streaming
+responses from Ollama endpoints, OpenClaude tries to recover these calls and
+runs them as normal tool calls, with the usual permission checks. It
+recognizes:
+
+- JSON in the shape `{"name": "...", "arguments": ...}` or
+  `{"type": "function", "function": {"name": "...", "arguments": ...}}`,
+  where `arguments` is an object or a JSON-encoded object string such as
+  `"{\"command\":\"ls\"}"`. Any other `arguments` value (missing, `null`,
+  an array, a number, a boolean, or a string that is not a JSON-encoded
+  object) does not stop recovery: the call is still recovered, with `{}` as its
+  input. The call must have `"name"` or `"type"` as its first key when it
+  is not fenced, and can stand on its own or sit in a fenced block
+  (with or without a `json` label), when it ends the reply or the text after
+  it starts with `{` (even if that text is not JSON). The conditions listed
+  for the last case below do not apply here.
+- `<tool_call>` blocks used by Qwen-family templates.
+- A fenced call followed by more explanation, but only when all of these
+  hold:
+  - The reply contains exactly two ```` ``` ```` markers anywhere, including
+    inline backticks in prose.
+  - Its only fence lines (lines starting with ```` ``` ```` or `~~~`) are
+    an opening ```` ```json ```` or ```` ``` ```` line and a closing
+    ```` ``` ```` line, each on its own line.
+  - The lines between them contain only the call.
+  - The call is exactly `{"name": "...", "arguments": {...}}`: a non-blank
+    `name` string, an `arguments` object (not a JSON-encoded string), and no
+    other keys.
+  - The reply has no reasoning tags: `<think>`, `<thinking>`,
+    `<reasoning>`, `<thought>` or `<reasoning_scratchpad>`, opening or
+    closing.
+  - The reply has no `<tool_call`, `<function=` or `<arg_key>` text
+    anywhere.
+  - Nothing else in the reply was recovered as a call.
+
+  If any condition fails, the reply stays text for this case, even when the
+  call itself looks valid.
+
+This recovery is a heuristic based on the reply's text. It can run a call that
+the model only meant as an example, for instance a single fenced example in
+exactly the format above, even when the text after it says not to run it.
+Keep permission prompts enabled for tools such as `Bash` when you use a model
+that writes tool calls as text.
+
 ### Atomic Chat (local, Apple Silicon)
 
 ```bash

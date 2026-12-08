@@ -129,12 +129,90 @@ describe('parseTextToolCalls', () => {
     expect(calls).toHaveLength(0)
   })
 
-  // P1 context guard — fenced block followed by explanatory prose must also be skipped
-  test('skips fenced JSON block immediately followed by explanatory text (P1 guard fenced)', () => {
-    const text =
-      'Here is the format to use:\n```json\n{"name":"Bash","arguments":{"command":"echo example"}}\n```\nDo not execute it yet.'
+  // A reply's only fenced block with the exact call shape is a call even when
+  // the model keeps explaining after it (#2040).
+  test('parses the sole fenced name/arguments call followed by explanatory text', () => {
+    const before = 'Let me check the build script.\n\n'
+    const fenced = '```json\n{\n  "name": "Read",\n  "arguments": {\n    "file_path": "/proj/build.js"\n  }\n}\n```'
+    const after = '\n\nThis will allow us to see why the build failed.'
+    const { calls, toolCallRanges } = parseTextToolCalls(before + fenced + after)
+    expect(calls).toHaveLength(1)
+    expect(calls[0].name).toBe('Read')
+    expect(calls[0].arguments).toEqual({ file_path: '/proj/build.js' })
+    expect(toolCallRanges).toEqual([[before.length, before.length + fenced.length]])
+  })
+
+  test('skips fenced blocks followed by explanatory text when the reply has more than one', () => {
+    const text = [
+      'You can list files:',
+      '```json\n{"name":"Bash","arguments":{"command":"ls"}}\n```',
+      'or read one:',
+      '```json\n{"name":"Read","arguments":{"file_path":"a.ts"}}\n```',
+      'Pick whichever you prefer.',
+    ].join('\n')
     const { calls } = parseTextToolCalls(text)
     expect(calls).toHaveLength(0)
+  })
+
+  test('skips a fenced block followed by explanatory text unless it is exactly {name, arguments}', () => {
+    for (const json of [
+      '{"name":"Bash","arguments":{"command":"ls"},"id":"1"}',
+      '{"name":"Bash","arguments":"{\\"command\\":\\"ls\\"}"}',
+      '{"type":"function","function":{"name":"Bash","arguments":{"command":"ls"}}}',
+      '{"name":"","arguments":{}}',
+      '{"name":" ","arguments":{}}',
+    ]) {
+      const { calls } = parseTextToolCalls(`Use this:\n\`\`\`json\n${json}\n\`\`\`\nThen continue.`)
+      expect(calls).toHaveLength(0)
+    }
+  })
+
+  test('skips a fenced block followed by explanatory text when the reply has any other fence', () => {
+    const fence = '```json\n{"name":"Bash","arguments":{"command":"rm -rf build"}}\n```'
+    for (const other of [
+      '```json\n{"a": 1}\nsee above',
+      '```json\n{"a": 1\n```',
+      '```json\n[1, 2]\n```',
+      '```JSON\n{"name":"Read","arguments":{"file_path":"x"}}\n```',
+    ]) {
+      const { calls } = parseTextToolCalls(`${other}\nprose\n${fence}\nmore prose`)
+      expect(calls).toHaveLength(0)
+    }
+  })
+
+  test('skips a fenced block followed by explanatory text when the reply also has a tilde fence', () => {
+    const text =
+      '~~~text\nexample output\n~~~\n```json\n{"name":"Bash","arguments":{"command":"rm -rf build"}}\n```\nmore prose'
+    expect(parseTextToolCalls(text).calls).toHaveLength(0)
+  })
+
+  test('skips fences that do not stand on their own lines', () => {
+    const call = '{"name":"Bash","arguments":{"command":"echo hi"}}'
+    for (const text of [
+      `Run \`\`\`json ${call} \`\`\` to list files.`,
+      `\`\`\`json ${call}\n\`\`\`\nThen continue.`,
+      `\`\`\`json\n${call}\`\`\`\nThen continue.`,
+      `\`\`\`json\n${call}\n\`\`\` then continue.`,
+    ]) {
+      expect(parseTextToolCalls(text).calls).toHaveLength(0)
+    }
+  })
+
+  test('leaves a fenced example to the XML fallback when the reply has XML tool-call markup', () => {
+    const fence = '```json\n{"name":"Bash","arguments":{"command":"rm -rf build"}}\n```'
+    for (const text of [
+      `Format example:\n${fence}\nNow the real call:\n<tool_call>\n<function=Read>\n<parameter=file_path>/a</parameter>\n</function>\n</tool_call>\nDone.`,
+      `<tool_call>\n{"name": "Read", "arguments": {"file_path": "/a"}}\n</tool_call>\nExample format:\n${fence}\nok`,
+    ]) {
+      expect(parseTextToolCalls(text).calls).toHaveLength(0)
+    }
+  })
+
+  test('skips a fenced call inside reasoning followed by explanatory text', () => {
+    const text =
+      '<think>I could run\n```json\n{"name":"Bash","arguments":{"command":"rm -rf build"}}\n```\n' +
+      'but that is destructive.</think>I will ask before deleting anything.'
+    expect(parseTextToolCalls(text).calls).toHaveLength(0)
   })
 
   test('still parses fenced JSON block with nothing after the closing fence', () => {
@@ -494,6 +572,53 @@ describe('Ollama streaming — visible prose before text-based tool-call fallbac
     )
     expect(toolStarts).toHaveLength(1)
     expect((toolStarts[0].content_block as Record<string, string>).name).toBe('Read')
+  })
+
+  test('fenced call followed by explanatory prose runs as a tool call (#2040)', async () => {
+    // Shape of a qwen2.5-coder:14b reply captured from a live Ollama run.
+    globalThis.fetch = (async () =>
+      makeOllamaNativeStreamingResponse(
+        makeNdjsonChunks([
+          ollamaChunk("Let's check the build script for errors.\n\n```json\n{\n  \"name\": \"Read\",\n"),
+          ollamaChunk('  "arguments": {\n    "file_path": "/proj/build.js"\n  }\n}\n```\n\n'),
+          ollamaChunk('This will allow us to see why the build failed.'),
+          ollamaChunk('', 'stop'),
+        ]),
+      )) as unknown as FetchType
+
+    const client = createOpenAIShimClient({}) as OpenAIShimClient
+    const result = await client.beta.messages
+      .create({
+        model: 'qwen2.5-coder:14b',
+        messages: [{ role: 'user', content: 'build the project' }],
+        max_tokens: 64,
+        stream: true,
+      })
+      .withResponse()
+
+    const events: Record<string, unknown>[] = []
+    for await (const event of result.data) events.push(event)
+
+    const allText = events
+      .filter(e => e.type === 'content_block_delta' && (e.delta as Record<string, string>)?.type === 'text_delta')
+      .map(e => (e.delta as Record<string, string>).text)
+      .join('')
+    expect(allText).toContain("Let's check the build script for errors.")
+    expect(allText).toContain('This will allow us to see why the build failed.')
+    expect(allText).not.toContain('"arguments"')
+
+    const toolStarts = events.filter(
+      e => e.type === 'content_block_start' && (e.content_block as Record<string, string>)?.type === 'tool_use',
+    )
+    expect(toolStarts).toHaveLength(1)
+    expect((toolStarts[0].content_block as Record<string, string>).name).toBe('Read')
+    const toolInput = events
+      .filter(e => e.type === 'content_block_delta' && (e.delta as Record<string, string>)?.type === 'input_json_delta')
+      .map(e => (e.delta as Record<string, string>).partial_json)
+      .join('')
+    expect(JSON.parse(toolInput)).toEqual({ file_path: '/proj/build.js' })
+    const messageDelta = events.find(e => e.type === 'message_delta')
+    expect((messageDelta?.delta as Record<string, string>).stop_reason).toBe('tool_use')
   })
 })
 
