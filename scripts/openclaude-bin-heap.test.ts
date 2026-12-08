@@ -286,6 +286,24 @@ describe('heap-limit percentage resolution', () => {
     })
   })
 
+  test('uses a 32-bit-safe default heap on 32-bit hosts', () => {
+    expect(resolveHeapSizeMb({ argv: [], env: {}, arch: 'arm' })).toEqual({
+      mb: 1024,
+      source: 'default',
+    })
+    expect(
+      resolveHeapSizeMb({
+        argv: ['--max-old-space-size-percentage=50'],
+        env: {},
+        availableBytes: 0,
+        arch: 'arm',
+      }),
+    ).toEqual({ mb: 1024, source: 'percentage-unavailable', percentage: 50 })
+    expect(resolveHeapSizeMb({ argv: [], env: {}, arch: 'arm64' }).mb).toBe(
+      DEFAULT_HEAP_SIZE_MB,
+    )
+  })
+
   test('ignores an invalid percentage and uses the next source', () => {
     expect(
       resolveHeapSizeMb({

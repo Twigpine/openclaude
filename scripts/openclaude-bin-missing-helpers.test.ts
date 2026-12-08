@@ -152,6 +152,17 @@ type HeapParityCase = {
 
 const HEAP_PARITY_CASES: HeapParityCase[] = [
   { name: 'default heap', args: [], env: {}, expectedMb: '8192' },
+  // 32-bit V8 wraps --max-old-space-size=8192 to a few-megabyte heap and
+  // aborts at startup (issue #2138), so 32-bit hosts get a smaller default.
+  {
+    name: 'default heap on a 32-bit host',
+    args: [],
+    env: {
+      NODE_OPTIONS:
+        "--import=data:text/javascript,Object.defineProperty(process,'arch',{value:'arm'})",
+    },
+    expectedMb: '1024',
+  },
   {
     name: 'env MB override',
     args: [],
