@@ -266,10 +266,12 @@ recognizes:
 
 - JSON in the shape `{"name": "...", "arguments": ...}` or
   `{"type": "function", "function": {"name": "...", "arguments": ...}}`,
-  where `arguments` is an object or a JSON-encoded string such as
-  `"{\"command\":\"ls\"}"` (missing or unparseable arguments become `{}`),
-  with `"name"` or `"type"` as its first key when it is not fenced, on its
-  own or in a fenced block
+  where `arguments` is an object or a JSON-encoded object string such as
+  `"{\"command\":\"ls\"}"`. Any other `arguments` value (missing, `null`,
+  an array, a number, a boolean, or a string that is not a JSON-encoded
+  object) does not stop recovery: the call is still recovered, with `{}` as its
+  input. The call must have `"name"` or `"type"` as its first key when it
+  is not fenced, and can stand on its own or sit in a fenced block
   (with or without a `json` label), when it ends the reply or the text after
   it starts with `{` (even if that text is not JSON). The conditions listed
   for the last case below do not apply here.
