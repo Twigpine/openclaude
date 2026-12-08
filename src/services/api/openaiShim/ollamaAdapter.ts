@@ -35,6 +35,7 @@ type OllamaChatResponse = {
   done_reason?: string
   prompt_eval_count?: number
   eval_count?: number
+  error?: string | { message?: string; type?: string; code?: string }
 }
 
 type OllamaChatMessage = Omit<OpenAIMessage, 'content' | 'tool_calls' | 'tool_call_id'> & {
@@ -221,6 +222,7 @@ export function convertOllamaStreamingResponse(response: Response, fallbackModel
   let buffer = ''
   let hasEmittedRole = false
   let hasEmittedToolCall = false
+  let hasEmittedError = false
   let nextToolCallIndex = 0
   const stream = new ReadableStream<Uint8Array>({
     async pull(controller) {
@@ -228,7 +230,7 @@ export function convertOllamaStreamingResponse(response: Response, fallbackModel
         const { done, value } = await reader.read()
         if (done) {
           if (buffer.trim()) enqueue(buffer.trim(), controller)
-          controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+          if (!hasEmittedError) controller.enqueue(encoder.encode('data: [DONE]\n\n'))
           controller.close()
           return
         }
@@ -245,6 +247,18 @@ export function convertOllamaStreamingResponse(response: Response, fallbackModel
   function enqueue(line: string, controller: ReadableStreamDefaultController<Uint8Array>): boolean {
     let data: OllamaChatResponse
     try { data = JSON.parse(line) as OllamaChatResponse } catch { return false }
+    if (data.error !== undefined && data.error !== null && data.error !== '') {
+      hasEmittedError = true
+      const errorPayload = typeof data.error === 'string'
+        ? { message: data.error, type: 'api_error' }
+        : {
+            message: typeof data.error.message === 'string' && data.error.message ? data.error.message : 'Ollama returned an in-stream error',
+            type: data.error.type ?? 'api_error',
+            ...(data.error.code !== undefined ? { code: data.error.code } : {}),
+          }
+      controller.enqueue(encoder.encode(`data: ${JSON.stringify({ error: errorPayload })}\n\n`))
+      return true
+    }
     const model = data.model ?? fallbackModel
     const chunks: string[] = []
     const delta: Record<string, unknown> = {}

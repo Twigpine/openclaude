@@ -486,3 +486,41 @@ test('the façade preserves native Ollama thinking blocks in non-streaming and s
     (event.delta as { text?: string } | undefined)?.text === 'ok',
   )).toBe(true)
 })
+
+test('forwards native Ollama in-stream error NDJSON lines as OpenAI SSE error events', async () => {
+  const native = [
+    JSON.stringify({ model: 'qwen3:8b', message: { content: 'Hi' }, done: false }),
+    JSON.stringify({ error: 'model runner has unexpectedly stopped' }),
+  ].join('\n')
+  const converted = convertOllamaStreamingResponse(
+    new Response(native),
+    'fallback',
+    () => 'chatcmpl-err-stream',
+  )
+  const body = await converted.text()
+  expect(body).toContain('"content":"Hi"')
+  expect(body).toContain('"error":{"message":"model runner has unexpectedly stopped","type":"api_error"}')
+  expect(body).not.toContain('data: [DONE]')
+})
+
+test('the façade throws APIError when native Ollama streaming returns an in-stream error line', async () => {
+  process.env.OPENAI_BASE_URL = 'http://localhost:11434'
+  globalThis.fetch = (async () => new Response([
+    JSON.stringify({ model: 'qwen3:8b', message: { content: 'Hi' }, done: false }),
+    JSON.stringify({ error: 'model runner has unexpectedly stopped' }),
+  ].join('\n'), { headers: { 'Content-Type': 'application/x-ndjson' } })) as unknown as typeof globalThis.fetch
+  const client = createOpenAIShimClient({}) as unknown as ShimClient
+
+  const streamResult = await client.beta.messages.create({
+    model: 'qwen3:8b',
+    messages: [{ role: 'user', content: 'hello' }],
+    max_tokens: 64,
+    stream: true,
+  }).withResponse()
+
+  await expect((async () => {
+    for await (const _event of streamResult.data) {
+      // consume until in-stream error throws
+    }
+  })()).rejects.toThrow('model runner has unexpectedly stopped')
+})
