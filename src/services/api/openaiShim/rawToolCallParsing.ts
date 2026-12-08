@@ -1,3 +1,4 @@
+import { stripThinkTags } from '../thinkTagSanitizer.js'
 import { normalizeToolArguments } from '../toolArgumentNormalization.js'
 
 export const JSON_REPAIR_SUFFIXES = [
@@ -151,6 +152,7 @@ export function parseTextToolCalls(
   const seen = new Set<string>()
   const fencedRanges: Array<[number, number]> = []
   const acceptedRanges: Array<[number, number]> = []
+  const fencesBeforeProse: Array<{ raw: string, range: [number, number] }> = []
 
   for (const match of text.matchAll(FENCED_TOOL_CALL_START_RE)) {
     const fenceStart = match.index!
@@ -163,8 +165,11 @@ export function parseTextToolCalls(
 
     const fenceEnd = rawStart + raw.length + closingFence[0].length
     const after = text.slice(fenceEnd).trimStart()
-    if (after.length > 0 && !after.startsWith('{')) continue
     const range: [number, number] = [fenceStart, fenceEnd]
+    if (after.length > 0 && !after.startsWith('{')) {
+      fencesBeforeProse.push({ raw, range })
+      continue
+    }
     fencedRanges.push(range)
     if (parseAndAdd(raw, results, seen, nextSequence)) acceptedRanges.push(range)
   }
@@ -186,6 +191,25 @@ export function parseTextToolCalls(
     const range: [number, number] = [start, start + raw.length]
     processedRanges.push(range)
     if (parseAndAdd(raw, results, seen, nextSequence)) acceptedRanges.push(range)
+  }
+
+  // Some models (e.g. qwen2.5-coder on Ollama, #2040) write their call in a
+  // ```json fence and keep explaining after it. Recover that only when nothing
+  // else was recovered, the fence is the reply's only one and stands on its
+  // own lines, the reply has no reasoning or XML tool-call markup (so the XML
+  // fallback and reasoning filtering keep priority), and the JSON is exactly
+  // the call shape. Anything less certain stays text.
+  const onlyFence = fencesBeforeProse[0]
+  if (
+    results.length === 0 &&
+    fencesBeforeProse.length === 1 &&
+    onlyFence &&
+    isSoleStandaloneFence(text, onlyFence.range) &&
+    !hasReasoningOrXmlToolCallMarkup(text) &&
+    isExactNameArgumentsCall(onlyFence.raw) &&
+    parseAndAdd(onlyFence.raw, results, seen, nextSequence)
+  ) {
+    acceptedRanges.push(onlyFence.range)
   }
 
   return { calls: results, toolCallRanges: acceptedRanges }
@@ -228,6 +252,38 @@ function parseAndAdd(
     arguments: argumentsValue,
   })
   return true
+}
+
+function isSoleStandaloneFence(
+  text: string,
+  [start, end]: [number, number],
+): boolean {
+  return (
+    (text.match(/```/g)?.length ?? 0) === 2 &&
+    /(?:^|\n)[ \t]*$/.test(text.slice(0, start)) &&
+    /^[ \t]*(?:\r?\n|$)/.test(text.slice(end))
+  )
+}
+
+function hasReasoningOrXmlToolCallMarkup(text: string): boolean {
+  return stripThinkTags(text) !== text || /<tool_call|<function=|<arg_key>/i.test(text)
+}
+
+function isExactNameArgumentsCall(raw: string): boolean {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return false
+  }
+  if (!isRecord(parsed)) return false
+  const keys = Object.keys(parsed)
+  return (
+    keys.length === 2 &&
+    typeof parsed.name === 'string' &&
+    parsed.name.trim().length > 0 &&
+    isRecord(parsed.arguments)
+  )
 }
 
 function parseArguments(value: unknown): Record<string, unknown> {
