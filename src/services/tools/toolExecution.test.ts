@@ -1140,6 +1140,39 @@ describe('null optional tool arguments (#2040)', () => {
     expect(captured).toEqual([])
     expect(firstToolResultText(updates.at(-1)?.message)).toContain('InputValidationError')
   })
+
+  test('still rejects an unknown field set to null', async () => {
+    const captured: unknown[] = []
+    const tool = createCapturingBashTool(captured)
+    const context = createLifecycleToolUseContext([tool], new CountingQueryLifecycleTracker())
+
+    for (const input of [
+      { command: 'echo hi', extra: null },
+      { command: 'echo hi', timeout: null, extra: null },
+    ]) {
+      const updates = await collectRunToolUse(tool, input, context)
+      expect(firstToolResultText(updates.at(-1)?.message)).toContain('InputValidationError')
+    }
+    expect(captured).toEqual([])
+  })
+
+  test('counts a null optional field and its omission as the same call for doom-loop detection', async () => {
+    const agentId = asAgentId('doom-loop-null-optional')
+    const captured: unknown[] = []
+    const tool = createCapturingBashTool(captured)
+    const context = createLifecycleToolUseContext([tool], new CountingQueryLifecycleTracker())
+    context.agentId = agentId
+    try {
+      await collectRunToolUse(tool, { command: 'ls' }, context)
+      await collectRunToolUse(tool, { command: 'ls', timeout: null }, context)
+      const third = await collectRunToolUse(tool, { command: 'ls' }, context)
+
+      expect(firstToolResultText(third.at(-1)?.message)).toContain('consecutive calls')
+      expect(captured).toHaveLength(2)
+    } finally {
+      resetDoomLoop(agentId)
+    }
+  })
 })
 
 describe('REPL foreground validation session activity balance', () => {

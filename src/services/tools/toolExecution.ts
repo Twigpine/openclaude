@@ -520,7 +520,9 @@ export async function* runToolUse(
 
   // Doom loop detection: block after N consecutive identical tool calls.
   // Keyed by agent so concurrent subagents don't pollute each other's counters.
-  const doomLoop = checkDoomLoop(toolName, toolUse.input, {
+  // Hash the input that will run, so `timeout: null` and an omitted timeout
+  // count as the same call.
+  const doomLoop = checkDoomLoop(toolName, omitRejectedNullFields(tool, toolUse.input), {
     agentKey: toolUseContext.doomLoopKey ?? toolUseContext.agentId,
   })
   if (doomLoop.blocked) {
@@ -779,6 +781,42 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/**
+ * Some models send `null` for optional fields they mean to leave out, e.g.
+ * qwen2.5-coder on Ollama sends Bash `"timeout": null` (#2040). When the only
+ * validation failures are type errors on known top-level fields whose value
+ * is `null`, and the input is valid without those fields, return it without
+ * them. Otherwise return the input unchanged, so unknown keys and required
+ * fields keep failing as before.
+ */
+export function omitRejectedNullFields(
+  tool: Pick<Tool, 'inputSchema'>,
+  input: unknown,
+): unknown {
+  if (!isRecord(input)) return input
+  const parsed = tool.inputSchema.safeParse(input)
+  if (parsed.success) return input
+
+  const nullKeys = new Set<string>()
+  for (const issue of parsed.error.issues) {
+    const [key] = issue.path
+    if (
+      issue.code !== 'invalid_type' ||
+      issue.path.length !== 1 ||
+      typeof key !== 'string' ||
+      input[key] !== null
+    ) {
+      return input
+    }
+    nullKeys.add(key)
+  }
+
+  const withoutNulls = Object.fromEntries(
+    Object.entries(input).filter(([key]) => !nullKeys.has(key)),
+  )
+  return tool.inputSchema.safeParse(withoutNulls).success ? withoutNulls : input
+}
+
 export function normalizeToolInputForValidation(
   tool: Pick<Tool, 'name'>,
   input: unknown,
@@ -843,22 +881,12 @@ export async function checkPermissionsAndCallTool(
     progress: ToolProgress<ToolProgressData> | ProgressMessage<HookProgress>,
   ) => void,
 ): Promise<MessageUpdateLazy[]> {
-  let normalizedInput = normalizeToolInputForValidation(tool, input)
+  const normalizedInput = omitRejectedNullFields(
+    tool,
+    normalizeToolInputForValidation(tool, input),
+  )
   // Validate input types with zod (surprisingly, the model is not great at generating valid input)
-  let parsedInput = tool.inputSchema.safeParse(normalizedInput)
-  if (!parsedInput.success && isRecord(normalizedInput)) {
-    // Some models send `null` for optional fields they mean to leave out, e.g.
-    // qwen2.5-coder on Ollama sends Bash `"timeout": null` (#2040). Treat those
-    // nulls as omitted, but only when that alone makes the input valid.
-    const withoutNulls = Object.fromEntries(
-      Object.entries(normalizedInput).filter(([, value]) => value !== null),
-    )
-    const retried = tool.inputSchema.safeParse(withoutNulls)
-    if (retried.success) {
-      normalizedInput = withoutNulls
-      parsedInput = retried
-    }
-  }
+  const parsedInput = tool.inputSchema.safeParse(normalizedInput)
   if (!parsedInput.success) {
     const fallbackErrorContent = formatZodValidationError(tool.name, parsedInput.error)
     let errorContent =
