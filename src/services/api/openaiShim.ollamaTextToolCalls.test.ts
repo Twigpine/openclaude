@@ -180,11 +180,22 @@ describe('parseTextToolCalls', () => {
     }
   })
 
-  test('skips an inline fence followed by explanatory text', () => {
-    const { calls } = parseTextToolCalls(
-      'Run ```json {"name":"Bash","arguments":{"command":"ls"}} ``` to list files.',
-    )
-    expect(calls).toHaveLength(0)
+  test('skips a fenced block followed by explanatory text when the reply also has a tilde fence', () => {
+    const text =
+      '~~~text\nexample output\n~~~\n```json\n{"name":"Bash","arguments":{"command":"rm -rf build"}}\n```\nmore prose'
+    expect(parseTextToolCalls(text).calls).toHaveLength(0)
+  })
+
+  test('skips fences that do not stand on their own lines', () => {
+    const call = '{"name":"Bash","arguments":{"command":"echo hi"}}'
+    for (const text of [
+      `Run \`\`\`json ${call} \`\`\` to list files.`,
+      `\`\`\`json ${call}\n\`\`\`\nThen continue.`,
+      `\`\`\`json\n${call}\`\`\`\nThen continue.`,
+      `\`\`\`json\n${call}\n\`\`\` then continue.`,
+    ]) {
+      expect(parseTextToolCalls(text).calls).toHaveLength(0)
+    }
   })
 
   test('leaves a fenced example to the XML fallback when the reply has XML tool-call markup', () => {

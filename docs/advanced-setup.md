@@ -256,6 +256,29 @@ to repeat the first topic from the current chat. Questions like "do you remember
 conversation?" can trigger generic local-model disclaimers even when history is
 present.
 
+#### Tool Calls Written As Text
+
+Some local models, such as `qwen2.5-coder`, sometimes write a tool call into
+their reply instead of returning a structured tool call. On Ollama endpoints,
+OpenClaude recovers these calls and runs them as normal tool calls, with the
+usual permission checks:
+
+- JSON in the shape `{"name": "...", "arguments": {...}}` or
+  `{"type": "function", "function": {...}}`, on its own or in a fenced
+  `json` block, when nothing but whitespace or another such call follows it.
+- `<tool_call>` blocks used by Qwen-family templates.
+- A single fenced block followed by more explanation, but only when all of
+  these hold:
+  - it is the only fenced block in the reply, with both fence markers on
+    their own lines;
+  - it contains exactly `{"name": "...", "arguments": {...}}`;
+  - the reply has no reasoning (`<think>`) or `<tool_call>` markup;
+  - nothing else in the reply was recovered.
+
+Because of the last case, a reply that shows a single example call in exactly
+that fenced format can run it. JSON in running prose, replies with several
+fenced blocks, and calls inside reasoning stay text.
+
 ### Atomic Chat (local, Apple Silicon)
 
 ```bash

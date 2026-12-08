@@ -204,7 +204,7 @@ export function parseTextToolCalls(
     results.length === 0 &&
     fencesBeforeProse.length === 1 &&
     onlyFence &&
-    isSoleStandaloneFence(text, onlyFence.range) &&
+    isSoleStandaloneFence(text, onlyFence.raw) &&
     !hasReasoningOrXmlToolCallMarkup(text) &&
     isExactNameArgumentsCall(onlyFence.raw) &&
     parseAndAdd(onlyFence.raw, results, seen, nextSequence)
@@ -254,14 +254,21 @@ function parseAndAdd(
   return true
 }
 
-function isSoleStandaloneFence(
-  text: string,
-  [start, end]: [number, number],
-): boolean {
+// The reply's only fence markers are an opening ```json (or ```) line and a
+// closing ``` line, both on their own lines, with exactly the call between.
+function isSoleStandaloneFence(text: string, raw: string): boolean {
+  if ((text.match(/```/g)?.length ?? 0) !== 2) return false
+  const lines = text.split(/\r?\n/)
+  const fenceLines = lines.flatMap((line, index) =>
+    /^[ \t]*(?:```|~~~)/.test(line) ? [index] : [],
+  )
+  if (fenceLines.length !== 2) return false
+  const [open, close] = fenceLines as [number, number]
   return (
-    (text.match(/```/g)?.length ?? 0) === 2 &&
-    /(?:^|\n)[ \t]*$/.test(text.slice(0, start)) &&
-    /^[ \t]*(?:\r?\n|$)/.test(text.slice(end))
+    /^[ \t]*```(?:json)?[ \t]*$/.test(lines[open]!) &&
+    /^[ \t]*```[ \t]*$/.test(lines[close]!) &&
+    lines.slice(open + 1, close).join('\n').trim() ===
+      raw.replace(/\r\n/g, '\n').trim()
   )
 }
 
