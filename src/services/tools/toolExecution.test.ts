@@ -14,6 +14,7 @@ import { getDefaultAppState } from '../../state/AppStateStore.js'
 import { createToolFixture } from '../../test/toolFixtures.js'
 import { SkillTool } from '../../tools/SkillTool/SkillTool.js'
 import { AskUserQuestionTool } from '../../tools/AskUserQuestionTool/AskUserQuestionTool.js'
+import { BashTool } from '../../tools/BashTool/BashTool.js'
 import { BASH_TOOL_NAME } from '../../tools/BashTool/toolName.js'
 import { FILE_EDIT_TOOL_NAME } from '../../tools/FileEditTool/constants.js'
 import { FILE_WRITE_TOOL_NAME } from '../../tools/FileWriteTool/constants.js'
@@ -1090,6 +1091,55 @@ describe('normalizeToolInputForValidation', () => {
     }
 
     expect(normalizeToolInputForValidation({ name: 'Read' } as never, input)).toBe(input)
+  })
+})
+
+describe('null optional tool arguments (#2040)', () => {
+  function createCapturingBashTool(captured: unknown[]) {
+    return createToolFixture(BashTool.inputSchema, {
+      name: BASH_TOOL_NAME,
+      async call(input) {
+        captured.push(input)
+        return { data: 'ran' }
+      },
+    })
+  }
+
+  test('runs Bash when the model sends null for optional fields', async () => {
+    const captured: unknown[] = []
+    const tool = createCapturingBashTool(captured)
+    const context = createLifecycleToolUseContext([tool], new CountingQueryLifecycleTracker())
+
+    const updates = await collectRunToolUse(
+      tool,
+      {
+        command: 'npm run build',
+        description: 'Build the project',
+        run_in_background: false,
+        timeout: null,
+      },
+      context,
+    )
+
+    expect(firstToolResultText(updates.at(-1)?.message)).not.toContain('InputValidationError')
+    expect(captured).toEqual([
+      { command: 'npm run build', description: 'Build the project', run_in_background: false },
+    ])
+  })
+
+  test('still rejects null for a required field', async () => {
+    const captured: unknown[] = []
+    const tool = createCapturingBashTool(captured)
+    const context = createLifecycleToolUseContext([tool], new CountingQueryLifecycleTracker())
+
+    const updates = await collectRunToolUse(
+      tool,
+      { command: null, timeout: null },
+      context,
+    )
+
+    expect(captured).toEqual([])
+    expect(firstToolResultText(updates.at(-1)?.message)).toContain('InputValidationError')
   })
 })
 

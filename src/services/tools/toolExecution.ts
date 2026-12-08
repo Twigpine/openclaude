@@ -843,9 +843,22 @@ export async function checkPermissionsAndCallTool(
     progress: ToolProgress<ToolProgressData> | ProgressMessage<HookProgress>,
   ) => void,
 ): Promise<MessageUpdateLazy[]> {
-  const normalizedInput = normalizeToolInputForValidation(tool, input)
+  let normalizedInput = normalizeToolInputForValidation(tool, input)
   // Validate input types with zod (surprisingly, the model is not great at generating valid input)
-  const parsedInput = tool.inputSchema.safeParse(normalizedInput)
+  let parsedInput = tool.inputSchema.safeParse(normalizedInput)
+  if (!parsedInput.success && isRecord(normalizedInput)) {
+    // Some models send `null` for optional fields they mean to leave out, e.g.
+    // qwen2.5-coder on Ollama sends Bash `"timeout": null` (#2040). Treat those
+    // nulls as omitted, but only when that alone makes the input valid.
+    const withoutNulls = Object.fromEntries(
+      Object.entries(normalizedInput).filter(([, value]) => value !== null),
+    )
+    const retried = tool.inputSchema.safeParse(withoutNulls)
+    if (retried.success) {
+      normalizedInput = withoutNulls
+      parsedInput = retried
+    }
+  }
   if (!parsedInput.success) {
     const fallbackErrorContent = formatZodValidationError(tool.name, parsedInput.error)
     let errorContent =
