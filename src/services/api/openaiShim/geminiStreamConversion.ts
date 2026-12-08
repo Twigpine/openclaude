@@ -167,7 +167,7 @@ export async function* geminiSseToAnthropic(
         const rawData = dataLines
           .map(line => line.slice(5).replace(/^ /, ''))
           .join('\n')
-        if (rawData === '[DONE]') {
+        if (rawData.trim() === '[DONE]') {
           streamTrace.recordControl()
           protocolComplete = true
           yield* emitMessageStart()
