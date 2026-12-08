@@ -19,5 +19,5 @@ export function isCurrentMiniMaxModelOption(
   }
   if (routeId && routeId !== 'minimax') return true
   // No route is the conservative precheck used before resolving picker context.
-  return /^(minimax-m3(?:\.1-flash)?)(?::free)?$/.test(name)
+  return /^(minimax-m4|minimax-m3(?:\.1-flash)?)(?::free)?$/.test(name)
 }

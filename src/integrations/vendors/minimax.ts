@@ -37,6 +37,7 @@ export default defineVendor({
   catalog: {
     source: 'static',
     models: [
+      { id: 'minimax-m4', apiName: 'MiniMax-M4', label: 'MiniMax M4', modelDescriptorId: 'minimax-m4', contextWindow: 1_000_000 },
       { id: 'minimax-m3.1-flash', apiName: 'MiniMax-M3.1-Flash', label: 'MiniMax M3.1 Flash', modelDescriptorId: 'minimax-m3.1-flash', contextWindow: 1_000_000 },
       { id: 'minimax-m2', apiName: 'MiniMax-M2', label: 'MiniMax M2', modelDescriptorId: 'minimax-m2', contextWindow: 204_800 },
       { id: 'minimax-m2.1', apiName: 'MiniMax-M2.1', label: 'MiniMax M2.1', modelDescriptorId: 'minimax-m2.1', contextWindow: 204_800 },

@@ -11,6 +11,16 @@ const minimaxM2Capabilities = {
 
 export default [
   defineModel({
+    id: 'minimax-m4',
+    label: 'MiniMax M4',
+    brandId: 'minimax',
+    vendorId: 'minimax',
+    classification: ['chat', 'reasoning', 'vision', 'coding'],
+    defaultModel: 'MiniMax-M4',
+    capabilities: minimaxM2Capabilities,
+    contextWindow: 1_000_000,
+  }),
+  defineModel({
     id: 'minimax-m3.1-flash',
     label: 'MiniMax M3.1 Flash',
     brandId: 'minimax',
