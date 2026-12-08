@@ -419,6 +419,71 @@ describe('QueryGuard', () => {
     )
   })
 
+  test('renewing the hard-max window extends the current query by a full window', () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const guard = new QueryGuard({
+      idleTimeoutMs: 400,
+      hardMaxQueryMs: 1_000,
+    })
+    const onTimeout = vi.fn()
+    guard.setTimeoutHandler(onTimeout)
+    const gen = guard.tryStart()!
+
+    vi.advanceTimersByTime(300)
+    guard.registerActivity('api_stream', gen)
+    vi.advanceTimersByTime(300)
+    guard.registerActivity('api_stream', gen)
+    vi.advanceTimersByTime(300)
+    guard.renewHardMaxWindow(gen)
+
+    // Past the original hard-max boundary (1_000 ms after start).
+    for (let elapsed = 0; elapsed < 900; elapsed += 300) {
+      vi.advanceTimersByTime(300)
+      guard.registerActivity('api_stream', gen)
+      expect(guard.isActive).toBe(true)
+    }
+    expect(onTimeout).not.toHaveBeenCalled()
+
+    vi.advanceTimersByTime(100)
+
+    expect(guard.isActive).toBe(false)
+    expect(onTimeout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        generation: gen,
+        reason: 'hard_max',
+        timeoutMs: 1_000,
+        elapsedMs: 1_900,
+      }),
+    )
+  })
+
+  test('stale hard-max window renewal does not extend a newer query', () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const guard = new QueryGuard({
+      idleTimeoutMs: 400,
+      hardMaxQueryMs: 1_000,
+    })
+    const onTimeout = vi.fn()
+    guard.setTimeoutHandler(onTimeout)
+    const staleGen = guard.tryStart()!
+    guard.forceEnd()
+    const gen = guard.tryStart()!
+
+    for (let elapsed = 0; elapsed < 900; elapsed += 300) {
+      vi.advanceTimersByTime(300)
+      guard.registerActivity('api_stream', gen)
+      guard.renewHardMaxWindow(staleGen)
+    }
+    vi.advanceTimersByTime(100)
+
+    expect(guard.isActive).toBe(false)
+    expect(onTimeout).toHaveBeenCalledWith(
+      expect.objectContaining({ generation: gen, reason: 'hard_max' }),
+    )
+  })
+
   test('larger hard maximum does not abort at the default hard max boundary', () => {
     vi.useFakeTimers()
     vi.spyOn(console, 'error').mockImplementation(() => {})

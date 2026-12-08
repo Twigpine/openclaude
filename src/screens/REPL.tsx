@@ -2891,7 +2891,8 @@ export function REPL({
         queryGuard.registerActivity(reason, queryGeneration);
       },
       acquireLease: (input) => queryGuard.acquireLease(input, queryGeneration),
-      beginUserInteraction: () => queryGuard.beginUserInteraction(queryGeneration)
+      beginUserInteraction: () => queryGuard.beginUserInteraction(queryGeneration),
+      renewHardMaxWindow: () => queryGuard.renewHardMaxWindow(queryGeneration)
     } satisfies ProcessUserInputContext['queryActivity'];
     return {
       abortController,

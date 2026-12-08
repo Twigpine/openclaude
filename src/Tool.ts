@@ -107,6 +107,11 @@ export type QueryActivity = {
    * once when the interaction ends.
    */
   beginUserInteraction?(): () => void
+  /**
+   * Start a fresh query hard-maximum window, for a new bounded unit of work
+   * such as a /goal continuation turn.
+   */
+  renewHardMaxWindow?(): void
 }
 
 export type ValidationResult =
