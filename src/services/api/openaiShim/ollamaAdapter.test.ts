@@ -348,7 +348,7 @@ test('the façade sends native tool names and preserves streaming tool finish', 
   })
 })
 
-test('native stream pull keeps reading until it enqueues output (thinking-only chunks)', async () => {
+test('native stream pull keeps reading until it enqueues output (empty chunks)', async () => {
   // A pull() that resolves without enqueuing leaves the pending read unresolved on
   // Node's WHATWG streams, so the request hangs until the stream idle timeout.
   // Bun re-pulls and coalesces queued reads, so piping a body would not catch it:
@@ -356,7 +356,7 @@ test('native stream pull keeps reading until it enqueues output (thinking-only c
   const encoder = new TextEncoder()
   const reads = [
     { model: 'llama3', message: { content: 'hi' }, done: false },
-    { model: 'llama3', message: { thinking: 'hmm' }, done: false },
+    { model: 'llama3', message: { content: '' }, done: false },
     { model: 'llama3', message: { content: ' there' }, done: true, done_reason: 'stop' },
   ].map(line => encoder.encode(`${JSON.stringify(line)}\n`))
   const body = {
@@ -397,8 +397,92 @@ test('native stream pull keeps reading until it enqueues output (thinking-only c
   await source!.pull!(controller)
   expect(enqueued.join('')).toContain('"content":"hi"')
   const afterFirstPull = enqueued.length
-  // The next read is thinking-only (no OpenAI delta): pull must keep reading.
+  // The next read has no OpenAI delta: pull must keep reading until output is enqueued.
   await source!.pull!(controller)
   expect(enqueued.length).toBeGreaterThan(afterFirstPull)
   expect(enqueued.join('')).toContain('"content":" there"')
+})
+
+test('maps native Ollama message.thinking to reasoning_content in non-streaming and streaming responses', async () => {
+  const nonStreaming = await convertOllamaNonStreamingResponse(
+    new Response(JSON.stringify({
+      model: 'qwen3:8b',
+      message: { role: 'assistant', thinking: 'plan', content: 'ok' },
+      done: true,
+      done_reason: 'stop',
+      prompt_eval_count: 5,
+      eval_count: 4,
+    })),
+    'fallback',
+    () => 'chatcmpl-think',
+  )
+  expect(await nonStreaming.json()).toMatchObject({
+    id: 'chatcmpl-think',
+    model: 'qwen3:8b',
+    choices: [{
+      message: { role: 'assistant', content: 'ok', reasoning_content: 'plan' },
+      finish_reason: 'stop',
+    }],
+  })
+
+  const nativeStream = [
+    JSON.stringify({ model: 'qwen3:8b', message: { thinking: 'plan' }, done: false }),
+    JSON.stringify({ model: 'qwen3:8b', message: { content: 'ok' }, done: true, done_reason: 'stop' }),
+  ].join('\n')
+  const streaming = convertOllamaStreamingResponse(
+    new Response(nativeStream),
+    'fallback',
+    () => 'chatcmpl-think-stream',
+  )
+  const body = await streaming.text()
+  expect(body).toContain('"reasoning_content":"plan"')
+  expect(body).toContain('"content":"ok"')
+})
+
+test('the façade preserves native Ollama thinking blocks in non-streaming and streaming responses', async () => {
+  process.env.OPENAI_BASE_URL = 'http://localhost:11434'
+  globalThis.fetch = (async () => new Response(JSON.stringify({
+    model: 'qwen3:8b',
+    message: { role: 'assistant', thinking: 'plan', content: 'ok' },
+    done: true,
+    done_reason: 'stop',
+  }), { headers: { 'Content-Type': 'application/json' } })) as unknown as typeof globalThis.fetch
+  const client = createOpenAIShimClient({}) as unknown as ShimClient
+
+  const message = await client.beta.messages.create({
+    model: 'qwen3:8b',
+    messages: [{ role: 'user', content: 'hello' }],
+    max_tokens: 64,
+    stream: false,
+  }) as { content?: Array<{ type?: string; thinking?: string; text?: string }> }
+
+  expect(message.content).toEqual([
+    { type: 'thinking', thinking: 'plan' },
+    { type: 'text', text: 'ok' },
+  ])
+
+  globalThis.fetch = (async () => new Response([
+    JSON.stringify({ model: 'qwen3:8b', message: { thinking: 'plan' }, done: false }),
+    JSON.stringify({ model: 'qwen3:8b', message: { content: 'ok' }, done: true, done_reason: 'stop' }),
+  ].join('\n'), { headers: { 'Content-Type': 'application/x-ndjson' } })) as unknown as typeof globalThis.fetch
+
+  const streamResult = await client.beta.messages.create({
+    model: 'qwen3:8b',
+    messages: [{ role: 'user', content: 'hello' }],
+    max_tokens: 64,
+    stream: true,
+  }).withResponse()
+  const events: Array<Record<string, unknown>> = []
+  for await (const event of streamResult.data) events.push(event)
+
+  expect(events.some(event =>
+    event.type === 'content_block_delta' &&
+    (event.delta as { type?: string; thinking?: string } | undefined)?.type === 'thinking_delta' &&
+    (event.delta as { thinking?: string } | undefined)?.thinking === 'plan',
+  )).toBe(true)
+  expect(events.some(event =>
+    event.type === 'content_block_delta' &&
+    (event.delta as { type?: string; text?: string } | undefined)?.type === 'text_delta' &&
+    (event.delta as { text?: string } | undefined)?.text === 'ok',
+  )).toBe(true)
 })
