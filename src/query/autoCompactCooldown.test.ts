@@ -476,6 +476,19 @@ test('custom persisted message threshold is bounded by the hard cap', async () =
   expect(aboveCap.seenTracking[0]?.forceReason).toBe('message-count')
 })
 
+test('persisted message threshold below the smallest preset keeps the 200-message default', async () => {
+  // Compaction keeps a boundary, a summary and recent turns; a threshold of
+  // '1' would otherwise force compaction and then block the next request.
+  saveGlobalConfig(current => ({
+    ...current,
+    maxMessagesCompactionThreshold: '1',
+  }))
+
+  const result = await runMessageCountHardCapQuery(manySmallMessages(5))
+  expect(result.terminal.reason).toBe('max_turns')
+  expect(result.seenTracking[0]?.forceReason).toBeUndefined()
+})
+
 test('invalid legacy message threshold keeps the 200-message default', async () => {
   process.env.OPENCLAUDE_MAX_ACTIVE_MESSAGES = 'not-a-number'
 

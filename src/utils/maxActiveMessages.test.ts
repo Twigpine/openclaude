@@ -98,8 +98,8 @@ test('message-count compaction trigger follows the query-loop setting semantics'
   expect(trigger('off', undefined, true)).toBe(1000)
   expect(trigger('off', '50', false)).toBe(50)
   // Invalid persisted values normalize to the default without counting as explicit.
-  expect(trigger('7.5', undefined, true)).toBe(200)
-  expect(trigger('7.5', undefined, false)).toBe(1000)
+  expect(trigger('7', undefined, true)).toBe(200)
+  expect(trigger('7', undefined, false)).toBe(1000)
 
   process.env.OPENCLAUDE_MAX_ACTIVE_MESSAGES_HARD_CAP = '0'
   expect(trigger(undefined, undefined, false)).toBe(0)
@@ -107,14 +107,14 @@ test('message-count compaction trigger follows the query-loop setting semantics'
   expect(trigger('100', undefined, false)).toBe(100)
 })
 
-test('custom message-count thresholds accept only safe positive integer strings', () => {
+test('custom message-count thresholds accept only safe integer strings of at least 100', () => {
   for (const value of [
     'off',
     '100',
     '200',
     '500',
     '1000',
-    '1',
+    '101',
     '350',
     '5000',
   ] as const) {
@@ -126,6 +126,9 @@ test('custom message-count thresholds accept only safe positive integer strings'
   ).toBe(true)
 
   for (const value of [
+    '1',
+    '2',
+    '99',
     '0',
     '-5',
     '-0',
@@ -167,7 +170,7 @@ test('custom message-count threshold resolves, clamps to the hard cap, and keeps
   // Above the default hard cap, the effective limit is the cap.
   expect(resolve('5000', undefined).activeMessageLimit).toBe(1000)
   // Invalid custom values keep the default fallback and are not explicit.
-  for (const invalid of ['0', '-5', '2.5', 'abc', '9007199254740993']) {
+  for (const invalid of ['1', '99', '0', '-5', '2.5', 'abc', '9007199254740993']) {
     expect(resolve(invalid, undefined)).toEqual({
       activeMessageLimit: 200,
       hasActiveMessageLimitOverride: false,
