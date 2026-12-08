@@ -259,13 +259,14 @@ present.
 #### Tool Calls Written As Text
 
 Some local models, such as `qwen2.5-coder`, sometimes write a tool call into
-their reply instead of returning a structured tool call. On Ollama endpoints,
-OpenClaude recovers these calls and runs them as normal tool calls, with the
-usual permission checks:
+their reply instead of returning a structured tool call. For streaming
+responses from Ollama endpoints, OpenClaude tries to recover these calls and
+runs them as normal tool calls, with the usual permission checks. It
+recognizes:
 
 - JSON in the shape `{"name": "...", "arguments": {...}}` or
   `{"type": "function", "function": {...}}`, on its own or in a fenced
-  `json` block, when nothing but whitespace or another such call follows it.
+  `json` block at the end of the reply or followed only by more such JSON.
 - `<tool_call>` blocks used by Qwen-family templates.
 - A single fenced block followed by more explanation, but only when all of
   these hold:
@@ -275,11 +276,10 @@ usual permission checks:
   - the reply has no reasoning (`<think>`) or `<tool_call>` markup;
   - nothing else in the reply was recovered.
 
-Because of the last case, a reply that shows a single example call in exactly
-that fenced format can run it. That rule keeps the fenced call as text when the
-reply has several fenced blocks or reasoning or `<tool_call>` markup. Bare JSON
-followed by prose always stays text. A call that ends the reply, as in the
-first case, can still run after earlier prose or fences.
+This recovery is a heuristic based on the reply's text. It can run a call that
+the model only meant as an example, for instance a single fenced example in
+exactly the format above. Keep permission prompts enabled for tools such as
+`Bash` when you use a model that writes tool calls as text.
 
 ### Atomic Chat (local, Apple Silicon)
 
