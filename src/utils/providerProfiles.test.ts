@@ -4211,7 +4211,7 @@ describe('getProviderPresetDefaults', () => {
     expect(defaults.requiresApiKey).toBe(true)
   })
 
-  test('minimax preset defaults to MiniMax M3.1 Flash', async () => {
+  test('minimax preset defaults to MiniMax M4', async () => {
     const { getProviderPresetDefaults } = await importFreshProviderProfileModules()
 
     const defaults = getProviderPresetDefaults('minimax')
@@ -4219,7 +4219,7 @@ describe('getProviderPresetDefaults', () => {
     expect(defaults.provider).toBe('minimax')
     expect(defaults.name).toBe('MiniMax')
     expect(defaults.baseUrl).toBe('https://api.minimax.io/anthropic')
-    expect(defaults.model).toBe('MiniMax-M3.1-Flash')
+    expect(defaults.model).toBe('MiniMax-M4')
     expect(defaults.requiresApiKey).toBe(true)
   })
 

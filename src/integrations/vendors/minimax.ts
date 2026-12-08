@@ -8,7 +8,7 @@ export default defineVendor({
   label: 'MiniMax',
   classification: 'native',
   defaultBaseUrl: MINIMAX_GLOBAL_ANTHROPIC_BASE_URL,
-  defaultModel: 'MiniMax-M3.1-Flash',
+  defaultModel: 'MiniMax-M4',
   requiredEnvVars: ['MINIMAX_API_KEY'],
   setup: {
     requiresAuth: true,

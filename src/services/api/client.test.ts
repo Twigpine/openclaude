@@ -904,7 +904,7 @@ test('routes env-only MiniMax requests through the Anthropic-compatible API', as
 for (const host of ['api.minimax.io', 'api.minimaxi.com']) {
   for (const protocol of ['anthropic', 'openai'] as const) {
     for (const savedModel of [undefined, 'MiniMax-M3', 'MiniMax-M2.7', 'custom-minimax-deployment']) {
-      test(`MiniMax ${host} ${protocol} serializes ${savedModel ?? 'Flash default'} unchanged`, async () => {
+      test(`MiniMax ${host} ${protocol} serializes ${savedModel ?? 'M4 default'} unchanged`, async () => {
         clearEnvForMiniMaxOnlyTest()
         process.env.MINIMAX_API_KEY = 'minimax-test-key'
         if (protocol === 'anthropic') {
@@ -917,7 +917,7 @@ for (const host of ['api.minimax.io', 'api.minimaxi.com']) {
         }
         const { getDefaultMainLoopModel } = await import('../../utils/model/model.js')
         const model = getDefaultMainLoopModel()
-        expect(model).toBe(savedModel ?? 'MiniMax-M3.1-Flash')
+        expect(model).toBe(savedModel ?? 'MiniMax-M4')
         let requestURL = ''
         let requestHeaders = new Headers()
         let requestBody: Record<string, unknown> = {}

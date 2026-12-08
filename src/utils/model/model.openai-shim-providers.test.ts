@@ -377,7 +377,7 @@ test('getDefaultOpusModel returns OPENAI_MODEL for MiniMax', async () => {
   expect(getDefaultOpusModel()).toBe('MiniMax-M2.7')
 })
 
-test('MiniMax default tiers share the Flash route default', async () => {
+test('MiniMax default tiers share the M4 route default', async () => {
   process.env.MINIMAX_API_KEY = 'minimax-test'
 
   const {
@@ -388,12 +388,12 @@ test('MiniMax default tiers share the Flash route default', async () => {
     getDefaultHaikuModel,
     getSmallFastModel,
   } = await importFreshModelModule()
-  expect(getDefaultSonnetModel()).toBe('MiniMax-M3.1-Flash')
-  expect(getDefaultHaikuModel()).toBe('MiniMax-M3.1-Flash')
-  expect(getSmallFastModel()).toBe('MiniMax-M3.1-Flash')
-  expect(getDefaultMainLoopModelSetting()).toBe('MiniMax-M3.1-Flash')
-  expect(getDefaultMainLoopModel()).toBe('MiniMax-M3.1-Flash')
-  expect(getDefaultOpusModel()).toBe('MiniMax-M3.1-Flash')
+  expect(getDefaultSonnetModel()).toBe('MiniMax-M4')
+  expect(getDefaultHaikuModel()).toBe('MiniMax-M4')
+  expect(getSmallFastModel()).toBe('MiniMax-M4')
+  expect(getDefaultMainLoopModelSetting()).toBe('MiniMax-M4')
+  expect(getDefaultMainLoopModel()).toBe('MiniMax-M4')
+  expect(getDefaultOpusModel()).toBe('MiniMax-M4')
 })
 
 test('Concentrate selects its dedicated model before client normalization', async () => {
