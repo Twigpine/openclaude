@@ -605,6 +605,26 @@ export async function* openaiStreamToAnthropic(
       // message instead of "stream ended without [DONE]".
       const inStreamError = (chunk as unknown as { error?: { message?: string; type?: string; code?: string } }).error
       if (inStreamError && typeof inStreamError === 'object') {
+        if (isOllamaStream && ollamaTextBuffer) {
+          // Already think-filtered: emitTextDelta would filter it again and
+          // drop it if the filter is still inside an unclosed block.
+          if (!hasEmittedContentStart) {
+            throwIfStreamAborted(signal)
+            yield {
+              type: 'content_block_start',
+              index: contentBlockIndex,
+              content_block: { type: 'text', text: '' },
+            }
+            hasEmittedContentStart = true
+          }
+          throwIfStreamAborted(signal)
+          yield {
+            type: 'content_block_delta',
+            index: contentBlockIndex,
+            delta: { type: 'text_delta', text: ollamaTextBuffer },
+          }
+          ollamaTextBuffer = ''
+        }
         const message =
           typeof inStreamError.message === 'string'
             ? inStreamError.message
@@ -988,6 +1008,7 @@ export async function* openaiStreamToAnthropic(
                 index: contentBlockIndex,
                 delta: { type: 'text_delta', text: ollamaTextBuffer },
               }
+              ollamaTextBuffer = ''
             }
           }
 
