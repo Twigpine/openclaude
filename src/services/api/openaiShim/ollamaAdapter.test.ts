@@ -561,3 +561,31 @@ test('the façade does not complete or repeat a native Ollama stream when an err
   expect(texts).toEqual(['Hi'])
   expect(events.some(event => event.type === 'message_delta')).toBe(false)
 })
+
+test('the façade keeps visible text before an unclosed think tag when the stream errors', async () => {
+  process.env.OPENAI_BASE_URL = 'http://localhost:11434'
+  globalThis.fetch = (async () => new Response([
+    JSON.stringify({ model: 'qwen3:8b', message: { content: 'Hi<think>private' }, done: false }),
+    JSON.stringify({ error: 'model runner has unexpectedly stopped' }),
+  ].join('\n'), { headers: { 'Content-Type': 'application/x-ndjson' } })) as unknown as typeof globalThis.fetch
+  const client = createOpenAIShimClient({}) as unknown as ShimClient
+
+  const streamResult = await client.beta.messages.create({
+    model: 'qwen3:8b',
+    messages: [{ role: 'user', content: 'hello' }],
+    max_tokens: 64,
+    stream: true,
+  }).withResponse()
+
+  const events: Array<Record<string, unknown>> = []
+  await expect((async () => {
+    for await (const event of streamResult.data) {
+      events.push(event)
+    }
+  })()).rejects.toThrow('model runner has unexpectedly stopped')
+
+  const texts = events
+    .filter(event => event.type === 'content_block_delta')
+    .map(event => (event.delta as { text?: string }).text)
+  expect(texts).toEqual(['Hi'])
+})
