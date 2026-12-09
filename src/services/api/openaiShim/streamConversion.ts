@@ -992,6 +992,7 @@ export async function* openaiStreamToAnthropic(
                 index: contentBlockIndex,
                 delta: { type: 'text_delta', text: ollamaTextBuffer },
               }
+              ollamaTextBuffer = ''
             }
           }
 
