@@ -778,6 +778,43 @@ describe('Codex request translation', () => {
     expect(either.anyOf).toEqual([{ type: 'string' }, { type: 'number' }])
   })
 
+  for (const defsKey of ['$defs', 'definitions']) {
+    test(`enforces strict mode inside ${defsKey} and leaves $ref nodes untyped`, () => {
+      const ref = `#/${defsKey}/Address`
+      const [tool] = convertToolsToResponsesTools([
+        {
+          name: 'mcp__crm__create',
+          input_schema: {
+            type: 'object',
+            properties: { address: { $ref: ref } },
+            [defsKey]: {
+              Address: {
+                type: 'object',
+                properties: { street: { type: 'string' }, zip: {} },
+                required: ['street'],
+              },
+            },
+          },
+        },
+      ])
+
+      expect(tool.parameters).toEqual({
+        type: 'object',
+        properties: { address: { $ref: ref } },
+        required: ['address'],
+        additionalProperties: false,
+        [defsKey]: {
+          Address: {
+            type: 'object',
+            properties: { street: { type: 'string' }, zip: { type: 'string' } },
+            required: ['street', 'zip'],
+            additionalProperties: false,
+          },
+        },
+      })
+    })
+  }
+
   test('converts plain string user message into Codex input_text chunk type', () => {
     const items = convertAnthropicMessagesToResponsesInput([
       { role: 'user', content: 'hello' },
