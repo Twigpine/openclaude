@@ -5471,6 +5471,19 @@ test('ProviderManager copies the auth URL on a bare "c" typed into the empty cal
     await waitForCondition(() => setClipboard.mock.calls.length > 0)
     expect(setClipboard).toHaveBeenCalledWith('https://chatgpt.com/codex')
     expect(submitManualCallback).not.toHaveBeenCalled()
+
+    // Copying must not inject "c" into the field: submitting a real callback
+    // afterwards must pass the exact URL with no leading character.
+    const callbackUrl =
+      'http://localhost:41100/auth/callback?code=goodsecret&state=s'
+    for (const character of callbackUrl) {
+      mounted.stdin.write(character)
+      await Bun.sleep(10)
+    }
+    await Bun.sleep(50)
+    mounted.stdin.write('\r')
+    await waitForCondition(() => submitManualCallback.mock.calls.length > 0)
+    expect(submitManualCallback).toHaveBeenCalledWith(callbackUrl)
   } finally {
     await mounted.dispose()
     mock.module('../ink/termio/osc.js', () => realOsc)

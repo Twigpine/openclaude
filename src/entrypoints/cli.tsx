@@ -666,8 +666,14 @@ export async function main(
     const { getGlobalConfig } = await importers.config()
     const config = getGlobalConfig()
     const { printStartupScreen } = await importers.startupScreen()
+    // Match showSetupScreens' onboarding gate (getRequiredSetupScreens):
+    // onboarding runs when the theme is unset or onboarding was never
+    // completed. The old check omitted the theme case, so a user with
+    // hasCompletedOnboarding=true but no theme got logo-only output even
+    // though setup still ran.
     const onboardingWillRun =
-      !process.env.IS_DEMO && !config.hasCompletedOnboarding
+      !process.env.IS_DEMO &&
+      (!config.theme || !config.hasCompletedOnboarding)
     if (onboardingWillRun) {
       printStartupScreen(earlyModelFlag, { logoOnly: true })
     } else {
