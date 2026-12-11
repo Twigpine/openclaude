@@ -13,6 +13,7 @@ import { getOauthAccountInfo, validateForceLoginOrg } from '../utils/auth.js';
 import { logError } from '../utils/log.js';
 import { getEnvProviderOption } from '../utils/envProviderOption.js';
 import { getLocalOpenAICompatibleProviderLabel } from '../utils/providerDiscovery.js';
+import { isBareMode } from '../utils/envUtils.js';
 import { type ProviderProfile } from '../utils/config.js';
 import {
   addProviderProfile,
@@ -44,6 +45,8 @@ type OAuthStatus = {
 } // Initial state, waiting to select login method
 | {
   state: 'platform_setup';
+  initialScreen?: 'select-preset' | 'codex-oauth';
+  presetSelection?: 'third-party' | 'custom';
 } // Show third-party provider setup flow
 | {
   state: 'platform_setup_complete';
@@ -81,7 +84,7 @@ export function ConsoleOAuthFlow({
   const settings = getSettings_DEPRECATED() || {};
   const forceLoginMethod = forceLoginMethodProp ?? settings.forceLoginMethod;
   const orgUUID = settings.forceLoginOrgUUID;
-  const forcedMethodMessage = forceLoginMethod === 'claudeai' ? 'Login method pre-selected: Subscription Plan (Claude Pro/Max)' : forceLoginMethod === 'console' ? 'Login method pre-selected: API Usage Billing (Anthropic Console)' : null;
+  const forcedMethodMessage = forceLoginMethod === 'claudeai' ? 'Login method pre-selected: Subscription Plan' : forceLoginMethod === 'console' ? 'Login method pre-selected: API Usage Billing' : null;
   const terminal = useTerminalNotification();
   const [oauthStatus, setOAuthStatus] = useState<OAuthStatus>(() => {
     if (initialStatus) {
@@ -391,9 +394,7 @@ function OAuthStatusMessage({
 }: OAuthStatusMessageProps) {
   switch (oauthStatus.state) {
     case 'idle': {
-      const promptText =
-        startingMessage ||
-        'OpenClaude can be used with your Claude subscription or billed based on API usage through your Console account.'
+      const promptText = startingMessage || 'Please select a brain for your Assistant:'
 
       // OPENAI_BASE_URL/OPENAI_MODEL in the environment signal an
       // OpenAI-compatible setup the user already has — offer to adopt it as
@@ -436,8 +437,8 @@ function OAuthStatusMessage({
         {
           label: (
             <Text>
-              Claude account with subscription ·{' '}
-              <Text dimColor>Pro, Max, Team, or Enterprise</Text>
+              Subscription plan ·{' '}
+              <Text dimColor>Claude subscription sign-in</Text>
               {'\n'}
             </Text>
           ),
@@ -446,29 +447,51 @@ function OAuthStatusMessage({
         {
           label: (
             <Text>
-              Anthropic Console account ·{' '}
-              <Text dimColor>API usage billing</Text>
+              API usage billing ·{' '}
+              <Text dimColor>Anthropic Console API access</Text>
               {'\n'}
             </Text>
           ),
           value: 'console' as const,
         },
+        ...(!isBareMode()
+          ? [
+              {
+                label: (
+                  <Text>
+                    Subscription account ·{' '}
+                    <Text dimColor>Codex subscription sign-in</Text>
+                    {'\n'}
+                  </Text>
+                ),
+                value: 'codex' as const,
+              },
+            ]
+          : []),
         {
           label: (
             <Text>
               3rd-party platform ·{' '}
-              <Text dimColor>OpenAI, Gemini, Bedrock, Ollama, and more</Text>
+              <Text dimColor>supported model providers</Text>
               {'\n'}
             </Text>
           ),
           value: 'platform' as const,
+        },
+        {
+          label: (
+            <Text>
+              Custom provider · <Text dimColor>manual configuration</Text>
+              {'\n'}
+            </Text>
+          ),
+          value: 'custom-provider' as const,
         },
       ]
 
       return (
         <Box flexDirection="column" gap={1} marginTop={1}>
           <Text bold>{promptText}</Text>
-          <Text>Select login method:</Text>
           <Box>
             <Select
               options={loginOptions}
@@ -544,7 +567,23 @@ function OAuthStatusMessage({
                 }
                 if (value === 'platform') {
                   logEvent('tengu_oauth_platform_selected', {})
-                  setOAuthStatus({ state: 'platform_setup' })
+                  setOAuthStatus({
+                    state: 'platform_setup',
+                    presetSelection: 'third-party',
+                  })
+                  return
+                }
+                if (value === 'custom-provider') {
+                  logEvent('tengu_oauth_custom_provider_selected', {})
+                  setOAuthStatus({
+                    state: 'platform_setup',
+                    presetSelection: 'custom',
+                  })
+                  return
+                }
+                if (value === 'codex') {
+                  logEvent('tengu_oauth_codex_selected', {})
+                  setOAuthStatus({ state: 'platform_setup', initialScreen: 'codex-oauth' })
                   return
                 }
 
@@ -567,6 +606,8 @@ function OAuthStatusMessage({
       return (
         <ProviderManager
           mode="first-run"
+          initialScreen={oauthStatus.initialScreen}
+          presetSelection={oauthStatus.presetSelection}
           onDone={result => {
             if (!result || result.action !== 'saved' || !result.message) {
               setOAuthStatus({ state: 'idle' })

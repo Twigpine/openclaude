@@ -5933,6 +5933,7 @@ test("ONE CALLER CANCELLING DISCOVERY DOES NOT STRIP ANOTHER CALLER'S TOOLS", as
  * turn's — the prompt rejecting alone would not show that.
  */
 test("A SURVIVING SHARED DISCOVERY KEEPS ITS ORIGINATING CREDENTIAL NAMESPACE", async () => {
+  const toolsListBefore = toolsListAuth.length
   const restoreEnv = snapshotEnv(['OPENCLAUDE_CONFIG_DIR'])
   // Real config homes, so OPENCLAUDE_CONFIG_DIR selects the store.
   setClaudeConfigHomeDirForTesting(undefined)
@@ -6002,7 +6003,7 @@ test("A SURVIVING SHARED DISCOVERY KEEPS ITS ORIGINATING CREDENTIAL NAMESPACE", 
       'world',
     ])
     await laterTurnApplied
-    expect(toolsListAuth).toEqual([
+    expect(toolsListAuth.slice(toolsListBefore)).toEqual([
       'Bearer token-for-stand-in-client-2',
       'Bearer token-for-stand-in-client-2',
     ])

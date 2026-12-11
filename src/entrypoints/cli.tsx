@@ -659,9 +659,27 @@ export async function main(
 
   // Print the gradient startup screen before the Ink UI loads. Plain CLI
   // management subcommands should stay script-friendly and avoid the banner.
+  // First-run onboarding shows the logo as a welcome banner, without provider
+  // details until onboarding is complete — but only when onboarding will
+  // actually run. Demo mode skips onboarding, so it keeps the full banner.
   if (args[0] !== 'skills') {
+    const { getGlobalConfig } = await importers.config()
+    const config = getGlobalConfig()
     const { printStartupScreen } = await importers.startupScreen()
-    printStartupScreen(earlyModelFlag)
+    // Match showSetupScreens' onboarding gate (getRequiredSetupScreens):
+    // onboarding runs when the theme is unset or onboarding was never
+    // completed. The old check omitted the theme case, so a user with
+    // hasCompletedOnboarding=true but no theme got logo-only output even
+    // though setup still ran.
+    const onboardingWillRun =
+      !process.env.IS_DEMO &&
+      process.env.NODE_ENV !== 'test' &&
+      (!config.theme || !config.hasCompletedOnboarding)
+    if (onboardingWillRun) {
+      printStartupScreen(earlyModelFlag, { logoOnly: true })
+    } else {
+      printStartupScreen(earlyModelFlag)
+    }
   }
 
   // For all other paths, load the startup profiler

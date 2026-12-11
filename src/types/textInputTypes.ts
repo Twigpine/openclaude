@@ -163,6 +163,14 @@ export type BaseTextInputProps = {
   readonly disableEscapeDoublePress?: boolean
 
   /**
+   * Copy shortcut handled before the character is inserted into the value.
+   * The hook calls this only for a bare unmodified "c" typed into an empty
+   * field; every other character — including a leading "c" in typed or
+   * pasted callback text — uses the normal input path.
+   */
+  readonly onCopyShortcut?: () => void
+
+  /**
    * The offset of the cursor within the text
    */
   readonly cursorOffset: number

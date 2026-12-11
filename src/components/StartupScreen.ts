@@ -195,7 +195,10 @@ function boxRow(content: string, width: number, rawLen: number, border: RGB): st
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
-export function printStartupScreen(modelOverride?: string): void {
+export function printStartupScreen(
+  modelOverride?: string,
+  options?: { logoOnly?: boolean; detailsOnly?: boolean },
+): void {
   // Skip in non-interactive / CI / print mode
   if (process.env.CI || !process.stdout.isTTY) return
 
@@ -213,7 +216,7 @@ export function printStartupScreen(modelOverride?: string): void {
     ' '.repeat(Math.max(0, Math.floor((columns - visibleLen) / 2)))
   const out: string[] = []
 
-  out.push('')
+  if (!options?.detailsOnly) out.push('')
 
   // Gradient logo \u2014 OPEN and CLAUDE side by side on one centered row; falls
   // back to the stacked two-block layout when the terminal is too narrow.
@@ -224,7 +227,7 @@ export function printStartupScreen(modelOverride?: string): void {
   const claudeWidth = Math.max(...claude.map(row => row.length))
   const oneRowWidth = openWidth + 2 + claudeWidth
   const fitsOneRow = columns >= oneRowWidth
-  const logoLines = fitsOneRow
+  const logoLines = options?.detailsOnly ? [] : fitsOneRow
     ? open.map((row, i) => ({
         pad: centerPad(oneRowWidth),
         text: `${row.padEnd(openWidth)}  ${claude[i]}`.trimEnd(),
@@ -244,7 +247,13 @@ export function printStartupScreen(modelOverride?: string): void {
     }
   }
 
-  out.push('')
+  if (options?.logoOnly && !options?.detailsOnly) {
+    out.push('')
+    process.stdout.write(out.join('\n') + '\n')
+    return
+  }
+
+  if (!options?.detailsOnly) out.push('')
 
   // Tagline
   out.push(`${centerPad(BRAND_TAGLINE.length + 4)}${ansiRgb(...ACCENT)}\u2726${RESET} ${ansiRgb(...CREAM)}${BRAND_TAGLINE}${RESET} ${ansiRgb(...ACCENT)}\u2726${RESET}`)
