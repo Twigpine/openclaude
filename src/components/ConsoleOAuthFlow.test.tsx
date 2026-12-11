@@ -124,12 +124,17 @@ test('login picker shows the third-party platform option', async () => {
 
   expect(output).toContain('Please select a brain for your Assistant:')
   expect(output).toContain('3rd-party platform')
-  // The first-run login choices use provider-neutral wording, with the vendor
-  // named only in the dim detail line.
+  // The first-run login choices and their detail lines use provider-neutral
+  // wording (issue #2588).
   expect(output).toContain('Subscription plan')
+  expect(output).toContain('sign in with an existing plan')
   expect(output).toContain('API usage billing')
+  expect(output).toContain('usage-based API access')
+  expect(output).toContain('Subscription account')
   expect(output).not.toContain('Claude account with subscription')
-  expect(output).not.toContain('Anthropic Console account')
+  expect(output).not.toContain('Anthropic Console')
+  expect(output).not.toContain('Claude Pro')
+  expect(output).not.toContain('Codex account')
 })
 
 test('third-party provider branch opens the first-run provider manager', async () => {
