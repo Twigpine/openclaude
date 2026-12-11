@@ -401,6 +401,11 @@ describe('cli.tsx — --provider startup ordering', () => {
 
 })
 
+let mockGlobalConfig: { theme?: string; hasCompletedOnboarding?: boolean } = {
+  theme: 'dark',
+  hasCompletedOnboarding: true,
+}
+
 const mockImporters = {
   startupProfiler: async () => ({
     profileCheckpoint: mockProfileCheckpoint,
@@ -425,7 +430,7 @@ const mockImporters = {
   }),
   config: async () => ({
     enableConfigs: mockEnableConfigs,
-    getGlobalConfig: () => ({ theme: 'dark', hasCompletedOnboarding: true }),
+    getGlobalConfig: () => mockGlobalConfig,
   }),
   managedEnv: async () => ({
     applySafeConfigEnvironmentVariables:
@@ -952,6 +957,28 @@ describe('cli.tsx — background routing behavior', () => {
       'deepseek/deepseek-v4-flash',
     )
     expect(mockCliMain).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the logo-only banner when onboarding is complete but the theme is unset', async () => {
+    const previousNodeEnv = process.env.NODE_ENV
+    const previousConfig = mockGlobalConfig
+    try {
+      process.env.NODE_ENV = 'production'
+      mockGlobalConfig = { theme: undefined, hasCompletedOnboarding: true }
+
+      await runCliEntrypoint([], bgOptions)
+
+      expect(mockPrintStartupScreen).toHaveBeenCalledWith(undefined, {
+        logoOnly: true,
+      })
+    } finally {
+      mockGlobalConfig = previousConfig
+      if (previousNodeEnv === undefined) {
+        delete process.env.NODE_ENV
+      } else {
+        process.env.NODE_ENV = previousNodeEnv
+      }
+    }
   })
 
   it('still applies a root model option before a nested model command', async () => {

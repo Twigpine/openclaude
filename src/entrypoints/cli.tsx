@@ -673,6 +673,7 @@ export async function main(
     // though setup still ran.
     const onboardingWillRun =
       !process.env.IS_DEMO &&
+      process.env.NODE_ENV !== 'test' &&
       (!config.theme || !config.hasCompletedOnboarding)
     if (onboardingWillRun) {
       printStartupScreen(earlyModelFlag, { logoOnly: true })
