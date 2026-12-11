@@ -5,6 +5,7 @@ import React from 'react'
 import { stripVTControlCharacters as stripAnsi } from 'node:util'
 
 import { AppStateProvider } from '../state/AppState.js'
+import { snapshotEnv } from '../test/envSnapshot.js'
 import { createRoot } from '../ink.js'
 import { KeybindingSetup } from '../keybindings/KeybindingProviderSetup.js'
 import { ConsoleOAuthFlow } from './ConsoleOAuthFlow.js'
@@ -120,21 +121,25 @@ async function waitForOutput(
 }
 
 test('login picker shows the third-party platform option', async () => {
-  const output = await renderFrame(<ConsoleOAuthFlow onDone={() => {}} />)
+  const restoreEnv = snapshotEnv(['OPENCLAUDE_SIMPLE'], { clear: true })
+  try {
+    const output = await renderFrame(<ConsoleOAuthFlow onDone={() => {}} />)
 
-  expect(output).toContain('Please select a brain for your Assistant:')
-  expect(output).toContain('3rd-party platform')
-  // The first-run login choices and their detail lines use provider-neutral
-  // wording (issue #2588).
-  expect(output).toContain('Subscription plan')
-  expect(output).toContain('sign in with an existing plan')
-  expect(output).toContain('API usage billing')
-  expect(output).toContain('usage-based API access')
-  expect(output).toContain('Subscription account')
-  expect(output).not.toContain('Claude account with subscription')
-  expect(output).not.toContain('Anthropic Console')
-  expect(output).not.toContain('Claude Pro')
-  expect(output).not.toContain('Codex account')
+    expect(output).toContain('Please select a brain for your Assistant:')
+    expect(output).toContain('3rd-party platform')
+    // Main labels stay provider-neutral; the detail lines name the login
+    // provider so subscribers can tell the two subscription choices apart.
+    expect(output).toContain('Subscription plan')
+    expect(output).toContain('Claude subscription sign-in')
+    expect(output).toContain('API usage billing')
+    expect(output).toContain('Anthropic Console API access')
+    expect(output).toContain('Subscription account')
+    expect(output).toContain('Codex subscription sign-in')
+    expect(output).not.toContain('Claude account with subscription')
+    expect(output).not.toContain('Codex account with subscription')
+  } finally {
+    restoreEnv()
+  }
 })
 
 test('third-party provider branch opens the first-run provider manager', async () => {

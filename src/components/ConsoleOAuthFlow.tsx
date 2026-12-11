@@ -438,7 +438,7 @@ function OAuthStatusMessage({
           label: (
             <Text>
               Subscription plan ·{' '}
-              <Text dimColor>sign in with an existing plan</Text>
+              <Text dimColor>Claude subscription sign-in</Text>
               {'\n'}
             </Text>
           ),
@@ -448,7 +448,7 @@ function OAuthStatusMessage({
           label: (
             <Text>
               API usage billing ·{' '}
-              <Text dimColor>usage-based API access</Text>
+              <Text dimColor>Anthropic Console API access</Text>
               {'\n'}
             </Text>
           ),
@@ -460,7 +460,7 @@ function OAuthStatusMessage({
                 label: (
                   <Text>
                     Subscription account ·{' '}
-                    <Text dimColor>account sign-in for compatible providers</Text>
+                    <Text dimColor>Codex subscription sign-in</Text>
                     {'\n'}
                   </Text>
                 ),
