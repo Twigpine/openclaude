@@ -27,7 +27,11 @@ function makeFakeChild(): FakeChild {
   return child
 }
 
-const realChildProcess = require('child_process')
+// Keep the real implementations so afterAll can put them back: mock.module()
+// overrides persist for the whole test process, and mock.restore() alone does
+// not restore module exports.
+const realChildProcess = require('node:child_process')
+const realBundledMode = await import(`./bundledMode.js?real=${Date.now()}`)
 const spawnCalls: { command: string; args: readonly string[] }[] = []
 
 mock.module('child_process', () => ({
@@ -49,6 +53,8 @@ const { ripGrep, ripGrepStream } = await import('./ripgrep.js')
 
 afterAll(() => {
   mock.restore()
+  mock.module('child_process', () => realChildProcess)
+  mock.module('./bundledMode.js', () => realBundledMode)
 })
 
 test('ripGrepStream keeps a multi-byte UTF-8 character split across chunks', async () => {
