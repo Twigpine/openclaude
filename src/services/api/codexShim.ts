@@ -394,6 +394,8 @@ function ensureSchemaType(record: Record<string, unknown>): void {
   const raw = record.type
   if (typeof raw === 'string') return
   if (Array.isArray(raw) && raw.length > 0) return
+  // A `$ref` node takes its type from the referenced definition.
+  if (typeof record.$ref === 'string') return
 
   if (record.properties && typeof record.properties === 'object') {
     record.type = 'object'
@@ -443,7 +445,8 @@ function ensureSchemaType(record: Record<string, unknown>): void {
  * Recursively enforces Codex strict-mode constraints on a JSON schema:
  * - Every `object` type gets `additionalProperties: false`
  * - All property keys are listed in `required`
- * - Nested schemas (properties, items, anyOf/oneOf/allOf) are processed too
+ * - Nested schemas (properties, items, anyOf/oneOf/allOf, $defs/definitions)
+ *   are processed too
  */
 function enforceStrictSchema(schema: unknown): Record<string, unknown> {
   const record = sanitizeSchemaForOpenAICompat(schema)
@@ -508,6 +511,16 @@ function enforceStrictSchema(schema: unknown): Record<string, unknown> {
   for (const key of ['anyOf', 'oneOf', 'allOf'] as const) {
     if (key in record && Array.isArray(record[key])) {
       record[key] = (record[key] as unknown[]).map(item => enforceStrictSchema(item))
+    }
+  }
+
+  // Recurse into definitions referenced through `$ref`
+  for (const key of ['$defs', 'definitions'] as const) {
+    const defs = record[key]
+    if (defs && typeof defs === 'object' && !Array.isArray(defs)) {
+      record[key] = Object.fromEntries(
+        Object.entries(defs).map(([name, def]) => [name, enforceStrictSchema(def)]),
+      )
     }
   }
 
