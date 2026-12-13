@@ -6,6 +6,7 @@ import type { Theme } from '../../utils/theme.js';
 import { Divider } from './Divider.js';
 type PaneProps = {
   children: React.ReactNode;
+  hideBorder?: boolean;
   /**
    * Theme color for the top border line.
    */
@@ -34,7 +35,8 @@ export function Pane(t0) {
   const $ = _c(9);
   const {
     children,
-    color
+    color,
+    hideBorder = false,
   } = t0;
   if (useIsInsideModal()) {
     let t1;
@@ -46,6 +48,9 @@ export function Pane(t0) {
       t1 = $[1];
     }
     return t1;
+  }
+  if (hideBorder) {
+    return <Box flexDirection="column" paddingX={2}>{children}</Box>;
   }
   let t1;
   if ($[2] !== color) {

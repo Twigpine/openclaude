@@ -10,6 +10,7 @@ type Props = {
   color?: keyof Theme;
   titleColor?: keyof Theme;
   innerPaddingX?: number;
+  hideTopBorder?: boolean;
   workerBadge?: WorkerBadgeProps;
   titleRight?: React.ReactNode;
   children: React.ReactNode;
@@ -22,6 +23,7 @@ export function PermissionDialog(t0) {
     color: t1,
     titleColor,
     innerPaddingX: t2,
+    hideTopBorder = false,
     workerBadge,
     titleRight,
     children
@@ -59,7 +61,7 @@ export function PermissionDialog(t0) {
   }
   let t6;
   if ($[11] !== color || $[12] !== t4 || $[13] !== t5) {
-    t6 = <Box flexDirection="column" borderStyle="round" borderColor={color} borderLeft={false} borderRight={false} borderBottom={false} marginTop={1}>{t4}{t5}</Box>;
+    t6 = <Box flexDirection="column" borderStyle="round" borderColor={color} borderLeft={false} borderRight={false} borderBottom={false} borderTop={!hideTopBorder} marginTop={1}>{t4}{t5}</Box>;
     $[11] = color;
     $[12] = t4;
     $[13] = t5;

@@ -243,6 +243,8 @@ export type UseTextInputProps = {
   ) => void
   disableCursorMovementForUpDownKeys?: boolean
   disableEscapeDoublePress?: boolean
+  /** Invoked for a bare unmodified "c" keystroke instead of inserting it. */
+  onCopyShortcut?: () => void
   maxVisibleLines?: number
   externalOffset: number
   onOffsetChange: (offset: number) => void
@@ -269,6 +271,7 @@ export function useTextInput({
   onImagePaste: _onImagePaste,
   disableCursorMovementForUpDownKeys = false,
   disableEscapeDoublePress = false,
+  onCopyShortcut,
   maxVisibleLines,
   externalOffset,
   onOffsetChange,
@@ -685,6 +688,26 @@ export function useTextInput({
   function onInput(input: string, key: Key): void {
     const currentCursor = getLiveCursor()
     // Note: Image paste shortcut (chat:imagePaste) is handled via useKeybindings in PromptInput
+
+    // Bare, unmodified "c" on an empty field is a copy shortcut when the
+    // caller asks for one. Requiring an empty value keeps ordinary input
+    // intact: typing or pasting text that starts with "c" (e.g. a callback
+    // query string) goes through the normal path, and a modified key or a
+    // multi-character paste never triggers copy.
+    if (
+      onCopyShortcut &&
+      currentCursor.text === '' &&
+      input === 'c' &&
+      !key.ctrl &&
+      !key.meta &&
+      !key.shift &&
+      !key.return &&
+      !key.backspace &&
+      !key.delete
+    ) {
+      onCopyShortcut()
+      return
+    }
 
     // Apply filter if provided
     const filteredInput = inputFilter ? inputFilter(input, key) : input

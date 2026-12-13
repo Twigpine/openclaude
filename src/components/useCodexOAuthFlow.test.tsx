@@ -484,3 +484,99 @@ test('exposes submitManualCallback in the waiting state and delegates success an
     await Bun.sleep(0)
   }
 })
+
+test('a rerender with a new onAuthenticated callback does not restart the flow and uses the latest callback', async () => {
+  // The flow effect must not depend on onAuthenticated: a fresh inline
+  // callback on every render would otherwise restart OAuth on each render.
+  // The hook reads the callback through a ref, so the service starts once and
+  // the callback installed by the later render receives the resolved tokens.
+  const cleanup = mock(() => {})
+  let resolveTokens!: (tokens: typeof TOKENS) => void
+  const tokensPromise = new Promise<typeof TOKENS>(resolve => {
+    resolveTokens = resolve
+  })
+  const startOAuthFlow = mock(
+    async (
+      onAuthorizationUrl: (authUrl: string) => void | Promise<void>,
+    ) => {
+      await onAuthorizationUrl('https://chatgpt.com/codex')
+      return tokensPromise
+    },
+  )
+  const saveCodexCredentials = mock(() => ({ success: true }))
+  const deps = {
+    createOAuthService: () => ({
+      startOAuthFlow,
+      cleanup,
+      submitManualCallback: () => ({ ok: true as const }),
+    }),
+    openBrowser: async () => false,
+    saveCodexCredentials,
+    isBareMode: () => false,
+  }
+
+  const { useCodexOAuthFlow } = await import(
+    `./useCodexOAuthFlow.js?rerender-${Date.now()}-${Math.random()}`
+  )
+
+  // Each render callback captures a distinct label, so the assertions can tell
+  // which one ran instead of relying on a shared mutable variable.
+  const firstCalls: string[] = []
+  const secondCalls: string[] = []
+  let renderCount = 0
+
+  function Harness(): React.ReactNode {
+    const label = renderCount === 0 ? 'first' : 'second'
+    const status = useCodexOAuthFlow({
+      // New function identity on every render.
+      onAuthenticated: (_tokens, persistCredentials) => {
+        if (label === 'first') {
+          firstCalls.push(label)
+        } else {
+          secondCalls.push(label)
+        }
+        persistCredentials({ profileId: 'profile_codex_oauth' })
+      },
+      deps,
+    })
+    return <Text>{status.state}</Text>
+  }
+
+  const streams = createTestStreams()
+  const root = await createRoot({
+    stdout: streams.stdout as unknown as NodeJS.WriteStream,
+    stdin: streams.stdin as unknown as NodeJS.ReadStream,
+    patchConsole: false,
+  })
+  root.render(<Harness />)
+
+  try {
+    await waitForCondition(() => startOAuthFlow.mock.calls.length === 1)
+
+    // Rerender with a replacement callback while the flow is still pending.
+    renderCount = 1
+    root.render(<Harness />)
+    await Bun.sleep(25)
+    expect(startOAuthFlow).toHaveBeenCalledTimes(1)
+
+    // Resolve after the swap: only the replacement callback should run, and
+    // its persistence callback should be honored.
+    resolveTokens(TOKENS)
+    await waitForCondition(() => secondCalls.length === 1)
+    expect(firstCalls).toEqual([])
+    expect(secondCalls).toEqual(['second'])
+    expect(saveCodexCredentials).toHaveBeenCalledWith(
+      expect.objectContaining({ profileId: 'profile_codex_oauth' }),
+    )
+    expect(startOAuthFlow).toHaveBeenCalledTimes(1)
+
+    root.unmount()
+    // Unmount cleans up the service and must not restart OAuth.
+    expect(cleanup).toHaveBeenCalled()
+    expect(startOAuthFlow).toHaveBeenCalledTimes(1)
+  } finally {
+    streams.stdin.end()
+    streams.stdout.end()
+    await Bun.sleep(0)
+  }
+})
