@@ -811,6 +811,7 @@ async function mountProviderManager(
     mode?: 'first-run' | 'manage'
     onDone?: (result?: unknown) => void
     initialScreen?: 'select-preset' | 'codex-oauth'
+    presetSelection?: 'third-party' | 'custom'
     onChangeAppState?: (args: {
       newState: unknown
       oldState: unknown
@@ -835,6 +836,7 @@ async function mountProviderManager(
           mode={options?.mode ?? 'manage'}
           onDone={options?.onDone ?? (() => {})}
           initialScreen={options?.initialScreen}
+          presetSelection={options?.presetSelection}
         />
       </KeybindingSetup>
     </AppStateProvider>,
@@ -5048,6 +5050,38 @@ test('ProviderManager skips advanced fields for legacy Kimi Code profiles', asyn
     expect(output).not.toContain('API mode')
     expect(output).not.toContain('Auth header')
     expect(output).not.toContain('Custom headers')
+  } finally {
+    await mounted.dispose()
+  }
+})
+
+test('ProviderManager first-run custom selection shows only custom presets and opens the form', async () => {
+  mockProviderManagerDependencies(() => undefined, async () => undefined)
+
+  const nonce = `${Date.now()}-${Math.random()}`
+  const { ProviderManager } = await import(`./ProviderManager.js?ts=${nonce}`)
+  const mounted = await mountProviderManager(ProviderManager, {
+    mode: 'first-run',
+    presetSelection: 'custom',
+  })
+
+  try {
+    const output = await waitForFrameOutput(
+      mounted.getOutput,
+      frame => frame.includes('Select your custom provider below:'),
+    )
+    expect(output).toContain('Custom (OpenAI-compatible)')
+    expect(output).toContain('Custom (Anthropic-compatible)')
+    expect(output).not.toContain('Twigpine OpenGateway')
+    expect(output).not.toContain('Codex OAuth')
+
+    mounted.stdin.write('\r')
+    await waitForFrameOutput(
+      mounted.getOutput,
+      frame =>
+        frame.includes('Create provider profile') &&
+        frame.includes('Provider name'),
+    )
   } finally {
     await mounted.dispose()
   }
