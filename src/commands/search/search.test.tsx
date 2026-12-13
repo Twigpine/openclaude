@@ -38,6 +38,7 @@ const ENV_KEYS = [
   'TAVILY_API_KEY',
   'ANYSEARCH_API_KEY',
   'KEENABLE_API_KEY',
+  'TINYFISH_API_KEY',
   'AIMLAPI_API_KEY',
   'OPENAI_API_KEY',
   'OPENAI_BASE_URL',
@@ -258,6 +259,24 @@ describe('/search command', () => {
       TAVILY_API_KEY: 'tvly-secret-123',
     })
     expect(process.env.TAVILY_API_KEY).toBe('tvly-secret-123')
+  })
+
+  test('selecting TinyFish asks for its key in the hidden dialog', async () => {
+    const { mounted } = await runSearch('tinyfish')
+    await mounted!.waitFor(f => f.includes('TinyFish API key'))
+
+    mounted!.stdin.write('sk-tinyfish-secret')
+    const masked = await mounted!.waitFor(f => f.includes('******************'))
+    mounted!.stdin.write('\r')
+    const message = await waitUntil(mounted!.done, text => text !== undefined)
+    mounted!.unmount()
+
+    expect(masked).not.toContain('sk-tinyfish-secret')
+    expect(message).toBe('Web search set to TinyFish with TINYFISH_API_KEY.')
+    expect(savedEnvBlock).toEqual({
+      WEB_SEARCH_PROVIDER: 'tinyfish',
+      TINYFISH_API_KEY: 'sk-tinyfish-secret',
+    })
   })
 
   test('an AnySearch key can be saved through hidden input and removed', async () => {

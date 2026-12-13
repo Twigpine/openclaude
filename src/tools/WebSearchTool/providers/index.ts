@@ -10,6 +10,7 @@
  *   "tavily"    — use Tavily only (fail loudly)
  *   "anysearch" — use AnySearch only, with an optional API key (fail loudly)
  *   "keenable"  — use Keenable only, with an optional API key (fail loudly)
+ *   "tinyfish"  — use TinyFish only, with TINYFISH_API_KEY (fail loudly)
  *   "aimlapi"   — use the AI/ML API Toolbox web/search tool only, billed to the
  *                 AIMLAPI_API_KEY balance (fail loudly)
  *   "exa"       — use Exa only (fail loudly): the keyed API when EXA_API_KEY
@@ -42,6 +43,7 @@ import { firecrawlProvider } from './firecrawl.js'
 import { tavilyProvider } from './tavily.js'
 import { anysearchProvider } from './anysearch.js'
 import { keenableProvider } from './keenable.js'
+import { tinyfishProvider } from './tinyfish.js'
 import { aimlapiProvider } from './aimlapi.js'
 import { exaProvider } from './exa.js'
 import { exaFreeProvider } from './exaFree.js'
@@ -108,6 +110,7 @@ export type ProviderMode =
   | 'tavily'
   | 'anysearch'
   | 'keenable'
+  | 'tinyfish'
   | 'aimlapi'
   | 'exa'
   | 'you'
@@ -126,6 +129,7 @@ const PROVIDER_BY_NAME: Record<string, SearchProvider> = {
   tavily: tavilyProvider,
   anysearch: anysearchProvider,
   keenable: keenableProvider,
+  tinyfish: tinyfishProvider,
   aimlapi: aimlapiProvider,
   exa: exaProvider,
   you: youProvider,

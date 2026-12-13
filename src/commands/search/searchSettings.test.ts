@@ -38,6 +38,7 @@ const SEARCH_ENV_KEYS = [
   'ANYSEARCH_API_KEY',
   'ANYSEARCH_MAX_RESULTS',
   'KEENABLE_API_KEY',
+  'TINYFISH_API_KEY',
   'AIMLAPI_API_KEY',
   'OPENAI_API_KEY',
   'WEB_SEARCH_TIMEOUT_SEC',
@@ -142,6 +143,11 @@ describe('parseSearchArgs', () => {
     expect(parseSearchArgs('keenable')).toMatchObject({
       kind: 'set',
       option: { mode: 'keenable' },
+      typedInline: false,
+    })
+    expect(parseSearchArgs('TinyFish')).toMatchObject({
+      kind: 'set',
+      option: { mode: 'tinyfish' },
       typedInline: false,
     })
   })
@@ -369,6 +375,12 @@ describe('needsApiKey', () => {
     expect(needsApiKey(backend('tavily'))).toBe(false)
   })
 
+  test('TinyFish needs a key until one is set', () => {
+    expect(needsApiKey(backend('tinyfish'))).toBe(true)
+    process.env.TINYFISH_API_KEY = 'tf-test-key'
+    expect(needsApiKey(backend('tinyfish'))).toBe(false)
+  })
+
   test('Exa needs no key while the free tier is on, and keyless backends never do', () => {
     expect(needsApiKey(backend('exa'))).toBe(false)
     expect(needsApiKey(backend('ddg'))).toBe(false)
@@ -463,6 +475,16 @@ describe('applySearchSelection', () => {
     expect(process.env.WEB_SEARCH_PROVIDER).toBe('tavily')
     expect(process.env.TAVILY_API_KEY).toBe('tvly-key')
     expect(message).toBe('Web search set to Tavily with TAVILY_API_KEY.')
+  })
+
+  test('saves TinyFish with its key', () => {
+    const store = recordingStore()
+    const message = applySearchSelection(backend('tinyfish'), ' tf-secret ', false, store)
+
+    expect(store.saves).toEqual([
+      { set: { WEB_SEARCH_PROVIDER: 'tinyfish', TINYFISH_API_KEY: 'tf-secret' }, unset: [] },
+    ])
+    expect(message).toBe('Web search set to TinyFish with TINYFISH_API_KEY.')
   })
 
   test('ignores a key for a backend that takes none', () => {
@@ -740,6 +762,26 @@ describe('runSearchTest', () => {
     expect(requestedUrl).toBe('https://api.keenable.ai/v1/search/public')
     expect(message).toContain('Search OK via Keenable: 1 results')
     expect(message).toContain('Top result: Keenable result — https://example.com/result')
+  })
+
+  test('uses the selected TinyFish backend through the normal test entry', async () => {
+    process.env.WEB_SEARCH_PROVIDER = 'tinyfish'
+    process.env.TINYFISH_API_KEY = 'tf-test-key'
+    let requestedUrl = ''
+    globalThis.fetch = (async (input: RequestInfo | URL, _init?: RequestInit) => {
+      requestedUrl = String(input)
+      return new Response(JSON.stringify({
+        results: [{ title: 'TinyFish result', url: 'https://example.com/result', snippet: 'text' }],
+      }), { status: 200 })
+    }) as typeof fetch
+
+    const message = await runSearchTest('tinyfish query', false)
+
+    const url = new URL(requestedUrl)
+    expect(url.origin + url.pathname).toBe('https://api.search.tinyfish.ai/')
+    expect(url.searchParams.get('query')).toBe('tinyfish query')
+    expect(message).toContain('Search OK via TinyFish: 1 results')
+    expect(message).toContain('Top result: TinyFish result — https://example.com/result')
   })
 
   test('reports the backend, count, timing, and top result', async () => {

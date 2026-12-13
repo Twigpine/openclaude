@@ -48,6 +48,7 @@ instead.
 | Exa free tier | *(none — zero-config default)* | — | POST |
 | AnySearch (explicit only) | `ANYSEARCH_API_KEY` (optional) | `Authorization: Bearer` when set | POST |
 | Keenable (explicit only) | `KEENABLE_API_KEY` (optional) | `X-API-Key` when set | POST |
+| TinyFish (explicit only) | `TINYFISH_API_KEY` (required) | `X-API-Key` | GET |
 | AI/ML API (explicit only, billed) | `AIMLAPI_API_KEY` (from the AI/ML API provider setup) | `Authorization: Bearer` | POST |
 | You.com | `YOU_API_KEY` | `X-API-Key` | GET |
 | Jina | `JINA_API_KEY` | `Authorization: Bearer` | GET |
@@ -88,6 +89,7 @@ export WEB_SEARCH_API=https://search.example.com/search
 | `exa` | Exa only — keyed API when `EXA_API_KEY` is set, otherwise the free tier; throws on failure |
 | `anysearch` | AnySearch only — anonymous without a key, Bearer authentication with one; throws on failure |
 | `keenable` | Keenable only — keyless endpoint without a key, keyed endpoint with one; throws on failure |
+| `tinyfish` | TinyFish only — requires `TINYFISH_API_KEY`; throws on failure. **Not in the auto chain** |
 | `aimlapi` | AI/ML API Toolbox `web/search` only — billed to your AI/ML API balance; throws on failure. **Not in the auto chain** |
 | `brave` | Brave only — throws on failure |
 | `custom` | Custom API only — throws on failure. **Not in the auto chain** — must be explicitly selected |
@@ -108,6 +110,8 @@ there too.
 > **Note:** The `custom` provider is excluded from the `auto` chain. It is only used when `WEB_SEARCH_PROVIDER=custom` is explicitly set. This prevents the generic outbound provider from silently becoming the default backend.
 
 AnySearch and Keenable are also explicit-only: selecting them does not change the existing `auto` chain.
+
+TinyFish is explicit-only and needs a key: selecting it does not change the `auto` chain.
 
 AI/ML API is explicit-only as well. Every search it runs is billed to your AI/ML API
 balance, so an `AIMLAPI_API_KEY` set up for the model provider never makes `auto`
@@ -152,6 +156,12 @@ Without a key, OpenClaude sends `query` and `max_results` (10) to `POST https://
 ```json
 {"query":"search terms","max_results":10}
 ```
+
+### TinyFish
+
+Run `/search tinyfish` and paste a `TINYFISH_API_KEY` into the hidden dialog, or export the key and set `WEB_SEARCH_PROVIDER=tinyfish`. A free key is available at https://agent.tinyfish.ai/api-keys. `/search remove-key tinyfish` removes a key saved by `/search`; keys from the shell or `settings.json` remain controlled by those sources.
+
+OpenClaude sends `GET https://api.search.tinyfish.ai?query=<query>` with the key in `X-API-Key`. Each result's `title`, `url`, and `snippet` become a hit; snippets are flattened to one line and capped at 800 characters. `allowed_domains` / `blocked_domains` are sent as the `include_domains` / `exclude_domains` query parameters (bare host names), and the returned hits are filtered again on the client because the API can still return pages from an excluded domain.
 
 ### AI/ML API (Toolbox `web/search`)
 

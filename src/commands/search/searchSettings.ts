@@ -90,6 +90,12 @@ export const SEARCH_BACKENDS: readonly SearchBackendOption[] = [
   { mode: 'mojeek', label: 'Mojeek', keyEnv: 'MOJEEK_API_KEY', description: 'Mojeek only' },
   { mode: 'bing', label: 'Bing', keyEnv: 'BING_API_KEY', description: 'Bing only' },
   {
+    mode: 'tinyfish',
+    label: 'TinyFish',
+    keyEnv: 'TINYFISH_API_KEY',
+    description: 'TinyFish only — free API key from agent.tinyfish.ai',
+  },
+  {
     mode: 'aimlapi',
     label: 'AI/ML API',
     providerKeyEnv: 'AIMLAPI_API_KEY',
@@ -125,6 +131,7 @@ const BACKEND_DISPLAY_NAMES: Record<string, string> = {
   'exa-free': 'Exa free tier',
   anysearch: 'AnySearch',
   keenable: 'Keenable',
+  tinyfish: 'TinyFish',
   aimlapi: 'AI/ML API',
   ollama: 'Ollama',
   firecrawl: 'Firecrawl',
