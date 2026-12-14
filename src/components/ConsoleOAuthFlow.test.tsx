@@ -1,11 +1,17 @@
 import { PassThrough } from 'node:stream'
 
-import { expect, test } from 'bun:test'
+import { expect, mock, spyOn, test } from 'bun:test'
 import React from 'react'
 import { stripVTControlCharacters as stripAnsi } from 'node:util'
 
 import { AppStateProvider } from '../state/AppState.js'
-import { createRoot } from '../ink.js'
+import { snapshotEnv } from '../test/envSnapshot.js'
+import { createRoot, Text } from '../ink.js'
+import {
+  acquireSharedMutationLock,
+  releaseSharedMutationLock,
+} from '../test/sharedMutationLock.js'
+import * as providerManager from './ProviderManager.js'
 import { KeybindingSetup } from '../keybindings/KeybindingProviderSetup.js'
 import { ConsoleOAuthFlow } from './ConsoleOAuthFlow.js'
 
@@ -73,7 +79,10 @@ function createTestStreams(): {
   }
 }
 
-async function renderFrame(node: React.ReactNode): Promise<string> {
+async function renderFrame(
+  node: React.ReactNode,
+  interact?: (stdin: PassThrough, getOutput: () => string) => Promise<void>,
+): Promise<string> {
   const { stdout, stdin, getOutput } = createTestStreams()
   const root = await createRoot({
     stdout: stdout as unknown as NodeJS.WriteStream,
@@ -88,10 +97,14 @@ async function renderFrame(node: React.ReactNode): Promise<string> {
   )
 
   try {
-    return await waitForOutput(
+    const frame = await waitForOutput(
       getOutput,
-      output => output.includes('Select login method:') || output.includes('Set up provider'),
+      output =>
+        output.includes('Please select a brain for your Assistant:') ||
+        output.includes('Select your third-party provider below:'),
     )
+    await interact?.(stdin, getOutput)
+    return frame
   } finally {
     root.unmount()
     stdin.end()
@@ -118,10 +131,25 @@ async function waitForOutput(
 }
 
 test('login picker shows the third-party platform option', async () => {
-  const output = await renderFrame(<ConsoleOAuthFlow onDone={() => {}} />)
+  const restoreEnv = snapshotEnv(['OPENCLAUDE_SIMPLE'], { clear: true })
+  try {
+    const output = await renderFrame(<ConsoleOAuthFlow onDone={() => {}} />)
 
-  expect(output).toContain('Select login method:')
-  expect(output).toContain('3rd-party platform')
+    expect(output).toContain('Please select a brain for your Assistant:')
+    expect(output).toContain('3rd-party platform')
+    // Main labels stay provider-neutral; the detail lines name the login
+    // provider so subscribers can tell the two subscription choices apart.
+    expect(output).toContain('Subscription plan')
+    expect(output).toContain('Claude subscription sign-in')
+    expect(output).toContain('API usage billing')
+    expect(output).toContain('Anthropic Console API access')
+    expect(output).toContain('Subscription account')
+    expect(output).toContain('Codex subscription sign-in')
+    expect(output).not.toContain('Claude account with subscription')
+    expect(output).not.toContain('Codex account with subscription')
+  } finally {
+    restoreEnv()
+  }
 })
 
 test('third-party provider branch opens the first-run provider manager', async () => {
@@ -132,14 +160,54 @@ test('third-party provider branch opens the first-run provider manager', async (
     />,
   )
 
-  expect(output).toContain('Set up provider')
-  // Keep the sentinels near the top of the preset list so adding another
-  // provider does not push the assertion outside the 13-row test frame.
+  expect(output).toContain('Select your third-party provider below:')
+  // The searchable picker shows the first visible window (12 rows) of the
+  // sorted preset list; assert the pinned first entries are present.
+  expect(output).toContain('Twigpine OpenGateway')
   expect(output).toContain('aimlapi.com')
   expect(output).toContain('Anthropic')
-  expect(output).toContain('Azure OpenAI')
-  expect(output).toContain('Command Code')
-  // The Cloudflare Workers AI preset must be offered in the first-run picker
-  // (it sorts ahead of DeepSeek, so it is within the visible frame).
-  expect(output).toContain('Cloudflare Workers AI')
+})
+
+test.each([
+  ['3', 'codex-oauth', undefined],
+  ['5', undefined, 'custom'],
+] as const)('login choice %s routes to first-run setup, returns on cancel and hands off a save', async (key, initialScreen, presetSelection) => {
+  await acquireSharedMutationLock('components/ConsoleOAuthFlow.test.tsx')
+  // Keep the optional environment profile from shifting the numbered options.
+  const restoreEnv = snapshotEnv(['OPENCLAUDE_SIMPLE', 'OPENAI_MODEL'], { clear: true })
+  const onDone = mock(() => {})
+  const setup = spyOn(providerManager, 'ProviderManager').mockImplementation(
+    () => <Text>Provider setup boundary</Text>,
+  )
+  try {
+    await renderFrame(<ConsoleOAuthFlow onDone={onDone} />, async (stdin, getOutput) => {
+      async function selectProvider() {
+        stdin.write(key)
+        await waitForOutput(getOutput, frame => frame.includes('Provider setup boundary'))
+        const props = setup.mock.calls.at(-1)![0]
+        expect(props.mode).toBe('first-run')
+        expect(props.initialScreen).toBe(initialScreen)
+        expect(props.presetSelection).toBe(presetSelection)
+        return props.onDone
+      }
+
+      const cancel = await selectProvider()
+      cancel({ action: 'cancelled' })
+      await waitForOutput(getOutput, frame => frame.includes('Please select a brain'))
+      expect(onDone).not.toHaveBeenCalled()
+
+      const save = await selectProvider()
+      save({ action: 'saved', message: 'Profile saved' })
+      await waitForOutput(getOutput, frame => frame.includes('Profile saved'))
+      expect(onDone).not.toHaveBeenCalled()
+      stdin.write('\r')
+      await waitForOutput(getOutput, () => onDone.mock.calls.length > 0)
+      expect(onDone).toHaveBeenCalledTimes(1)
+      expect(onDone).toHaveBeenCalledWith({ type: 'provider-setup', message: 'Profile saved' })
+    })
+  } finally {
+    setup.mockRestore()
+    restoreEnv()
+    releaseSharedMutationLock()
+  }
 })
