@@ -4267,14 +4267,13 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     try {
       const { disconnectChatGPTPlan } = await import('../utils/providerProfiles.js')
       const revoked = await disconnectChatGPTPlan()
-      refreshProfiles()
       setStatusMessage(revoked
         ? 'ChatGPT plan disconnected.'
         : 'Signed out locally. Confirm disconnection in ChatGPT Settings.')
     } catch (error) {
-      setStatusMessage(undefined)
-      setErrorMessage(error instanceof Error ? error.message : String(error))
+      setStatusMessage(error instanceof Error ? error.message : String(error))
     } finally {
+      refreshProfiles()
       setIsActivating(false)
       returnToMenu()
     }

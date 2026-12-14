@@ -978,14 +978,16 @@ export function resolveProviderRequest(options?: {
   if (!options?.preferBaseUrlRoute && isChatGPTPlanRoute(processEnv)) {
     const model = options?.model?.trim() || processEnv.OPENAI_MODEL?.trim() ||
       getRouteDefaultModel('chatgpt-plan')!
+    // Plan catalog slugs are literal IDs, independent of Codex aliases.
+    const { baseModel, query } = parseModelIdentity(model)
+    const effort = options?.reasoningEffortOverride ??
+      parseReasoningEffort(new URLSearchParams(query).get('reasoning') ?? undefined)
     return {
       transport: 'chatgpt_plan',
       requestedModel: model,
-      resolvedModel: model,
+      resolvedModel: baseModel,
       baseUrl: DEFAULT_OPENAI_BASE_URL,
-      reasoning: options?.reasoningEffortOverride
-        ? { effort: options.reasoningEffortOverride }
-        : undefined,
+      reasoning: effort ? { effort } : undefined,
     }
   }
   const isGithubMode = isEnvTruthy(processEnv.OPENCLAUDE_USE_GITHUB)

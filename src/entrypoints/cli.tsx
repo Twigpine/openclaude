@@ -10,6 +10,7 @@ import {
 import { applyChildProcessHeapOptions } from './applyChildProcessHeapOptions.js'
 import {
   argsBeforeModelOwningSubcommand,
+  findRootCommandPathIndex,
   parseRootOptionValue,
 } from '../utils/printFlag.js'
 
@@ -538,7 +539,7 @@ export async function main(
   // Built-in Anthropic has no positive OPENCLAUDE_USE_* flag, so process-env
   // inference cannot preserve an explicit `--provider anthropic` selection.
   // ChatGPT plan has its own credentials and must never recover a Codex profile.
-  const managingChatGPTPlan = args[0] === 'auth' && args[1] === 'chatgpt-plan'
+  const managingChatGPTPlan = findRootCommandPathIndex(args, ['auth', 'chatgpt-plan']) >= 0
   const startupProfileError = appliedExplicitAnthropic || managingChatGPTPlan || requestedProvider === 'chatgpt-plan'
     ? null
     : await applyStartupEnvFromProfile({

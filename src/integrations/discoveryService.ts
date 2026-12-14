@@ -491,7 +491,8 @@ export async function discoverModelsForRoute(
   }
 
   const staticEntries = getCatalogEntries(routeId)
-  if (!catalog.discovery) {
+  if (!catalog.discovery ||
+      (routeId === 'chatgpt-plan' && shouldSkipNonessentialDiscoveryTraffic())) {
     return {
       routeId,
       models: filterAvailableCatalogEntries(staticEntries),
@@ -504,7 +505,6 @@ export async function discoverModelsForRoute(
   // The plan catalog belongs to the current grant. Never share the generic
   // OpenAI URL cache, or store the plan bearer in discovery options.
   if (routeId === 'chatgpt-plan') {
-    if (shouldSkipNonessentialDiscoveryTraffic()) return null
     try {
       const { listChatGPTPlanModels } = await import('../services/api/chatgptPlan.js')
       const models = await listChatGPTPlanModels()

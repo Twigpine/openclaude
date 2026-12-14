@@ -242,6 +242,7 @@ function createDeferred<T>(): {
 /** Install profile-operation stubs and the preset defaults exercised by provider setup. */
 function mockProviderProfilesModule(options?: {
   addProviderProfile?: (...args: Parameters<typeof realProviderProfiles.addProviderProfile>) => unknown
+  disconnectChatGPTPlan?: () => Promise<boolean>
   getActiveProviderProfile?: () => unknown
   getProviderProfiles?: () => unknown[]
   updateProviderProfile?: (...args: Parameters<typeof realProviderProfiles.updateProviderProfile>) => unknown
@@ -250,6 +251,7 @@ function mockProviderProfilesModule(options?: {
   mock.module('../utils/providerProfiles.js', () => ({
     addProviderProfile: options?.addProviderProfile ?? (() => null),
     applyActiveProviderProfileFromConfig: () => {},
+    disconnectChatGPTPlan: options?.disconnectChatGPTPlan,
     deleteProviderProfile: () => ({ removed: false, activeProfileId: null }),
     getActiveProviderProfile: options?.getActiveProviderProfile ?? (() => null),
     getProviderPresetDefaults: (preset: string) => {
@@ -396,6 +398,7 @@ function mockProviderManagerDependencies(
     addProviderProfile?: (...args: Parameters<typeof realProviderProfiles.addProviderProfile>) => unknown
     applySavedProfileToCurrentSession?: (...args: Parameters<typeof realProviderProfile.applySavedProfileToCurrentSession>) => Promise<string | null>
     clearCodexCredentials?: () => { success: boolean; warning?: string }
+    disconnectChatGPTPlan?: () => Promise<boolean>
     getActiveProviderProfile?: () => unknown
     getProviderProfiles?: () => unknown[]
     probeRouteReadiness?: (
@@ -472,6 +475,7 @@ function mockProviderManagerDependencies(
 
   mockProviderProfilesModule({
     addProviderProfile: options?.addProviderProfile,
+    disconnectChatGPTPlan: options?.disconnectChatGPTPlan,
     getActiveProviderProfile: options?.getActiveProviderProfile,
     getProviderProfiles: options?.getProviderProfiles,
     updateProviderProfile: options?.updateProviderProfile,
@@ -1192,6 +1196,34 @@ test('OpenAI setup signs in with ChatGPT and saves a plan model without an API k
       provider: 'chatgpt-plan', baseUrl: 'https://api.openai.com/v1', model: 'preview', apiKey: '',
     }), { makeActive: true })
     expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ action: 'saved', activeProfileId: 'plan' }))
+  } finally {
+    await mounted.dispose()
+  }
+})
+
+test('ChatGPT plan disconnect shows the error and reloads profiles after partial removal', async () => {
+  const plan = { id: 'plan', provider: 'chatgpt-plan', name: 'Plan', model: 'preview', baseUrl: 'https://api.openai.com/v1' }
+  let profiles = [plan]
+  mockProviderManagerDependencies(() => undefined, async () => undefined, {
+    getProviderProfiles: () => profiles,
+    disconnectChatGPTPlan: async () => {
+      profiles = []
+      throw new Error('Could not update startup profile')
+    },
+  })
+  const { ProviderManager } = await import(`./ProviderManager.js?ts=${Date.now()}`)
+  const mounted = await mountProviderManager(ProviderManager)
+  try {
+    await waitForFrameOutput(mounted.getOutput, frame => frame.includes('Disconnect ChatGPT plan'))
+    for (let i = 0; i < 4; i++) {
+      mounted.stdin.write('j')
+      await Bun.sleep(25)
+    }
+    mounted.stdin.write('\r')
+    const menu = await waitForFrameOutput(mounted.getOutput, frame =>
+      frame.includes('Could not update startup profile') && frame.includes('No provider profiles'),
+    )
+    expect(menu).not.toContain('Disconnect ChatGPT plan')
   } finally {
     await mounted.dispose()
   }

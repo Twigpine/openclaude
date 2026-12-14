@@ -38,6 +38,7 @@ test('plan login, discovery, refresh, inference and logout stay separate from Co
 
     let query = new URLSearchParams()
     let scope = 'openid'
+    let refreshError: string | undefined
     let refreshes = 0
     let revoked = ''
     const requests: Request[] = []
@@ -65,6 +66,7 @@ test('plan login, discovery, refresh, inference and logout stay separate from Co
           if (form.get('grant_type') === 'refresh_token') {
             expect(form.get('refresh_token')).toBe('original')
             refreshes++
+            if (refreshError) return Response.json({ error: refreshError }, { status: 400 })
             return Response.json({ access_token: 'fresh', refresh_token: 'rotated', expires_in: 3600 })
           }
           expect(form.get('redirect_uri')).toBe(query.get('redirect_uri'))
@@ -134,6 +136,10 @@ test('plan login, discovery, refresh, inference and logout stay separate from Co
         expect.objectContaining({ role: 'user' }),
       ],
     })
+    await client.messages.create({ ...params, model: 'preview[1m]?reasoning=high' })
+    expect(await requests[1]!.json()).toMatchObject({
+      model: 'preview', reasoning: { effort: 'high' },
+    })
     expect(await logoutChatGPTPlan()).toBe(true)
     expect(revoked).toBe('rotated')
     expect(JSON.parse(await readFile(path, 'utf8')).session).toBeUndefined()
@@ -143,6 +149,15 @@ test('plan login, discovery, refresh, inference and logout stay separate from Co
     expect(query.get('client_id')).toBe('issued')
     expect(query.has('agent_name_hint')).toBe(false)
     expect(query.has('prompt')).toBe(false)
+    refreshError = 'temporarily_unavailable'
+    await expect(client.messages.create(params)).rejects.toThrow('token exchange failed')
+    expect(await getProviderValidationError(process.env)).toBeNull()
+    refreshError = 'invalid_grant'
+    await expect(client.messages.create(params)).rejects.toThrow('Use your ChatGPT plan')
+    expect(await getProviderValidationError(process.env)).toContain('Use your ChatGPT plan')
+    const registration = JSON.parse(await readFile(path, 'utf8'))
+    expect(registration.session).toBeUndefined()
+    expect(registration).toMatchObject({ host, client: 'issued', subject: 'user' })
     expect(await readFile(codex, 'utf8')).toBe('untouched')
   } finally {
     globalThis.fetch = originalFetch
@@ -150,5 +165,17 @@ test('plan login, discovery, refresh, inference and logout stay separate from Co
     restore()
     releaseSharedMutationLock()
     await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('disabling background discovery keeps the plan catalog available without a grant', async () => {
+  const restore = snapshotEnv(['OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC'])
+  try {
+    process.env.OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC = '1'
+    expect(await discoverModelsForRoute('chatgpt-plan')).toMatchObject({
+      source: 'static', models: [], error: null,
+    })
+  } finally {
+    restore()
   }
 })

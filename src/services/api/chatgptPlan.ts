@@ -65,7 +65,8 @@ async function withRegistration<T>(action: (record: PlanRecord | undefined) => P
   await mkdir(getClaudeConfigHomeDir(), { recursive: true, mode: 0o700 })
   const release = await lock(path, {
     realpath: false,
-    retries: { retries: 8, minTimeout: 100, maxTimeout: 2000 },
+    // 19.1s of retries lets another process finish a 15s token exchange.
+    retries: { retries: 13, minTimeout: 100, maxTimeout: 2000 },
   })
   try {
     return await action(await readRecord())
@@ -105,13 +106,28 @@ async function planRequest<T>(
   }
 }
 
+class RejectedRefreshToken extends Error {}
+
+const terminalRefreshCode = z.enum([
+  'invalid_grant', 'invalid_refresh_token', 'token_expired',
+  'refresh_token_expired', 'refresh_token_invalidated', 'refresh_token_reused',
+])
+
 async function exchange(client: string, grant: Record<string, string>, signal?: AbortSignal) {
   const data = await planRequest(issuer + '/api/accounts/oauth/token', {
     method: 'POST', signal,
     body: new URLSearchParams({ ...grant, client_id: client, resource }),
   }, async response => {
-    if (!response.ok) throw new Error('ChatGPT token exchange failed. ' + loginRequired)
-    return response.json()
+    if (response.ok) return response.json()
+    if (grant.grant_type === 'refresh_token') {
+      const body = await response.json().catch(() => null)
+      const code = typeof body?.error === 'string' ? body.error : body?.error?.code
+      if (terminalRefreshCode.safeParse(code).success) {
+        throw new RejectedRefreshToken(loginRequired)
+      }
+      throw new Error('ChatGPT token exchange failed. Try again later.')
+    }
+    throw new Error('ChatGPT token exchange failed. ' + loginRequired)
   })
   const result = z.object({
     access_token: nonempty,
@@ -213,6 +229,12 @@ export async function chatGPTPlanAccessToken(): Promise<string> {
     if (record.session.expiresAt <= Date.now() + 60_000) {
       const tokens = await exchange(record.client, {
         grant_type: 'refresh_token', refresh_token: record.session.refresh_token,
+      }).catch(async error => {
+        if (error instanceof RejectedRefreshToken) {
+          delete record.session
+          await save(record)
+        }
+        throw error
       })
       if (tokens.scope !== undefined && !includesDirectScope(tokens.scope)) {
         delete record.session

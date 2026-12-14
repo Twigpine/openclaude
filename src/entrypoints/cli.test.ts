@@ -811,6 +811,18 @@ describe('cli.tsx — background routing behavior', () => {
     expect(mockCliMain).toHaveBeenCalledTimes(1)
   })
 
+  it('allows ChatGPT plan login after root options without a working profile', async () => {
+    await runCliEntrypoint(['--model', 'preview', 'auth', 'chatgpt-plan', 'login'], bgOptions)
+    expect(mockApplyStartupEnvFromProfile).not.toHaveBeenCalled()
+    expect(mockValidateProviderEnvForStartupOrExit).not.toHaveBeenCalled()
+    expect(mockCliMain).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps validation when auth is a root option value', async () => {
+    await runCliEntrypoint(['--system-prompt', 'auth', 'chatgpt-plan'], bgOptions)
+    expect(mockValidateProviderEnvForStartupOrExit).toHaveBeenCalledTimes(1)
+  })
+
   it('does not restore or validate a saved profile after an explicit Anthropic selection', async () => {
     const originalExit = process.exit
     const originalConsoleError = console.error

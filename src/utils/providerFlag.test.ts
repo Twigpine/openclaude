@@ -2210,6 +2210,20 @@ test('switching away from rapid-mlx preserves custom endpoints while clearing th
   expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBeUndefined()
 })
 
+test.each(['https://proxy.example.com/v1', 'https://api.aimlapi.com/v1'])(
+  'switching to ChatGPT plan preserves Toolbox and MCP credential isolation for %s',
+  baseUrl => {
+    process.env.OPENCLAUDE_PROVIDER_ROUTE_ID = 'aimlapi'
+    process.env.OPENAI_BASE_URL = baseUrl
+    process.env.AIMLAPI_API_KEY = 'profile-key'
+    const canonical = baseUrl === 'https://api.aimlapi.com/v1'
+
+    expect(applyProviderFlag('chatgpt-plan', [])).toEqual({})
+    expect(aimlapiProvider.isConfigured()).toBe(canonical)
+    expect(hasAimlapiMcpCredential()).toBe(canonical)
+  },
+)
+
 test('switching an inherited proxied aimlapi profile to rapid-mlx clears proxy AIMLAPI_API_KEY, while canonical aimlapi keeps its key', () => {
   process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENCLAUDE_PROVIDER_ROUTE_ID = 'aimlapi'

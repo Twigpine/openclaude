@@ -464,7 +464,7 @@ Advanced and source-build guides:
 | Rapid-MLX | `/provider` or `--provider rapid-mlx` | Local Apple Silicon server at `http://localhost:8000/v1`; no API key; used only when explicitly selected (does not claim port 8000 from vLLM or other local servers) |
 | Bedrock / Vertex / Foundry | env vars | Anthropic-family cloud routes; Vertex is for Claude on Vertex AI, not arbitrary Model Garden models |
 
-ChatGPT plan sign-in is for local use. In `/provider`, choose a model after sign-in to save the plan as your active provider. Use **Disconnect ChatGPT plan** to sign out. OpenClaude stores one registration and its tokens in `chatgpt-plan.json` in your OpenClaude config directory (owner-only on Unix). Keep this file private. Run `openclaude auth chatgpt-plan logout` to clear the tokens and revoke the session. The host and client IDs remain for future sign-ins. Codex stays signed in.
+ChatGPT plan sign-in is for local use. In `/provider`, choose a model after sign-in to save the plan as your active provider. Use **Disconnect ChatGPT plan** to sign out. OpenClaude stores one registration and its tokens in `chatgpt-plan.json` in your OpenClaude config directory (owner-only on Unix). Keep this file private. Run `openclaude auth chatgpt-plan logout` to clear the tokens and revoke the session. The host and client IDs remain for future sign-ins. If the refresh token expires or is revoked, run `openclaude auth chatgpt-plan login` again. Codex stays signed in.
 
 ## What Works
 
