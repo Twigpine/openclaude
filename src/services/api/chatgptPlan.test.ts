@@ -12,7 +12,7 @@ import { getClaudeConfigHomeDirOverrideForTesting, setClaudeConfigHomeDirForTest
 import { getProviderValidationError } from '../../utils/providerValidation.js'
 import { loginChatGPTPlan, logoutChatGPTPlan } from './chatgptPlan.js'
 import { createOpenAIShimClient } from './openaiShim.js'
-import type { ShimCreateParams } from './codexShim.js'
+import type { AnthropicStreamEvent, ShimCreateParams } from './codexShim.js'
 
 test('plan login, discovery, refresh, inference and logout stay separate from Codex', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'chatgpt-plan-'))
@@ -42,6 +42,7 @@ test('plan login, discovery, refresh, inference and logout stay separate from Co
     let refreshes = 0
     let revoked = ''
     const requests: Request[] = []
+    let streamBody: string | undefined
     const login = () => loginChatGPTPlan(async url => {
       query = new URL(url).searchParams
       const callback = new URL(query.get('redirect_uri')!)
@@ -85,6 +86,7 @@ test('plan login, discovery, refresh, inference and logout stay separate from Co
           ] })
         case api + '/responses': {
           requests.push(request)
+          if (streamBody !== undefined) return new Response(streamBody)
           const response = { output: [{ type: 'message', content: [{ type: 'output_text', text: 'ok' }] }] }
           return new Response('data: ' + JSON.stringify({ type: 'response.completed', response }) + '\n\n')
         }
@@ -140,6 +142,32 @@ test('plan login, discovery, refresh, inference and logout stay separate from Co
     expect(await requests[1]!.json()).toMatchObject({
       model: 'preview', reasoning: { effort: 'high' },
     })
+    const stream = async (frames: object[]) => {
+      streamBody = frames.map(frame => 'data: ' + JSON.stringify(frame) + '\n\n').join('')
+      const events = await client.messages.create({ ...params, stream: true })
+      return Array.fromAsync(events as AsyncIterable<AnthropicStreamEvent>)
+    }
+    const item = { type: 'function_call', id: 'fc_1', call_id: 'call_1', name: 'Read' }
+    const args = JSON.stringify({ file_path: '/example' })
+    const frames = [
+      { type: 'response.output_text.delta', delta: 'Reading' },
+      { type: 'response.output_item.added', item },
+      { type: 'response.function_call_arguments.delta', item_id: item.id, delta: args },
+      { type: 'response.output_item.done', item: { ...item, arguments: args } },
+    ]
+    const events = await stream([...frames, { type: 'response.completed', response: {} }])
+    expect(events.filter(event => event.type === 'content_block_delta').map(event => event.delta)).toEqual([
+      { type: 'text_delta', text: 'Reading' },
+      { type: 'input_json_delta', partial_json: args },
+    ])
+    expect(events.find(event => event.content_block?.type === 'tool_use')?.content_block)
+      .toMatchObject({ id: 'call_1', name: 'Read' })
+    expect(events.at(-2)).toMatchObject({ type: 'message_delta', delta: { stop_reason: 'tool_use' } })
+    expect(events.at(-1)?.type).toBe('message_stop')
+    await expect(stream(frames)).rejects.toThrow('ended before response.completed')
+    await expect(stream([...frames, { type: 'response.incomplete', response: {} }]))
+      .rejects.toThrow('response incomplete')
+
     expect(await logoutChatGPTPlan()).toBe(true)
     expect(revoked).toBe('rotated')
     expect(JSON.parse(await readFile(path, 'utf8')).session).toBeUndefined()
