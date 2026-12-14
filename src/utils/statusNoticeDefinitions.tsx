@@ -1,4 +1,5 @@
 // biome-ignore-all assist/source/organizeImports: internal-only import markers must not be reordered
+import { feature } from 'bun:bundle';
 import { Box, Text } from '../ink.js';
 import * as React from 'react';
 import { getLargeMemoryFiles, MAX_MEMORY_CHARACTER_COUNT, type MemoryFileInfo } from './claudemd.js';
@@ -245,6 +246,14 @@ const localModelContextLoadNotice: StatusNoticeDefinition = {
   }
 };
 
+const autoModeStateModule = feature('TRANSCRIPT_CLASSIFIER')
+  ? require('./permissions/autoModeState.js') as typeof import('./permissions/autoModeState.js')
+  : null;
+
+function usesAutoModeClassifier(mode: PermissionMode | undefined): boolean {
+  return mode === 'auto' || (mode === 'plan' && (autoModeStateModule?.isAutoModeActive() ?? false));
+}
+
 // A custom classifier can approve tool calls without user confirmation.
 // Other permissive modes still need the original missing-classifier warning.
 const PERMISSIVE_MODES_REQUIRING_CLASSIFIER: ReadonlyArray<PermissionMode> = [
@@ -256,7 +265,7 @@ const thirdPartyPermissiveModeNotice: StatusNoticeDefinition = {
   type: 'warning',
   isActive: ctx => {
     const mode = ctx.permissionMode;
-    if (mode === 'auto') return getAutoModeEndpointTrust() === true;
+    if (usesAutoModeClassifier(mode)) return getAutoModeEndpointTrust() === true;
     if (!mode || !PERMISSIVE_MODES_REQUIRING_CLASSIFIER.includes(mode)) {
       return false;
     }
@@ -275,7 +284,7 @@ const thirdPartyPermissiveModeNotice: StatusNoticeDefinition = {
           <Text bold>{mode}</Text> mode is active on a third-party provider.
         </Text>
         <Text dimColor>
-          {mode === 'auto'
+          {usesAutoModeClassifier(mode)
             ? 'Your endpoint reviews tool calls and may approve unsafe actions. Use an isolated environment.'
             : 'Tool calls run without the AI safety classifier. Inspect tool calls manually, especially when working with untrusted code.'}
         </Text>

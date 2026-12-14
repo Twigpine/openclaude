@@ -384,6 +384,10 @@ test('auto mode trusts only the custom Messages endpoint selected at launch', ()
       enableConfigs()
       const endpoint = process.env.ANTHROPIC_BASE_URL
       const model = process.env.ANTHROPIC_MODEL
+      // A trusted endpoint alone does not activate the classifier in plan mode.
+      const plan = { config: {}, memoryFiles: [], permissionMode: 'plan', mainLoopModel: model }
+      assert.ok(!getActiveNotices(plan).some(n => n.id === 'third-party-permissive-mode'))
+
       const ctx = { ...getEmptyToolPermissionContext(), ...initialPermissionModeFromCLI({ permissionModeCli: 'auto' }) }
       setAutoModeFlagCli(true)
       const verify = async () => (await verifyAutoModeGateAccess(ctx)).updateContext(ctx)
@@ -393,13 +397,14 @@ test('auto mode trusts only the custom Messages endpoint selected at launch', ()
       const prompt = await buildYoloSystemPrompt(ctx)
       assert.ok(prompt.trim())
       assert.equal(buildDefaultExternalSystemPrompt(), prompt)
-      for (const permissionMode of ['auto', 'acceptEdits', 'bypassPermissions']) {
+      for (const permissionMode of ['auto', 'plan', 'acceptEdits', 'bypassPermissions']) {
         const context = { config: {}, memoryFiles: [], permissionMode, mainLoopModel: model }
         const notice = getActiveNotices(context).find(n => n.id === 'third-party-permissive-mode')
         assert.ok(notice)
-        if (permissionMode === 'auto') {
+        if (permissionMode === 'auto' || permissionMode === 'plan') {
           const text = await renderToString(notice.render(context), 80)
           assert.match(text, /third-party provider/)
+          assert.match(text, /may approve unsafe actions/)
           assert.doesNotMatch(text, /without the AI safety classifier/)
         }
       }
