@@ -18,7 +18,11 @@ import { resolveCurrentAnthropicAttributionPolicy } from '../services/api/authRo
 import { getAnthropicClient } from '../services/api/client.js'
 import { recordUsageEvent } from '../services/usage/ledger.js'
 import { applyAnthropicAttributionPolicy } from './anthropicAttribution.js'
-import { getModelBetas, modelSupportsStructuredOutputs } from './betas.js'
+import {
+  getAutoModeEndpointTrust,
+  getModelBetas,
+  modelSupportsStructuredOutputs,
+} from './betas.js'
 import { computeFingerprint } from './fingerprint.js'
 import {
   isDisabledThinkingRejected,
@@ -135,6 +139,11 @@ export async function sideQuery(opts: SideQueryOptions): Promise<BetaMessage> {
     model,
     source: 'side_query',
   })
+  // Client setup can change the active route. Recheck before sending any
+  // classifier transcript, including a sub-agent handoff.
+  if (opts.querySource === 'auto_mode' && getAutoModeEndpointTrust() === false) {
+    throw new Error('Auto mode endpoint no longer matches the trusted URL')
+  }
   const betas = [...getModelBetas(model)]
   // Add structured-outputs beta if using output_format and provider supports it
   if (

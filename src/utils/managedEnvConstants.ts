@@ -16,6 +16,9 @@ const originalProcessEnvBeforeSettings: Readonly<
 > = Object.freeze({
   // eslint-disable-next-line custom-rules/no-process-env-top-level -- intentional pre-settings snapshot
   [CODE_MODE_ENV_VAR]: process.env[CODE_MODE_ENV_VAR],
+  // Project settings must never be able to opt their own endpoint into auto mode.
+  // eslint-disable-next-line custom-rules/no-process-env-top-level -- intentional pre-settings snapshot
+  OPENCLAUDE_AUTO_MODE_BASE_URL: process.env.OPENCLAUDE_AUTO_MODE_BASE_URL,
 })
 
 export function getOriginalProcessEnvBeforeSettings(): Readonly<

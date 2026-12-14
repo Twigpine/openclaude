@@ -25,6 +25,7 @@ import { OAUTH_BETA_HEADER } from '../constants/oauth.js'
 import { isClaudeAISubscriber } from './auth.js'
 import { has1mContext } from './context.js'
 import { isEnvDefinedFalsy, isEnvTruthy } from './envUtils.js'
+import { getOriginalProcessEnvBeforeSettings } from './managedEnvConstants.js'
 import {
   getCanonicalName,
   normalizeModelStringForAPI,
@@ -33,6 +34,7 @@ import { isClaude5ModelId } from './model/modelIdMatch.js'
 import { get3PModelCapabilityOverride } from './model/modelSupportOverrides.js'
 import {
   getAPIProvider,
+  isCustomAnthropicProvider,
   isFirstPartyAnthropicBaseUrl,
   isGithubNativeAnthropicMode,
 } from './model/providers.js'
@@ -170,13 +172,41 @@ export function modelSupportsStructuredOutputs(model: string): boolean {
   )
 }
 
+/**
+ * A launch URL pins auto mode to one custom Messages endpoint, never OAuth.
+ * Without a pin, leave the existing first-party gates in control.
+ */
+export function getAutoModeEndpointTrust(): boolean | undefined {
+  const trusted =
+    getOriginalProcessEnvBeforeSettings().OPENCLAUDE_AUTO_MODE_BASE_URL
+  if (!trusted) return undefined
+  if (
+    trusted !== process.env.ANTHROPIC_BASE_URL ||
+    process.env.ANTHROPIC_UNIX_SOCKET ||
+    !isCustomAnthropicProvider()
+  ) {
+    return false
+  }
+  const url = URL.parse(trusted)
+  return (
+    !!url &&
+    (url.protocol === 'https:' || url.protocol === 'http:') &&
+    !url.username &&
+    !url.password &&
+    !url.search &&
+    !url.hash
+  )
+}
+
 // @[MODEL LAUNCH]: Add the new model if it supports auto mode (specifically PI probes) — ask in #proj-claude-code-safety-research.
 export function modelSupportsAutoMode(model: string): boolean {
   if (feature('TRANSCRIPT_CLASSIFIER')) {
+    // Self-hosted models need not use Claude model IDs.
+    const endpointTrust = getAutoModeEndpointTrust()
+    if (endpointTrust !== undefined) return endpointTrust
     const m = getCanonicalName(model)
-    // External: firstParty-only at launch (PI probes not wired for
-    // Bedrock/Vertex/Foundry yet). Checked before allowModels so the GB
-    // override can't enable auto mode on unsupported providers.
+    // Check the provider before allowModels so a model override can't
+    // enable auto mode on an unsupported transport.
     if (
       getAPIProvider() !== 'firstParty' ||
       !isFirstPartyAnthropicBaseUrl()

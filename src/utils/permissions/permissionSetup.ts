@@ -62,7 +62,7 @@ import {
   getFsImplementation,
   safeResolvePath,
 } from '../../utils/fsOperations.js'
-import { modelSupportsAutoMode } from '../betas.js'
+import { getAutoModeEndpointTrust, modelSupportsAutoMode } from '../betas.js'
 import { logForDebugging } from '../debug.js'
 import { gracefulShutdown } from '../gracefulShutdown.js'
 import { getMainLoopModel } from '../model/model.js'
@@ -788,8 +788,8 @@ function isSymlinkTo({
 
 function isDangerousDefaultPermissionMode(
   mode: PermissionMode,
-): mode is 'bypassPermissions' | 'fullAccess' {
-  return mode === 'bypassPermissions' || mode === 'fullAccess'
+): mode is 'bypassPermissions' | 'fullAccess' | 'auto' {
+  return mode === 'bypassPermissions' || mode === 'fullAccess' || mode === 'auto'
 }
 
 export function getEffectiveDefaultPermissionModeFromSettingsSources(
@@ -1465,12 +1465,15 @@ function parseAutoModeEnabledState(value: unknown): AutoModeEnabledState {
   if (value === 'enabled' || value === 'disabled' || value === 'opt-in') {
     return value
   }
+  // The open build has no remote config. Only fill a missing value, never
+  // override an explicit disable or a malformed state.
+  if (value === undefined && getAutoModeEndpointTrust()) return 'opt-in'
   return AUTO_MODE_ENABLED_DEFAULT
 }
 
 /**
  * Reads the `enabled` field from tengu_auto_mode_config (cached, may be stale).
- * Defaults to 'disabled' if GrowthBook is unavailable or the field is unset.
+ * Defaults to 'disabled' except for an explicitly trusted custom endpoint.
  * Other surfaces (IDE, Desktop) should call this to decide whether to surface
  * auto mode in their mode pickers.
  */
