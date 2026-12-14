@@ -13,6 +13,7 @@ import { logError } from '../log.js'
 import { jsonParse } from '../slowOperations.js'
 import { getPluginDataDir } from './pluginDirectories.js'
 import {
+  getPluginOptionDefaults,
   getPluginStorageId,
   loadPluginOptions,
   type PluginOptionValues,
@@ -341,7 +342,10 @@ export async function getPluginLspServers(
   // truthy for every plugin and substituteUserConfigVariables throws on any
   // unresolved ${user_config.X}. Also skips unneeded keychain reads.
   const userConfig = plugin.manifest.userConfig
-    ? loadPluginOptions(getPluginStorageId(plugin))
+    ? {
+        ...getPluginOptionDefaults(plugin.manifest.userConfig),
+        ...loadPluginOptions(getPluginStorageId(plugin)),
+      }
     : undefined
   const resolvedServers: Record<string, LspServerConfig> = {}
   for (const [name, config] of Object.entries(servers)) {

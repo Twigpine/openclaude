@@ -1,5 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 
+import {
+  acquireSharedMutationLock,
+  releaseSharedMutationLock,
+} from '../../test/sharedMutationLock.js'
+import {
+  getSessionSettingsCache,
+  resetSettingsCache,
+  setSessionSettingsCache,
+} from '../settings/settingsCache.js'
+import { getPluginMcpServers, getUnconfiguredChannels } from './mcpPluginIntegration.js'
+import { loadPluginOptions, substituteUserConfigInContent } from './pluginOptionsStorage.js'
 import { PluginManifestSchema } from './schemas.js'
 
 function parse(userConfig: Record<string, unknown>) {
@@ -100,4 +111,71 @@ describe('userConfig options', () => {
   test('still rejects unknown keys in a userConfig field', () => {
     expect(parse({ ttl: { ...TTL_FIELD, choices: ['a'] } }).success).toBe(false)
   })
+})
+
+test('skill and agent text uses defaults only for missing, non-sensitive options', () => {
+  const field = { title: 'Example', description: 'Example' }
+  const manifest = PluginManifestSchema().parse({
+    name: 'demo',
+    userConfig: {
+      ttl: TTL_FIELD,
+      enabled: { ...field, type: 'boolean', default: true },
+      count: { ...field, type: 'number', default: 10 },
+      token: { ...field, type: 'string', sensitive: true, default: 'hidden' },
+    },
+  })
+  expect(substituteUserConfigInContent(
+    '${user_config.ttl} ${user_config.enabled} ${user_config.count} ${user_config.token} ${user_config.unknown}',
+    { enabled: false, count: 0 },
+    manifest.userConfig!,
+  )).toBe("auto false 0 [sensitive option 'token' not available in skill content] ${user_config.unknown}")
+})
+
+function pluginWithChannel() {
+  const manifest = PluginManifestSchema().parse({
+    name: 'demo',
+    userConfig: { ttl: TTL_FIELD },
+    channels: [{ server: 'chat', userConfig: { ttl: { ...TTL_FIELD, required: true, default: '5m' } } }],
+  })
+  const source = 'demo@defaults-test'
+  return {
+    name: manifest.name, manifest, path: '.', source, repository: source, enabled: true,
+    mcpServers: { chat: { type: 'http' as const, url: 'https://example.org/${user_config.ttl}' } },
+  }
+}
+
+test('MCP uses channel defaults below saved workspace options', async () => {
+  const plugin = pluginWithChannel()
+  const { source } = plugin
+  const resolve = async (options: Record<string, string>) =>
+    (await getPluginMcpServers(plugin, [], { pluginConfigs: { [source]: { options } } }))?.['plugin:demo:chat']
+  expect(await resolve({})).toMatchObject({ url: 'https://example.org/5m' })
+  expect(await resolve({ ttl: '1h' })).toMatchObject({ url: 'https://example.org/1h' })
+})
+
+test('channel setup validates the same saved overrides as MCP substitution', async () => {
+  const plugin = pluginWithChannel()
+  const { source } = plugin
+  await acquireSharedMutationLock('channel option defaults')
+  const previousSettings = getSessionSettingsCache()
+  const previousOptions = loadPluginOptions.cache.get(source)
+  try {
+    loadPluginOptions.cache.delete(source)
+    const config = { options: { ttl: '' } }
+    setSessionSettingsCache({ settings: { pluginConfigs: { [source]: config } }, errors: [] })
+    const chat = async () => (await getPluginMcpServers(plugin))?.['plugin:demo:chat']
+    expect(await chat()).toMatchObject({ url: 'https://example.org/' })
+    expect(getUnconfiguredChannels(plugin).map(c => c.server)).toEqual(['chat'])
+
+    const saved = { ...config, mcpServers: { chat: { ttl: '1h' } } }
+    setSessionSettingsCache({ settings: { pluginConfigs: { [source]: saved } }, errors: [] })
+    expect(await chat()).toMatchObject({ url: 'https://example.org/1h' })
+    expect(getUnconfiguredChannels(plugin)).toEqual([])
+  } finally {
+    if (previousSettings) setSessionSettingsCache(previousSettings)
+    else resetSettingsCache()
+    if (previousOptions) loadPluginOptions.cache.set(source, previousOptions)
+    else loadPluginOptions.cache.delete(source)
+    releaseSharedMutationLock()
+  }
 })

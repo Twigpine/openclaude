@@ -15,6 +15,7 @@ import {
 import type { PluginHookMatcher } from '../settings/types.js'
 import { jsonStringify } from '../slowOperations.js'
 import { clearPluginCache, loadAllPluginsCacheOnly } from './pluginLoader.js'
+import { getPluginOptionDefaults } from './pluginOptionsStorage.js'
 
 // Track if hot reload subscription is set up
 let hotReloadSubscribed = false
@@ -62,6 +63,10 @@ function convertPluginHooksToMatchers(
     return pluginMatchers
   }
 
+  const pluginOptionDefaults = plugin.manifest.userConfig
+    ? getPluginOptionDefaults(plugin.manifest.userConfig)
+    : undefined
+
   // Process each hook event - pass through all hook types with plugin context
   for (const [event, matchers] of Object.entries(plugin.hooksConfig)) {
     const hookEvent = event as HookEvent
@@ -77,6 +82,7 @@ function convertPluginHooksToMatchers(
           pluginRoot: plugin.path,
           pluginName: plugin.name,
           pluginId: plugin.source,
+          pluginOptionDefaults,
         })
       }
     }

@@ -160,6 +160,7 @@ declare module '@anthropic-ai/mcpb' {
     type: 'string' | 'number' | 'boolean' | 'file' | 'directory' | string
     title?: string
     required?: boolean
+    default?: string | number | boolean | string[]
     multiple?: boolean
     min?: number
     max?: number

@@ -23,6 +23,7 @@ import {
 } from './mcpbHandler.js'
 import { getPluginDataDir } from './pluginDirectories.js'
 import {
+  getPluginOptionDefaults,
   getPluginStorageId,
   loadPluginOptions,
   loadPluginOptionsFromSettings,
@@ -275,8 +276,7 @@ async function loadMcpServersFromFile(
 }
 
 /**
- * A channel entry from a plugin's manifest whose userConfig has not yet been
- * filled in (required fields are missing from saved settings).
+ * A channel whose effective configuration fails its userConfig schema.
  */
 export type UnconfiguredChannel = {
   server: string
@@ -285,13 +285,11 @@ export type UnconfiguredChannel = {
 }
 
 /**
- * Find channel entries in a plugin's manifest whose required userConfig
- * fields are not yet saved. Pure function — no React, no prompting.
- * ManagePlugins.tsx calls this after a plugin is enabled to decide whether
- * to show the config dialog.
+ * PluginOptionsFlow uses this after install or enable to decide which
+ * channels need a configuration dialog.
  *
  * Entries without a `userConfig` schema are skipped (nothing to prompt for).
- * Entries whose saved config already satisfies `validateUserConfig` are
+ * Entries whose effective config already satisfies `validateUserConfig` are
  * skipped. The `configSchema` in the return value is structurally a
  * `UserConfigSchema` because the Zod schema in schemas.ts matches
  * `McpbUserConfigurationOption` field-for-field.
@@ -304,17 +302,15 @@ export function getUnconfiguredChannels(
     return []
   }
 
-  // plugin.repository is already in "plugin@marketplace" format — same key
-  // loadMcpServerUserConfig / saveMcpServerUserConfig use.
-  const pluginId = plugin.repository
-
   const unconfigured: UnconfiguredChannel[] = []
   for (const channel of channels) {
     if (!channel.userConfig || Object.keys(channel.userConfig).length === 0) {
       continue
     }
-    const saved = loadMcpServerUserConfig(pluginId, channel.server) ?? {}
-    const validation = validateUserConfig(saved, channel.userConfig)
+    const validation = validateUserConfig(
+      buildMcpUserConfig(plugin, channel.server) ?? {},
+      channel.userConfig,
+    )
     if (!validation.valid) {
       unconfigured.push({
         server: channel.server,
@@ -324,24 +320,6 @@ export function getUnconfiguredChannels(
     }
   }
   return unconfigured
-}
-
-/**
- * Look up saved user config for a server, if this server is declared as a
- * channel in the plugin's manifest. Returns undefined for non-channel servers
- * or channels without a userConfig schema — resolvePluginMcpEnvironment will
- * then skip ${user_config.X} substitution for that server.
- */
-function loadChannelUserConfig(
-  plugin: LoadedPlugin,
-  serverName: string,
-  workspaceSettings?: SettingsJson,
-): UserConfigValues | undefined {
-  const channel = plugin.manifest.channels?.find(c => c.server === serverName)
-  if (!channel?.userConfig) {
-    return undefined
-  }
-  return loadMcpServerUserConfig(plugin.repository, serverName, workspaceSettings) ?? undefined
 }
 
 /**
@@ -460,10 +438,24 @@ function buildMcpUserConfig(
       ? loadPluginOptionsFromSettings(pluginId, workspaceSettings)
       : loadPluginOptions(pluginId)
     : undefined
-  const channelSpecific = loadChannelUserConfig(plugin, serverName, workspaceSettings)
+  const channelSchema = plugin.manifest.channels?.find(
+    c => c.server === serverName,
+  )?.userConfig
+  const channelSpecific = channelSchema
+    ? loadMcpServerUserConfig(plugin.repository, serverName, workspaceSettings)
+    : undefined
+  const channelDefaults = getPluginOptionDefaults(channelSchema)
 
-  if (!topLevel && !channelSpecific) return undefined
-  return { ...topLevel, ...channelSpecific }
+  if (!topLevel && !channelSpecific && Object.keys(channelDefaults).length === 0) {
+    return undefined
+  }
+  // Any saved value takes precedence over a default, including a channel default.
+  return {
+    ...getPluginOptionDefaults(plugin.manifest.userConfig),
+    ...channelDefaults,
+    ...topLevel,
+    ...channelSpecific,
+  }
 }
 
 /**

@@ -7,6 +7,7 @@ import {
   EXTERNAL_PERMISSION_MODES,
   PERMISSION_MODES,
 } from '../permissions/PermissionMode.js'
+import type { PluginOptionValues } from '../plugins/pluginOptionsStorage.js'
 import { MarketplaceSourceSchema } from '../plugins/schemas.js'
 import { CLAUDE_CODE_SETTINGS_SCHEMA_URL } from './constants.js'
 import { PermissionRuleSchema } from './permissionValidation.js'
@@ -1466,6 +1467,7 @@ export type PluginHookMatcher = {
   hooks: HookCommand[]
   pluginRoot: string
   pluginName: string
+  pluginOptionDefaults?: PluginOptionValues
   pluginId: string // format: "pluginName@marketplaceName"
 }
 
