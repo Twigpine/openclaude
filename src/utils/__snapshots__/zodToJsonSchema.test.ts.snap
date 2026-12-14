@@ -93,6 +93,12 @@ exports[`schema compatibility preserves generated and advertised JSON schemas fo
     "output": "0438983e0b3b594b538bcd1fb579777a3e762e5d02558c226b4aeadb42afc2bd",
   },
   {
+    "advertised": "61f7875893485788e557d3d59cdd45f64d6b5a44ef7bbc165faab727ff67dbf4",
+    "id": "8504868d806335921da0615d5027dd3c23394434f59aa0d71a8e04af910ecccd",
+    "input": "61f7875893485788e557d3d59cdd45f64d6b5a44ef7bbc165faab727ff67dbf4",
+    "output": "1e1bc29909cee948d3d08daa09e709c5d863f465b2b7c830952a9c8794e5d755",
+  },
+  {
     "advertised": "e2b47278f25fd719ba266b7717c1e6bc8750ce85ae25498f2801150770292fc8",
     "id": "b3c0caa2accc1faaaf00dbdded50ff5dcc5fdba307c0a9ac53ead64eb3ce3611",
     "input": "e2b47278f25fd719ba266b7717c1e6bc8750ce85ae25498f2801150770292fc8",

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, mock, test } from 'bun:test'
+import type { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import type { ToolUseContext } from '../../Tool.js'
 import {
   acquireSharedMutationLock,
@@ -93,6 +94,43 @@ test('normal subagent prompt metadata uses routed effective model', async () => 
   expect(getRunAgentParams()?.override?.systemPrompt).toContain(
     'enhanced-for:deepseek-grunt',
   )
+})
+
+test('a print-mode worker can list templates from an SDK-only resource server', async () => {
+  const { AgentTool, getRunAgentParams } = await importAgentToolWithRoutingMocks()
+  const { resolveAgentTools } = await import('./agentToolUtils.js')
+  const agent = createAgentDefinition()
+  const context = createToolUseContext('parent-model', [agent])
+  const name = 'sdk-templates'
+  const template = { name: 'Docs', uriTemplate: 'test:///{id}' }
+  const request = mock(async () => ({ resourceTemplates: [template] }))
+  // Print passes SDK clients to the query separately from AppState's tools.
+  context.options.isNonInteractiveSession = true
+  context.options.mcpClients = [{
+    name,
+    type: 'connected',
+    config: { type: 'sdk', name, scope: 'dynamic' },
+    capabilities: { resources: {} },
+    client: { request } as unknown as Client,
+    cleanup: async () => {},
+  }]
+  await AgentTool.call(
+    {
+      description: 'List templates',
+      prompt: 'Find the docs template',
+      subagent_type: 'general-purpose',
+    },
+    context,
+    mock(async () => ({ behavior: 'allow' })) as never,
+    { requestId: 'req-templates' } as never,
+  )
+  const params = getRunAgentParams()!
+  const { resolvedTools } = resolveAgentTools(agent, params.availableTools, params.isAsync)
+  const tool = resolvedTools.find(t => t.name === 'ListMcpResourceTemplatesTool')
+  expect(tool).toBeDefined()
+  expect(request).not.toHaveBeenCalled()
+  const result = await tool!.call({}, context, params.canUseTool, {} as never)
+  expect(result.data).toEqual([{ ...template, server: name }])
 })
 
 test('plan-mode one-shot agents cannot be forced into background execution', async () => {

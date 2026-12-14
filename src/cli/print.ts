@@ -233,6 +233,7 @@ import {
   connectToServer,
   clearServerCache,
   fetchToolsForClient,
+  getMcpResourceTools,
   areMcpConfigsEqual,
   reconnectMcpServerImpl,
 } from 'src/services/mcp/client.js'
@@ -1681,7 +1682,12 @@ function runHeadlessStreaming(
   const buildAllTools = (appState: AppState): Tools => {
     const assembledTools = assembleToolPool(
       appState.toolPermissionContext,
-      appState.mcp.tools,
+      [
+        ...appState.mcp.tools,
+        // Dynamic servers are mirrored in AppState (including toggles).
+        // SDK clients are kept separately. Neither goes through prefetch.
+        ...getMcpResourceTools([...appState.mcp.clients, ...sdkClients]),
+      ],
     )
     let allTools = uniqBy(
       mergeAndFilterTools(

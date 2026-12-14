@@ -51,9 +51,11 @@ import type { AppState } from '../../state/AppState.js'
 import {
   type Tool,
   type ToolCallProgress,
+  type ToolUseContext,
   toolMatchesName,
 } from '../../Tool.js'
 import { ListMcpResourcesTool } from '../../tools/ListMcpResourcesTool/ListMcpResourcesTool.js'
+import { ListMcpResourceTemplatesTool } from '../../tools/ListMcpResourceTemplatesTool/ListMcpResourceTemplatesTool.js'
 import { type MCPProgress, MCPTool } from '../../tools/MCPTool/MCPTool.js'
 import { createMcpAuthTool } from '../../tools/McpAuthTool/McpAuthTool.js'
 import { ReadMcpResourceTool } from '../../tools/ReadMcpResourceTool/ReadMcpResourceTool.js'
@@ -3674,6 +3676,32 @@ export async function callIdeRpc(
   return result.content
 }
 
+export function supportsMcpResources(
+  client: MCPServerConnection,
+  context?: ToolUseContext,
+): client is ConnectedMCPServer {
+  if (client.type !== 'connected' || !client.capabilities?.resources) return false
+  // Print-mode SDK clients live outside AppState and survive a disable toggle.
+  if (client.config.type === 'sdk') {
+    return !isMcpServerDisabled(client.name, client.config.workingDirectory)
+  }
+  if (!context) return true
+
+  // A delegated call can outlive its original client snapshot. Host inventories
+  // are authoritative. Direct SDK and agent-local clients can be absent from AppState.
+  const inventory = context.options.mcpInventory?.get()
+  const current = (inventory ?? context.getAppState?.().mcp)?.clients.find(c => c.name === client.name)
+  if (!current) return !inventory
+  return current.type === 'connected' && areMcpConfigsEqual(current.config, client.config)
+}
+
+/** Shared helpers belong to the current inventory, not to an individual server. */
+export function getMcpResourceTools(clients: readonly MCPServerConnection[]): Tool[] {
+  return clients.some(client => supportsMcpResources(client))
+    ? [ListMcpResourcesTool, ListMcpResourceTemplatesTool, ReadMcpResourceTool]
+    : []
+}
+
 /**
  * Note: This should not be called by UI components directly, they should use the reconnectMcpServer
  * function from useManageMcpConnections.
@@ -3817,17 +3845,9 @@ export async function reconnectMcpServerImpl(
     )
     const commands = [...mcpCommands, ...mcpSkills]
 
-    // Check if we need to add resource tools
-    const resourceTools: Tool[] = []
-    if (supportsResources) {
-      // Only add resource tools if no other server has them
-      const hasResourceTools = [ListMcpResourcesTool, ReadMcpResourceTool].some(
-        tool => tools.some(t => toolMatchesName(t, tool.name)),
-      )
-      if (!hasResourceTools) {
-        resourceTools.push(ListMcpResourcesTool, ReadMcpResourceTool)
-      }
-    }
+    const resourceTools = getMcpResourceTools([client]).filter(
+      helper => !tools.some(tool => toolMatchesName(tool, helper.name)),
+    )
 
     return {
       client,
@@ -4027,7 +4047,7 @@ export async function getMcpToolsCommandsAndResources(
       const resourceTools: Tool[] = []
       if (supportsResources && !resourceToolsAdded) {
         resourceToolsAdded = true
-        resourceTools.push(ListMcpResourcesTool, ReadMcpResourceTool)
+        resourceTools.push(...getMcpResourceTools([client]))
       }
 
       onConnectionAttempt({

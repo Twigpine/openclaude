@@ -3,6 +3,7 @@ import {
   ensureConnectedClient,
   fetchResourcesForClient,
   McpAuthError,
+  supportsMcpResources,
 } from '../../services/mcp/client.js'
 import { buildTool, type ToolDef } from '../../Tool.js'
 import { errorMessage } from '../../utils/errors.js'
@@ -64,7 +65,8 @@ export const ListMcpResourcesTool = buildTool({
   get outputSchema(): OutputSchema {
     return outputSchema()
   },
-  async call(input, { options: { mcpClients, mcpInventory } }) {
+  async call(input, context) {
+    const { mcpClients, mcpInventory } = context.options
     const { server: targetServer } = input
 
     const clientsToProcess = targetServer
@@ -84,7 +86,7 @@ export const ListMcpResourcesTool = buildTool({
     // onclose it returns a fresh connection so the re-fetch succeeds.
     const results = await Promise.all(
       clientsToProcess.map(async client => {
-        if (client.type !== 'connected') return []
+        if (!supportsMcpResources(client, context)) return []
         try {
           const fresh = await ensureConnectedClient(client)
           return await fetchResourcesForClient(fresh, { reportAuthError: mcpInventory !== undefined })

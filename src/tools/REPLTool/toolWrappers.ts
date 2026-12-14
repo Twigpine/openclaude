@@ -13,6 +13,7 @@ export const REPL_NON_PRIMITIVE_ALLOWLIST = new Set([
   'WebSearch',
   'ToolSearch',
   'ListMcpResourcesTool',
+  'ListMcpResourceTemplatesTool',
   'ReadMcpResourceTool',
   'LSP',
   'RepoMap',
