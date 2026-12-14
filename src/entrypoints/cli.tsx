@@ -10,6 +10,7 @@ import {
 import { applyChildProcessHeapOptions } from './applyChildProcessHeapOptions.js'
 import {
   argsBeforeModelOwningSubcommand,
+  findRootCommandPathIndex,
   parseRootOptionValue,
 } from '../utils/printFlag.js'
 
@@ -537,8 +538,9 @@ export async function main(
   let startupProfileWarning: string | undefined
   // Built-in Anthropic has no positive OPENCLAUDE_USE_* flag, so process-env
   // inference cannot preserve an explicit `--provider anthropic` selection.
-  // Other providers retain their existing profile/credential recovery path.
-  const startupProfileError = appliedExplicitAnthropic
+  // ChatGPT plan has its own credentials and must never recover a Codex profile.
+  const managingChatGPTPlan = findRootCommandPathIndex(args, ['auth', 'chatgpt-plan']) >= 0
+  const startupProfileError = appliedExplicitAnthropic || managingChatGPTPlan || requestedProvider === 'chatgpt-plan'
     ? null
     : await applyStartupEnvFromProfile({
         processEnv: process.env,
@@ -655,7 +657,7 @@ export async function main(
 
   const { validateProviderEnvForStartupOrExit } =
     await importers.providerValidation()
-  await validateProviderEnvForStartupOrExit()
+  if (!managingChatGPTPlan) await validateProviderEnvForStartupOrExit()
 
   // Print the gradient startup screen before the Ink UI loads. Plain CLI
   // management subcommands should stay script-friendly and avoid the banner.

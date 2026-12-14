@@ -371,6 +371,9 @@ export function applyAgentProviderOverrideToEnv(
   }
 
   env.OPENCLAUDE_USE_OPENAI = '1'
+  if (env.OPENCLAUDE_PROVIDER_ROUTE_ID === 'chatgpt-plan') {
+    delete env.OPENCLAUDE_PROVIDER_ROUTE_ID
+  }
   env.OPENAI_MODEL = providerOverride.model
   env.OPENAI_BASE_URL = providerOverride.baseURL
   env.OPENAI_API_KEY = providerOverride.apiKey

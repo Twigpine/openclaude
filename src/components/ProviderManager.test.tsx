@@ -18,6 +18,9 @@ import {
 } from '../test/sharedMutationLock.js'
 
 const nonce = `${Date.now()}-${Math.random()}`
+const realChatGPTPlan = {
+  ...await import(`../services/api/chatgptPlan.js?real=${nonce}`),
+}
 const realProviderProfiles = {
   ...await import(`../utils/providerProfiles.js?real=${nonce}`),
 } as typeof import('../utils/providerProfiles.js')
@@ -239,6 +242,7 @@ function createDeferred<T>(): {
 /** Install profile-operation stubs and the preset defaults exercised by provider setup. */
 function mockProviderProfilesModule(options?: {
   addProviderProfile?: (...args: Parameters<typeof realProviderProfiles.addProviderProfile>) => unknown
+  disconnectChatGPTPlan?: () => Promise<boolean>
   getActiveProviderProfile?: () => unknown
   getProviderProfiles?: () => unknown[]
   updateProviderProfile?: (...args: Parameters<typeof realProviderProfiles.updateProviderProfile>) => unknown
@@ -247,6 +251,7 @@ function mockProviderProfilesModule(options?: {
   mock.module('../utils/providerProfiles.js', () => ({
     addProviderProfile: options?.addProviderProfile ?? (() => null),
     applyActiveProviderProfileFromConfig: () => {},
+    disconnectChatGPTPlan: options?.disconnectChatGPTPlan,
     deleteProviderProfile: () => ({ removed: false, activeProfileId: null }),
     getActiveProviderProfile: options?.getActiveProviderProfile ?? (() => null),
     getProviderPresetDefaults: (preset: string) => {
@@ -393,6 +398,7 @@ function mockProviderManagerDependencies(
     addProviderProfile?: (...args: Parameters<typeof realProviderProfiles.addProviderProfile>) => unknown
     applySavedProfileToCurrentSession?: (...args: Parameters<typeof realProviderProfile.applySavedProfileToCurrentSession>) => Promise<string | null>
     clearCodexCredentials?: () => { success: boolean; warning?: string }
+    disconnectChatGPTPlan?: () => Promise<boolean>
     getActiveProviderProfile?: () => unknown
     getProviderProfiles?: () => unknown[]
     probeRouteReadiness?: (
@@ -469,6 +475,7 @@ function mockProviderManagerDependencies(
 
   mockProviderProfilesModule({
     addProviderProfile: options?.addProviderProfile,
+    disconnectChatGPTPlan: options?.disconnectChatGPTPlan,
     getActiveProviderProfile: options?.getActiveProviderProfile,
     getProviderProfiles: options?.getProviderProfiles,
     updateProviderProfile: options?.updateProviderProfile,
@@ -863,6 +870,7 @@ beforeEach(async () => {
 afterEach(() => {
   try {
     mock.restore()
+    mock.module('../services/api/chatgptPlan.js', () => realChatGPTPlan)
     mock.module('../utils/providerProfiles.js', () => realProviderProfiles)
     mock.module('../utils/providerDiscovery.js', () => realProviderDiscovery)
     mock.module('../integrations/discoveryService.js', () => realDiscoveryService)
@@ -1160,6 +1168,67 @@ test('ProviderManager pins Twigpine OpenGateway first with the Recommended badge
   }
 })
 
+test('OpenAI setup signs in with ChatGPT and saves a plan model without an API key', async () => {
+  const addProviderProfile = mock((input: ProviderProfileInput) => ({ id: 'plan', ...input }))
+  const login = mock(async () => {})
+  const onDone = mock(() => {})
+  mockProviderManagerDependencies(() => undefined, async () => undefined, { addProviderProfile })
+  mock.module('../services/api/chatgptPlan.js', () => ({
+    chatGPTPlanLoginError: async () => 'Sign in required',
+    loginChatGPTPlan: login,
+    listChatGPTPlanModels: async () => [{ apiName: 'preview', label: 'Plan preview' }],
+  }))
+  const { ProviderManager } = await import(`./ProviderManager.js?ts=${Date.now()}`)
+  const mounted = await mountProviderManager(ProviderManager, { mode: 'first-run', onDone })
+  try {
+    await waitForFrameOutput(mounted.getOutput, frame => frame.includes('Set up provider'))
+    await navigateToPreset(mounted.stdin, 'OpenAI')
+    mounted.stdin.write('\r')
+    await waitForFrameOutput(mounted.getOutput, frame => frame.includes('OpenAI API key'))
+    mounted.stdin.write('j')
+    await Bun.sleep(50)
+    mounted.stdin.write('\r')
+    await waitForFrameOutput(mounted.getOutput, frame => frame.includes('Plan preview'))
+    mounted.stdin.write('\r')
+    await waitForCondition(() => onDone.mock.calls.length > 0)
+    expect(login).toHaveBeenCalledTimes(1)
+    expect(addProviderProfile).toHaveBeenCalledWith(expect.objectContaining({
+      provider: 'chatgpt-plan', baseUrl: 'https://api.openai.com/v1', model: 'preview', apiKey: '',
+    }), { makeActive: true })
+    expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ action: 'saved', activeProfileId: 'plan' }))
+  } finally {
+    await mounted.dispose()
+  }
+})
+
+test('ChatGPT plan disconnect shows the error and reloads profiles after partial removal', async () => {
+  const plan = { id: 'plan', provider: 'chatgpt-plan', name: 'Plan', model: 'preview', baseUrl: 'https://api.openai.com/v1' }
+  let profiles = [plan]
+  mockProviderManagerDependencies(() => undefined, async () => undefined, {
+    getProviderProfiles: () => profiles,
+    disconnectChatGPTPlan: async () => {
+      profiles = []
+      throw new Error('Could not update startup profile')
+    },
+  })
+  const { ProviderManager } = await import(`./ProviderManager.js?ts=${Date.now()}`)
+  const mounted = await mountProviderManager(ProviderManager)
+  try {
+    await waitForFrameOutput(mounted.getOutput, frame => frame.includes('Disconnect ChatGPT plan'))
+    for (let i = 0; i < 4; i++) {
+      mounted.stdin.write('j')
+      await Bun.sleep(25)
+    }
+    mounted.stdin.write('\r')
+    const menu = await waitForFrameOutput(mounted.getOutput, frame =>
+      frame.includes('Could not update startup profile') && frame.includes('No provider profiles'),
+    )
+    expect(menu).not.toContain('Disconnect ChatGPT plan')
+  } finally {
+    await mounted.dispose()
+  }
+})
+
 test('ProviderManager asks for model and API key when adding OpenAI preset', async () => {
   const addProviderProfile = mock((payload: ProviderProfileInput) => ({
     id: 'openai_profile',
@@ -1185,6 +1254,8 @@ test('ProviderManager asks for model and API key when adding OpenAI preset', asy
     )
 
     await navigateToPreset(mounted.stdin, 'OpenAI')
+    mounted.stdin.write('\r')
+    await waitForFrameOutput(mounted.getOutput, frame => frame.includes('OpenAI API key'))
     mounted.stdin.write('\r')
     const modelOutput = await waitForFrameOutput(mounted.getOutput, frame =>
       frame.includes('Create provider profile') &&
@@ -1499,6 +1570,8 @@ test('ProviderManager saves OpenAI preset GPT-5 models with Responses API', asyn
     )
 
     await navigateToPreset(mounted.stdin, 'OpenAI')
+    mounted.stdin.write('\r')
+    await waitForFrameOutput(mounted.getOutput, frame => frame.includes('OpenAI API key'))
     mounted.stdin.write('\r')
     await waitForFrameOutput(mounted.getOutput, frame =>
       frame.includes('Step 1 of 2: Default model'),

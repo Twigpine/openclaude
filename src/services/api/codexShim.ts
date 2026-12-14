@@ -638,6 +638,7 @@ export async function performCodexRequest(options: {
   // prefix-caching skip in openaiShim/requestPreparation.ts; context
   // pressure is handled by the compaction machinery, as on the native
   // Anthropic transport.
+  const plan = options.request.transport === 'chatgpt_plan'
   const rawMessages = options.params.messages as Array<{
     role?: string
     message?: { role?: string; content?: unknown }
@@ -678,7 +679,12 @@ export async function performCodexRequest(options: {
       }>,
     )
     if (convertedTools.length > 0) {
-      body.tools = convertedTools
+      if (plan) {
+        // Plan preview accepts local functions as additional_tools input.
+        body.input = [{ type: 'additional_tools', role: 'developer', tools: convertedTools }, ...input]
+      } else {
+        body.tools = convertedTools
+      }
       body.parallel_tool_calls = true
       body.tool_choice ??= 'auto'
     }
@@ -693,7 +699,7 @@ export async function performCodexRequest(options: {
     options.request.resolvedModel?.toLowerCase().includes('codex')
 
   // Only pass temperature and top_p if it's not a GPT/Codex model that rejects them
-  if (!isTargetModel) {
+  if (!plan && !isTargetModel) {
     if (options.params.temperature !== undefined) {
       body.temperature = options.params.temperature
     }
@@ -710,7 +716,7 @@ export async function performCodexRequest(options: {
   if (options.credentials.accountId) {
     headers['chatgpt-account-id'] = options.credentials.accountId
   }
-  headers.originator ??= 'openclaude'
+  if (!plan) headers.originator ??= 'openclaude'
 
   const response = await (options.fetcher ?? fetchWithProxyRetry)(
     `${options.request.baseUrl}/responses`,
@@ -730,7 +736,7 @@ export async function performCodexRequest(options: {
     try { errorResponse = JSON.parse(errorBody) } catch { /* raw text */ }
     throw APIError.generate(
       response.status, errorResponse,
-      `Codex API error ${response.status}: ${errorBody}`,
+      `${plan ? 'ChatGPT plan' : 'Codex'} API error ${response.status}: ${errorBody}`,
       response.headers as unknown as Headers,
     )
   }
@@ -739,6 +745,7 @@ export async function performCodexRequest(options: {
 }
 
 type CodexStreamReadOptions = {
+  requireCompleted?: boolean
   /** Internal deterministic-test seam; production keeps the 120-second owner. */
   idleTimeoutMs?: number
   onCausalEventId?: (eventId: string) => void
@@ -1021,6 +1028,7 @@ function createCodexStreamError(payload: CodexEventData | undefined): APIError {
 export async function collectCodexCompletedResponse(
   response: Response,
   signal?: AbortSignal,
+  requireCompleted = false,
 ): Promise<CodexResponse> {
   let completedResponse: CodexResponse | undefined
 
@@ -1037,7 +1045,7 @@ export async function collectCodexCompletedResponse(
 
     if (
       event.event === 'response.completed' ||
-      event.event === 'response.incomplete'
+      (!requireCompleted && event.event === 'response.incomplete')
     ) {
       completedResponse = event.data?.response
       break
@@ -1296,6 +1304,9 @@ async function* codexStreamToAnthropicWithReadOptions(
         event.event === 'response.completed' ||
         event.event === 'response.incomplete'
       ) {
+        if (readOptions.requireCompleted && event.event !== 'response.completed') {
+          throw new Error('ChatGPT plan response incomplete.')
+        }
         providerTerminalObserved = true
         finalResponse = payload.response
         break
@@ -1324,6 +1335,9 @@ async function* codexStreamToAnthropicWithReadOptions(
     }
 
     throwIfStreamAborted(signal)
+    if (readOptions.requireCompleted && !finalResponse) {
+      throw new Error('ChatGPT plan stream ended before response.completed.')
+    }
     yield* closeActiveTextBlock()
     for (const toolBlock of toolBlocksByItemId.values()) {
       throwIfStreamAborted(signal)
@@ -1385,8 +1399,9 @@ export function codexStreamToAnthropic(
   response: Response,
   model: string,
   signal?: AbortSignal,
+  requireCompleted = false,
 ): AsyncGenerator<AnthropicStreamEvent> {
-  return codexStreamToAnthropicWithReadOptions(response, model, signal)
+  return codexStreamToAnthropicWithReadOptions(response, model, signal, { requireCompleted })
 }
 
 /** Deterministic reader-deadline seam for interruption regressions only. */

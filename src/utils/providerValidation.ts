@@ -27,6 +27,7 @@ import {
   isLongcatBaseUrl,
   matchHostnameAgainstRouteHosts,
   resolveActiveRouteIdFromEnv,
+  isChatGPTPlanRoute,
   resolveRouteIdFromBaseUrl,
 } from '../integrations/routeMetadata.js'
 import {
@@ -654,6 +655,11 @@ export async function getProviderValidationError(
       return globalEndpointError
     }
     return null
+  }
+
+  if (isChatGPTPlanRoute(env)) {
+    const { chatGPTPlanLoginError } = await import('../services/api/chatgptPlan.js')
+    return chatGPTPlanLoginError()
   }
 
   const secretSource = env as SecretValueSource

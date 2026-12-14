@@ -573,6 +573,22 @@ export function applyProviderFlag(
     delete process.env.OPENAI_AZURE_STYLE
   }
 
+  if (provider === 'rapid-mlx' || provider === 'chatgpt-plan') {
+    // The aimlapi marker withholds a proxy key from Toolbox and MCP.
+    // Drop that key before replacing the marker and inference URL.
+    const aimlapiBaseUrl =
+      getConfiguredOpenAIBaseUrl() ??
+      (process.env.OPENAI_BASE_URL?.trim() || process.env.OPENAI_API_BASE?.trim())
+    if (
+      process.env.OPENCLAUDE_PROVIDER_ROUTE_ID?.trim() === 'aimlapi' &&
+      aimlapiBaseUrl &&
+      !isCanonicalAimlapiInferenceBaseUrl(aimlapiBaseUrl)
+    ) {
+      delete process.env.AIMLAPI_API_KEY
+    }
+    process.env.OPENCLAUDE_PROVIDER_ROUTE_ID = provider
+  }
+
   switch (provider) {
     case 'anthropic': {
       // Default — clear any custom native proxy contract so this explicit
@@ -615,6 +631,17 @@ export function applyProviderFlag(
       delete process.env.OPENAI_AUTH_HEADER_VALUE
       process.env.ANTHROPIC_MODEL ??= defaultModel
       if (model) process.env.ANTHROPIC_MODEL = model
+      break
+
+    case 'chatgpt-plan':
+      process.env.OPENCLAUDE_USE_OPENAI = '1'
+      process.env.OPENAI_BASE_URL = defaultBaseUrl
+      process.env.OPENAI_MODEL = model ?? defaultModel
+      delete process.env.OPENAI_API_BASE
+      delete process.env.OPENAI_API_KEY
+      delete process.env.OPENAI_API_KEYS
+      delete process.env.ANTHROPIC_CUSTOM_HEADERS
+      clearUnsupportedOpenAIShimSettings(provider)
       break
 
     case 'openai':
@@ -1032,24 +1059,6 @@ export function applyProviderFlag(
 
     default:
       process.env.OPENCLAUDE_USE_OPENAI = '1'
-      if (provider === 'rapid-mlx') {
-        // An inherited proxied aimlapi profile exports its proxy credential as
-        // AIMLAPI_API_KEY and relies on OPENCLAUDE_PROVIDER_ROUTE_ID=aimlapi to
-        // withhold it from AI/ML API Toolbox/MCP endpoints. Clear that proxy
-        // credential before overwriting the route marker.
-        const aimlapiBaseUrl =
-          getConfiguredOpenAIBaseUrl() ??
-          (process.env.OPENAI_BASE_URL?.trim() ||
-            process.env.OPENAI_API_BASE?.trim())
-        if (
-          process.env.OPENCLAUDE_PROVIDER_ROUTE_ID?.trim() === 'aimlapi' &&
-          aimlapiBaseUrl &&
-          !isCanonicalAimlapiInferenceBaseUrl(aimlapiBaseUrl)
-        ) {
-          delete process.env.AIMLAPI_API_KEY
-        }
-        process.env.OPENCLAUDE_PROVIDER_ROUTE_ID = 'rapid-mlx'
-      }
       applyOpenAIBaseUrlDefault(provider, defaultBaseUrl)
       if (
         (provider === 'merge-gateway' &&
@@ -1138,6 +1147,9 @@ export function applyProviderFlag(
   if (provider !== 'api-route') {
     delete process.env.API_ROUTE_API_KEY
     delete process.env.API_ROUTE_MODEL
+  }
+  if (provider !== 'chatgpt-plan' && process.env.OPENCLAUDE_PROVIDER_ROUTE_ID === 'chatgpt-plan') {
+    delete process.env.OPENCLAUDE_PROVIDER_ROUTE_ID
   }
   // Only clear the Rapid-MLX explicit marker when switching away from it;
   // other route markers (such as aimlapi and ollama) guard proxy credentials

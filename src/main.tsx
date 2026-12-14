@@ -4065,6 +4065,19 @@ async function run(): Promise<CommanderCommand> {
     await authLogout();
   });
 
+  const planAuth = auth.command('chatgpt-plan').description('Use your ChatGPT plan with the public Responses API (separate from Codex OAuth)').configureHelp(createSortedHelpConfig());
+  for (const [action, description] of [
+    ['login', 'Continue with ChatGPT and authorize plan usage'],
+    ['models', 'List models available to this ChatGPT plan'],
+    ['logout', 'Disconnect this ChatGPT plan without signing out of Codex'],
+  ] as const) {
+    planAuth.command(action).description(description).action(async () => {
+      const { chatGPTPlanAuth } = await import('./cli/handlers/chatgptPlanAuth.js');
+      await chatGPTPlanAuth(action);
+      process.exit(process.exitCode ?? 0);
+    });
+  }
+
   const xaiAuth = auth.command('xai').description('Sign in to xAI (Grok) with browser OAuth or device code').configureHelp(createSortedHelpConfig());
   xaiAuth.command('login').description('Browser OAuth sign-in for an xAI account').action(async () => {
     const { xaiLogin } = await import('./cli/handlers/xaiAuth.js');

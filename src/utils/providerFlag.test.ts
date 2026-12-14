@@ -40,6 +40,7 @@ const ENV_KEYS = [
   'CLAUDE_CODE_USE_FOUNDRY',
   'OPENAI_BASE_URL',
   'OPENAI_API_BASE',
+  'OPENAI_API_KEYS',
   'OPENAI_API_KEY',
   'OPENAI_MODEL',
   'OPENAI_API_FORMAT',
@@ -352,6 +353,16 @@ describe('VALID_PROVIDERS', () => {
     expect(VALID_PROVIDERS).toContain('commandcode')
     expect(VALID_PROVIDERS).toContain('custom-anthropic')
   })
+})
+
+test('ChatGPT plan is explicit even though OpenAI shares its URL', () => {
+  process.env.OPENAI_BASE_URL = 'https://chatgpt.com/backend-api/codex'
+  expect(applyProviderFlag('chatgpt-plan', ['--model', 'gpt-6.2-sol'])).toEqual({})
+  expect(process.env.OPENAI_BASE_URL).toBe('https://api.openai.com/v1')
+  expect(process.env.OPENAI_MODEL).toBe('gpt-6.2-sol')
+  expect(resolveActiveRouteIdFromEnv()).toBe('chatgpt-plan')
+  applyProviderFlag('openai', [])
+  expect(resolveActiveRouteIdFromEnv()).toBe('openai')
 })
 
 describe('applyProviderFlag - openai', () => {
@@ -2198,6 +2209,20 @@ test('switching away from rapid-mlx preserves custom endpoints while clearing th
   expect(process.env.OPENAI_BASE_URL).toBe('http://localhost:9000/v1')
   expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBeUndefined()
 })
+
+test.each(['https://proxy.example.com/v1', 'https://api.aimlapi.com/v1'])(
+  'switching to ChatGPT plan preserves Toolbox and MCP credential isolation for %s',
+  baseUrl => {
+    process.env.OPENCLAUDE_PROVIDER_ROUTE_ID = 'aimlapi'
+    process.env.OPENAI_BASE_URL = baseUrl
+    process.env.AIMLAPI_API_KEY = 'profile-key'
+    const canonical = baseUrl === 'https://api.aimlapi.com/v1'
+
+    expect(applyProviderFlag('chatgpt-plan', [])).toEqual({})
+    expect(aimlapiProvider.isConfigured()).toBe(canonical)
+    expect(hasAimlapiMcpCredential()).toBe(canonical)
+  },
+)
 
 test('switching an inherited proxied aimlapi profile to rapid-mlx clears proxy AIMLAPI_API_KEY, while canonical aimlapi keeps its key', () => {
   process.env.OPENCLAUDE_USE_OPENAI = '1'

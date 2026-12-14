@@ -129,7 +129,8 @@ export function detectProvider(modelOverride?: string): { name: string; model: s
         : null)
     let name = 'OpenAI'
     // Explicit dedicated-provider env flags win.
-    if (process.env.NVIDIA_NIM) name = 'NVIDIA NIM'
+    if (resolvedRequest.transport === 'chatgpt_plan') name = 'ChatGPT plan'
+    else if (process.env.NVIDIA_NIM) name = 'NVIDIA NIM'
     else if (process.env.MINIMAX_API_KEY) name = 'MiniMax'
     else if (
       resolvedRequest.transport === 'codex_responses' ||

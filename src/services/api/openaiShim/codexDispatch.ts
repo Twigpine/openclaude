@@ -78,6 +78,23 @@ export async function dispatchCodexRequest(options: {
     dependencies,
   } = options
   const operations = { ...defaultOperations, ...options.operations }
+  if (request.transport === 'chatgpt_plan') {
+    const { chatGPTPlanAccessToken } = await import('../chatgptPlan.js')
+    const apiKey = await chatGPTPlanAccessToken()
+    return operations.performCodexRequest({
+      request,
+      params,
+      credentials: { apiKey, source: 'secure-storage' },
+      defaultHeaders: {},
+      signal: requestOptions?.signal,
+      fetcher: (_, init) => dependencies.fetchWithHeadersDeadline(
+        'https://api.openai.com/v1/responses',
+        { ...init, redirect: 'error' },
+        { callerSignal: requestOptions?.signal, timeoutMs: dependencies.getApiTimeoutMs() },
+      ),
+    })
+  }
+
   const githubEndpointType = getGithubEndpointType(request.baseUrl)
   const isGithubMode = operations.isGithubModelsMode()
   const isGithubCopilotEndpoint =

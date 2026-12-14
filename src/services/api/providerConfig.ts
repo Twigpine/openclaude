@@ -26,6 +26,7 @@ import {
 import { getCatalogEntriesForRoute } from '../../integrations/registry.js'
 import {
   getRouteDefaultBaseUrl,
+  isChatGPTPlanRoute,
   getRouteDefaultModel,
   isApismartBaseUrl,
   isClinePassBaseUrl,
@@ -177,7 +178,7 @@ const KIMI_K3_REASONING_ALIASES: Record<ReasoningEffort, ReasoningEffort> = {
   max: 'max',
 }
 
-export type ProviderTransport = 'chat_completions' | 'responses' | 'responses_compat' | 'codex_responses'
+export type ProviderTransport = 'chatgpt_plan' | 'chat_completions' | 'responses' | 'responses_compat' | 'codex_responses'
 export type OpenAICompatibleApiFormat = 'chat_completions' | 'responses' | 'responses_compat'
 
 export type ResolvedProviderRequest = {
@@ -974,6 +975,21 @@ export function resolveProviderRequest(options?: {
   preferBaseUrlRoute?: boolean
 }): ResolvedProviderRequest {
   const processEnv = options?.processEnv ?? process.env
+  if (!options?.preferBaseUrlRoute && isChatGPTPlanRoute(processEnv)) {
+    const model = options?.model?.trim() || processEnv.OPENAI_MODEL?.trim() ||
+      getRouteDefaultModel('chatgpt-plan')!
+    // Plan catalog slugs are literal IDs, independent of Codex aliases.
+    const { baseModel, query } = parseModelIdentity(model)
+    const effort = options?.reasoningEffortOverride ??
+      parseReasoningEffort(new URLSearchParams(query).get('reasoning') ?? undefined)
+    return {
+      transport: 'chatgpt_plan',
+      requestedModel: model,
+      resolvedModel: baseModel,
+      baseUrl: DEFAULT_OPENAI_BASE_URL,
+      reasoning: effort ? { effort } : undefined,
+    }
+  }
   const isGithubMode = isEnvTruthy(processEnv.OPENCLAUDE_USE_GITHUB)
   const isMistralMode = isEnvTruthy(processEnv.OPENCLAUDE_USE_MISTRAL)
   const isGeminiVertexMode = isEnvTruthy(processEnv.OPENCLAUDE_USE_GEMINI_VERTEX)
