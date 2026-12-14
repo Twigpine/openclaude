@@ -654,6 +654,49 @@ const PluginUserConfigOptionSchema = lazySchema(() =>
         ),
       min: z.number().optional().describe('Minimum value (number type only)'),
       max: z.number().optional().describe('Maximum value (number type only)'),
+      options: z
+        .array(z.string().min(1).max(64))
+        .min(1, 'At least one option is required when "options" is set')
+        .optional()
+        .describe(
+          'For string type: the fixed set of values the field accepts, as 1-64 character labels',
+        ),
+    })
+    // Rules from Claude Code's plugin reference ("Limit a field to fixed
+    // options"): `options` is for plain `string` fields, and `default` must be
+    // one of the options unless `required` makes the user pick one.
+    .superRefine((option, ctx) => {
+      const { options } = option
+      if (options === undefined) {
+        return
+      }
+      if (option.type !== 'string' || option.multiple || option.sensitive) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['options'],
+          message:
+            '"options" only applies to a string field that is not "multiple" or "sensitive"',
+        })
+      }
+      if (option.default === undefined) {
+        if (!option.required) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['default'],
+            message:
+              'A field with "options" needs a "default" from the list, or "required": true',
+          })
+        }
+      } else if (
+        typeof option.default !== 'string' ||
+        !options.includes(option.default)
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['default'],
+          message: '"default" must be one of the values listed in "options"',
+        })
+      }
     }),
 )
 
