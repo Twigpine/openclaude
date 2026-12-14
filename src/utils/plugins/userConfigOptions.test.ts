@@ -38,6 +38,13 @@ describe('userConfig options', () => {
     ])
   })
 
+  test('rejects an empty options list', () => {
+    const expected = ['At least one option is required when "options" is set']
+    const { default: _default, ...field } = TTL_FIELD
+    expect(messages({ ttl: { ...field, options: [], required: true } })).toEqual(expected)
+    expect(messages({ ttl: { ...TTL_FIELD, options: [] } })).toContain(expected[0])
+  })
+
   test('rejects a default that is not one of the options', () => {
     expect(messages({ ttl: { ...TTL_FIELD, default: '2h' } })).toEqual([
       '"default" must be one of the values listed in "options"',

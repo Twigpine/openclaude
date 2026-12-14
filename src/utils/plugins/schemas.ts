@@ -656,6 +656,7 @@ const PluginUserConfigOptionSchema = lazySchema(() =>
       max: z.number().optional().describe('Maximum value (number type only)'),
       options: z
         .array(z.string().min(1).max(64))
+        .min(1, 'At least one option is required when "options" is set')
         .optional()
         .describe(
           'For string type: the fixed set of values the field accepts, as 1-64 character labels',
