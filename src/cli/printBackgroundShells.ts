@@ -42,9 +42,13 @@ export class ShellOnlyWaitTracker {
     private readonly now: () => number = Date.now,
   ) {}
 
+  reset(): void {
+    this.since = undefined
+  }
+
   shouldStopShells(shellOnlyIdle: boolean): boolean {
     if (!shellOnlyIdle || this.graceMs === undefined) {
-      this.since = undefined
+      this.reset()
       return false
     }
     this.since ??= this.now()

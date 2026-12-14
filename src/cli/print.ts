@@ -2143,6 +2143,8 @@ function runHeadlessStreaming(
       // into a single follow-up turn instead of N separate turns.
       const drainCommandQueue = async () => {
         while ((command = dequeue(isMainThread))) {
+          // The queue may be empty again by the next background-task poll.
+          shellOnlyWait.reset()
           if (
             command.mode !== 'prompt' &&
             command.mode !== 'orphaned-permission' &&
@@ -2615,7 +2617,10 @@ function runHeadlessStreaming(
           // the shells themselves. Bound it, then stop them and exit.
           if (
             shellOnlyWait.shouldStopShells(
-              inputClosed && !hasMainThreadQueued && onlyShellTasks(runningBg),
+              inputClosed &&
+                !hasMainThreadQueued &&
+                onlyShellTasks(runningBg) &&
+                !hasWorkingInProcessTeammates(state),
             )
           ) {
             const settling = runningBg.flatMap(t =>

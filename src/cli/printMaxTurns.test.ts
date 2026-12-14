@@ -1,5 +1,9 @@
-import { afterEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test'
 
+import { snapshotEnv } from '../test/envSnapshot.js'
+import type { TaskState } from '../tasks/types.js'
+import { enqueue } from '../utils/messageQueueManager.js'
+import * as sleepModule from '../utils/sleep.js'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
@@ -233,3 +237,93 @@ describe('headless --print max-turns', () => {
     }
   })
 })
+
+test.each(['open input', 'local_agent', 'in_process_teammate', 'task-notification'])(
+  'runHeadless gives shells a fresh grace period after %s',
+  async scenario => {
+    await acquireSharedMutationLock('cli/printMaxTurns.test.ts')
+    const restoreEnv = snapshotEnv(['OPENCLAUDE_SIMPLE', 'OPENCLAUDE_PRINT_BACKGROUND_SHELL_WAIT_MS'])
+    process.env.OPENCLAUDE_SIMPLE = '1'
+    process.env.OPENCLAUDE_PRINT_BACKGROUND_SHELL_WAIT_MS = '1000'
+    const input = Promise.withResolvers<void>()
+    async function* stream() {
+      yield JSON.stringify({ type: 'user', message: { role: 'user', content: 'start' } }) + '\n'
+      await input.promise
+    }
+
+    const events: string[] = []
+    let polls = 0
+    const shell = {
+      id: 'shell', type: 'local_bash', status: 'running', isBackgrounded: true,
+      shellCommand: {
+        kill() { events.push('kill') },
+        cleanup() {},
+        async whenKillSettled() {
+          await new Promise<void>(resolve => setImmediate(resolve))
+          events.push('settle')
+          input.resolve()
+          state = { ...state, tasks: {} }
+        },
+      },
+    } as unknown as TaskState
+    const tasks: Record<string, TaskState> = { shell }
+    if (scenario === 'local_agent' || scenario === 'in_process_teammate') {
+      tasks.worker = { id: 'worker', type: scenario, status: 'running', isIdle: false } as TaskState
+    }
+    let state: AppState = { ...getDefaultAppState(), tasks }
+    const subscribe = spyOn(settingsChangeDetector, 'subscribe').mockReturnValue(() => {})
+    const shutdown = spyOn(shutdownModule, 'gracefulShutdownSync').mockImplementation(() => {
+      events.push('shutdown')
+    })
+    const stdout = spyOn(processModule, 'writeToStdout').mockImplementation(() => {})
+    const ask = spyOn(queryEngineModule, 'ask').mockImplementation(async function* () {
+      yield createHeadlessSuccessResult()
+    })
+    const sleep = spyOn(sleepModule, 'sleep').mockImplementation(async ms => {
+      // The settlement timeout must not win before the asynchronous callback.
+      if (ms === 3000) return new Promise<void>(() => {})
+      if (ms !== 100) return
+      // Each poll simulates a full grace period. Keep the blocker for two
+      // polls, or drain a notification between the first two shell-only polls.
+      polls++
+      setSystemTime(Date.now() + 1000)
+      if (polls === 1 && scenario === 'task-notification') {
+        enqueue({ mode: 'task-notification', value: 'build finished' })
+      }
+      if (polls === 2) {
+        input.resolve()
+        const worker = state.tasks.worker
+        state = {
+          ...state,
+          tasks: worker?.type === 'in_process_teammate'
+            ? { shell, worker: { ...worker, isIdle: true } }
+            : { shell },
+        }
+        await new Promise<void>(resolve => setImmediate(resolve))
+      }
+      if (polls > 4) state = { ...state, tasks: {} }
+    })
+    try {
+      await runHeadless(
+        scenario === 'open input' ? stream() : 'start',
+        () => state,
+        update => { state = update(state) },
+        [], [], {}, [], createHeadlessRunOptions(undefined),
+      )
+      expect(ask).toHaveBeenCalledTimes(scenario === 'task-notification' ? 2 : 1)
+      expect(polls).toBe(scenario === 'task-notification' ? 2 : 3)
+      expect(events).toEqual(['kill', 'settle', 'shutdown'])
+      expect(shutdown).toHaveBeenCalledWith(0)
+    } finally {
+      input.resolve()
+      sleep.mockRestore()
+      ask.mockRestore()
+      stdout.mockRestore()
+      shutdown.mockRestore()
+      subscribe.mockRestore()
+      setSystemTime()
+      restoreEnv()
+      releaseSharedMutationLock()
+    }
+  },
+)

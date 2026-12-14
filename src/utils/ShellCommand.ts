@@ -331,22 +331,24 @@ class ShellCommandImpl implements ShellCommand {
 
     return new Promise<ExecResult>(resolve => {
       this.#resultResolver = resolve
-      void exitPromise.then(this.#handleExit.bind(this))
+      // killTask calls cleanup() before this microtask runs.
+      const signal = this.#abortSignal
+      void exitPromise.then(code => this.#handleExit(code, signal))
     })
   }
 
-  async #handleExit(code: number): Promise<void> {
+  async #handleExit(code: number, signal: AbortSignal): Promise<void> {
     this.#cleanupListeners()
     if (this.#status === 'running' || this.#status === 'backgrounded') {
       this.#status = 'completed'
     }
 
     const stdout = await this.taskOutput.getStdout()
-    const signalAborted = this.#abortSignal.aborted
+    const signalAborted = signal.aborted
     const normalizedAbortReason = this.#timedOut
       ? 'tool-timeout'
       : signalAborted || this.#killedByAbort
-        ? normalizeAbortReason(this.#abortSignal.reason)
+        ? normalizeAbortReason(signal.reason)
         : undefined
     const isAbort =
       normalizedAbortReason !== undefined &&
