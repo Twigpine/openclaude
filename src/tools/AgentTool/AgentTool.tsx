@@ -14,6 +14,7 @@ import { getFeatureValue_CACHED_MAY_BE_STALE } from '../../services/analytics/gr
 import { type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS, logEvent } from '../../services/analytics/index.js';
 import { clearDumpState } from '../../services/api/dumpPrompts.js';
 import { resolveAgentRunModelRouting, resolveOutOfProcessTeammateProvider, resolveOutOfProcessTeammateModelOnly } from '../../services/api/agentRouting.js';
+import { getMcpResourceTools } from '../../services/mcp/client.js';
 import { completeAgentTask as completeAsyncAgent, createActivityDescriptionResolver, createProgressTracker, enqueueAgentNotification, failAgentTask as failAsyncAgent, getProgressUpdate, getTokenCountFromTracker, isLocalAgentTask, killAsyncAgent, registerAgentForeground, registerAsyncAgent, unregisterAgentForeground, updateAgentProgress as updateAsyncAgentProgress, updateProgressFromMessage } from '../../tasks/LocalAgentTask/LocalAgentTask.js';
 import { assembleToolPool } from '../../tools.js';
 import { isBuiltInAgentType } from './builtInAgents.js';
@@ -768,9 +769,14 @@ export const AgentTool = buildTool({
         ? assembleToolPool(workerPermissionContext, mcpTools, { forceDirectToolInventory: true })
         : pool;
     };
-    let workerMcpTools = appState.mcp.tools;
-    let workerTools = buildWorkerTools(workerMcpTools);
     const getMcpInventory = toolUseContext.options.mcpInventory?.get;
+    let workerMcpTools = appState.mcp.tools;
+    // Print mode keeps SDK clients outside AppState. Include their shared
+    // helpers before applying the worker's own permission rules.
+    if (!getMcpInventory && toolUseContext.options.isNonInteractiveSession) {
+      workerMcpTools = [...workerMcpTools, ...getMcpResourceTools(toolUseContext.options.mcpClients)];
+    }
+    let workerTools = buildWorkerTools(workerMcpTools);
     const refreshAvailableTools = !isForkPath && getMcpInventory ? () => {
       const inventory = getMcpInventory();
       if (inventory.tools !== workerMcpTools) {
