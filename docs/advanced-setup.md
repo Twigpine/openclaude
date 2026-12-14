@@ -1315,6 +1315,15 @@ are disabled by default keep their separate project-level `enabledMcpServers`
 allowlist. Existing running sessions are not forcibly disconnected by a toggle
 in another project.
 
+## MCP resource templates
+
+Ask OpenClaude to list resource templates to discover parameterized resources
+that do not appear in the concrete resource list. `ListMcpResourceTemplatesTool`
+queries connected servers on demand. Use the optional `server` argument to
+limit the request to one server. Listing a template such as `file:///{path}`
+does not open a file. Reading requires a separate `ReadMcpResourceTool` call
+with the server name and a concrete URI.
+
 ## MCP server tasks
 
 A server that supports the MCP tasks extension may answer a `tools/call` with

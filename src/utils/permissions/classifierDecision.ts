@@ -62,6 +62,7 @@ const SAFE_YOLO_ALLOWLISTED_TOOLS = new Set([
   LSP_TOOL_NAME,
   TOOL_SEARCH_TOOL_NAME,
   LIST_MCP_RESOURCES_TOOL_NAME,
+  'ListMcpResourceTemplatesTool',
   'ReadMcpResourceTool', // no exported constant
   // Task management (metadata only)
   TODO_WRITE_TOOL_NAME,

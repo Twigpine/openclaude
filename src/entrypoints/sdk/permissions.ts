@@ -30,6 +30,7 @@ import type { MCPServerConnection, ScopedMcpServerConfig } from '../../services/
 import {
   connectToServer,
   fetchToolsForClient,
+  getMcpResourceTools,
   getServerCacheKey,
   releaseMcpClientSetupReservation,
   reserveMcpClientForSetup,
@@ -1001,6 +1002,7 @@ export async function connectSdkMcpServers(
     }
   }
 
+  tools.push(...getMcpResourceTools(clients))
   return { clients, tools }
 }
 

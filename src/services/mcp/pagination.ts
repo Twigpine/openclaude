@@ -1,8 +1,14 @@
 import {
+  ErrorCode,
   type ListResourcesResult,
   ListResourcesResultSchema,
+  type ListResourceTemplatesResult,
+  ListResourceTemplatesResultSchema,
+  type ResourceTemplate,
 } from '@modelcontextprotocol/sdk/types.js'
-import type { MCPServerConnection, ServerResource } from './types.js'
+import { partiallySanitizeUnicode } from '../../utils/sanitization.js'
+import { jsonStringify } from '../../utils/slowOperations.js'
+import type { ConnectedMCPServer, MCPServerConnection, ServerResource } from './types.js'
 
 /**
  * MCP discovery responses are controlled by external servers. One hundred
@@ -13,7 +19,11 @@ import type { MCPServerConnection, ServerResource } from './types.js'
 export const MCP_LIST_PAGE_LIMIT = 100
 export const MCP_LIST_ITEM_LIMIT = 10_000
 
-type McpListMethod = 'tools/list' | 'resources/list' | 'prompts/list'
+type McpListMethod =
+  | 'tools/list'
+  | 'resources/list'
+  | 'resources/templates/list'
+  | 'prompts/list'
 
 export type McpListRequest<TMethod extends McpListMethod> =
   | { method: TMethod }
@@ -115,4 +125,64 @@ export async function listAllMcpResources(
     ...resource,
     server: client.name,
   }))
+}
+
+function templateText(text: string): string {
+  return partiallySanitizeUnicode(text)
+    .replace(/\p{Cc}/gu, ' ')
+    .slice(0, 2048)
+    .replace(/\p{Cs}/gu, '') // Drop any surrogate split by the cap.
+}
+
+function projectTemplate(server: string, template: ResourceTemplate) {
+  const { uriTemplate, name, title, description, mimeType, annotations } = template
+  // Identifiers must round-trip to resources/read. Never normalize or truncate them.
+  if (/\p{C}/u.test(uriTemplate) || /\p{C}/u.test(server)) {
+    throw new Error('Unsafe MCP resource template identifier')
+  }
+  return {
+    server,
+    uriTemplate,
+    name: templateText(name),
+    title: title === undefined ? undefined : templateText(title),
+    description: description === undefined ? undefined : templateText(description),
+    mimeType: mimeType === undefined ? undefined : templateText(mimeType),
+    // The SDK annotations schema strips all but audience, priority and lastModified.
+    annotations,
+  }
+}
+
+/** List live templates without retaining icons, _meta or partial traversals. */
+export async function listAllMcpResourceTemplates(
+  client: ConnectedMCPServer,
+  signal: AbortSignal,
+) {
+  let bytes = 2 // JSON array brackets
+  return paginateMcpList({
+    method: 'resources/templates/list',
+    resultSchema: ListResourceTemplatesResultSchema,
+    requestPage: async (request, schema): Promise<ListResourceTemplatesResult> => {
+      signal.throwIfAborted()
+      try {
+        return await client.client.request(request, schema, { signal })
+      } catch (error) {
+        // Only an unsupported first request is a legacy server. Never publish
+        // a partial list when a subsequent page fails.
+        if (!('params' in request) && error instanceof Error &&
+            'code' in error && error.code === ErrorCode.MethodNotFound) {
+          return { resourceTemplates: [] }
+        }
+        throw error
+      }
+    },
+    getItems: page => page.resourceTemplates.map(template => {
+      const row = projectTemplate(client.name, template)
+      bytes += Buffer.byteLength(jsonStringify(row)) + (bytes > 2 ? 1 : 0)
+      if (bytes > 1_000_000) {
+        throw new Error('MCP resource template metadata exceeds 1,000,000 bytes')
+      }
+      return row
+    }),
+    getNextCursor: page => page.nextCursor,
+  })
 }
