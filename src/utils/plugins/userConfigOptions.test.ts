@@ -26,6 +26,33 @@ describe('userConfig options', () => {
     expect(parse({ ttl: TTL_FIELD }).success).toBe(true)
   })
 
+  describe('channel userConfig', () => {
+    function parseChannel(ttl: Record<string, unknown>) {
+      return PluginManifestSchema().safeParse({
+        name: 'demo',
+        channels: [{ server: 'chat', userConfig: { ttl } }],
+      })
+    }
+
+    test('preserves the options on a channel field', () => {
+      const result = parseChannel(TTL_FIELD)
+      expect(result.data?.channels?.[0]?.userConfig?.ttl?.options).toEqual(
+        TTL_FIELD.options,
+      )
+    })
+
+    test('rejects unknown keys on a channel field with options', () => {
+      const result = parseChannel({ ...TTL_FIELD, choices: ['a'] })
+      expect(result.error?.issues).toMatchObject([
+        {
+          code: 'unrecognized_keys',
+          keys: ['choices'],
+          path: ['channels', 0, 'userConfig', 'ttl'],
+        },
+      ])
+    })
+  })
+
   test('accepts options without a default when the field is required', () => {
     const { default: _default, ...field } = TTL_FIELD
     expect(parse({ ttl: { ...field, required: true } }).success).toBe(true)
