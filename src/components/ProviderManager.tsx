@@ -693,7 +693,14 @@ function CodexManualCallbackInput({
       <TextInput
         value={value}
         onChange={setValue}
-        onCopyShortcut={onCopy}
+        inputFilter={(input, key) => {
+          // Plain "c" can start a query-only callback (code=…&state=…).
+          if (input === 'c' && key.meta && !key.ctrl && !key.shift && !key.super) {
+            onCopy()
+            return ''
+          }
+          return input
+        }}
         cursorOffset={cursorOffset}
         onChangeCursorOffset={setCursorOffset}
         columns={inputColumns}
@@ -818,7 +825,7 @@ function CodexOAuthSetup({
                     <Text color="success">(Copied!)</Text>
                   ) : (
                     <Text dimColor>
-                      <KeyboardShortcutHint shortcut="c" action="copy" parens />
+                      <KeyboardShortcutHint shortcut="alt+c" action="copy" parens />
                     </Text>
                   )}
                 </Box>

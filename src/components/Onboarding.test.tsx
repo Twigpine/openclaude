@@ -132,7 +132,7 @@ async function waitForFrame(
   throw new Error('Timed out waiting for Onboarding frame')
 }
 
-async function mountOnboarding(): Promise<{
+async function mountOnboarding(onDone = () => {}): Promise<{
   stdin: PassThrough
   getOutput: () => string
   dispose: () => Promise<void>
@@ -151,7 +151,7 @@ async function mountOnboarding(): Promise<{
     <ThemeProvider initialState="dark" onThemeSave={() => {}}>
       <AppStateProvider>
         <KeybindingSetup>
-          <Onboarding onDone={() => {}} />
+          <Onboarding onDone={onDone} />
         </KeybindingSetup>
       </AppStateProvider>
     </ThemeProvider>,
@@ -201,7 +201,8 @@ test('agreement step advances to the theme step on Continue', async () => {
 test('agreement step exits without advancing when Exit is selected', async () => {
   anthropicAuthEnabled = false
   gracefulShutdownSync.mockClear()
-  const mounted = await mountOnboarding()
+  const onDone = mock(() => {})
+  const mounted = await mountOnboarding(onDone)
   try {
     await waitForFrame(mounted.getOutput, frame =>
       frame.includes('Warnings and User Agreements'),
@@ -214,6 +215,7 @@ test('agreement step exits without advancing when Exit is selected', async () =>
 
     await waitForFrame(mounted.getOutput, () => gracefulShutdownSync.mock.calls.length > 0)
     expect(gracefulShutdownSync).toHaveBeenCalledWith(0)
+    expect(onDone).not.toHaveBeenCalled()
     expect(stripAnsi(extractLastFrame(mounted.getOutput()))).not.toContain(
       'Congrats & Welcome to OpenClaude family.',
     )
@@ -225,7 +227,8 @@ test('agreement step exits without advancing when Exit is selected', async () =>
 test('Escape on the agreement step requests a graceful exit', async () => {
   anthropicAuthEnabled = false
   gracefulShutdownSync.mockClear()
-  const mounted = await mountOnboarding()
+  const onDone = mock(() => {})
+  const mounted = await mountOnboarding(onDone)
   try {
     await waitForFrame(mounted.getOutput, frame =>
       frame.includes('Warnings and User Agreements'),
@@ -235,6 +238,7 @@ test('Escape on the agreement step requests a graceful exit', async () => {
 
     await waitForFrame(mounted.getOutput, () => gracefulShutdownSync.mock.calls.length > 0)
     expect(gracefulShutdownSync).toHaveBeenCalledWith(0)
+    expect(onDone).not.toHaveBeenCalled()
   } finally {
     await mounted.dispose()
   }
@@ -270,7 +274,8 @@ test('theme selection advances past the preflight step when OAuth is enabled', a
 test('theme selection ends onboarding without the OAuth step when OAuth is disabled', async () => {
   anthropicAuthEnabled = false
   gracefulShutdownSync.mockClear()
-  const mounted = await mountOnboarding()
+  const onDone = mock(() => {})
+  const mounted = await mountOnboarding(onDone)
   try {
     await waitForFrame(mounted.getOutput, frame =>
       frame.includes('Warnings and User Agreements'),
@@ -284,9 +289,8 @@ test('theme selection ends onboarding without the OAuth step when OAuth is disab
 
     // With OAuth disabled there is no oauth step, so the flow finishes and
     // no provider prompt appears.
-    await waitForFrame(mounted.getOutput, frame =>
-      frame.includes('Congrats & Welcome to OpenClaude family.'),
-    )
+    await waitForFrame(mounted.getOutput, () => onDone.mock.calls.length > 0)
+    expect(onDone).toHaveBeenCalledTimes(1)
     expect(stripAnsi(extractLastFrame(mounted.getOutput()))).not.toContain(
       'Please select a brain for your Assistant:',
     )

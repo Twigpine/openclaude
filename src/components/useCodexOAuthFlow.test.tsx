@@ -522,18 +522,18 @@ test('a rerender with a new onAuthenticated callback does not restart the flow a
   // Each render callback captures a distinct label, so the assertions can tell
   // which one ran instead of relying on a shared mutable variable.
   const firstCalls: string[] = []
-  const secondCalls: string[] = []
+  const secondCalls: (typeof TOKENS)[] = []
   let renderCount = 0
 
   function Harness(): React.ReactNode {
     const label = renderCount === 0 ? 'first' : 'second'
     const status = useCodexOAuthFlow({
       // New function identity on every render.
-      onAuthenticated: (_tokens, persistCredentials) => {
+      onAuthenticated: (tokens, persistCredentials) => {
         if (label === 'first') {
           firstCalls.push(label)
         } else {
-          secondCalls.push(label)
+          secondCalls.push(tokens)
         }
         persistCredentials({ profileId: 'profile_codex_oauth' })
       },
@@ -564,7 +564,7 @@ test('a rerender with a new onAuthenticated callback does not restart the flow a
     resolveTokens(TOKENS)
     await waitForCondition(() => secondCalls.length === 1)
     expect(firstCalls).toEqual([])
-    expect(secondCalls).toEqual(['second'])
+    expect(secondCalls).toEqual([TOKENS])
     expect(saveCodexCredentials).toHaveBeenCalledWith(
       expect.objectContaining({ profileId: 'profile_codex_oauth' }),
     )
