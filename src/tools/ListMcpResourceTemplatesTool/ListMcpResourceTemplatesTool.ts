@@ -42,7 +42,8 @@ export const ListMcpResourceTemplatesTool = buildTool({
   get outputSchema() { return outputSchema() },
   // Enforce the JSON limit before returning data, without a file fallback.
   maxResultSizeChars: Infinity,
-  async call({ server }, { options: { mcpClients, mcpInventory }, abortController }) {
+  async call({ server }, context) {
+    const { options: { mcpClients, mcpInventory }, abortController } = context
     // Print mode can include the same dynamic server in both inventories.
     // Match ReadMcpResourceTool's first connection for each server name.
     const clients = uniqBy(mcpClients, 'name').filter(c => server === undefined || c.name === server)
@@ -51,14 +52,14 @@ export const ListMcpResourceTemplatesTool = buildTool({
     }
 
     const results = await Promise.all(clients.map(async client => {
-      if (!supportsMcpResources(client)) return []
+      if (!supportsMcpResources(client, context)) return []
       const { signal, cleanup } = createCombinedAbortSignal(abortController.signal, {
         timeoutMs: 60_000,
       })
       try {
         signal.throwIfAborted()
         const fresh = await raceAbort(ensureConnectedClient(client), signal)
-        if (!supportsMcpResources(fresh)) return []
+        if (!supportsMcpResources(fresh, context)) return []
         return await raceAbort(listAllMcpResourceTemplates(fresh, signal), signal)
       } catch (error) {
         abortController.signal.throwIfAborted()

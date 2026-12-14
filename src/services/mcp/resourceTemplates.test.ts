@@ -9,6 +9,9 @@ import {
 } from '@modelcontextprotocol/sdk/types.js'
 import { connectSdkMcpServers } from '../../entrypoints/sdk/permissions.js'
 import { ListMcpResourceTemplatesTool as list } from '../../tools/ListMcpResourceTemplatesTool/ListMcpResourceTemplatesTool.js'
+import { ListMcpResourcesTool } from '../../tools/ListMcpResourcesTool/ListMcpResourcesTool.js'
+import { ReadMcpResourceTool } from '../../tools/ReadMcpResourceTool/ReadMcpResourceTool.js'
+import { getCurrentProjectConfig, saveCurrentProjectConfig } from '../../utils/config.js'
 import { isAutoModeAllowlistedTool } from '../../utils/permissions/classifierDecision.js'
 import { listAllMcpResourceTemplates } from './pagination.js'
 import type { Tool, ToolUseContext } from '../../Tool.js'
@@ -67,6 +70,14 @@ test('template-only servers expose live listing in CLI and SDK without prefetch 
       const result = await list.call({}, context(...sdk.clients))
       expect(result.data).toEqual([{ ...template, server: name }])
     }
+    const delegated = context(connection)
+    let current: MCPServerConnection = connection
+    delegated.options.mcpInventory = {
+      get: () => ({ clients: [current], tools: [] }),
+      requireAuthentication: () => {},
+    }
+    current = { type: 'disabled', name, config }
+    expect((await list.call({}, delegated)).data).toEqual([])
     expect(methods).toEqual(['resources/list', 'resources/templates/list', 'resources/templates/list'])
   } finally {
     await clearServerCache(name, config)
@@ -134,6 +145,24 @@ test('legacy first page is empty, later failures discard partial results and can
   expect(good.requests).toHaveLength(1)
   expect(broken.requests).toHaveLength(3)
   expect(getMcpResourceTools([unsupported, disabled])).toEqual([])
+})
+
+test('shared resource helpers skip disabled SDK clients retained by print mode', async () => {
+  const stale = fixture('disabled-sdk', { resources: [{ name: 'old', uri: 'test:///old' }] })
+  const active = fixture('active-sdk', { resources: [] }, page)
+  const ctx = context(stale.connection, active.connection)
+  const previous = getCurrentProjectConfig().disabledMcpServers
+  try {
+    saveCurrentProjectConfig(c => ({ ...c, disabledMcpServers: [stale.connection.name] }))
+    expect((await ListMcpResourcesTool.call({}, ctx)).data).toEqual([])
+    expect((await list.call({}, ctx)).data).toEqual([{ ...template, server: 'active-sdk' }])
+    await expect(ReadMcpResourceTool.call({
+      server: stale.connection.name, uri: 'test:///old',
+    }, ctx)).rejects.toThrow('not connected')
+    expect(stale.requests).toEqual([])
+  } finally {
+    saveCurrentProjectConfig(c => ({ ...c, disabledMcpServers: previous }))
+  }
 })
 
 test('rejects invalid pages, cursor cycles and limit violations', async () => {

@@ -51,6 +51,7 @@ import type { AppState } from '../../state/AppState.js'
 import {
   type Tool,
   type ToolCallProgress,
+  type ToolUseContext,
   toolMatchesName,
 } from '../../Tool.js'
 import { ListMcpResourcesTool } from '../../tools/ListMcpResourcesTool/ListMcpResourcesTool.js'
@@ -3675,16 +3676,28 @@ export async function callIdeRpc(
   return result.content
 }
 
-export function supportsMcpResources(client: MCPServerConnection): client is ConnectedMCPServer {
-  // Print-mode SDK clients live outside AppState, so a toggle can disable
-  // their server without replacing the connected record.
-  return client.type === 'connected' && !!client.capabilities?.resources &&
-    (client.config.type !== 'sdk' || !isMcpServerDisabled(client.name, client.config.workingDirectory))
+export function supportsMcpResources(
+  client: MCPServerConnection,
+  context?: ToolUseContext,
+): client is ConnectedMCPServer {
+  if (client.type !== 'connected' || !client.capabilities?.resources) return false
+  // Print-mode SDK clients live outside AppState and survive a disable toggle.
+  if (client.config.type === 'sdk') {
+    return !isMcpServerDisabled(client.name, client.config.workingDirectory)
+  }
+  if (!context) return true
+
+  // A delegated call can outlive its original client snapshot. Host inventories
+  // are authoritative. Direct SDK and agent-local clients can be absent from AppState.
+  const inventory = context.options.mcpInventory?.get()
+  const current = (inventory ?? context.getAppState?.().mcp)?.clients.find(c => c.name === client.name)
+  if (!current) return !inventory
+  return current.type === 'connected' && areMcpConfigsEqual(current.config, client.config)
 }
 
 /** Shared helpers belong to the current inventory, not to an individual server. */
 export function getMcpResourceTools(clients: readonly MCPServerConnection[]): Tool[] {
-  return clients.some(supportsMcpResources)
+  return clients.some(client => supportsMcpResources(client))
     ? [ListMcpResourcesTool, ListMcpResourceTemplatesTool, ReadMcpResourceTool]
     : []
 }
