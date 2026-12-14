@@ -192,7 +192,11 @@ test('whenKillSettled resolves after the whole process tree was signalled', asyn
     // Match killTask: cleanup runs before the exit microtask reads the signal.
     command.kill()
     command.cleanup()
-    await command.whenKillSettled!()
+    const settlement = command.whenKillSettled!()
+    // tree-kill must receive a child-process close event before it can signal
+    // the tree. Check before yielding so later polling cannot mask early success.
+    expect(Bun.peek.status(settlement)).toBe('pending')
+    await settlement
     expect((await command.result).interrupted).toBe(true)
     const alive = () => {
       try {

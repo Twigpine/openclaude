@@ -252,6 +252,10 @@ and no other background work is active. A new turn restarts the wait.
 When time runs out, OpenClaude stops the remaining shells and writes a notice
 to stderr.
 
+This also applies to shell commands started by `Monitor`. A notification
+that starts a new turn resets the wait. A quiet monitor can therefore stop
+after 60 seconds, even if the command is still running.
+
 Set `OPENCLAUDE_PRINT_BACKGROUND_SHELL_WAIT_MS` in milliseconds (default
 `60000`). Use `0` to stop the shells immediately or a negative value to wait
 indefinitely, for example when a long build must finish.

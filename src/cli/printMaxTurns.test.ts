@@ -238,9 +238,15 @@ describe('headless --print max-turns', () => {
   })
 })
 
-test.each(['open input', 'local_agent', 'in_process_teammate', 'task-notification'])(
-  'runHeadless gives shells a fresh grace period after %s',
-  async scenario => {
+test.each([
+  ['open input', 3],
+  ['local_agent', 3],
+  ['in_process_teammate', 3],
+  ['task-notification', 2],
+  ['quiet monitor', 1],
+] as const)(
+  'runHeadless waits for shell grace and settlement (%s)',
+  async (scenario, expectedPolls) => {
     await acquireSharedMutationLock('cli/printMaxTurns.test.ts')
     const restoreEnv = snapshotEnv(['OPENCLAUDE_SIMPLE', 'OPENCLAUDE_PRINT_BACKGROUND_SHELL_WAIT_MS'])
     process.env.OPENCLAUDE_SIMPLE = '1'
@@ -255,6 +261,7 @@ test.each(['open input', 'local_agent', 'in_process_teammate', 'task-notificatio
     let polls = 0
     const shell = {
       id: 'shell', type: 'local_bash', status: 'running', isBackgrounded: true,
+      kind: scenario === 'quiet monitor' ? 'monitor' : 'bash',
       shellCommand: {
         kill() { events.push('kill') },
         cleanup() {},
@@ -311,7 +318,7 @@ test.each(['open input', 'local_agent', 'in_process_teammate', 'task-notificatio
         [], [], {}, [], createHeadlessRunOptions(undefined),
       )
       expect(ask).toHaveBeenCalledTimes(scenario === 'task-notification' ? 2 : 1)
-      expect(polls).toBe(scenario === 'task-notification' ? 2 : 3)
+      expect(polls).toBe(expectedPolls)
       expect(events).toEqual(['kill', 'settle', 'shutdown'])
       expect(shutdown).toHaveBeenCalledWith(0)
     } finally {
