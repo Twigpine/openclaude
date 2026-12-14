@@ -802,10 +802,11 @@ describe('issue #1830 Codex interruption ownership', () => {
     }
   })
 
-  test('valid deltas extend idle activity but cannot bypass the hard maximum', async () => {
+  test.each(['LF', 'CRLF'])('%s deltas extend idle activity but cannot bypass the hard maximum', async framing => {
+    const eol = framing === 'CRLF' ? '\r\n' : '\n'
     const timed = makeTimedStream(
       index =>
-        `event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"x","sequence_number":${index}}\n\n`,
+        `event: response.output_text.delta${eol}data: {"type":"response.output_text.delta","delta":"x","sequence_number":${index}}${eol}${eol}`,
       25,
     )
     try {
