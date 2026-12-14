@@ -11,6 +11,7 @@ import {
 } from '../../bootstrap/state.js'
 import { quote } from '../bash/shellQuote.js'
 import { isInBundledMode } from '../bundledMode.js'
+import { getOriginalProcessEnvBeforeSettings } from '../managedEnvConstants.js'
 import { PROVIDER_SELECTION_FLAGS } from '../providerSelectionFlags.js'
 import type { PermissionMode } from '../permissions/PermissionMode.js'
 import { getTeammateModeFromSnapshot } from './backends/teammateModeSnapshot.js'
@@ -180,12 +181,16 @@ const TEAMMATE_ENV_VARS = [
  * plus any provider/config env vars that are set in the current process.
  */
 export function buildInheritedEnvVars(): string {
+  const autoModePin =
+    getOriginalProcessEnvBeforeSettings().OPENCLAUDE_AUTO_MODE_BASE_URL
   const envVars = [
     'CLAUDECODE=1',
     'OPENCLAUDE_EXPERIMENTAL_AGENT_TEAMS=1',
     // Teammates should inherit the leader-selected provider route instead of
     // replaying persisted ~/.claude or settings.env provider defaults.
     'OPENCLAUDE_PROVIDER_MANAGED_BY_HOST=1',
+    // Only the launch shell can grant trust. Clear any stale tmux pin too.
+    `OPENCLAUDE_AUTO_MODE_BASE_URL=${quote([autoModePin ?? ''])}`,
   ]
 
   for (const key of TEAMMATE_ENV_VARS) {

@@ -369,14 +369,16 @@ test('auto mode trusts only the custom Messages endpoint selected at launch', ()
       import { writeFileSync } from 'node:fs'
       import { getEmptyToolPermissionContext } from '../../Tool.ts'
       import { resetGrowthBook } from '../../services/analytics/growthbook.ts'
+      import { tryParseShellCommand } from '../bash/shellQuote.ts'
       import { enableConfigs } from '../config.ts'
       import { usesAnthropicAccountFlow } from '../model/providers.ts'
       import { sideQuery } from '../sideQuery.ts'
       import { getActiveNotices } from '../statusNoticeDefinitions.tsx'
       import { renderToString } from '../staticRender.tsx'
+      import { buildInheritedEnvVars } from '../swarm/spawnUtils.ts'
       import { setAutoModeFlagCli } from './autoModeState.ts'
       import { initialPermissionModeFromCLI, isAutoModeGateEnabled, verifyAutoModeGateAccess } from './permissionSetup.ts'
-      import { buildYoloSystemPrompt } from './yoloClassifier.ts'
+      import { buildDefaultExternalSystemPrompt, buildYoloSystemPrompt } from './yoloClassifier.ts'
 
       globalThis.MACRO = { VERSION: 'test' }
       enableConfigs()
@@ -388,7 +390,9 @@ test('auto mode trusts only the custom Messages endpoint selected at launch', ()
       assert.equal(usesAnthropicAccountFlow(), false)
       assert.equal((await verify()).mode, 'auto')
       assert.equal(isAutoModeGateEnabled(), true)
-      assert.ok((await buildYoloSystemPrompt(ctx)).trim())
+      const prompt = await buildYoloSystemPrompt(ctx)
+      assert.ok(prompt.trim())
+      assert.equal(buildDefaultExternalSystemPrompt(), prompt)
       for (const permissionMode of ['auto', 'acceptEdits', 'bypassPermissions']) {
         const context = { config: {}, memoryFiles: [], permissionMode, mainLoopModel: model }
         const notice = getActiveNotices(context).find(n => n.id === 'third-party-permissive-mode')
@@ -402,6 +406,9 @@ test('auto mode trusts only the custom Messages endpoint selected at launch', ()
 
       // Later settings cannot authorize another URL, even on the same host.
       process.env.ANTHROPIC_BASE_URL = process.env.OPENCLAUDE_AUTO_MODE_BASE_URL = endpoint + '/other'
+      const pane = tryParseShellCommand(buildInheritedEnvVars())
+      assert.ok(pane.success)
+      assert.ok(pane.tokens.includes('OPENCLAUDE_AUTO_MODE_BASE_URL=' + endpoint))
       assert.equal(isAutoModeGateEnabled(), false)
       assert.equal((await verify()).mode, 'default')
       globalThis.fetch = () => { throw new Error('unexpected network request') }
