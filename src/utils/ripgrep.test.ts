@@ -1,5 +1,8 @@
 import { expect, test } from 'bun:test'
-import path from 'path'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { testReportStatus } from '../test/testReport.js'
 
 import { resolveRipgrepConfig, wrapRipgrepUnavailableError } from './ripgrep.js'
 
@@ -113,3 +116,35 @@ test('wrapRipgrepUnavailableError explains missing system ripgrep', () => {
   expect(error.message).toContain('system ripgrep binary was not found on PATH')
   expect(error.message).toContain('apt install ripgrep')
 })
+
+// Keep the launcher in this suite so adding the fixture won't reshuffle CI shards.
+// Give the child 15 seconds and leave 5 more for report checks and cleanup.
+test('ripgrep UTF-8 pipe regression cases run with isolated mocks', () => {
+  const fixture = path.join(import.meta.dir, 'ripgrep.utf8.fixture.ts')
+  const configDir = mkdtempSync(path.join(tmpdir(), 'openclaude-ripgrep-utf8-'))
+  try {
+    const report = path.join(configDir, 'results.xml')
+    const env = Object.fromEntries(
+      ['PATH', 'SystemRoot', 'WINDIR', 'TMPDIR', 'TMP', 'TEMP'].flatMap(key => {
+        const value = process.env[key]
+        return value === undefined ? [] : [[key, value]]
+      }),
+    )
+    const child = Bun.spawnSync([
+      process.execPath, 'test', fixture, '--reporter=junit', `--reporter-outfile=${report}`,
+    ], {
+      env: {
+        ...env,
+        OPENCLAUDE_CONFIG_DIR: configDir,
+        OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+      },
+      timeout: 15_000,
+    })
+    expect(child.exitCode, child.stderr.toString()).toBe(0)
+    const result = readFileSync(report, 'utf8')
+    expect(testReportStatus(result)).toBe('passed')
+    expect(result.match(/<testcase\b/g)).toHaveLength(3)
+  } finally {
+    rmSync(configDir, { recursive: true, force: true })
+  }
+}, 20_000)
