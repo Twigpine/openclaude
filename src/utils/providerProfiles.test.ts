@@ -454,6 +454,31 @@ describe('applyProviderProfileToProcessEnv', () => {
     ).toBe('custom')
   }, 20_000)
 
+  test('ChatGPT plan activation restores the plan route and model without credentials', async () => {
+    const { setActiveProviderProfile } = await importFreshProviderProfileModules()
+    const profile = buildProfile({
+      id: 'plan', provider: 'chatgpt-plan', name: 'ChatGPT plan',
+      baseUrl: 'https://api.openai.com/v1', model: 'preview', apiKey: '',
+    })
+    saveMockGlobalConfig(current => ({ ...current, providerProfiles: [profile] }))
+    setActiveProviderProfile(profile.id, { configDir: testConfigDir ?? undefined })
+    expect(process.env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('chatgpt-plan')
+    const persisted = JSON.parse(
+      readFileSync(join(testConfigDir!, '.openclaude-profile.json'), 'utf8'),
+    )
+    expect(persisted.env).toEqual({
+      OPENCLAUDE_PROVIDER_ROUTE_ID: 'chatgpt-plan',
+      OPENAI_BASE_URL: 'https://api.openai.com/v1',
+      OPENAI_MODEL: 'preview',
+    })
+    const { buildStartupEnvFromProfile } = await import(
+      `./providerProfile.js?ts=${Date.now()}-${Math.random()}`
+    )
+    const env = await buildStartupEnvFromProfile({ persisted, processEnv: {} })
+    expect(env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('chatgpt-plan')
+    expect(env.OPENAI_MODEL).toBe('preview')
+  }, 20_000)
+
   test('activating a rapid-mlx profile persists route identity for relaunch', async () => {
     const fetchMock = mock(() =>
       Promise.resolve(new Response(JSON.stringify({ data: [] }))),

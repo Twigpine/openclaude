@@ -450,7 +450,8 @@ Advanced and source-build guides:
 | Gemini | `/provider` or env vars | Supports API key only |
 | Gemini on Vertex AI | `--provider gemini-vertex` or env vars | Native Gemini requests with Google ADC or an access token; [setup](docs/advanced-setup.md#gemini-on-vertex-ai-native) |
 | GitHub Models | `/onboard-github` | Interactive onboarding with saved credentials |
-| Codex OAuth | `/provider` | Opens ChatGPT sign-in in your browser and stores Codex credentials securely |
+| ChatGPT plan | `/provider` → Add provider → OpenAI → ChatGPT plan, or `openclaude auth chatgpt-plan login` | Grant **Use your ChatGPT plan** in the local browser. List model IDs with `openclaude auth chatgpt-plan models`, then start `openclaude --provider chatgpt-plan --model <id>`. Uses the [public Responses API preview](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations). |
+| Codex OAuth | `/provider` | Signs in to the ChatGPT Codex backend and stores Codex credentials securely |
 | Codex | `/provider` | Uses existing Codex CLI auth, OpenClaude secure storage, or env credentials |
 | Twigpine OpenGateway | Startup default, `/provider`, or env vars | Smart gateway at `https://api.twigpine.com/v1`; requires an API key from https://twigpine.com/console/gateway/keys and routes Xiaomi MiMo and other partner models by `OPENAI_MODEL` |
 | OpenCode Zen | `/provider` or env vars | Pay-as-you-go AI gateway; uses `OPENCODE_API_KEY` via `https://opencode.ai/zen/v1`; shared key with OpenCode Go |
@@ -462,6 +463,8 @@ Advanced and source-build guides:
 | Atomic Chat | `/provider`, env vars, or `bun run dev:atomic-chat` | Local Model Provider; auto-detects loaded models |
 | Rapid-MLX | `/provider` or `--provider rapid-mlx` | Local Apple Silicon server at `http://localhost:8000/v1`; no API key; used only when explicitly selected (does not claim port 8000 from vLLM or other local servers) |
 | Bedrock / Vertex / Foundry | env vars | Anthropic-family cloud routes; Vertex is for Claude on Vertex AI, not arbitrary Model Garden models |
+
+ChatGPT plan sign-in is for local use. In `/provider`, choose a model after sign-in to save the plan as your active provider. Use **Disconnect ChatGPT plan** to sign out. OpenClaude stores one registration and its tokens in `chatgpt-plan.json` in your OpenClaude config directory (owner-only on Unix). Keep this file private. Run `openclaude auth chatgpt-plan logout` to clear the tokens and revoke the session. The host and client IDs remain for future sign-ins. Codex stays signed in.
 
 ## What Works
 

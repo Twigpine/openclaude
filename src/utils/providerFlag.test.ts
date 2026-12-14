@@ -40,6 +40,7 @@ const ENV_KEYS = [
   'CLAUDE_CODE_USE_FOUNDRY',
   'OPENAI_BASE_URL',
   'OPENAI_API_BASE',
+  'OPENAI_API_KEYS',
   'OPENAI_API_KEY',
   'OPENAI_MODEL',
   'OPENAI_API_FORMAT',
@@ -352,6 +353,16 @@ describe('VALID_PROVIDERS', () => {
     expect(VALID_PROVIDERS).toContain('commandcode')
     expect(VALID_PROVIDERS).toContain('custom-anthropic')
   })
+})
+
+test('ChatGPT plan is explicit even though OpenAI shares its URL', () => {
+  process.env.OPENAI_BASE_URL = 'https://chatgpt.com/backend-api/codex'
+  expect(applyProviderFlag('chatgpt-plan', ['--model', 'gpt-6.2-sol'])).toEqual({})
+  expect(process.env.OPENAI_BASE_URL).toBe('https://api.openai.com/v1')
+  expect(process.env.OPENAI_MODEL).toBe('gpt-6.2-sol')
+  expect(resolveActiveRouteIdFromEnv()).toBe('chatgpt-plan')
+  applyProviderFlag('openai', [])
+  expect(resolveActiveRouteIdFromEnv()).toBe('openai')
 })
 
 describe('applyProviderFlag - openai', () => {

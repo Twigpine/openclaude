@@ -24,7 +24,10 @@ export class AuthCodeListener {
   private pendingResponse: ServerResponse | null = null // Response object for final redirect
   private callbackPath: string // Configurable callback path
 
-  constructor(callbackPath: string = '/callback') {
+  constructor(
+    callbackPath: string = '/callback',
+    private readonly onClientId?: (clientId: string | undefined) => void,
+  ) {
     this.localServer = createServer()
     this.callbackPath = callbackPath
   }
@@ -206,6 +209,15 @@ export class AuthCodeListener {
     const authCode = parsedUrl.searchParams.get('code') ?? undefined
     const state = parsedUrl.searchParams.get('state') ?? undefined
 
+    if (this.onClientId && state === this.expectedState) {
+      if (parsedUrl.searchParams.has('error')) {
+        res.writeHead(400)
+        res.end('Authorization declined')
+        this.reject(new Error('Authorization declined'))
+        return
+      }
+      this.onClientId(parsedUrl.searchParams.get('client_id') ?? undefined)
+    }
     this.validateAndRespond(authCode, state, res)
   }
 

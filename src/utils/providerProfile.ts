@@ -1348,6 +1348,14 @@ export function clearManagedProfileEnv(
   }
 }
 
+export function buildChatGPTPlanProfileEnv(model: string): ProfileEnv {
+  return {
+    OPENCLAUDE_PROVIDER_ROUTE_ID: 'chatgpt-plan',
+    OPENAI_BASE_URL: DEFAULT_OPENAI_BASE_URL,
+    OPENAI_MODEL: model,
+  }
+}
+
 export function buildCompatibilityProcessEnv(options: {
   compatibilityMode: CompatibilityProfileMode
   profileEnv: ProfileEnv
@@ -2150,6 +2158,16 @@ export async function buildLaunchEnv(options: {
           (await resolveModel()) ||
           '',
       },
+    })
+  }
+
+  if (selectedProfile === 'openai' &&
+      persistedEnv.OPENCLAUDE_PROVIDER_ROUTE_ID === 'chatgpt-plan' &&
+      !hasExplicitProviderSelection(processEnv)) {
+    return buildCompatibilityProcessEnv({
+      processEnv,
+      compatibilityMode: 'openai',
+      profileEnv: buildChatGPTPlanProfileEnv(persistedOpenAIModel || getRouteDefaultModel('chatgpt-plan')!),
     })
   }
 

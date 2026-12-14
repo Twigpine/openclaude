@@ -617,6 +617,18 @@ export function applyProviderFlag(
       if (model) process.env.ANTHROPIC_MODEL = model
       break
 
+    case 'chatgpt-plan':
+      process.env.OPENCLAUDE_USE_OPENAI = '1'
+      process.env.OPENCLAUDE_PROVIDER_ROUTE_ID = provider
+      process.env.OPENAI_BASE_URL = defaultBaseUrl
+      process.env.OPENAI_MODEL = model ?? defaultModel
+      delete process.env.OPENAI_API_BASE
+      delete process.env.OPENAI_API_KEY
+      delete process.env.OPENAI_API_KEYS
+      delete process.env.ANTHROPIC_CUSTOM_HEADERS
+      clearUnsupportedOpenAIShimSettings(provider)
+      break
+
     case 'openai':
       process.env.OPENCLAUDE_USE_OPENAI = '1'
       // An explicit generic OpenAI selection must not be reclassified as a
@@ -1138,6 +1150,9 @@ export function applyProviderFlag(
   if (provider !== 'api-route') {
     delete process.env.API_ROUTE_API_KEY
     delete process.env.API_ROUTE_MODEL
+  }
+  if (provider !== 'chatgpt-plan' && process.env.OPENCLAUDE_PROVIDER_ROUTE_ID === 'chatgpt-plan') {
+    delete process.env.OPENCLAUDE_PROVIDER_ROUTE_ID
   }
   // Only clear the Rapid-MLX explicit marker when switching away from it;
   // other route markers (such as aimlapi and ollama) guard proxy credentials

@@ -1552,8 +1552,9 @@ export function resolveRouteIdFromBaseUrl(
     return null
   }
 
+  // The public OpenAI URL alone never selects ChatGPT plan billing.
   const routes = getAllRoutes().filter(route =>
-    options?.requireDiscovery ? Boolean(route.catalog?.discovery) : true,
+    route.id !== 'chatgpt-plan' && (!options?.requireDiscovery || route.catalog?.discovery),
   )
 
   for (const route of routes) {
@@ -1681,6 +1682,11 @@ function profileRouteHonorsBaseUrlBoundary(
   return true
 }
 
+export function isChatGPTPlanRoute(env: NodeJS.ProcessEnv): boolean {
+  return isEnvTruthy(env.OPENCLAUDE_USE_OPENAI) &&
+    env.OPENCLAUDE_PROVIDER_ROUTE_ID === 'chatgpt-plan'
+}
+
 export function resolveActiveRouteIdFromEnv(
   processEnv: NodeJS.ProcessEnv = process.env,
   options?: {
@@ -1727,6 +1733,8 @@ export function resolveActiveRouteIdFromEnv(
   ) {
     return 'custom-anthropic'
   }
+
+  if (isChatGPTPlanRoute(processEnv)) return 'chatgpt-plan'
 
   const envOnlyRouteId = resolveEnvOnlyProviderRouteId(processEnv)
   if (envOnlyRouteId) return envOnlyRouteId

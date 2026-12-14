@@ -19,6 +19,7 @@ import { isCurrentMiniMaxModelOption } from './model/minimaxCatalog.js'
 import { getPrimaryModel, parseModelList } from './providerModels.js'
 import { PROVIDER_SELECTION_FLAGS } from './providerSelectionFlags.js'
 import {
+  buildChatGPTPlanProfileEnv,
   buildCompatibilityProcessEnv,
   createProfileFile,
   saveProfileFile,
@@ -483,6 +484,10 @@ function sanitizeProfile(profile: ProviderProfile): ProviderProfile | null {
 
   if (!id || !name || !baseUrl || !model || !provider) {
     return null
+  }
+
+  if (provider === 'chatgpt-plan') {
+    return { id, name, provider, model, baseUrl: getRouteDefaultBaseUrl(provider)! }
   }
 
   const maxContextLength =
@@ -1080,6 +1085,9 @@ function isProcessEnvAlignedWithProfile(
     )
   }
 
+  if ((profile.provider === 'chatgpt-plan') !==
+      (processEnv.OPENCLAUDE_PROVIDER_ROUTE_ID === 'chatgpt-plan')) return false
+
   const expectedContextWindows = profile.maxContextLength
     ? serializeProfileContextWindows(
         profile.model,
@@ -1299,6 +1307,8 @@ export function applyProviderProfileToProcessEnv(
       model: primaryModel,
       baseUrl: profile.baseUrl,
     })
+  } else if (profile.provider === 'chatgpt-plan') {
+    profileEnv = buildChatGPTPlanProfileEnv(primaryModel)
   } else {
     const capabilityRouteId = resolveProfileCapabilityRouteId(
       profile.provider,
@@ -2264,6 +2274,9 @@ function buildStartupProfileFromActiveProfile(
         })),
       }
     case 'openai': {
+      if (activeProfile.provider === 'chatgpt-plan') {
+        return { profile: 'openai', env: buildChatGPTPlanProfileEnv(getPrimaryModel(activeProfile.model)) }
+      }
       if (route.gatewayId === 'nvidia-nim') {
         const env =
           buildNvidiaNimProfileEnv({
@@ -2469,6 +2482,16 @@ export function setActiveProviderProfile(
   }
 
   return activeProfile
+}
+
+export async function disconnectChatGPTPlan(): Promise<boolean> {
+  const { logoutChatGPTPlan } = await import('../services/api/chatgptPlan.js')
+  const revoked = await logoutChatGPTPlan()
+  const profile = getProviderProfiles().find(item => item.provider === 'chatgpt-plan')
+  if (profile && !deleteProviderProfile(profile.id).removed) {
+    throw new Error('Signed out, but could not delete the ChatGPT plan profile.')
+  }
+  return revoked
 }
 
 export function deleteProviderProfile(profileId: string): {

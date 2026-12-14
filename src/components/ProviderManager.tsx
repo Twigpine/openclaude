@@ -130,6 +130,8 @@ import {
 import { Pane } from './design-system/Pane.js'
 import { Spinner } from './Spinner.js'
 import TextInput from './TextInput.js'
+import { ChatGPTPlanSetup } from './ChatGPTPlanSetup.js'
+import chatGPTPlan from '../integrations/vendors/chatgpt-plan.js'
 import { useCodexOAuthFlow } from './useCodexOAuthFlow.js'
 import { useXaiOAuthFlow } from './useXaiOAuthFlow.js'
 
@@ -151,6 +153,8 @@ type Screen =
   | 'select-preset'
   | 'select-ollama-model'
   | 'select-atomic-chat-model'
+  | 'openai-auth'
+  | 'chatgpt-plan'
   | 'codex-oauth'
   | 'xai-oauth'
   | 'form'
@@ -343,7 +347,9 @@ function canUseStreamlinedPresetFlow(draft: ProviderDraft): boolean {
 
 function profileSummary(profile: ProviderProfile, isActive: boolean): string {
   const activeSuffix = isActive ? ' (active)' : ''
-  const keyInfo = profile.apiKey ? 'key set' : 'no key'
+  const keyInfo = profile.provider === 'chatgpt-plan'
+    ? 'ChatGPT OAuth'
+    : profile.apiKey ? 'key set' : 'no key'
   const routeId = resolveProfileRoute(profile.provider).routeId
   const providerKind = getRouteProviderTypeLabel(routeId)
   const models = parseModelList(profile.model)
@@ -1165,6 +1171,7 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
   const isNonAnthropicProviderActive = isGithubActive || activeProfileId != null
   const canSwitchActiveProvider =
     hasSelectableProviders || isNonAnthropicProviderActive
+  const planProfile = profiles.find(profile => profile.provider === 'chatgpt-plan')
   const menuOptions = React.useMemo(
     () => [
       {
@@ -1190,6 +1197,13 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
         description: 'Remove a provider profile',
         disabled: !hasSelectableProviders,
       },
+      ...(planProfile && !isBareMode()
+        ? [{
+            value: 'logout-chatgpt-plan',
+            label: 'Disconnect ChatGPT plan',
+            description: 'Remove the plan profile and sign out without affecting Codex',
+          }]
+        : []),
       ...(hasStoredCodexOAuthCredentials
         ? [
             {
@@ -1218,6 +1232,7 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
       hasSelectableProviders,
       canSwitchActiveProvider,
       hasProfiles,
+      planProfile,
       hasStoredCodexOAuthCredentials,
       hasStoredXaiOAuthCredentials,
     ],
@@ -1913,6 +1928,11 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
       return
     }
 
+    if (existing.provider === 'chatgpt-plan') {
+      setEditingProfileId(profileId)
+      setScreen('chatgpt-plan')
+      return
+    }
     const nextDraft = toDraft(existing)
     setEditingProfileId(profileId)
     setDraftProvider(existing.provider ?? 'openai')
@@ -2008,6 +2028,10 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
       return
     }
 
+    // Adding the plan again reuses its single grant and saved profile.
+    if (provider === 'chatgpt-plan' && profileId && !editingProfileId) {
+      setActiveProviderProfile(saved.id)
+    }
     const isActiveSavedProfile = getActiveProviderProfile()?.id === saved.id
     if (isActiveSavedProfile) {
       setAppState(prev => ({
@@ -2481,7 +2505,9 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
       return {
         value: preset,
         label: getPresetLabel(preset, metadata.label, { badge: metadata.badge }),
-        description: metadata.description,
+        description: preset === 'openai' && !isBareMode()
+          ? 'Use an API key or sign in with your ChatGPT plan'
+          : metadata.description,
       }
     })
 
@@ -2540,6 +2566,11 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
           onChange={(value: string) => {
             if (value === 'skip') {
               closeWithCancelled('Provider setup skipped')
+              return
+            }
+            if (value === 'openai' && !isBareMode()) {
+              setEditingProfileId(null)
+              setScreen('openai-auth')
               return
             }
             if (value === 'codex-oauth') {
@@ -4055,6 +4086,9 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
                   setScreen('select-delete')
                 }
                 break
+              case 'logout-chatgpt-plan':
+                void disconnectPlan()
+                break
               case 'logout-codex-oauth': {
                 const cleared = clearCodexCredentials()
                 if (!cleared.success) {
@@ -4227,11 +4261,66 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     )
   }
 
+  async function disconnectPlan(): Promise<void> {
+    setStatusMessage('Disconnecting ChatGPT plan...')
+    setIsActivating(true)
+    try {
+      const { disconnectChatGPTPlan } = await import('../utils/providerProfiles.js')
+      const revoked = await disconnectChatGPTPlan()
+      refreshProfiles()
+      setStatusMessage(revoked
+        ? 'ChatGPT plan disconnected.'
+        : 'Signed out locally. Confirm disconnection in ChatGPT Settings.')
+    } catch (error) {
+      setStatusMessage(undefined)
+      setErrorMessage(error instanceof Error ? error.message : String(error))
+    } finally {
+      setIsActivating(false)
+      returnToMenu()
+    }
+  }
+
+  function savePlanModel(model: string): void {
+    persistDraft({
+      name: chatGPTPlan.label,
+      baseUrl: chatGPTPlan.defaultBaseUrl,
+      model,
+      apiKey: '',
+      apiFormat: 'auto',
+      authHeader: '',
+      authHeaderValue: '',
+      customHeaders: '',
+    }, chatGPTPlan.id, planProfile?.id ?? null)
+  }
+
   let content: React.ReactNode
 
   switch (screen) {
     case 'select-preset':
       content = renderPresetSelection()
+      break
+    case 'openai-auth':
+      content = (
+        <Box flexDirection="column" gap={1}>
+          <Text bold color="remember">How do you want to use OpenAI?</Text>
+          <Select
+            options={[
+              { value: 'key', label: 'OpenAI API key', description: 'Bill your OpenAI Platform account' },
+              { value: 'plan', label: 'ChatGPT plan', description: 'Continue with ChatGPT and use your plan on the public Responses API' },
+            ]}
+            onChange={value => value === 'key' ? startCreateFromPreset('openai') : setScreen('chatgpt-plan')}
+            onCancel={() => setScreen('select-preset')}
+          />
+        </Box>
+      )
+      break
+    case 'chatgpt-plan':
+      content = (
+        <ChatGPTPlanSetup
+          onBack={() => setScreen(editingProfileId ? 'select-edit' : 'openai-auth')}
+          onSelect={savePlanModel}
+        />
+      )
       break
     case 'select-ollama-model':
       content = renderOllamaSelection()
@@ -4480,6 +4569,10 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
             return
           }
 
+          if (planProfile?.id === profileId) {
+            void disconnectPlan()
+            return
+          }
           const deletedCodexOAuthProfile =
             findCodexOAuthProfile(
               profiles,
@@ -4549,7 +4642,7 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
         </Box>
       ) : isActivating ? (
         <Box flexDirection="column" gap={1}>
-          <Text color="remember" bold>Activating provider...</Text>
+          <Text color="remember" bold>{statusMessage}</Text>
           <Text dimColor>Please wait while the provider is being configured.</Text>
         </Box>
       ) : (

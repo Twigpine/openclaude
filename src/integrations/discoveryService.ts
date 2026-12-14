@@ -501,6 +501,22 @@ export async function discoverModelsForRoute(
     }
   }
 
+  // The plan catalog belongs to the current grant. Never share the generic
+  // OpenAI URL cache, or store the plan bearer in discovery options.
+  if (routeId === 'chatgpt-plan') {
+    if (shouldSkipNonessentialDiscoveryTraffic()) return null
+    try {
+      const { listChatGPTPlanModels } = await import('../services/api/chatgptPlan.js')
+      const models = await listChatGPTPlanModels()
+      return { routeId, models, discoveredModelCount: models.length, stale: false, error: null, source: 'network' }
+    } catch (error) {
+      return {
+        routeId, models: [], stale: false, source: 'error',
+        error: { message: (error as Error).message, recordedAt: Date.now() },
+      }
+    }
+  }
+
   const ttlMs = getDiscoveryCacheTtlMs(routeId)
   // Cache-only reads must not refresh an OAuth token: discovery can be
   // disabled by privacy policy, and a refresh can rotate the bearer before a
