@@ -662,6 +662,10 @@ export OPENCLAUDE_AUTO_MODE_BASE_URL="$ANTHROPIC_BASE_URL"
 openclaude --permission-mode auto
 ```
 
+Trusting the endpoint alone leaves auto mode off. You can select auto mode
+with the CLI flag above or set `permissions.defaultMode` to `"auto"` in
+your user settings. OpenClaude ignores this default in shared project settings.
+
 The URL must match exactly, including scheme, port and path. Use HTTP or
 HTTPS without embedded credentials, a query or a fragment. Project settings
 cannot set this trust decision. Unset `OPENCLAUDE_AUTO_MODE_BASE_URL` and

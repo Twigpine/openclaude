@@ -30,6 +30,19 @@ describe('getEffectiveDefaultPermissionModeFromSettingsSources', () => {
     expect(mode).toBeUndefined()
   })
 
+  test('only trusted settings can select auto mode by default', () => {
+    const settings = { permissions: { defaultMode: 'auto' as const } }
+    const projectMode = getEffectiveDefaultPermissionModeFromSettingsSources([
+      { source: 'projectSettings', settings },
+    ])
+    const userMode = getEffectiveDefaultPermissionModeFromSettingsSources([
+      { source: 'userSettings', settings },
+    ])
+
+    expect(projectMode).toBeUndefined()
+    expect(userMode).toBe('auto')
+  })
+
   test('still honors dangerous default modes from trusted sources', () => {
     const mode = getEffectiveDefaultPermissionModeFromSettingsSources([
       {

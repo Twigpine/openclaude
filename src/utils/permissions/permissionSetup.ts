@@ -788,8 +788,8 @@ function isSymlinkTo({
 
 function isDangerousDefaultPermissionMode(
   mode: PermissionMode,
-): mode is 'bypassPermissions' | 'fullAccess' {
-  return mode === 'bypassPermissions' || mode === 'fullAccess'
+): mode is 'bypassPermissions' | 'fullAccess' | 'auto' {
+  return mode === 'bypassPermissions' || mode === 'fullAccess' || mode === 'auto'
 }
 
 export function getEffectiveDefaultPermissionModeFromSettingsSources(
