@@ -56,6 +56,10 @@ openclaude skills install ./my-skills/deploy
 
 `list` prints every installed skill with its status and description; add `--json` for machine output. `show <name>` prints the source, trust tier, and the full skill text. `validate <path>` checks a skill directory before you publish it: the frontmatter fields, the skill name, the file size limits, and a few content patterns such as a `curl` piped to a shell. It does not compare the files with a registry digest. `remove <name>` deletes a project skill; add `--global` for a user skill. It never deletes a skill read from another agent's directory.
 
+## Plugin options
+
+In a plugin skill or agent, `${user_config.ttl}` uses the saved value of `ttl` or, if none is saved, its `default` in the plugin manifest’s `userConfig`. Hooks and plugin MCP and LSP servers use the same fallback. Opening the options dialog in `/plugin` shows the default for an unsaved field. Press Enter to save it. Sensitive fields stay blank in the dialog and appear as placeholders in skill and agent text.
+
 ## Skills from other agents
 
 Other coding agents keep user skills in their own directories. OpenClaude also reads two of them, read-only, after all of its own skills:

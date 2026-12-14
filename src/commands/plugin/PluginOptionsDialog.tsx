@@ -15,8 +15,8 @@ import type { PluginOptionSchema, PluginOptionValues } from '../../utils/plugins
  * Sensitive fields are never prepopulated in the text buffer (security), so
  * by the time the user reaches the last field every sensitive field they
  * stepped through contains '' in collected. To avoid silently wiping saved
- * secrets on reconfigure: if a sensitive field is '' AND initialValues has
- * a value for it, OMIT the key entirely. savePluginOptions only writes keys
+ * secrets on reconfigure: if a sensitive field is '' and it has a
+ * saved value or a default, OMIT the key entirely. savePluginOptions only writes keys
  * it receives, so omitting = keep existing.
  *
  * Exported for unit testing.
@@ -26,10 +26,13 @@ export function buildFinalValues(fields: string[], collected: Record<string, str
   for (const fieldKey of fields) {
     const schema = configSchema[fieldKey];
     const value = collected[fieldKey] ?? '';
-    if (schema?.sensitive === true && value === '' && initialValues?.[fieldKey] !== undefined) {
+    const initial = initialValues?.[fieldKey] ?? schema?.default;
+    if (schema?.sensitive === true && value === '' && initial !== undefined) {
       continue;
     }
-    if (schema?.type === 'number') {
+    if (Array.isArray(initial) && value === String(initial)) {
+      finalValues[fieldKey] = initial;
+    } else if (schema?.type === 'number') {
       // Number('') returns 0, not NaN — omit blank number inputs so
       // validateUserConfig's required check actually catches them.
       if (value.trim() === '') continue;
@@ -77,7 +80,7 @@ export function PluginOptionsDialog(t0) {
       if (configSchema[key]?.sensitive === true) {
         return "";
       }
-      const v = initialValues?.[key];
+      const v = initialValues?.[key] ?? configSchema[key]?.default;
       return v === undefined ? "" : String(v);
     };
     $[2] = configSchema;

@@ -950,6 +950,7 @@ async function execCommandHook(
   hookIndex?: number,
   pluginRoot?: string,
   pluginId?: string,
+  pluginOptionDefaults?: PluginHookMatcher['pluginOptionDefaults'],
   skillRoot?: string,
   forceSyncExecution?: boolean,
   requestPrompt?: (request: PromptRequest) => Promise<PromptResponse>,
@@ -1044,7 +1045,7 @@ async function execCommandHook(
       command = command.replace(/\$\{CLAUDE_PLUGIN_DATA\}/g, () => dataPath)
     }
     if (pluginId) {
-      pluginOpts = loadPluginOptions(pluginId)
+      pluginOpts = { ...pluginOptionDefaults, ...loadPluginOptions(pluginId) }
       // Throws if a referenced key is missing — that means the hook uses a key
       // that's either not declared in manifest.userConfig or not yet configured.
       // Caught upstream like any other hook exec failure.
@@ -1640,6 +1641,7 @@ type MatchedHook = {
   hook: HookCommand | HookCallback | FunctionHook
   pluginRoot?: string
   pluginId?: string
+  pluginOptionDefaults?: PluginHookMatcher['pluginOptionDefaults']
   skillRoot?: string
   hookSource?: string
 }
@@ -1911,6 +1913,8 @@ export async function getMatchingHooks(
         hook,
         pluginRoot,
         pluginId,
+        pluginOptionDefaults:
+          'pluginRoot' in matcher ? matcher.pluginOptionDefaults : undefined,
         skillRoot,
         hookSource,
       }))
@@ -2348,7 +2352,7 @@ async function* executeHooks({
 
   // Run all hooks in parallel with individual timeouts
   const hookPromises = matchingHooks.map(async function* (
-    { hook, pluginRoot, pluginId, skillRoot },
+    { hook, pluginRoot, pluginId, pluginOptionDefaults, skillRoot },
     hookIndex,
   ): AsyncGenerator<HookResult> {
     if (hook.type === 'callback') {
@@ -2662,6 +2666,7 @@ async function* executeHooks({
         hookIndex,
         pluginRoot,
         pluginId,
+        pluginOptionDefaults,
         skillRoot,
         forceSyncExecution,
         boundRequestPrompt,
@@ -3299,7 +3304,7 @@ async function executeHooksOutsideREPL({
 
   // Run all hooks in parallel with individual timeouts
   const hookPromises = matchingHooks.map(
-    async ({ hook, pluginRoot, pluginId }, hookIndex) => {
+    async ({ hook, pluginRoot, pluginId, pluginOptionDefaults }, hookIndex) => {
       // Handle callback hooks
       if (hook.type === 'callback') {
         const callbackTimeoutMs = hook.timeout ? hook.timeout * 1000 : timeoutMs
@@ -3510,6 +3515,7 @@ async function executeHooksOutsideREPL({
           hookIndex,
           pluginRoot,
           pluginId,
+          pluginOptionDefaults,
         )
 
         // Clear timeout if hook completes

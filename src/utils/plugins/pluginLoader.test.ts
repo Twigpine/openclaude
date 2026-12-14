@@ -1,17 +1,33 @@
 import { mkdtemp, mkdir, rm, symlink, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
-import { setInlinePlugins } from '../../bootstrap/state.js'
+import {
+  clearRegisteredHooks,
+  getIsInteractive,
+  getRegisteredHooks,
+  registerHookCallbacks,
+  setInlinePlugins,
+  setIsInteractive,
+} from '../../bootstrap/state.js'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
 } from '../../test/sharedMutationLock.js'
 import type { LoadedPlugin } from '../../types/plugin.js'
 import {
+  getClaudeConfigHomeDirOverrideForTesting,
+  setClaudeConfigHomeDirForTesting,
+} from '../envUtils.js'
+import { executePreCompactHooks } from '../hooks.js'
+import * as hooksConfig from '../hooks/hooksConfigSnapshot.js'
+import { clearPluginHookCache, loadPluginHooks } from './loadPluginHooks.js'
+import { getUnconfiguredOptions, loadPluginOptions } from './pluginOptionsStorage.js'
+import {
   clearPluginCache,
   createPluginFromPath,
+  loadAllPluginsCacheOnly,
   mergeHooksSettings,
   mergePluginSources,
   resolveExistingPluginComponentPath,
@@ -507,3 +523,57 @@ describe('resolvePluginComponentPath', () => {
     }
   })
 })
+
+// The hook has a 3s deadline. Allow extra time for plugin discovery and teardown.
+test('plugin hooks receive unsaved defaults in commands and the environment', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'plugin-defaults-'))
+  const home = getClaudeConfigHomeDirOverrideForTesting()
+  const interactive = getIsInteractive()
+  const registered = getRegisteredHooks()
+  const id = 'option-defaults@inline'
+  const previous = loadPluginOptions.cache.get(id)
+  // Exclude settings hooks even when the session already captured a snapshot.
+  const snapshot = spyOn(hooksConfig, 'getHooksConfigFromSnapshot').mockReturnValue({})
+  try {
+    setClaudeConfigHomeDirForTesting(join(root, 'config'))
+    setIsInteractive(false)
+    clearRegisteredHooks()
+    await mkdir(join(root, '.claude-plugin'))
+    await writeFile(join(root, '.claude-plugin', 'plugin.json'), JSON.stringify({
+      name: 'option-defaults',
+      userConfig: {
+        ttl: { type: 'string', title: 'TTL', description: 'Cache duration', default: '5m' },
+        limit: { type: 'number', title: 'Limit', description: 'Limit', required: true, default: 0 },
+      },
+      hooks: {
+        PreCompact: [{ hooks: [{
+          type: 'command',
+          command: 'echo ${user_config.ttl} "$CLAUDE_PLUGIN_OPTION_LIMIT"',
+        }] }],
+      },
+    }))
+    const { plugin } = await createPluginFromPath(root, id, true, 'option-defaults')
+    loadAllPluginsCacheOnly.cache.set(undefined, Promise.resolve({
+      enabled: [plugin], disabled: [], errors: [],
+    }))
+    clearPluginHookCache()
+    loadPluginOptions.cache.set(id, {})
+    await loadPluginHooks()
+    expect(getUnconfiguredOptions(plugin)).toEqual({})
+    const run = () => executePreCompactHooks({ trigger: 'manual', customInstructions: null }, undefined, 3000)
+    expect((await run()).newCustomInstructions).toBe('5m 0')
+    expect(loadPluginOptions(id)).toEqual({})
+    loadPluginOptions.cache.set(id, { ttl: '1h' })
+    expect((await run()).newCustomInstructions).toBe('1h 0')
+  } finally {
+    snapshot.mockRestore()
+    if (previous) loadPluginOptions.cache.set(id, previous)
+    else loadPluginOptions.cache.delete(id)
+    clearPluginHookCache()
+    clearRegisteredHooks()
+    if (registered) registerHookCallbacks(registered)
+    setIsInteractive(interactive)
+    setClaudeConfigHomeDirForTesting(home)
+    await rm(root, { recursive: true, force: true })
+  }
+}, 10000)

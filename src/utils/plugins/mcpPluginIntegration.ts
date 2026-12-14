@@ -23,6 +23,7 @@ import {
 } from './mcpbHandler.js'
 import { getPluginDataDir } from './pluginDirectories.js'
 import {
+  getPluginOptionDefaults,
   getPluginStorageId,
   loadPluginOptions,
   loadPluginOptionsFromSettings,
@@ -291,7 +292,7 @@ export type UnconfiguredChannel = {
  * to show the config dialog.
  *
  * Entries without a `userConfig` schema are skipped (nothing to prompt for).
- * Entries whose saved config already satisfies `validateUserConfig` are
+ * Entries whose effective config already satisfies `validateUserConfig` are
  * skipped. The `configSchema` in the return value is structurally a
  * `UserConfigSchema` because the Zod schema in schemas.ts matches
  * `McpbUserConfigurationOption` field-for-field.
@@ -314,7 +315,10 @@ export function getUnconfiguredChannels(
       continue
     }
     const saved = loadMcpServerUserConfig(pluginId, channel.server) ?? {}
-    const validation = validateUserConfig(saved, channel.userConfig)
+    const validation = validateUserConfig(
+      { ...getPluginOptionDefaults(channel.userConfig), ...saved },
+      channel.userConfig,
+    )
     if (!validation.valid) {
       unconfigured.push({
         server: channel.server,
@@ -324,24 +328,6 @@ export function getUnconfiguredChannels(
     }
   }
   return unconfigured
-}
-
-/**
- * Look up saved user config for a server, if this server is declared as a
- * channel in the plugin's manifest. Returns undefined for non-channel servers
- * or channels without a userConfig schema — resolvePluginMcpEnvironment will
- * then skip ${user_config.X} substitution for that server.
- */
-function loadChannelUserConfig(
-  plugin: LoadedPlugin,
-  serverName: string,
-  workspaceSettings?: SettingsJson,
-): UserConfigValues | undefined {
-  const channel = plugin.manifest.channels?.find(c => c.server === serverName)
-  if (!channel?.userConfig) {
-    return undefined
-  }
-  return loadMcpServerUserConfig(plugin.repository, serverName, workspaceSettings) ?? undefined
 }
 
 /**
@@ -460,10 +446,24 @@ function buildMcpUserConfig(
       ? loadPluginOptionsFromSettings(pluginId, workspaceSettings)
       : loadPluginOptions(pluginId)
     : undefined
-  const channelSpecific = loadChannelUserConfig(plugin, serverName, workspaceSettings)
+  const channelSchema = plugin.manifest.channels?.find(
+    c => c.server === serverName,
+  )?.userConfig
+  const channelSpecific = channelSchema
+    ? loadMcpServerUserConfig(plugin.repository, serverName, workspaceSettings)
+    : undefined
+  const channelDefaults = getPluginOptionDefaults(channelSchema)
 
-  if (!topLevel && !channelSpecific) return undefined
-  return { ...topLevel, ...channelSpecific }
+  if (!topLevel && !channelSpecific && Object.keys(channelDefaults).length === 0) {
+    return undefined
+  }
+  // Any saved value takes precedence over a default, including a channel default.
+  return {
+    ...getPluginOptionDefaults(plugin.manifest.userConfig),
+    ...channelDefaults,
+    ...topLevel,
+    ...channelSpecific,
+  }
 }
 
 /**

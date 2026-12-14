@@ -69,6 +69,17 @@ export function loadPluginOptionsFromSettings(
   return { ...nonSensitive, ...sensitive }
 }
 
+/** Keep manifest defaults out of the saved-value cache, which is keyed only by ID. */
+export function getPluginOptionDefaults(
+  schema: PluginOptionSchema = {},
+): PluginOptionValues {
+  return Object.fromEntries(
+    Object.entries(schema).flatMap(([key, field]) =>
+      field.default === undefined ? [] : [[key, field.default]],
+    ),
+  )
+}
+
 export function clearPluginOptionsCache(): void {
   loadPluginOptions.cache?.clear?.()
 }
@@ -266,7 +277,7 @@ export function deletePluginOptions(pluginId: string): void {
 }
 
 /**
- * Find option keys whose saved values don't satisfy the schema — i.e., what to
+ * Find option keys whose effective values don't satisfy the schema — i.e., what to
  * prompt for. Returns the schema slice for those keys, or empty if everything
  * validates. Empty manifest.userConfig → empty result.
  *
@@ -280,8 +291,11 @@ export function getUnconfiguredOptions(
     return {}
   }
 
-  const saved = loadPluginOptions(getPluginStorageId(plugin))
-  const validation = validateUserConfig(saved, manifestSchema)
+  const values = {
+    ...getPluginOptionDefaults(manifestSchema),
+    ...loadPluginOptions(getPluginStorageId(plugin)),
+  }
+  const validation = validateUserConfig(values, manifestSchema)
   if (validation.valid) {
     return {}
   }
@@ -292,7 +306,7 @@ export function getUnconfiguredOptions(
   const unconfigured: PluginOptionSchema = {}
   for (const [key, fieldSchema] of Object.entries(manifestSchema)) {
     const single = validateUserConfig(
-      { [key]: saved[key] } as PluginOptionValues,
+      { [key]: values[key] } as PluginOptionValues,
       { [key]: fieldSchema },
     )
     if (!single.valid) {
@@ -384,7 +398,7 @@ export function substituteUserConfigInContent(
     if (schema[key]?.sensitive === true) {
       return `[sensitive option '${key}' not available in skill content]`
     }
-    const value = options[key]
+    const value = options[key] ?? schema[key]?.default
     if (value === undefined) {
       return match
     }
