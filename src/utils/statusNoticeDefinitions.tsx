@@ -14,7 +14,7 @@ import { isSupportedJetBrainsTerminal, toIDEDisplayName, getTerminalIdeType } fr
 import { isJetBrainsPluginInstalledCachedSync } from './jetbrains.js';
 import type { LocalModelContextWarning } from './statusNoticeLocalModel.js';
 import { isDangerousPermissionMode, type PermissionMode } from './permissions/PermissionMode.js';
-import { modelSupportsAutoMode } from './betas.js';
+import { getAutoModeEndpointTrust, modelSupportsAutoMode } from './betas.js';
 import { getAPIProvider, isFirstPartyAnthropicBaseUrl } from './model/providers.js';
 import { logForDebugging } from './debug.js';
 
@@ -245,13 +245,8 @@ const localModelContextLoadNotice: StatusNoticeDefinition = {
   }
 };
 
-// Permissive permission modes (acceptEdits, bypassPermissions, auto) suppress
-// the per-tool consent prompt that normally gives the user a moment to inspect
-// what the model is about to do. On first-party Claude, the AI safety
-// classifier (gated by `modelSupportsAutoMode`) is the backstop that catches
-// PI-driven dangerous calls in that consent-free path. For 3P providers the
-// classifier never runs (betas.ts:166), so users get the consent shortcut
-// without the safety net — silently. See issue #244 finding 1.
+// A custom classifier can approve tool calls without user confirmation.
+// Other permissive modes still need the original missing-classifier warning.
 const PERMISSIVE_MODES_REQUIRING_CLASSIFIER: ReadonlyArray<PermissionMode> = [
   'acceptEdits',
   'bypassPermissions',
@@ -261,9 +256,11 @@ const thirdPartyPermissiveModeNotice: StatusNoticeDefinition = {
   type: 'warning',
   isActive: ctx => {
     const mode = ctx.permissionMode;
+    if (mode === 'auto') return getAutoModeEndpointTrust() === true;
     if (!mode || !PERMISSIVE_MODES_REQUIRING_CLASSIFIER.includes(mode)) {
       return false;
     }
+    if (getAutoModeEndpointTrust()) return true;
     // If the active model supports the AI classifier the safety net is in place,
     // so suppress the notice even on 3P. Treat unknown model as classifier-off.
     if (ctx.mainLoopModel && modelSupportsAutoMode(ctx.mainLoopModel)) {
@@ -278,8 +275,9 @@ const thirdPartyPermissiveModeNotice: StatusNoticeDefinition = {
           <Text bold>{mode}</Text> mode is active on a third-party provider.
         </Text>
         <Text dimColor>
-          Tool calls run without the AI safety classifier. Inspect tool calls manually,
-          especially when working with untrusted code.
+          {mode === 'auto'
+            ? 'Your endpoint reviews tool calls and may approve unsafe actions. Use an isolated environment.'
+            : 'Tool calls run without the AI safety classifier. Inspect tool calls manually, especially when working with untrusted code.'}
         </Text>
       </WarningNoticeRow>;
   }

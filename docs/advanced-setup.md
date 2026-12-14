@@ -651,6 +651,30 @@ directly configured endpoint that instead requires Anthropic's native
 `x-api-key` authentication, set `ANTHROPIC_API_KEY` in place of the Bearer
 token; do not set both credentials.
 
+#### Auto mode on a self-hosted Messages API
+
+To let a trusted server such as vLLM review tool calls, configure the custom
+Anthropic endpoint and credentials above. Set the following variable in the
+launching shell and request auto mode explicitly.
+
+```bash
+export OPENCLAUDE_AUTO_MODE_BASE_URL="$ANTHROPIC_BASE_URL"
+openclaude --permission-mode auto
+```
+
+The URL must match exactly, including scheme, port and path. Use HTTP or
+HTTPS without embedded credentials, a query or a fragment. Project settings
+cannot set this trust decision. Unset `OPENCLAUDE_AUTO_MODE_BASE_URL` and
+restart to restore normal provider selection for auto mode. This setting
+does not grant access to Anthropic OAuth credentials.
+
+The endpoint receives conversation context and proposed actions. It must
+support `/v1/messages` and forced tool calls for the classifier. Its model
+can approve unsafe actions without a prompt, so use an isolated environment.
+The interactive CLI displays this warning when auto mode is active.
+
+![Auto mode warning on a third-party provider](images/self-hosted-auto-mode.png)
+
 #### Keeping a subscription (OAuth) session through a local proxy
 
 Pointing `ANTHROPIC_BASE_URL` at any host other than `api.anthropic.com`

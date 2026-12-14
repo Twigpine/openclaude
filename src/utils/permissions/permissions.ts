@@ -23,6 +23,7 @@ import { REPL_TOOL_NAME } from '../../tools/REPLTool/constants.js'
 import { SEND_MESSAGE_TOOL_NAME } from '../../tools/SendMessageTool/constants.js'
 import type { AssistantMessage } from '../../types/message.js'
 import { extractOutputRedirections } from '../bash/commands.js'
+import { getAutoModeEndpointTrust } from '../betas.js'
 import { logForDebugging } from '../debug.js'
 import { AbortError, toError } from '../errors.js'
 import { logError } from '../log.js'
@@ -915,7 +916,9 @@ async function hasPermissionsToUseToolWithModeHandling(
     if (
       feature('TRANSCRIPT_CLASSIFIER') &&
       replClassifierApplies &&
-      !oversizedReplScript
+      !oversizedReplScript &&
+      // The endpoint can change without a model change or a new gate check.
+      getAutoModeEndpointTrust() !== false
     ) {
       // Non-classifier-approvable safetyCheck decisions stay immune to ALL
       // auto-approve paths: the acceptEdits fast-path, the safe-tool allowlist,
