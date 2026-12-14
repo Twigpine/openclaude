@@ -276,8 +276,7 @@ async function loadMcpServersFromFile(
 }
 
 /**
- * A channel entry from a plugin's manifest whose userConfig has not yet been
- * filled in (required fields are missing from saved settings).
+ * A channel whose effective configuration fails its userConfig schema.
  */
 export type UnconfiguredChannel = {
   server: string
@@ -286,10 +285,8 @@ export type UnconfiguredChannel = {
 }
 
 /**
- * Find channel entries in a plugin's manifest whose required userConfig
- * fields are not yet saved. Pure function — no React, no prompting.
- * ManagePlugins.tsx calls this after a plugin is enabled to decide whether
- * to show the config dialog.
+ * PluginOptionsFlow uses this after install or enable to decide which
+ * channels need a configuration dialog.
  *
  * Entries without a `userConfig` schema are skipped (nothing to prompt for).
  * Entries whose effective config already satisfies `validateUserConfig` are
@@ -305,18 +302,13 @@ export function getUnconfiguredChannels(
     return []
   }
 
-  // plugin.repository is already in "plugin@marketplace" format — same key
-  // loadMcpServerUserConfig / saveMcpServerUserConfig use.
-  const pluginId = plugin.repository
-
   const unconfigured: UnconfiguredChannel[] = []
   for (const channel of channels) {
     if (!channel.userConfig || Object.keys(channel.userConfig).length === 0) {
       continue
     }
-    const saved = loadMcpServerUserConfig(pluginId, channel.server) ?? {}
     const validation = validateUserConfig(
-      { ...getPluginOptionDefaults(channel.userConfig), ...saved },
+      buildMcpUserConfig(plugin, channel.server) ?? {},
       channel.userConfig,
     )
     if (!validation.valid) {
