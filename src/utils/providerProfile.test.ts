@@ -4024,3 +4024,50 @@ test('Rapid-MLX relaunch preserves explicit route identity on port 8000 without 
   assert.equal(genericPort8000.OPENCLAUDE_PROVIDER_ROUTE_ID, undefined)
   assert.equal(resolveActiveRouteIdFromEnv(genericPort8000), 'custom')
 })
+
+test('keyless saved Token Kiosk profile keeps the exported key at launch', async () => {
+  const persistedEnv = {
+    OPENCLAUDE_PROVIDER_ROUTE_ID: 'token-kiosk',
+    OPENAI_BASE_URL: 'https://api-token-kiosk.gaib.ai/v1',
+    OPENAI_MODEL: 'auto',
+  }
+
+  const keyless = await buildLaunchEnv({
+    profile: 'openai',
+    persisted: profile('openai', persistedEnv),
+    goal: 'balanced',
+    processEnv: { TOKEN_KIOSK_API_KEY: 'exported-tk-key' },
+  })
+  assert.equal(keyless.TOKEN_KIOSK_API_KEY, 'exported-tk-key')
+
+  // A key owned by the saved profile wins over the exported one.
+  const keyed = await buildLaunchEnv({
+    profile: 'openai',
+    persisted: profile('openai', { ...persistedEnv, OPENAI_API_KEY: 'saved-tk-key' }),
+    goal: 'balanced',
+    processEnv: { TOKEN_KIOSK_API_KEY: 'exported-tk-key' },
+  })
+  assert.notEqual(keyed.TOKEN_KIOSK_API_KEY, 'exported-tk-key')
+
+  // The exported key is never carried to another endpoint or route.
+  const retargeted = await buildLaunchEnv({
+    profile: 'openai',
+    persisted: profile('openai', persistedEnv),
+    goal: 'balanced',
+    processEnv: {
+      TOKEN_KIOSK_API_KEY: 'exported-tk-key',
+      OPENAI_BASE_URL: 'https://proxy.example/v1',
+    },
+  })
+  assert.equal(retargeted.TOKEN_KIOSK_API_KEY, undefined)
+  const otherRoute = await buildLaunchEnv({
+    profile: 'openai',
+    persisted: profile('openai', {
+      OPENAI_BASE_URL: 'https://api.openai.com/v1',
+      OPENAI_MODEL: 'gpt-4o',
+    }),
+    goal: 'balanced',
+    processEnv: { TOKEN_KIOSK_API_KEY: 'exported-tk-key' },
+  })
+  assert.equal(otherRoute.TOKEN_KIOSK_API_KEY, undefined)
+})

@@ -40,6 +40,7 @@ import {
   isCanonicalConcentrateInferenceBaseUrl,
   isCanonicalLlmtrInferenceBaseUrl,
   isCanonicalMergeGatewayInferenceBaseUrl,
+  isCanonicalTokenKioskInferenceBaseUrl,
   isGmiCloudBaseUrl,
   isCanonicalCommandcodeInferenceBaseUrl,
   isLongcatBaseUrl,
@@ -2510,6 +2511,7 @@ export async function buildLaunchEnv(options: {
     'CONCENTRATE_API_KEY',
     'LLMTR_API_KEY',
     'MERGE_GATEWAY_API_KEY',
+    'TOKEN_KIOSK_API_KEY',
     'CMD_API_KEY',
     'COMMANDCODE_API_KEY',
     'COMMAND_CODE_API_KEY',
@@ -2560,6 +2562,18 @@ export async function buildLaunchEnv(options: {
       continue
     }
     if (dedicatedKey === 'MERGE_GATEWAY_API_KEY' && effectiveOpenAIRouteId !== 'merge-gateway') {
+      continue
+    }
+    // A keyless saved Token Kiosk profile keeps the key exported in the shell
+    // (profile application clears it), but only for the canonical endpoint,
+    // and never over a key the saved profile owns.
+    if (
+      dedicatedKey === 'TOKEN_KIOSK_API_KEY' &&
+      (effectiveOpenAIRouteId !== 'token-kiosk' ||
+        !isCanonicalTokenKioskInferenceBaseUrl(env.OPENAI_BASE_URL) ||
+        sanitizeApiKey(persistedEnv.TOKEN_KIOSK_API_KEY) ||
+        resolveOpenAICredentialEnvSelection(persistedEnv)?.kind === 'usable')
+    ) {
       continue
     }
     if (
