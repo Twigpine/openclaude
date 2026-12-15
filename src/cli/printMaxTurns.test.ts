@@ -25,6 +25,11 @@ import * as processModule from '../utils/process.js'
 import * as shutdownModule from '../utils/gracefulShutdown.js'
 import { asSystemPrompt } from '../utils/systemPromptType.js'
 import { parseMaxTurnsCli, resolveReplMaxTurns } from '../utils/replMaxTurns.js'
+import {
+  clearAllAsyncHooks,
+  registerPendingAsyncHook,
+} from '../utils/hooks/AsyncHookRegistry.js'
+import { TaskOutput } from '../utils/task/TaskOutput.js'
 import { runHeadless } from './print.js'
 
 function makeHeadlessQueryParams(maxTurns: number | undefined): QueryParams {
@@ -313,6 +318,27 @@ test.each([
       if (polls > 4) state = { ...state, tasks: {} }
     })
     try {
+      if (scenario === 'open input') {
+        registerPendingAsyncHook({
+          processId: 'pending-hook',
+          hookId: 'pending-hook',
+          hookName: 'pending-hook',
+          hookEvent: 'Stop',
+          command: 'pending-hook',
+          asyncResponse: { async: true },
+          shellCommand: {
+            taskOutput: new TaskOutput('pending-hook', null),
+            background: () => false,
+            result: Promise.resolve({ code: 137, stdout: '', stderr: '', interrupted: true }),
+            status: 'backgrounded',
+            async kill() {
+              await new Promise<void>(resolve => setImmediate(resolve))
+              events.push('hook settled')
+            },
+            cleanup() { events.push('hook cleanup') },
+          },
+        })
+      }
       await runHeadless(
         scenario === 'open input' ? stream() : 'start',
         () => state,
@@ -321,10 +347,15 @@ test.each([
       )
       expect(ask).toHaveBeenCalledTimes(scenario === 'task-notification' ? 2 : 1)
       expect(polls).toBe(expectedPolls)
-      expect(events).toEqual(['kill', 'settle', 'shutdown'])
+      expect(events).toEqual([
+        'kill', 'settle',
+        ...(scenario === 'open input' ? ['hook settled', 'hook cleanup'] : []),
+        'shutdown',
+      ])
       expect(shutdown).toHaveBeenCalledWith(0)
     } finally {
       input.resolve()
+      if (scenario === 'open input') clearAllAsyncHooks()
       sleep.mockRestore()
       ask.mockRestore()
       stdout.mockRestore()

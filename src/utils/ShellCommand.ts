@@ -1,7 +1,6 @@
 import { spawn, type ChildProcess } from 'child_process'
 import { stat } from 'fs/promises'
 import type { Readable } from 'stream'
-import treeKill from 'tree-kill'
 import { generateTaskId } from '../Task.js'
 import {
   getShellAbortMessage,
@@ -10,6 +9,7 @@ import {
   type AbortReason,
 } from './abortReasons.js'
 import { errorMessage } from './errors.js'
+import { execFileNoThrow } from './execFileNoThrow.js'
 import { formatDuration } from './format.js'
 import {
   MAX_TASK_OUTPUT_BYTES,
@@ -54,10 +54,8 @@ export type ShellCommand = {
   background: (backgroundTaskId: string) => boolean
   result: Promise<ExecResult>
   /**
-   * Kill the command's process tree. The returned promise resolves once the
-   * tree kill has been carried out (bounded by the internal stall deadline);
-   * it never rejects. Exit-time callers await it so the process cannot exit
-   * before the group signal lands; everyone else may ignore it.
+   * Attempt to stop the process tree. Exit-time callers await this promise
+   * until signaling finishes or the helper deadline expires. It never rejects.
    */
   kill: () => Promise<void>
   status: 'running' | 'backgrounded' | 'completed' | 'killed'
@@ -83,11 +81,21 @@ const SIGTERM = 143
 // Background tasks write stdout/stderr directly to a file fd (no JS involvement),
 // so a stuck append loop can fill the disk. Poll file size and kill when exceeded.
 const SIZE_WATCHDOG_INTERVAL_MS = 5_000
-// Stall backstop for killProcessTree: if the ps snapshot never completes
-// (spawn failure under load fires immediately; a hung ps fires here), the
-// wrapper group still dies. 2s stays ahead of gracefulShutdown's ~4s
-// forceExit, so exit-time task kills always land.
+// Bound both the Unix process snapshot and Windows taskkill during shutdown.
 const TREE_KILL_DEADLINE_MS = 2_000
+
+async function killWindowsProcessTree(pid: number): Promise<void> {
+  // Run taskkill directly so the timeout stops the stalled helper itself.
+  try {
+    await execFileNoThrow('taskkill', ['/pid', String(pid), '/T', '/F'], {
+      timeout: TREE_KILL_DEADLINE_MS,
+      stdin: 'ignore',
+      useCwd: false,
+    })
+  } catch {
+    // Even a synchronous spawn failure must not reject an exit-time kill.
+  }
+}
 
 /**
  * Kill the whole process tree of a shell spawn, robust to enumeration
@@ -574,10 +582,7 @@ class ShellCommandImpl implements ShellCommand {
     const killPromise =
       pid && this.#childProcess.exitCode === null && this.#childProcess.signalCode === null
         ? process.platform === 'win32'
-          // Windows: taskkill /T /F walks and signals the tree in one exec.
-          // Never throws synchronously — errors route to the callback, which
-          // resolves the returned promise.
-          ? new Promise<void>(resolve => treeKill(pid, 'SIGKILL', () => resolve()))
+          ? killWindowsProcessTree(pid)
           : killProcessTree(pid)
         : Promise.resolve()
     this.#resolveExitCode(code ?? SIGKILL)

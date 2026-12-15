@@ -1,8 +1,8 @@
 import { EventEmitter } from 'events'
 import { execFileSync, spawn, type ChildProcess } from 'child_process'
 import type { Readable } from 'stream'
-import { expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync } from 'fs'
+import { expect, spyOn, test } from 'bun:test'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { killProcessTree, wrapSpawn } from './ShellCommand.js'
@@ -215,6 +215,78 @@ test('error after exit is not mislabeled as a spawn failure', async () => {
   expect(result.code).toBe(0)
   expect(result.stderr).not.toContain('Command failed to start')
 })
+
+test.each([
+  ['exit code', 0, null],
+  ['signal', null, 'SIGTERM'],
+] as const)('kill skips an exited child with a recorded %s', async (_, exitCode, signalCode) => {
+  const child = createMockChildProcess()
+  child.pid = 2147483647
+  child.exitCode = exitCode
+  child.signalCode = signalCode
+  const command = wrapSpawn(
+    child as never,
+    new AbortController().signal,
+    30_000,
+    new TaskOutput('shellcommand-exited', null),
+  )
+  const signal = spyOn(process, 'kill').mockReturnValue(true)
+  try {
+    child.emit('exit', child.exitCode, child.signalCode)
+    await command.kill()
+    expect(signal).not.toHaveBeenCalled()
+  } finally {
+    signal.mockRestore()
+    command.cleanup()
+  }
+})
+
+// Exercise Windows dispatch on Unix. The stand-in outlasts the 2s deadline
+// but exits after 6s even on regression, within the 10s test timeout.
+test.skipIf(process.platform === 'win32')('kill bounds a stalled taskkill and stops the helper', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'shellcommand-taskkill-'))
+  const helper = join(dir, 'taskkill')
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  const path = process.env.PATH
+  const child = createMockChildProcess()
+  child.pid = 2147483647
+  const command = wrapSpawn(
+    child as never,
+    new AbortController().signal,
+    30_000,
+    new TaskOutput('shellcommand-taskkill', null),
+  )
+  try {
+    writeFileSync(
+      helper,
+      '#!/bin/sh\necho "$$ $*" > "$0.args"\nexec /bin/sleep 6\n',
+      { mode: 0o755 },
+    )
+    const started = performance.now()
+    let settlement: Promise<void>
+    try {
+      process.env.PATH = dir
+      Object.defineProperty(process, 'platform', { value: 'win32' })
+      settlement = command.kill()
+    } finally {
+      Object.defineProperty(process, 'platform', platform)
+      if (path === undefined) delete process.env.PATH
+      else process.env.PATH = path
+    }
+    await settlement
+    expect(performance.now() - started).toBeLessThan(5000)
+    const [pid, ...args] = readFileSync(helper + '.args', 'utf8').trim().split(' ')
+    expect(args).toEqual(['/pid', String(child.pid), '/T', '/F'])
+    const helperPid = Number(pid)
+    expect(helperPid).toBeGreaterThan(0)
+    const deadline = Date.now() + 1000
+    while (isProcessAlive(helperPid) && Date.now() < deadline) await Bun.sleep(10)
+    expect(isProcessAlive(helperPid)).toBe(false)
+  } finally {
+    command.cleanup()
+    rmSync(dir, { recursive: true, force: true })
+  }
+}, 10_000)
 
 // Timeout note: both real-process kill tests wait up to 10s for the
 // grandchild to publish its pid and up to 5s for post-kill verification;
