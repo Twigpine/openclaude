@@ -70,6 +70,7 @@ const ENV_KEYS = [
   'XAI_CREDENTIAL_SOURCE',
   'NEARAI_API_KEY',
   'CLOUDFLARE_API_TOKEN',
+  'TOKEN_KIOSK_API_KEY',
 ] as const
 
 const originalEnv: Record<string, string | undefined> = {}
@@ -1296,4 +1297,36 @@ test('startup rejects unsafe ADC-derived project routing', async () => {
   }, { resolveGeminiCredential: async () => ({
     kind: 'adc', credential: 'fixture-token', projectId: 'project/other',
   }) })).toContain('GEMINI_VERTEX_PROJECT')
+})
+
+test('noncanonical Token Kiosk endpoints fall back to generic OpenAI validation', async () => {
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
+  process.env.OPENAI_BASE_URL = 'http://api-token-kiosk.gaib.ai/v1'
+  process.env.TOKEN_KIOSK_API_KEY = 'token-kiosk-key'
+  delete process.env.OPENAI_API_KEY
+  delete process.env.OPENAI_API_KEYS
+
+  // The dedicated key is withheld from this URL at runtime, so validation must
+  // not treat it as satisfying the credential requirement.
+  const message = await getProviderValidationError(process.env)
+  expect(message).toContain(
+    'OPENAI_API_KEYS or OPENAI_API_KEY is required when OPENCLAUDE_USE_OPENAI=1',
+  )
+
+  process.env.OPENAI_API_KEY = 'generic-proxy-key'
+  await expect(getProviderValidationError(process.env)).resolves.toBeNull()
+})
+
+test('canonical Token Kiosk base accepts the dedicated key or the generic OpenAI credential', async () => {
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
+  process.env.OPENAI_BASE_URL = 'https://api-token-kiosk.gaib.ai/v1'
+  delete process.env.OPENAI_API_KEYS
+
+  process.env.TOKEN_KIOSK_API_KEY = 'token-kiosk-key'
+  delete process.env.OPENAI_API_KEY
+  await expect(getProviderValidationError(process.env)).resolves.toBeNull()
+
+  delete process.env.TOKEN_KIOSK_API_KEY
+  process.env.OPENAI_API_KEY = 'generic-token-kiosk-key'
+  await expect(getProviderValidationError(process.env)).resolves.toBeNull()
 })

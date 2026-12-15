@@ -119,12 +119,16 @@ test('sends TOKEN_KIOSK_API_KEY only to the canonical Token Kiosk URL', async ()
       'https://api-token-kiosk.gaib.ai:8443/v1',
       'https://proxy.example/v1',
     ])}) {
-      for (const openAIKey of [undefined, 'openai-key']) {
+      for (const openAIKey of [undefined, 'openai-key', 'pool']) {
         process.env.OPENCLAUDE_USE_OPENAI = '1';
         process.env.OPENAI_BASE_URL = baseUrl;
         process.env.OPENAI_MODEL = 'auto';
         process.env.TOKEN_KIOSK_API_KEY = 'token-kiosk-key';
-        if (openAIKey) process.env.OPENAI_API_KEY = openAIKey;
+        delete process.env.OPENAI_API_KEYS;
+        if (openAIKey === 'pool') {
+          delete process.env.OPENAI_API_KEY;
+          process.env.OPENAI_API_KEYS = 'pool-key';
+        } else if (openAIKey) process.env.OPENAI_API_KEY = openAIKey;
         else delete process.env.OPENAI_API_KEY;
         authorization = null;
         await createOpenAIShimClient({}).beta.messages.create({
@@ -133,7 +137,7 @@ test('sends TOKEN_KIOSK_API_KEY only to the canonical Token Kiosk URL', async ()
           max_tokens: 32,
           stream: false,
         });
-        results[baseUrl + (openAIKey ? ' +openai' : '')] = authorization;
+        results[baseUrl + (openAIKey === 'pool' ? ' +pool' : openAIKey ? ' +openai' : '')] = authorization;
       }
     }
     process.stdout.write(JSON.stringify(results));
@@ -153,15 +157,21 @@ test('sends TOKEN_KIOSK_API_KEY only to the canonical Token Kiosk URL', async ()
     expect({ exit, stderr }).toEqual({ exit: 0, stderr: '' })
     const tokenKioskAuth = 'Bearer token-kiosk-key'
     const openaiAuth = 'Bearer openai-key'
+    const poolAuth = 'Bearer pool-key'
     expect(JSON.parse(stdout)).toEqual({
       'https://api-token-kiosk.gaib.ai/v1': tokenKioskAuth,
       'https://api-token-kiosk.gaib.ai/v1 +openai': tokenKioskAuth,
+      // The dedicated key keeps precedence over a generic OPENAI_API_KEYS pool.
+      'https://api-token-kiosk.gaib.ai/v1 +pool': tokenKioskAuth,
       'http://api-token-kiosk.gaib.ai/v1': null,
       'http://api-token-kiosk.gaib.ai/v1 +openai': openaiAuth,
+      'http://api-token-kiosk.gaib.ai/v1 +pool': poolAuth,
       'https://api-token-kiosk.gaib.ai:8443/v1': null,
       'https://api-token-kiosk.gaib.ai:8443/v1 +openai': openaiAuth,
+      'https://api-token-kiosk.gaib.ai:8443/v1 +pool': poolAuth,
       'https://proxy.example/v1': null,
       'https://proxy.example/v1 +openai': openaiAuth,
+      'https://proxy.example/v1 +pool': poolAuth,
     })
   } finally {
     rmSync(configDir, { recursive: true, force: true })

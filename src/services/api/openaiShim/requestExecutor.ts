@@ -336,6 +336,7 @@ export async function executeOpenAIRequest(
       requestProcessEnv.CMD_API_KEY,
       requestProcessEnv.COMMANDCODE_API_KEY,
       requestProcessEnv.COMMAND_CODE_API_KEY,
+      requestProcessEnv.TOKEN_KIOSK_API_KEY,
     ].some((value) => value?.trim() === openAIApiKeyRawUsable),
   )
   const routeCredentialIsCopiedProviderKey = Boolean(

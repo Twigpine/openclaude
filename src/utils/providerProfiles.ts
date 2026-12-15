@@ -1352,6 +1352,16 @@ export function applyProviderProfileToProcessEnv(
         openAIProfileEnv.RUNCRATE_API_KEY = ambientKey
       }
     }
+    // TOKEN_KIOSK_API_KEY is a profile-managed key, so applying a profile clears
+    // it. A keyless Token Kiosk profile keeps relying on the key the user
+    // exported in their shell.
+    if (!profile.apiKey &&
+      resolveRouteIdFromBaseUrl(normalizedProfileBaseUrl) === 'token-kiosk') {
+      const ambientKey = sanitizeApiKey(process.env.TOKEN_KIOSK_API_KEY)
+      if (ambientKey) {
+        openAIProfileEnv.TOKEN_KIOSK_API_KEY = ambientKey
+      }
+    }
     const isAimlapiProfile =
       profile.provider === 'aimlapi' ||
       route.routeId === 'aimlapi' ||

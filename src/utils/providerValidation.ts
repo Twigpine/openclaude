@@ -23,6 +23,7 @@ import {
   isCanonicalConcentrateInferenceBaseUrl,
   isCanonicalCommandcodeInferenceBaseUrl,
   isCanonicalMergeGatewayInferenceBaseUrl,
+  isCanonicalTokenKioskInferenceBaseUrl,
   isCloudflareBaseUrl,
   isLongcatBaseUrl,
   matchHostnameAgainstRouteHosts,
@@ -326,6 +327,8 @@ function getRuntimeValidationTarget(
           !isCanonicalApiRouteInferenceBaseUrl(request.baseUrl)) ||
         (target.descriptor.id === 'merge-gateway' &&
           !isCanonicalMergeGatewayInferenceBaseUrl(request.baseUrl)) ||
+        (target.descriptor.id === 'token-kiosk' &&
+          !isCanonicalTokenKioskInferenceBaseUrl(request.baseUrl)) ||
         (target.descriptor.id === 'commandcode' &&
           !isCanonicalCommandcodeInferenceBaseUrl(request.baseUrl)))
     ) {

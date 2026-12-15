@@ -98,6 +98,7 @@ const RESTORED_KEYS = [
   'CMD_API_KEY',
   'COMMANDCODE_API_KEY',
   'COMMAND_CODE_API_KEY',
+  'TOKEN_KIOSK_API_KEY',
   'CONCENTRATE_API_KEY',
   'CONCENTRATE_BASE_URL',
   'CONCENTRATE_MODEL',
@@ -305,6 +306,17 @@ function buildGmiCloudProfile(overrides: Partial<ProviderProfile> = {}): Provide
     baseUrl: 'https://api.gmi-serving.com/v1',
     model: 'deepseek-ai/DeepSeek-V4-Pro',
     apiKey: 'gmi-test-key',
+    ...overrides,
+  })
+}
+
+function buildTokenKioskProfile(overrides: Partial<ProviderProfile> = {}): ProviderProfile {
+  return buildProfile({
+    provider: 'token-kiosk',
+    name: 'Token Kiosk',
+    baseUrl: 'https://api-token-kiosk.gaib.ai/v1',
+    model: 'auto',
+    apiKey: 'saved-token-kiosk-key',
     ...overrides,
   })
 }
@@ -1380,6 +1392,45 @@ describe('applyProviderProfileToProcessEnv', () => {
     expect(process.env.OPENAI_API_KEY).toBe('gmi-test-key')
     expect(process.env.GMI_API_KEY).toBe('gmi-test-key')
     expect(getFreshAPIProvider()).toBe('openai')
+  })
+
+  test('a saved Token Kiosk profile key replaces an exported TOKEN_KIOSK_API_KEY', async () => {
+    const { applyProviderProfileToProcessEnv } =
+      await importFreshProviderProfileModules()
+    process.env.TOKEN_KIOSK_API_KEY = 'exported-token-kiosk-key'
+
+    applyProviderProfileToProcessEnv(buildTokenKioskProfile())
+
+    expect(process.env.OPENAI_BASE_URL).toBe(
+      'https://api-token-kiosk.gaib.ai/v1',
+    )
+    expect(process.env.OPENAI_MODEL).toBe('auto')
+    expect(process.env.OPENAI_API_KEY).toBe('saved-token-kiosk-key')
+    expect(process.env.TOKEN_KIOSK_API_KEY).toBeUndefined()
+    expect(
+      resolveRouteCredentialValue({
+        routeId: 'token-kiosk',
+        baseUrl: process.env.OPENAI_BASE_URL,
+        processEnv: process.env,
+      }),
+    ).toBe('saved-token-kiosk-key')
+  })
+
+  test('a keyless Token Kiosk profile keeps the exported TOKEN_KIOSK_API_KEY', async () => {
+    const { applyProviderProfileToProcessEnv } =
+      await importFreshProviderProfileModules()
+    process.env.TOKEN_KIOSK_API_KEY = 'exported-token-kiosk-key'
+
+    applyProviderProfileToProcessEnv(buildTokenKioskProfile({ apiKey: '' }))
+
+    expect(process.env.TOKEN_KIOSK_API_KEY).toBe('exported-token-kiosk-key')
+    expect(
+      resolveRouteCredentialValue({
+        routeId: 'token-kiosk',
+        baseUrl: process.env.OPENAI_BASE_URL,
+        processEnv: process.env,
+      }),
+    ).toBe('exported-token-kiosk-key')
   })
 
   test('a gmi-cloud profile pointed at another URL never installs the saved GMI key', async () => {
