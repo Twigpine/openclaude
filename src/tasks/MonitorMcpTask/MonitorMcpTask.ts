@@ -103,7 +103,9 @@ export function killMonitorMcpTasksForAgent(
       logForDebugging(
         `killMonitorMcpTasksForAgent: killing monitor shell task ${taskId} (agent ${agentId} exiting)`,
       )
-      killTask(taskId, setAppState)
+      // Agent exit, not CLI exit — fire and forget; the kill deadline
+      // backstop guarantees signal delivery without blocking agent exit.
+      void killTask(taskId, setAppState)
     }
   }
 

@@ -1310,7 +1310,7 @@ async function* runPowerShellCommand({
           // and incorrectly returns backgroundedByUser:true. (bugs 020/021)
           continue;
         }
-        shellCommand.kill();
+        void shellCommand.kill();
       }
 
       // Check if this foreground task was backgrounded via backgroundAll() (ctrl+b)

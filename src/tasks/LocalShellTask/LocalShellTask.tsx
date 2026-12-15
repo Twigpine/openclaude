@@ -174,7 +174,7 @@ export const LocalShellTask: Task = {
   name: 'LocalShellTask',
   type: 'local_bash',
   async kill(taskId, setAppState) {
-    killTask(taskId, setAppState);
+    await killTask(taskId, setAppState);
   }
 };
 export async function spawnShellTask(input: LocalShellSpawnInput & {
@@ -198,7 +198,9 @@ export async function spawnShellTask(input: LocalShellSpawnInput & {
   } = shellCommand;
   const taskId = taskOutput.taskId;
   const unregisterCleanup = registerCleanup(async () => {
-    killTask(taskId, setAppState);
+    // Awaited by gracefulShutdown: the CLI cannot exit before the wrapper
+    // group has been signaled (bounded by the killProcessTree deadline).
+    await killTask(taskId, setAppState);
   });
   const taskState: LocalShellTaskState = {
     ...createTaskStateBase(taskId, 'local_bash', description, toolUseId),
@@ -267,7 +269,9 @@ export function registerForeground(input: LocalShellSpawnInput & {
   } = input;
   const taskId = shellCommand.taskOutput.taskId;
   const unregisterCleanup = registerCleanup(async () => {
-    killTask(taskId, setAppState);
+    // Awaited by gracefulShutdown: the CLI cannot exit before the wrapper
+    // group has been signaled (bounded by the killProcessTree deadline).
+    await killTask(taskId, setAppState);
   });
   const taskState: LocalShellTaskState = {
     ...createTaskStateBase(taskId, 'local_bash', description, toolUseId),

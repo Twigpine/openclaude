@@ -263,14 +263,16 @@ test.each([
       id: 'shell', type: 'local_bash', status: 'running', isBackgrounded: true,
       kind: scenario === 'quiet monitor' ? 'monitor' : 'bash',
       shellCommand: {
-        kill() { events.push('kill') },
-        cleanup() {},
-        async whenKillSettled() {
+        // killTask awaits this promise before resolving, so the mock moves
+        // the settle work (which the print loop awaits) into kill().
+        async kill() {
+          events.push('kill')
           await new Promise<void>(resolve => setImmediate(resolve))
           events.push('settle')
           input.resolve()
           state = { ...state, tasks: {} }
         },
+        cleanup() {},
       },
     } as unknown as TaskState
     const tasks: Record<string, TaskState> = { shell }
