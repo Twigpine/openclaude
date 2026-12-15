@@ -13,7 +13,8 @@ import { isLocalShellTask } from './guards.js'
 
 type SetAppStateFn = (updater: (prev: AppState) => AppState) => void
 
-export function killTask(taskId: string, setAppState: SetAppStateFn): void {
+export async function killTask(taskId: string, setAppState: SetAppStateFn): Promise<void> {
+  let killPromise: Promise<void> | undefined
   updateTaskState(taskId, setAppState, task => {
     if (task.status !== 'running' || !isLocalShellTask(task)) {
       return task
@@ -21,7 +22,7 @@ export function killTask(taskId: string, setAppState: SetAppStateFn): void {
 
     try {
       logForDebugging(`LocalShellTask ${taskId} kill requested`)
-      task.shellCommand?.kill()
+      killPromise = task.shellCommand?.kill()
       task.shellCommand?.cleanup()
     } catch (error) {
       logError(error)
@@ -42,6 +43,10 @@ export function killTask(taskId: string, setAppState: SetAppStateFn): void {
       endTime: Date.now(),
     }
   })
+  // Exit-time invariant: shutdown awaits this, so the wrapper group has been
+  // signaled (or the killProcessTree stall deadline has fired) before the
+  // CLI can exit. Bounded by TREE_KILL_DEADLINE_MS — never hangs.
+  await killPromise
   void evictTaskOutput(taskId)
 }
 
@@ -65,7 +70,9 @@ export function killShellTasksForAgent(
       logForDebugging(
         `killShellTasksForAgent: killing orphaned shell task ${taskId} (agent ${agentId} exiting)`,
       )
-      killTask(taskId, setAppState)
+      // The agent's query loop is exiting, not the CLI process — the kill
+      // deadline backstop guarantees delivery without blocking agent exit.
+      void killTask(taskId, setAppState)
     }
   }
   // Purge any queued notifications addressed to this agent — its query loop

@@ -374,7 +374,6 @@ import { removeTeammateFromTeamFile } from '../utils/swarm/teamHelpers.js'
 import { unassignTeammateTasks } from '../utils/tasks.js'
 import { getRunningTasks } from '../utils/task/framework.js'
 import { isBackgroundTask } from '../tasks/types.js'
-import { isLocalShellTask } from '../tasks/LocalShellTask/guards.js'
 import { killTask as killShellTask } from '../tasks/LocalShellTask/killShellTasks.js'
 import {
   getPrintBackgroundShellWaitMs,
@@ -2629,16 +2628,13 @@ function runHeadlessStreaming(
                 !hasWorkingInProcessTeammates(state),
             )
           ) {
-            const settling = runningBg.flatMap(t =>
-              isLocalShellTask(t) && t.shellCommand?.whenKillSettled
-                ? [t.shellCommand.whenKillSettled.bind(t.shellCommand)]
-                : [],
-            )
-            for (const t of runningBg) killShellTask(t.id, setAppState)
-            // Let tree-kill reach the shells' children (the server itself)
+            // killTask resolves once each shell's process tree has been
+            // signalled (bounded by the killProcessTree stall deadline) —
+            // let the kills reach the shells' children (the server itself)
             // before this process exits and orphans them.
+            const settling = runningBg.map(t => killShellTask(t.id, setAppState))
             await Promise.race([
-              Promise.all(settling.map(wait => wait())),
+              Promise.all(settling),
               sleep(3000),
             ])
             logForDiagnosticsNoPII('info', 'print_background_shells_stopped', {

@@ -80,7 +80,7 @@ function makeCompletedShellCommand(result: ExecResult): ShellCommand {
   return {
     background: () => false,
     result: Promise.resolve(result),
-    kill: () => undefined,
+    kill: () => Promise.resolve(),
     status: 'completed',
     cleanup: () => undefined,
     taskOutput: {

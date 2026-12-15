@@ -149,7 +149,7 @@ for (const phase of ['success', 'initial', 'incremental'] as const) {
             status: 'backgrounded',
             taskOutput: new TaskOutput(shellId, null),
             background: () => true,
-            kill: () => { child.kill(); shell!.status = 'killed' },
+            kill: () => { child.kill(); shell!.status = 'killed'; return Promise.resolve() },
             cleanup: () => {},
             result: childExit.then(() => ({ stdout: '', stderr: '', code: 0, interrupted: true })),
           }
