@@ -1060,11 +1060,24 @@ afterEach(async () => {
   heldAgentDefinitions = null
   heldMetadata?.answer()
   heldMetadata = null
-  server?.stop(true)
-  server = null
-  stores.clear()
-  setClaudeConfigHomeDirForTesting(originalConfigOverride)
-  await rm(configHome, { recursive: true, force: true })
+  try {
+    if (server) {
+      // Stopping the listener doesn't evict the shared session connection.
+      // Reusing its port could let the next fixture skip initialize entirely.
+      const url = `http://127.0.0.1:${server.port}/mcp`
+      server.stop(true)
+      server = null
+      await realClient.clearServerCache('gated', {
+        type: 'http',
+        url,
+        scope: 'session',
+      } as never)
+    }
+  } finally {
+    stores.clear()
+    setClaudeConfigHomeDirForTesting(originalConfigOverride)
+    await rm(configHome, { recursive: true, force: true })
+  }
 })
 
 test('A SERVER THAT NEEDS SIGNING INTO ARRIVES WITH THE AUTHENTICATE TOOL', async () => {
