@@ -124,9 +124,18 @@ OpenClaude is also mirrored to Twigpine:
         </picture>
       </a>
     </td>
+    <td align="center" width="150" height="80">
+      <a href="https://token-kiosk.gaib.ai/">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="docs/assets/token-kiosk-logo-dark.png">
+          <img src="docs/assets/token-kiosk-logo.png" alt="Token Kiosk logo" width="72">
+        </picture>
+      </a>
+    </td>
   </tr>
   <tr>
     <td align="center"><a href="https://www.gmicloud.ai/"><strong>GMI Cloud</strong></a></td>
+    <td align="center"><a href="https://token-kiosk.gaib.ai/"><strong>Token Kiosk</strong></a></td>
   </tr>
 </table>
 
@@ -444,6 +453,7 @@ Advanced and source-build guides:
 | Hicap | `/provider` or OpenAI-compatible env vars | Uses `api-key` auth, discovers models from unauthenticated `/models`, and supports Responses mode for `gpt-` models |
 | Requesty | `/provider` or OpenAI-compatible env vars | OpenAI-compatible gateway at `https://router.requesty.ai/v1` (regional: `https://router.eu.requesty.ai/v1`, `https://router.us.requesty.ai/v1`, `https://router.ap.requesty.ai/v1`); `/provider` and `--provider requesty` default to `openai/gpt-5-mini`, while raw env setup must set `OPENCLAUDE_USE_OPENAI=1`, `OPENAI_BASE_URL`, and `OPENAI_MODEL`; accepts `REQUESTY_API_KEY` or `OPENAI_API_KEY` after the route is selected, but sends `REQUESTY_API_KEY` only to these four Requesty URLs (any other `OPENAI_BASE_URL` uses `OPENAI_API_KEY`), and discovers chat models from the public `/models` catalog |
 | Straitly | `/provider` or OpenAI-compatible env vars | OpenAI-compatible gateway at `https://api.straitly.ai/v1` providing access to more than 100 models; `/provider` and `--provider straitly` default to `deepseek/deepseek-v4-1-flash-1017`, while raw env setup must set `OPENCLAUDE_USE_OPENAI=1`, `OPENAI_BASE_URL`, and `OPENAI_MODEL`; accepts `STRAITLY_API_KEY` or `OPENAI_API_KEY` after the route is selected, sends `STRAITLY_API_KEY` only to `https://api.straitly.ai/v1` (any other `OPENAI_BASE_URL` uses `OPENAI_API_KEY`), and discovers chat models from the public `/models` catalog |
+| Token Kiosk | `/provider` or OpenAI-compatible env vars | OpenAI-compatible LLM router at `https://api-token-kiosk.gaib.ai/v1` ([docs](https://token-kiosk.gaib.ai/docs)) with one key and pay-per-token credit across many models; `/provider` and `--provider token-kiosk` default to `auto` (Token Kiosk's balanced Auto Mode router), while raw env setup must set `OPENCLAUDE_USE_OPENAI=1`, `OPENAI_BASE_URL`, and `OPENAI_MODEL`; accepts `TOKEN_KIOSK_API_KEY` or `OPENAI_API_KEY` after the route is selected, sends `TOKEN_KIOSK_API_KEY` only to `https://api-token-kiosk.gaib.ai/v1` (any other `OPENAI_BASE_URL` uses `OPENAI_API_KEY`), and discovers chat models from the public `/models` catalog |
 | Fireworks AI | `/provider` or env vars | First-class provider with 276 curated models (DeepSeek, Qwen, Llama, Gemma, and more); uses `FIREWORKS_API_KEY` |
 | LongCat | `/provider` or env vars | Meituan LongCat OpenAI-compatible API at `https://api.longcat.chat/openai/v1`; uses `LONGCAT_API_KEY` and defaults to `LongCat-2.0` |
 | ClinePass | `/provider` or env vars | AI model gateway with usage limits (5hr, weekly, monthly); uses `CLINE_API_KEY` at `https://api.cline.bot/api/v1` |

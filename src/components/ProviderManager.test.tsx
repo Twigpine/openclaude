@@ -198,6 +198,7 @@ const PRESET_ORDER = [
   'Runcrate',
   'Straitly',
   'Together AI',
+  'Token Kiosk',
   'Venice',
   'xAI',
   'Xiaomi MiMo',

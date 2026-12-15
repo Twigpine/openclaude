@@ -93,6 +93,13 @@ describe('loaded registry validation', () => {
       'straitly:straitly-deepseek-v4-1-flash-1017',
       'straitly:straitly-claude-sonnet-5-5',
       'straitly:straitly-gpt-6.1-sol',
+      // Token Kiosk's offline fallback entries use gateway-specific IDs (the
+      // `auto` routing tiers and `*-latest` aliases) that have no shared
+      // OpenClaude model descriptor, so they pin their context window directly.
+      'token-kiosk:token-kiosk-auto',
+      'token-kiosk:token-kiosk-auto-cheap',
+      'token-kiosk:token-kiosk-claude-sonnet-latest',
+      'token-kiosk:token-kiosk-claude-opus-latest',
       // Cloudflare Workers AI serves provider-specific quantized builds
       // (`@cf/...`) with no shared cross-provider model descriptor, the same
       // situation as azure-deployment above. See gateways/cloudflare.ts (#1100).

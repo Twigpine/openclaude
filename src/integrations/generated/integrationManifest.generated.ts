@@ -560,6 +560,17 @@ export const PROVIDER_PRESET_MANIFEST = [
     ]
   },
   {
+    "preset": "token-kiosk",
+    "routeKind": "gateway",
+    "routeId": "token-kiosk",
+    "vendorId": "openai",
+    "gatewayId": "token-kiosk",
+    "description": "Token Kiosk OpenAI-compatible gateway",
+    "apiKeyEnvVars": [
+      "TOKEN_KIOSK_API_KEY"
+    ]
+  },
+  {
     "preset": "venice",
     "routeKind": "vendor",
     "routeId": "venice",
@@ -727,6 +738,7 @@ export const ORDERED_PROVIDER_PRESETS = [
   "runcrate",
   "straitly",
   "together",
+  "token-kiosk",
   "venice",
   "xai",
   "xiaomi-mimo",

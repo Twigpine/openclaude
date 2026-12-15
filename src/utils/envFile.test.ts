@@ -41,6 +41,7 @@ const TEST_ENV_KEYS = [
   'OPENCLAUDE_OLLAMA_NUM_CTX',
   'REQUESTY_API_KEY',
   'STRAITLY_API_KEY',
+  'TOKEN_KIOSK_API_KEY',
   'OLLAMA_API_KEY',
   'OLLAMA_BASE_URL',
   ...PROVIDER_SELECTION_FLAGS,
@@ -445,6 +446,17 @@ describe('loadEnvFile', () => {
     expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
     expect(process.env.OPENAI_BASE_URL).toBeUndefined()
     expect(loaded).toEqual({ STRAITLY_API_KEY: 'straitly-key' })
+  })
+
+  it('loads the dedicated Token Kiosk credential without selecting a route', () => {
+    const filePath = writeTempEnvFile('TOKEN_KIOSK_API_KEY=token-kiosk-key')
+
+    const loaded = loadEnvFile(filePath)
+
+    expect(process.env.TOKEN_KIOSK_API_KEY).toBe('token-kiosk-key')
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
+    expect(process.env.OPENAI_BASE_URL).toBeUndefined()
+    expect(loaded).toEqual({ TOKEN_KIOSK_API_KEY: 'token-kiosk-key' })
   })
 
   it('loads the dedicated Command Code credential without selecting a route', () => {

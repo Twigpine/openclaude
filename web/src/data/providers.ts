@@ -157,6 +157,14 @@ export const providers: Provider[] = [
     notes: 'OpenAI-compatible gateway at https://api.straitly.ai/v1 with access to more than 100 models; /provider and --provider straitly default to deepseek/deepseek-v4-1-flash-1017, while raw env setup must set OPENCLAUDE_USE_OPENAI=1, OPENAI_BASE_URL, and OPENAI_MODEL. STRAITLY_API_KEY is sent only to https://api.straitly.ai/v1; any other OPENAI_BASE_URL uses OPENAI_API_KEY. Uses public discovery of chat models.',
   },
   {
+    id: 'token-kiosk',
+    name: 'Token Kiosk',
+    group: 'gateways',
+    setup: '/provider or OpenAI-compatible env vars',
+    envVars: ['TOKEN_KIOSK_API_KEY', 'OPENAI_API_KEY'],
+    notes: 'OpenAI-compatible LLM router at https://api-token-kiosk.gaib.ai/v1 (docs: https://token-kiosk.gaib.ai/docs); /provider and --provider token-kiosk default to auto (the balanced Auto Mode router), while raw env setup must set OPENCLAUDE_USE_OPENAI=1, OPENAI_BASE_URL, and OPENAI_MODEL. TOKEN_KIOSK_API_KEY is sent only to https://api-token-kiosk.gaib.ai/v1; any other OPENAI_BASE_URL uses OPENAI_API_KEY. Uses public discovery of chat models.',
+  },
+  {
     id: 'llmtr',
     name: 'LLMTR',
     group: 'gateways',

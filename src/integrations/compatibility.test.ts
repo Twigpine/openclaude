@@ -62,6 +62,7 @@ const EXPECTED_PRESETS = [
   'commandcode',
   'requesty',
   'straitly',
+  'token-kiosk',
   'opencode',
   'opencode-go',
   'clinepass',

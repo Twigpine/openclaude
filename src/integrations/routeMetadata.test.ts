@@ -10,6 +10,7 @@ import {
   isCanonicalApismartInferenceBaseUrl,
   isCanonicalRequestyInferenceBaseUrl,
   isCanonicalStraitlyInferenceBaseUrl,
+  isCanonicalTokenKioskInferenceBaseUrl,
   isCloudflareBaseUrl,
   isConcentrateBaseUrl,
   isLongcatBaseUrl,
@@ -661,6 +662,78 @@ test('Straitly credential is limited to the canonical inference base URL', () =>
     resolveRouteCredentialValue({
       routeId: 'straitly',
       baseUrl: 'https://api.straitly.ai/v1/models',
+      processEnv,
+    }),
+  ).toBeUndefined()
+})
+
+test('isCanonicalTokenKioskInferenceBaseUrl accepts only https://api-token-kiosk.gaib.ai/v1', () => {
+  for (const baseUrl of [
+    'https://api-token-kiosk.gaib.ai/v1',
+    'https://api-token-kiosk.gaib.ai/v1/',
+  ]) {
+    expect(isCanonicalTokenKioskInferenceBaseUrl(baseUrl)).toBe(true)
+  }
+
+  for (const baseUrl of [
+    undefined,
+    '',
+    'not a url',
+    'http://api-token-kiosk.gaib.ai/v1',
+    'https://api-token-kiosk.gaib.ai:8443/v1',
+    'https://user:pass@api-token-kiosk.gaib.ai/v1',
+    'https://api-token-kiosk.gaib.ai/v1?x=1',
+    'https://api-token-kiosk.gaib.ai/v1#fragment',
+    'https://api-token-kiosk.gaib.ai',
+    'https://api-token-kiosk.gaib.ai/v1/models',
+    'https://api-token-kiosk.gaib.ai.evil.example/v1',
+    'https://evil-api-token-kiosk.gaib.ai/v1',
+    'https://gaib.ai/v1',
+  ]) {
+    expect(isCanonicalTokenKioskInferenceBaseUrl(baseUrl)).toBe(false)
+  }
+})
+
+test('Token Kiosk host resolves to the token-kiosk route', () => {
+  expect(resolveRouteIdFromBaseUrl('https://api-token-kiosk.gaib.ai/v1')).toBe(
+    'token-kiosk',
+  )
+  expect(
+    resolveRouteIdFromBaseUrl('https://api-token-kiosk.gaib.ai.evil.example/v1'),
+  ).toBe(null)
+})
+
+test('Token Kiosk credential is limited to the canonical inference base URL', () => {
+  const processEnv = {
+    TOKEN_KIOSK_API_KEY: 'token-kiosk-secret',
+    OPENAI_API_KEY: 'sk-openai-fallback',
+  }
+
+  expect(
+    resolveRouteCredentialValue({
+      routeId: 'token-kiosk',
+      baseUrl: 'https://api-token-kiosk.gaib.ai/v1',
+      processEnv,
+    }),
+  ).toBe('token-kiosk-secret')
+  expect(
+    resolveRouteCredentialValue({
+      routeId: 'token-kiosk',
+      baseUrl: 'https://api-token-kiosk.gaib.ai/v1',
+      processEnv: { OPENAI_API_KEY: 'sk-openai-fallback' },
+    }),
+  ).toBe('sk-openai-fallback')
+  expect(
+    resolveRouteCredentialValue({
+      routeId: 'token-kiosk',
+      baseUrl: 'http://api-token-kiosk.gaib.ai/v1',
+      processEnv,
+    }),
+  ).toBeUndefined()
+  expect(
+    resolveRouteCredentialValue({
+      routeId: 'token-kiosk',
+      baseUrl: 'https://api-token-kiosk.gaib.ai/v1/models',
       processEnv,
     }),
   ).toBeUndefined()

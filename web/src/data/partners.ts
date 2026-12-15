@@ -59,6 +59,13 @@ export const partners: Partner[] = [
     logoDark: '/partners/gmi-cloud-logo-dark.svg',
     height: 26,
   },
+  {
+    name: 'Token Kiosk',
+    url: 'https://token-kiosk.gaib.ai/',
+    logo: '/partners/token-kiosk-logo.png',
+    logoDark: '/partners/token-kiosk-logo-dark.png',
+    height: 36,
+  },
 ]
 
 export const community = [
