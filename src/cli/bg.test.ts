@@ -1865,7 +1865,8 @@ describe('background session log following stops at terminal state', () => {
     await rm(configDir, { force: true, recursive: true })
   })
 
-  function captureStdout(): { captured: Buffer[]; restore: () => void } {
+  function captureStdout({ backpressured = false } = {}) {
+    const firstWrite = deferred()
     const originalWrite = process.stdout.write
     const captured: Buffer[] = []
     process.stdout.write = function (
@@ -1875,6 +1876,8 @@ describe('background session log following stops at terminal state', () => {
     ) {
       if (typeof chunk === 'string') captured.push(Buffer.from(chunk))
       else if (chunk instanceof Uint8Array) captured.push(Buffer.from(chunk))
+      firstWrite.resolve()
+      if (backpressured) return false
       return (originalWrite as (...args: unknown[]) => boolean).call(
         this,
         chunk,
@@ -1883,6 +1886,9 @@ describe('background session log following stops at terminal state', () => {
     } as typeof process.stdout.write
     return {
       captured,
+      // Race the actual write against the bounded follower. Session refresh
+      // and file reads can take arbitrarily many event-loop turns.
+      firstWrite: firstWrite.promise,
       restore: () => {
         process.stdout.write = originalWrite
       },
@@ -2049,16 +2055,15 @@ describe('background session log following stops at terminal state', () => {
     })
 
     const abort = new AbortController()
-    const { captured, restore } = captureStdout()
+    const { captured, restore, firstWrite } = captureStdout()
     let following: Promise<void> | undefined
     try {
       following = withTimeout(logsHandler(['reuse-me-live', '-f'], { signal: abort.signal }), 5000, () => abort.abort())
       // Wait until the follower has resolved the name to the original
       // session and printed its existing bytes, then reuse the name for a
       // live session before the next probe.
-      await waitFor(() =>
-        Buffer.concat(captured).toString().includes('old final bytes\n'),
-      )
+      await Promise.race([firstWrite, following])
+      expect(Buffer.concat(captured).toString()).toContain('old final bytes\n')
       const replacement = await createBackgroundSession({
         id: 'bg-logs-follow-reuse-name-live',
         name: 'reuse-me-live',
@@ -2104,20 +2109,8 @@ describe('background session log following stops at terminal state', () => {
     await writeFile(session.stdoutLogPath, 'abcdef')
 
     const abort = new AbortController()
-    const captured: Buffer[] = []
-    const originalWrite = process.stdout.write
-    // Pretend stdout is full and never drains, so the initial dump blocks
-    // in its drain wait until the abort releases it.
-    process.stdout.write = function (
-      this: unknown,
-      chunk: unknown,
-      ...args: unknown[]
-    ) {
-      void args
-      if (typeof chunk === 'string') captured.push(Buffer.from(chunk))
-      else if (chunk instanceof Uint8Array) captured.push(Buffer.from(chunk))
-      return false
-    } as typeof process.stdout.write
+    // Pretend stdout is full and never drains.
+    const { captured, restore, firstWrite } = captureStdout({ backpressured: true })
     let handler: Promise<void> | undefined
     let following: Promise<void> | undefined
     try {
@@ -2125,7 +2118,8 @@ describe('background session log following stops at terminal state', () => {
       following = withTimeout(handler, 5000, () => abort.abort())
       // Wait until the dump has written its first chunk and is blocked
       // waiting for the drain.
-      await waitFor(() => captured.length === 1)
+      await Promise.race([firstWrite, following])
+      expect(captured).toHaveLength(1)
       abort.abort()
       await following
 
@@ -2151,7 +2145,7 @@ describe('background session log following stops at terminal state', () => {
           new Promise(resolve => setTimeout(resolve, 5000)),
         ])
       }
-      process.stdout.write = originalWrite
+      restore()
     }
   })
 

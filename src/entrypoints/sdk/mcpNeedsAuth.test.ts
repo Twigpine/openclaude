@@ -13,7 +13,7 @@
  * would assert our guess about that chain instead of the behaviour.
  */
 
-import { afterAll, afterEach, beforeAll, beforeEach, expect, mock, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, mock, spyOn, test } from 'bun:test'
 import { feature } from 'bun:bundle'
 import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile, chmod } from 'node:fs/promises'
@@ -241,6 +241,30 @@ const { unstable_v2_createSession } = await import('./v2.js')
 const { query } = await import('./query.js')
 
 let server: ReturnType<typeof Bun.serve> | null = null
+const fixtureUrls = new Set<string>()
+function trackFixtureUrl(url: string): string {
+  fixtureUrls.add(url)
+  return url
+}
+
+// Observe writes without replacing the shared cache or the real connection path.
+const cacheWrites = spyOn(realClient.connectToServer.cache, 'set')
+
+async function clearFixtureConnections(): Promise<void> {
+  if (fixtureUrls.size === 0) return
+  // The memo key includes the entire config, including property order.
+  // Use the actual client's config and leave any replacement generation alone.
+  for (const [key, pending] of cacheWrites.mock.calls) {
+    if (realClient.connectToServer.cache.get(key) !== pending) continue
+    const client: MCPServerConnection = await pending
+    if (client.config.type === 'http' && fixtureUrls.has(client.config.url)) {
+      await realClient.clearServerCache(client.name, client.config, undefined, {
+        expectedClient: client,
+      })
+    }
+  }
+}
+
 let configHome = ''
 let originalConfigOverride: string | undefined
 let hadMacro = false
@@ -604,13 +628,13 @@ function serveNeedingAuth(invalidClient = false): string {
     },
   })
   base = `http://127.0.0.1:${server.port}`
-  return `${base}/mcp`
+  return trackFixtureUrl(`${base}/mcp`)
 }
 
 /** A server that is simply broken, with nothing to sign into. */
 function serveBroken(): string {
   server = Bun.serve({ port: 0, fetch: () => new Response('nope', { status: 500 }) })
-  return `http://127.0.0.1:${server.port}/mcp`
+  return trackFixtureUrl(`http://127.0.0.1:${server.port}/mcp`)
 }
 
 /**
@@ -650,7 +674,10 @@ function servePeerWithTool(toolName: string): { url: string; stop: () => void } 
       return Response.json({ jsonrpc: '2.0', id: rpc.id, result })
     },
   })
-  return { url: `http://127.0.0.1:${peer.port}/mcp`, stop: () => peer.stop(true) }
+  return {
+    url: trackFixtureUrl(`http://127.0.0.1:${peer.port}/mcp`),
+    stop: () => peer.stop(true),
+  }
 }
 
 /**
@@ -985,6 +1012,7 @@ beforeAll(() => {
 })
 
 afterAll(() => {
+  cacheWrites.mockRestore()
   mock.module('../../services/mcp/client.js', () => realClient)
   mock.module('../../services/mcp/auth.js', () => realAuth)
   mock.module('../../services/mcp/xaaIdpLogin.js', () => realXaaIdpLogin)
@@ -1060,11 +1088,17 @@ afterEach(async () => {
   heldAgentDefinitions = null
   heldMetadata?.answer()
   heldMetadata = null
-  server?.stop(true)
-  server = null
-  stores.clear()
-  setClaudeConfigHomeDirForTesting(originalConfigOverride)
-  await rm(configHome, { recursive: true, force: true })
+  try {
+    server?.stop(true)
+    server = null
+    await clearFixtureConnections()
+  } finally {
+    cacheWrites.mockClear()
+    fixtureUrls.clear()
+    stores.clear()
+    setClaudeConfigHomeDirForTesting(originalConfigOverride)
+    await rm(configHome, { recursive: true, force: true })
+  }
 })
 
 test('A SERVER THAT NEEDS SIGNING INTO ARRIVES WITH THE AUTHENTICATE TOOL', async () => {
