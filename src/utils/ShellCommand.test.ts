@@ -33,6 +33,16 @@ function isProcessAlive(pid: number): boolean {
   return true
 }
 
+/** Best-effort read of a grandchild pid file for test cleanup when discovery timed out. */
+function readPublishedGrandchildPid(pidFile: string): number {
+  try {
+    const pid = Number(readFileSync(pidFile, 'utf8'))
+    return Number.isInteger(pid) && pid > 0 ? pid : 0
+  } catch {
+    return 0
+  }
+}
+
 function createMockChildProcess(): EventEmitter & {
   pid?: number
   stdout: null
@@ -359,9 +369,11 @@ test('kill also takes down descendants that left the process group', async () =>
     try {
       process.kill(-leaderPid, 'SIGKILL')
     } catch {}
-    if (grandchildPid > 0) {
+    const cleanupGrandchildPid =
+      grandchildPid > 0 ? grandchildPid : readPublishedGrandchildPid(grandchildPidFile)
+    if (cleanupGrandchildPid > 0) {
       try {
-        process.kill(grandchildPid, 'SIGKILL')
+        process.kill(cleanupGrandchildPid, 'SIGKILL')
       } catch {}
     }
     try {
@@ -597,9 +609,11 @@ test('slow snapshot does not orphan foreign-group descendants', async () => {
     try {
       process.kill(-leaderPid, 'SIGKILL')
     } catch {}
-    if (grandchildPid > 0) {
+    const cleanupGrandchildPid =
+      grandchildPid > 0 ? grandchildPid : readPublishedGrandchildPid(grandchildPidFile)
+    if (cleanupGrandchildPid > 0) {
       try {
-        process.kill(grandchildPid, 'SIGKILL')
+        process.kill(cleanupGrandchildPid, 'SIGKILL')
       } catch {}
     }
     try {
