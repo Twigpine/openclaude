@@ -46,7 +46,7 @@ function getGroveCacheKey(): string {
   // Provider selection can change during a process lifetime. Keep first-party
   // responses separate from the custom-provider no-op result so switching
   // endpoints cannot surface stale account settings or disable Grove later.
-  return `${isFirstPartyAnthropicProvider()}:${process.env.TWIGPINE_BASE_URL ?? ''}`
+  return `${isFirstPartyAnthropicProvider()}:${process.env.ANTHROPIC_BASE_URL ?? ''}`
 }
 
 /**

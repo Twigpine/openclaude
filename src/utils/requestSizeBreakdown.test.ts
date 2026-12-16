@@ -449,9 +449,9 @@ describe('request size breakdown', () => {
   })
 
   test('formats an estimate without provider credentials', () => {
-    const originalAnthropicKey = process.env.TWIGPINE_API_KEY
+    const originalAnthropicKey = process.env.ANTHROPIC_API_KEY
     const originalOpenAIKey = process.env.OPENAI_API_KEY
-    delete process.env.TWIGPINE_API_KEY
+    delete process.env.ANTHROPIC_API_KEY
     delete process.env.OPENAI_API_KEY
 
     try {
@@ -478,9 +478,9 @@ describe('request size breakdown', () => {
       expect(output).toContain('Estimated context load:')
     } finally {
       if (originalAnthropicKey === undefined) {
-        delete process.env.TWIGPINE_API_KEY
+        delete process.env.ANTHROPIC_API_KEY
       } else {
-        process.env.TWIGPINE_API_KEY = originalAnthropicKey
+        process.env.ANTHROPIC_API_KEY = originalAnthropicKey
       }
       if (originalOpenAIKey === undefined) {
         delete process.env.OPENAI_API_KEY

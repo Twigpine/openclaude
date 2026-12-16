@@ -53,7 +53,7 @@ const ENV_KEYS = [
   'OPENAI_BASE_URL',
   'OPENAI_MODEL',
   'OPENAI_API_KEY',
-  'TWIGPINE_MODEL',
+  'ANTHROPIC_MODEL',
 ] as const
 
 const originalEnv: Record<string, string | undefined> = {}

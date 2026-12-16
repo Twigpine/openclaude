@@ -70,7 +70,7 @@ describe('shouldCompressNativeToolHistory', () => {
     }
   })
 
-  test('firstParty on a custom TWIGPINE_BASE_URL is NOT native — no compression', () => {
+  test('firstParty on a custom ANTHROPIC_BASE_URL is NOT native — no compression', () => {
     // A custom first-party base URL (proxy / Anthropic-compatible endpoint)
     // reports firstParty AND caching-disabled; without the base-URL guard it
     // would be compressed against an endpoint we make no assumptions about.

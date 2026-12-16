@@ -381,13 +381,13 @@ export function buildCurrentProviderSummary(options?: {
   return {
     providerLabel: 'Anthropic',
     modelLabel: getSafeDisplayValue(
-      processEnv.TWIGPINE_MODEL ??
+      processEnv.ANTHROPIC_MODEL ??
         processEnv.OPENCLAUDE_MODEL ??
         'claude-sonnet-4-6',
       secretSource,
     ),
     endpointLabel: getSafeDisplayValue(
-      processEnv.TWIGPINE_BASE_URL ?? 'https://api.anthropic.com',
+      processEnv.ANTHROPIC_BASE_URL ?? 'https://api.anthropic.com',
       secretSource,
     ),
     savedProfileLabel,

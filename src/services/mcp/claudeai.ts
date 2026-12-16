@@ -38,7 +38,7 @@ function getClaudeAIMcpConfigsCacheKey(): string {
   // Provider selection can change during a process lifetime. Keep the
   // first-party result separate from a custom-endpoint no-op so an in-process
   // switch cannot expose stale organization MCP configuration.
-  return `${getAPIProvider()}:${process.env.TWIGPINE_BASE_URL ?? ''}`
+  return `${getAPIProvider()}:${process.env.ANTHROPIC_BASE_URL ?? ''}`
 }
 
 /**
@@ -87,7 +87,7 @@ export const fetchClaudeAIMcpConfigsIfEligible = memoize(
       }
 
       // Check for user:mcp_servers scope directly instead of isClaudeAISubscriber().
-      // In non-interactive mode, isClaudeAISubscriber() returns false when TWIGPINE_API_KEY
+      // In non-interactive mode, isClaudeAISubscriber() returns false when ANTHROPIC_API_KEY
       // is set (even with valid OAuth tokens) because preferThirdPartyAuthentication() causes
       // isAnthropicAuthEnabled() to return false. Checking the scope directly allows users
       // with both API keys and OAuth tokens to access claude.ai MCPs in print mode.

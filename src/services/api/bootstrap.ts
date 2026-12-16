@@ -266,7 +266,7 @@ export async function fetchLocalOpenAIModelOptions(
     : firstUsableCredential(routeCredential)
 
   const customHeaders = parseCustomHeadersEnv(
-    processEnvSnapshot.TWIGPINE_CUSTOM_HEADERS,
+    processEnvSnapshot.ANTHROPIC_CUSTOM_HEADERS,
   )
   const fallbackHeaders = routeId
     ? getRouteDiscoveryHeaders(routeId, {

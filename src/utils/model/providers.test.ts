@@ -15,10 +15,10 @@ const originalEnv = {
   NVIDIA_NIM: process.env.NVIDIA_NIM,
   MINIMAX_API_KEY: process.env.MINIMAX_API_KEY,
   LONGCAT_API_KEY: process.env.LONGCAT_API_KEY,
-  TWIGPINE_BASE_URL: process.env.TWIGPINE_BASE_URL,
-  TWIGPINE_API_KEY: process.env.TWIGPINE_API_KEY,
-  TWIGPINE_AUTH_TOKEN: process.env.TWIGPINE_AUTH_TOKEN,
-  TWIGPINE_MODEL: process.env.TWIGPINE_MODEL,
+  ANTHROPIC_BASE_URL: process.env.ANTHROPIC_BASE_URL,
+  ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
+  ANTHROPIC_AUTH_TOKEN: process.env.ANTHROPIC_AUTH_TOKEN,
+  ANTHROPIC_MODEL: process.env.ANTHROPIC_MODEL,
   OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
   OPENAI_API_BASE: process.env.OPENAI_API_BASE,
   OPENAI_MODEL: process.env.OPENAI_MODEL,
@@ -64,10 +64,10 @@ function clearProviderEnv(): void {
   delete process.env.NVIDIA_NIM
   delete process.env.MINIMAX_API_KEY
   delete process.env.LONGCAT_API_KEY
-  delete process.env.TWIGPINE_BASE_URL
-  delete process.env.TWIGPINE_API_KEY
-  delete process.env.TWIGPINE_AUTH_TOKEN
-  delete process.env.TWIGPINE_MODEL
+  delete process.env.ANTHROPIC_BASE_URL
+  delete process.env.ANTHROPIC_API_KEY
+  delete process.env.ANTHROPIC_AUTH_TOKEN
+  delete process.env.ANTHROPIC_MODEL
   delete process.env.OPENAI_BASE_URL
   delete process.env.OPENAI_API_BASE
   delete process.env.OPENAI_MODEL
@@ -89,9 +89,9 @@ test('first-party provider keeps Anthropic account setup flow enabled', () => {
 
 test('custom Anthropic endpoints do not start the first-party account flow', async () => {
   clearProviderEnv()
-  process.env.TWIGPINE_BASE_URL = 'https://tenant.example'
-  process.env.TWIGPINE_MODEL = 'tenant-model'
-  process.env.TWIGPINE_AUTH_TOKEN = 'tenant-token'
+  process.env.ANTHROPIC_BASE_URL = 'https://tenant.example'
+  process.env.ANTHROPIC_MODEL = 'tenant-model'
+  process.env.ANTHROPIC_AUTH_TOKEN = 'tenant-token'
 
   const { usesAnthropicAccountFlow } = await importFreshProvidersModule()
   expect(usesAnthropicAccountFlow()).toBe(false)
@@ -99,7 +99,7 @@ test('custom Anthropic endpoints do not start the first-party account flow', asy
 
 test('HTTP Anthropic URLs do not enable the first-party account flow', async () => {
   clearProviderEnv()
-  process.env.TWIGPINE_BASE_URL = 'http://api.anthropic.com'
+  process.env.ANTHROPIC_BASE_URL = 'http://api.anthropic.com'
 
   const { isFirstPartyAnthropicBaseUrl, usesAnthropicAccountFlow } =
     await importFreshProvidersModule()
@@ -251,9 +251,9 @@ test('env-only MiniMax API key resolves to the minimax provider', async () => {
 
 test('Anthropic-compatible MiniMax profile resolves to the minimax provider', async () => {
   clearProviderEnv()
-  process.env.TWIGPINE_BASE_URL = 'https://api.minimax.io/anthropic'
-  process.env.TWIGPINE_API_KEY = 'minimax-key'
-  process.env.TWIGPINE_MODEL = 'MiniMax-M2.7'
+  process.env.ANTHROPIC_BASE_URL = 'https://api.minimax.io/anthropic'
+  process.env.ANTHROPIC_API_KEY = 'minimax-key'
+  process.env.ANTHROPIC_MODEL = 'MiniMax-M2.7'
 
   const { getAPIProvider, usesAnthropicAccountFlow } =
     await importFreshProvidersModule()

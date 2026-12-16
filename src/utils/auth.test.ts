@@ -48,9 +48,9 @@ async function withControlledAuthEnv<T>(
     OPENCLAUDE_OAUTH_TOKEN: process.env.OPENCLAUDE_OAUTH_TOKEN,
     OPENCLAUDE_OAUTH_TOKEN_FILE_DESCRIPTOR:
       process.env.OPENCLAUDE_OAUTH_TOKEN_FILE_DESCRIPTOR,
-    TWIGPINE_UNIX_SOCKET: process.env.TWIGPINE_UNIX_SOCKET,
-    TWIGPINE_API_KEY: process.env.TWIGPINE_API_KEY,
-    TWIGPINE_AUTH_TOKEN: process.env.TWIGPINE_AUTH_TOKEN,
+    ANTHROPIC_UNIX_SOCKET: process.env.ANTHROPIC_UNIX_SOCKET,
+    ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
+    ANTHROPIC_AUTH_TOKEN: process.env.ANTHROPIC_AUTH_TOKEN,
     OPENCLAUDE_API_KEY_FILE_DESCRIPTOR:
       process.env.OPENCLAUDE_API_KEY_FILE_DESCRIPTOR,
     OPENCLAUDE_USE_BEDROCK: process.env.OPENCLAUDE_USE_BEDROCK,
@@ -67,9 +67,9 @@ async function withControlledAuthEnv<T>(
     delete process.env.OPENCLAUDE_OAUTH_TOKEN
   }
   delete process.env.OPENCLAUDE_OAUTH_TOKEN_FILE_DESCRIPTOR
-  delete process.env.TWIGPINE_UNIX_SOCKET
-  delete process.env.TWIGPINE_API_KEY
-  delete process.env.TWIGPINE_AUTH_TOKEN
+  delete process.env.ANTHROPIC_UNIX_SOCKET
+  delete process.env.ANTHROPIC_API_KEY
+  delete process.env.ANTHROPIC_AUTH_TOKEN
   delete process.env.OPENCLAUDE_API_KEY_FILE_DESCRIPTOR
   delete process.env.OPENCLAUDE_USE_BEDROCK
   delete process.env.OPENCLAUDE_USE_VERTEX

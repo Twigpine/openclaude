@@ -29,11 +29,11 @@ if (needsChild) {
   )
 
   const envKeys = [
-    'TWIGPINE_API_KEY',
-    'TWIGPINE_AUTH_TOKEN',
-    'TWIGPINE_BASE_URL',
-    'TWIGPINE_MODEL',
-    'TWIGPINE_UNIX_SOCKET',
+    'ANTHROPIC_API_KEY',
+    'ANTHROPIC_AUTH_TOKEN',
+    'ANTHROPIC_BASE_URL',
+    'ANTHROPIC_MODEL',
+    'ANTHROPIC_UNIX_SOCKET',
     'OPENCLAUDE_ATTRIBUTION_HEADER',
     'OPENCLAUDE_ENTRYPOINT',
     'OPENCLAUDE_OAUTH_TOKEN',
@@ -158,7 +158,7 @@ if (needsChild) {
     resetSettingsCache()
     configRoot = mkdtempSync(join(tmpdir(), 'side-query-attribution-'))
     for (const key of envKeys) delete process.env[key]
-    process.env.TWIGPINE_API_KEY = 'sk-test-side-query'
+    process.env.ANTHROPIC_API_KEY = 'sk-test-side-query'
     process.env.OPENCLAUDE_CONFIG_DIR = configRoot
     process.env.OPENCLAUDE_FEATURE_FLAGS_FILE = join(
       configRoot,
@@ -177,7 +177,7 @@ if (needsChild) {
   })
 
   function setIgnoredApiKeyHelper(): void {
-    delete process.env.TWIGPINE_API_KEY
+    delete process.env.ANTHROPIC_API_KEY
     setFlagSettingsPath(undefined)
     setFlagSettingsInline({ apiKeyHelper: 'ignored-test-helper' })
     setAllowedSettingSources(['flagSettings'])
@@ -232,7 +232,7 @@ if (needsChild) {
       ],
       [
         'Unix-socket OAuth proxy',
-        'TWIGPINE_UNIX_SOCKET',
+        'ANTHROPIC_UNIX_SOCKET',
         '/tmp/openclaude-auth-test.sock',
         'auth-token',
       ],
@@ -243,7 +243,7 @@ if (needsChild) {
         process.env.OPENCLAUDE_ATTRIBUTION_HEADER = '0'
         if (ambientAuth === 'api-key-helper') setIgnoredApiKeyHelper()
         if (ambientAuth === 'auth-token') {
-          process.env.TWIGPINE_AUTH_TOKEN = 'ignored-test-auth-token'
+          process.env.ANTHROPIC_AUTH_TOKEN = 'ignored-test-auth-token'
         }
         getClaudeAIOAuthTokens.cache?.clear?.()
 
@@ -274,7 +274,7 @@ if (needsChild) {
           },
         }),
       )
-      process.env.TWIGPINE_UNIX_SOCKET = '/tmp/openclaude-auth-test.sock'
+      process.env.ANTHROPIC_UNIX_SOCKET = '/tmp/openclaude-auth-test.sock'
       process.env.OPENCLAUDE_ATTRIBUTION_HEADER = '0'
       getClaudeAIOAuthTokens.cache?.clear?.()
 
@@ -289,7 +289,7 @@ if (needsChild) {
     })
 
     test('strips the block from a custom native endpoint', async () => {
-      process.env.TWIGPINE_BASE_URL = 'https://custom-anthropic.example/v1'
+      process.env.ANTHROPIC_BASE_URL = 'https://custom-anthropic.example/v1'
 
       const texts = blockTexts(
         await captureSideQuerySystem([
@@ -316,7 +316,7 @@ if (needsChild) {
     })
 
     test('keeps the block for official OAuth when globally disabled', async () => {
-      delete process.env.TWIGPINE_API_KEY
+      delete process.env.ANTHROPIC_API_KEY
       process.env.OPENCLAUDE_OAUTH_TOKEN = 'oauth-test-token'
       process.env.OPENCLAUDE_ATTRIBUTION_HEADER = '0'
       getClaudeAIOAuthTokens.cache?.clear?.()

@@ -56,7 +56,7 @@ const savedToolSearchEnv = {
   ENABLE_TOOL_SEARCH: process.env.ENABLE_TOOL_SEARCH,
   OPENCLAUDE_DISABLE_EXPERIMENTAL_BETAS:
     process.env.OPENCLAUDE_DISABLE_EXPERIMENTAL_BETAS,
-  TWIGPINE_BASE_URL: process.env.TWIGPINE_BASE_URL,
+  ANTHROPIC_BASE_URL: process.env.ANTHROPIC_BASE_URL,
 }
 
 function makeContextData(overrides: Partial<ContextData> = {}): ContextData {
@@ -81,7 +81,7 @@ describe('countMcpToolTokens', () => {
   beforeEach(() => {
     process.env.ENABLE_TOOL_SEARCH = 'true'
     delete process.env.OPENCLAUDE_DISABLE_EXPERIMENTAL_BETAS
-    delete process.env.TWIGPINE_BASE_URL
+    delete process.env.ANTHROPIC_BASE_URL
   })
 
   afterEach(() => {

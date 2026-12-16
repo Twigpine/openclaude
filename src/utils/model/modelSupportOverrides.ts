@@ -39,7 +39,7 @@ function buildCapabilityOverrideCacheKey(
     model.toLowerCase(),
     capability,
     resolvedApiProvider,
-    process.env.TWIGPINE_BASE_URL ?? '',
+    process.env.ANTHROPIC_BASE_URL ?? '',
     process.env.USER_TYPE ?? '',
     ...envParts,
   ].join('\0')

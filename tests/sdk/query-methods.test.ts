@@ -8,7 +8,7 @@ import {
 
 // These tests don't iterate — they test QueryImpl methods that manipulate
 // internal state. Auth stub needed because query() triggers init() path.
-const AUTH_KEY = 'TWIGPINE_API_KEY'
+const AUTH_KEY = 'ANTHROPIC_API_KEY'
 let savedApiKey: string | undefined
 
 beforeAll(async () => {

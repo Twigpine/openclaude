@@ -18,8 +18,8 @@ const requestProxy = async () => (await axios.get<string>('https://provider.exam
     status: 200, statusText: 'OK', headers: {}, config,
   }),
 })).data
-process.env.TWIGPINE_BASE_URL = 'https://proxy.example/v1'
-process.env.TWIGPINE_AUTH_TOKEN = 'proxy-token'
+process.env.ANTHROPIC_BASE_URL = 'https://proxy.example/v1'
+process.env.ANTHROPIC_AUTH_TOKEN = 'proxy-token'
 assert.equal(applyProviderFlagFromArgs(['--provider', 'custom-anthropic'], {
   rememberForSettingsEnv: true,
 })?.error, undefined)
@@ -30,7 +30,7 @@ configureGlobalAgents()
 assert.equal(await requestProxy(), oldProxy)
 // These flags are introduced by replay, not by the settings object.
 rememberLoadedEnvFileValues({ OPENCLAUDE_USE_OPENAI: '1', OPENAI_API_KEY: 'file-key' })
-const invalidEnv = { TWIGPINE_BASE_URL: ' ', HTTPS_PROXY: newProxy }
+const invalidEnv = { ANTHROPIC_BASE_URL: ' ', HTTPS_PROXY: newProxy }
 saveGlobalConfig(current => ({ ...current, env: invalidEnv }))
 const oldState = getDefaultAppState()
 
@@ -39,13 +39,13 @@ onChangeAppState({ oldState, newState: {
   settings: { ...oldState.settings, env: invalidEnv },
 } })
 
-assert.equal(process.env.TWIGPINE_BASE_URL, 'https://proxy.example/v1')
+assert.equal(process.env.ANTHROPIC_BASE_URL, 'https://proxy.example/v1')
 assert.equal(process.env.OPENCLAUDE_USE_OPENAI, undefined)
 assert.equal(process.env.OPENAI_API_KEY, undefined)
 assert.equal(getProxyUrl(), oldProxy)
 assert.equal(await requestProxy(), oldProxy)
 saveGlobalConfig(current => ({ ...current, env: {
-  TWIGPINE_BASE_URL: 'https://proxy.example/v1', HTTPS_PROXY: newProxy,
+  ANTHROPIC_BASE_URL: 'https://proxy.example/v1', HTTPS_PROXY: newProxy,
 } }))
 applyConfigEnvironmentVariables()
 assert.equal(process.env.OPENCLAUDE_USE_OPENAI, undefined)

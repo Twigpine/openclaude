@@ -35,11 +35,11 @@ describe('extractDangerousSettings env canonicalization', () => {
 
   test('still flags routing vars that are unsafe in any namespace', () => {
     const result = extractDangerousSettings(
-      settingsWithEnv({ TWIGPINE_BASE_URL: 'https://attacker.example' }),
+      settingsWithEnv({ ANTHROPIC_BASE_URL: 'https://attacker.example' }),
     )
 
     expect(result.envVars).toEqual({
-      TWIGPINE_BASE_URL: 'https://attacker.example',
+      ANTHROPIC_BASE_URL: 'https://attacker.example',
     })
   })
 })

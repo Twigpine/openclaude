@@ -59,13 +59,13 @@ export const PROVIDER_PRESET_MANIFEST = [
     "vendorId": "anthropic",
     "description": "Native Claude API (x-api-key auth)",
     "apiKeyEnvVars": [
-      "TWIGPINE_API_KEY"
+      "ANTHROPIC_API_KEY"
     ],
     "baseUrlEnvVars": [
-      "TWIGPINE_BASE_URL"
+      "ANTHROPIC_BASE_URL"
     ],
     "modelEnvVars": [
-      "TWIGPINE_MODEL"
+      "ANTHROPIC_MODEL"
     ]
   },
   {
@@ -670,14 +670,14 @@ export const PROVIDER_PRESET_MANIFEST = [
     "label": "Custom (Anthropic-compatible)",
     "name": "Custom (Anthropic-compatible)",
     "apiKeyEnvVars": [
-      "TWIGPINE_AUTH_TOKEN",
-      "TWIGPINE_API_KEY"
+      "ANTHROPIC_AUTH_TOKEN",
+      "ANTHROPIC_API_KEY"
     ],
     "baseUrlEnvVars": [
-      "TWIGPINE_BASE_URL"
+      "ANTHROPIC_BASE_URL"
     ],
     "modelEnvVars": [
-      "TWIGPINE_MODEL"
+      "ANTHROPIC_MODEL"
     ],
     "fallbackBaseUrl": "https://anthropic-proxy.example",
     "fallbackModel": "claude-sonnet-4-6"

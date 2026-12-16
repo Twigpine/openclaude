@@ -382,8 +382,8 @@ test('auto mode trusts only the custom Messages endpoint selected at launch', ()
 
       globalThis.MACRO = { VERSION: 'test' }
       enableConfigs()
-      const endpoint = process.env.TWIGPINE_BASE_URL
-      const model = process.env.TWIGPINE_MODEL
+      const endpoint = process.env.ANTHROPIC_BASE_URL
+      const model = process.env.ANTHROPIC_MODEL
       // A trusted endpoint alone does not activate the classifier in plan mode.
       const plan = { config: {}, memoryFiles: [], permissionMode: 'plan', mainLoopModel: model }
       assert.ok(!getActiveNotices(plan).some(n => n.id === 'third-party-permissive-mode'))
@@ -410,7 +410,7 @@ test('auto mode trusts only the custom Messages endpoint selected at launch', ()
       }
 
       // Later settings cannot authorize another URL, even on the same host.
-      process.env.TWIGPINE_BASE_URL = process.env.OPENCLAUDE_AUTO_MODE_BASE_URL = endpoint + '/other'
+      process.env.ANTHROPIC_BASE_URL = process.env.OPENCLAUDE_AUTO_MODE_BASE_URL = endpoint + '/other'
       const pane = tryParseShellCommand(buildInheritedEnvVars())
       assert.ok(pane.success)
       assert.ok(pane.tokens.includes('OPENCLAUDE_AUTO_MODE_BASE_URL=' + endpoint))
@@ -419,7 +419,7 @@ test('auto mode trusts only the custom Messages endpoint selected at launch', ()
       globalThis.fetch = () => { throw new Error('unexpected network request') }
       const classify = () => sideQuery({ model, querySource: 'auto_mode', messages: [], maxRetries: 0 })
       await assert.rejects(classify, /trusted URL/)
-      process.env.TWIGPINE_BASE_URL = endpoint
+      process.env.ANTHROPIC_BASE_URL = endpoint
       process.env.OPENCLAUDE_USE_OPENAI = '1'
       assert.equal((await verify()).mode, 'default')
       delete process.env.OPENCLAUDE_USE_OPENAI
@@ -438,10 +438,10 @@ test('auto mode trusts only the custom Messages endpoint selected at launch', ()
         TEMP: dir,
         OPENCLAUDE_CONFIG_DIR: dir,
         OPENCLAUDE_FEATURE_FLAGS_FILE: join(dir, 'flags.json'),
-        TWIGPINE_BASE_URL: endpoint,
+        ANTHROPIC_BASE_URL: endpoint,
         OPENCLAUDE_AUTO_MODE_BASE_URL: endpoint,
-        TWIGPINE_MODEL: 'hosted-model',
-        TWIGPINE_API_KEY: 'test-only',
+        ANTHROPIC_MODEL: 'hosted-model',
+        ANTHROPIC_API_KEY: 'test-only',
       },
       timeout: 15_000,
     })

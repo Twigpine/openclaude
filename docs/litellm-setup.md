@@ -34,7 +34,7 @@ model_list:
   - model_name: claude-sonnet-4
     litellm_params:
       model: anthropic/claude-sonnet-4-5-20250929
-      api_key: os.environ/TWIGPINE_API_KEY
+      api_key: os.environ/ANTHROPIC_API_KEY
 
   - model_name: gemini-2.5-flash
     litellm_params:
@@ -100,7 +100,7 @@ model_list:
   - model_name: claude-sonnet-4
     litellm_params:
       model: anthropic/claude-sonnet-4-5-20250929
-      api_key: os.environ/TWIGPINE_API_KEY
+      api_key: os.environ/ANTHROPIC_API_KEY
 
   - model_name: deepseek-chat
     litellm_params:

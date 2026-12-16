@@ -53,7 +53,7 @@ const ENV_KEYS = [
   'OPENCLAUDE_PROVIDER_ROUTE_ID',
   'GEMINI_MODEL',
   'MISTRAL_MODEL',
-  'TWIGPINE_MODEL',
+  'ANTHROPIC_MODEL',
   'OPENCLAUDE_MODEL',
   'NVIDIA_NIM',
   'MINIMAX_API_KEY',
@@ -61,8 +61,8 @@ const ENV_KEYS = [
   'TWIGPINE_DEFAULT_OPUS_MODEL',
   'TWIGPINE_DEFAULT_SONNET_MODEL',
   'TWIGPINE_DEFAULT_HAIKU_MODEL',
-  'TWIGPINE_BASE_URL',
-  'TWIGPINE_API_KEY',
+  'ANTHROPIC_BASE_URL',
+  'ANTHROPIC_API_KEY',
 ]
 
 const originalEnv: Record<string, string | undefined> = {}
@@ -394,9 +394,9 @@ describe('detectProvider — explicit dedicated-provider env flags', () => {
   })
 
   test('Anthropic-compatible MiniMax profile is labeled MiniMax', () => {
-    process.env.TWIGPINE_BASE_URL = 'https://api.minimax.io/anthropic'
-    process.env.TWIGPINE_API_KEY = 'test-key'
-    process.env.TWIGPINE_MODEL = 'MiniMax-M2.7'
+    process.env.ANTHROPIC_BASE_URL = 'https://api.minimax.io/anthropic'
+    process.env.ANTHROPIC_API_KEY = 'test-key'
+    process.env.ANTHROPIC_MODEL = 'MiniMax-M2.7'
 
     expect(detectProvider().name).toBe('MiniMax')
     expect(detectProvider().baseUrl).toBe('https://api.minimax.io/anthropic')
@@ -419,8 +419,8 @@ describe('detectProvider — modelOverride from --model flag', () => {
     expect(result.model).toContain('opus')
   })
 
-  test('modelOverride takes priority over TWIGPINE_MODEL env var', () => {
-    process.env.TWIGPINE_MODEL = 'claude-haiku-4-5-20251001'
+  test('modelOverride takes priority over ANTHROPIC_MODEL env var', () => {
+    process.env.ANTHROPIC_MODEL = 'claude-haiku-4-5-20251001'
     const result = detectProvider('claude-opus-4-6')
     expect(result.name).toBe('Anthropic')
     expect(result.model).toContain('opus')
@@ -461,14 +461,14 @@ describe('detectProvider — modelOverride from --model flag', () => {
   })
 
   test('undefined modelOverride preserves default behavior', () => {
-    process.env.TWIGPINE_MODEL = 'claude-sonnet-4-6'
+    process.env.ANTHROPIC_MODEL = 'claude-sonnet-4-6'
     const result = detectProvider(undefined)
     expect(result.name).toBe('Anthropic')
     expect(result.model).toContain('sonnet')
   })
 
   test('no argument preserves default behavior', () => {
-    process.env.TWIGPINE_MODEL = 'claude-sonnet-4-6'
+    process.env.ANTHROPIC_MODEL = 'claude-sonnet-4-6'
     const result = detectProvider()
     expect(result.name).toBe('Anthropic')
     expect(result.model).toContain('sonnet')

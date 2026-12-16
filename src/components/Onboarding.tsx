@@ -112,12 +112,12 @@ export function Onboarding({
   // Create the steps array - determine which steps to include based on reAuth and oauthEnabled
   const apiKeyNeedingApproval = useMemo(() => {
     // Add API key step if needed
-    // On homespace, TWIGPINE_API_KEY is preserved in process.env for child
+    // On homespace, ANTHROPIC_API_KEY is preserved in process.env for child
     // processes but ignored by Claude Code itself (see auth.ts).
-    if (!process.env.TWIGPINE_API_KEY || isRunningOnHomespace() || !isAnthropicAuthEnabled()) {
+    if (!process.env.ANTHROPIC_API_KEY || isRunningOnHomespace() || !isAnthropicAuthEnabled()) {
       return '';
     }
-    const customApiKeyTruncated = normalizeApiKeyForConfig(process.env.TWIGPINE_API_KEY);
+    const customApiKeyTruncated = normalizeApiKeyForConfig(process.env.ANTHROPIC_API_KEY);
     if (getCustomApiKeyStatus(customApiKeyTruncated) === 'new') {
       return customApiKeyTruncated;
     }

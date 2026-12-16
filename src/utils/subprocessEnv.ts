@@ -14,10 +14,6 @@ import { isEnvTruthy } from './envUtils.js'
  */
 const GHA_SUBPROCESS_SCRUB = [
   // Anthropic auth — claude re-reads these per-request, subprocesses don't need them
-  'TWIGPINE_API_KEY',
-  'TWIGPINE_AUTH_TOKEN',
-  'TWIGPINE_FOUNDRY_API_KEY',
-  'TWIGPINE_CUSTOM_HEADERS',
   'ANTHROPIC_API_KEY',
   'OPENCLAUDE_OAUTH_TOKEN',
   // Legacy spelling can still be present during the env-name migration.

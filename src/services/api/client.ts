@@ -33,7 +33,6 @@ import {
 } from '../../bootstrap/state.js'
 import { getOauthConfig } from '../../constants/oauth.js'
 import { isDebugToStdErr, logForDebugging } from '../../utils/debug.js'
-import { getEnvApiKey } from '../../utils/envRebrand.js'
 import {
   getAWSRegion,
   getVertexRegionForModel,
@@ -92,21 +91,21 @@ export function _setOptionalRuntimeModuleImporterForTesting(
  * Environment variables for different client types:
  *
  * Direct API:
- * - TWIGPINE_API_KEY: Required for direct API access
+ * - ANTHROPIC_API_KEY: Required for direct API access
  *
  * AWS Bedrock:
  * - AWS credentials configured via aws-sdk defaults
  * - AWS_REGION or AWS_DEFAULT_REGION: Sets the AWS region for all models (default: us-east-1)
- * - TWIGPINE_SMALL_FAST_MODEL_AWS_REGION: Optional. Override AWS region specifically for the small fast model (Haiku)
+ * - ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION: Optional. Override AWS region specifically for the small fast model (Haiku)
  *
  * Foundry (Azure):
- * - TWIGPINE_FOUNDRY_RESOURCE: Your Azure resource name (e.g., 'my-resource')
+ * - ANTHROPIC_FOUNDRY_RESOURCE: Your Azure resource name (e.g., 'my-resource')
  *   For the full endpoint: https://{resource}.services.ai.azure.com/anthropic/v1/messages
- * - TWIGPINE_FOUNDRY_BASE_URL: Optional. Alternative to resource - provide full base URL directly
+ * - ANTHROPIC_FOUNDRY_BASE_URL: Optional. Alternative to resource - provide full base URL directly
  *   (e.g., 'https://my-resource.services.ai.azure.com')
  *
  * Authentication (one of the following):
- * - TWIGPINE_FOUNDRY_API_KEY: Your Microsoft Foundry API key (if using API key auth)
+ * - ANTHROPIC_FOUNDRY_API_KEY: Your Microsoft Foundry API key (if using API key auth)
  * - Azure AD authentication: If no API key is provided, uses DefaultAzureCredential
  *   which supports multiple auth methods (environment variables, managed identity,
  *   Azure CLI, etc.). See: https://docs.microsoft.com/en-us/javascript/api/@azure/identity
@@ -119,7 +118,7 @@ export function _setOptionalRuntimeModuleImporterForTesting(
  *   - VERTEX_REGION_CLAUDE_3_7_SONNET: Region for Claude 3.7 Sonnet model
  * - CLOUD_ML_REGION: Optional. The default GCP region to use for all models
  *   If specific model region not specified above
- * - TWIGPINE_VERTEX_PROJECT_ID: Required. Your GCP project ID
+ * - ANTHROPIC_VERTEX_PROJECT_ID: Required. Your GCP project ID
  * - Standard GCP credentials configured via google-auth-library
  *
  * Priority for determining region:
@@ -156,7 +155,7 @@ function hasMiniMaxModelIntent(model: string | undefined): boolean {
   return (
     isMiniMaxModelName(model) ||
     isMiniMaxModelName(process.env.OPENAI_MODEL) ||
-    isMiniMaxModelName(process.env.TWIGPINE_MODEL)
+    isMiniMaxModelName(process.env.ANTHROPIC_MODEL)
   )
 }
 
@@ -184,7 +183,7 @@ function shouldUseMiniMaxEnvOnlyProvider(
   const hasMiniMaxCredential =
     process.env.MINIMAX_API_KEY?.trim() ||
     (getMiniMaxBaseUrlOverride() !== undefined &&
-      process.env.TWIGPINE_API_KEY?.trim())
+      process.env.ANTHROPIC_API_KEY?.trim())
 
   if (!hasMiniMaxCredential) {
     return false
@@ -212,10 +211,10 @@ function applyMiniMaxEnvOnlyDefaults(model: string | undefined): void {
   const baseUrlOverride = getMiniMaxBaseUrlOverride()
   const validationError = getMiniMaxBaseUrlValidationError(baseUrlOverride)
   if (validationError) throw new Error(validationError)
-  // TWIGPINE_BASE_URL already describes the native endpoint. Legacy OpenAI
+  // ANTHROPIC_BASE_URL already describes the native endpoint. Legacy OpenAI
   // URL hints select the region, but still need the native /anthropic path.
-  const baseUrl = isMiniMaxBaseUrl(process.env.TWIGPINE_BASE_URL)
-    ? process.env.TWIGPINE_BASE_URL!.trim()
+  const baseUrl = isMiniMaxBaseUrl(process.env.ANTHROPIC_BASE_URL)
+    ? process.env.ANTHROPIC_BASE_URL!.trim()
     : baseUrlOverride
       ? new URL('/anthropic', baseUrlOverride).toString()
       : getRouteDefaultBaseUrl('minimax')
@@ -223,18 +222,18 @@ function applyMiniMaxEnvOnlyDefaults(model: string | undefined): void {
   const modelOverride =
     (isMiniMaxModelName(model) ? model?.trim() : undefined) ??
     process.env.OPENAI_MODEL?.trim() ??
-    process.env.TWIGPINE_MODEL?.trim() ??
+    process.env.ANTHROPIC_MODEL?.trim() ??
     undefined
 
   const apiKey =
     process.env.MINIMAX_API_KEY?.trim() ||
-    process.env.TWIGPINE_API_KEY?.trim()
+    process.env.ANTHROPIC_API_KEY?.trim()
   if (apiKey) {
-    process.env.TWIGPINE_API_KEY = apiKey
+    process.env.ANTHROPIC_API_KEY = apiKey
   }
 
-  process.env.TWIGPINE_BASE_URL = baseUrl
-  process.env.TWIGPINE_MODEL =
+  process.env.ANTHROPIC_BASE_URL = baseUrl
+  process.env.ANTHROPIC_MODEL =
     (isMiniMaxModelName(modelOverride)
       ? modelOverride
       : undefined) ??
@@ -451,7 +450,7 @@ function applyApismartEnvOnlyDefaults(): void {
   delete process.env.OPENAI_AUTH_HEADER
   delete process.env.OPENAI_AUTH_SCHEME
   delete process.env.OPENAI_AUTH_HEADER_VALUE
-  delete process.env.TWIGPINE_CUSTOM_HEADERS
+  delete process.env.ANTHROPIC_CUSTOM_HEADERS
 }
 
 function applyConcentrateEnvOnlyDefaults(): void {
@@ -488,7 +487,7 @@ function applyConcentrateEnvOnlyDefaults(): void {
   delete process.env.OPENAI_AUTH_HEADER
   delete process.env.OPENAI_AUTH_SCHEME
   delete process.env.OPENAI_AUTH_HEADER_VALUE
-  delete process.env.TWIGPINE_CUSTOM_HEADERS
+  delete process.env.ANTHROPIC_CUSTOM_HEADERS
 }
 
 function applyApiRouteEnvOnlyDefaults(): void {
@@ -521,7 +520,7 @@ function applyApiRouteEnvOnlyDefaults(): void {
   delete process.env.OPENAI_AUTH_HEADER
   delete process.env.OPENAI_AUTH_SCHEME
   delete process.env.OPENAI_AUTH_HEADER_VALUE
-  delete process.env.TWIGPINE_CUSTOM_HEADERS
+  delete process.env.ANTHROPIC_CUSTOM_HEADERS
 }
 
 function usableProviderConfigEnvValue(
@@ -683,7 +682,7 @@ export async function getAnthropicClient({
 
   // Log API client configuration for HFI debugging
   logForDebugging(
-    `[API:request] Creating client, TWIGPINE_CUSTOM_HEADERS present: ${!!process.env.TWIGPINE_CUSTOM_HEADERS}, has Authorization header: ${!!customHeaders['Authorization']}`,
+    `[API:request] Creating client, ANTHROPIC_CUSTOM_HEADERS present: ${!!process.env.ANTHROPIC_CUSTOM_HEADERS}, has Authorization header: ${!!customHeaders['Authorization']}`,
   )
 
   // Add additional protection header if enabled via env var
@@ -714,8 +713,7 @@ export async function getAnthropicClient({
 
   const isClaudeAiSubscriber =
     shouldUseFirstPartyAuth && isClaudeAISubscriber()
-  const anthropicApiKey = getEnvApiKey()
-  const anthropicAuthToken = process.env.TWIGPINE_AUTH_TOKEN?.trim()
+  const anthropicAuthToken = process.env.ANTHROPIC_AUTH_TOKEN?.trim()
   const usesCustomAnthropicAuthToken = shouldUseCustomAnthropicBearerAuth({
     providerOverride,
     apiProvider,
@@ -734,8 +732,9 @@ export async function getAnthropicClient({
     )
   } else if (apiProvider === 'firstParty' && !isFirstPartyBaseUrl) {
     removeManagedAnthropicAuthHeaders(defaultHeaders)
-    if (anthropicApiKey?.trim()) {
-      defaultHeaders['X-Api-Key'] = anthropicApiKey.trim()
+    const anthropicApiKey = process.env.ANTHROPIC_API_KEY?.trim()
+    if (anthropicApiKey) {
+      defaultHeaders['X-Api-Key'] = anthropicApiKey
     }
   }
 
@@ -789,7 +788,7 @@ export async function getAnthropicClient({
       // No apiKey — we authenticate via Bearer token (authToken)
       apiKey: null,
     }
-    return constructAnthropicClient(() => new Anthropic(nativeArgs))
+    return new Anthropic(nativeArgs)
   }
 
   // This routing layer is env/CLI-only; saved native profiles are deferred.
@@ -866,8 +865,8 @@ export async function getAnthropicClient({
     // Use region override for small fast model if specified
     const awsRegion =
       model === getSmallFastModel() &&
-      process.env.TWIGPINE_SMALL_FAST_MODEL_AWS_REGION
-        ? process.env.TWIGPINE_SMALL_FAST_MODEL_AWS_REGION
+      process.env.ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION
+        ? process.env.ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION
         : getAWSRegion()
 
     // Typed as the SDK's ClientOptions (not ConstructorParameters) because
@@ -876,7 +875,6 @@ export async function getAnthropicClient({
     const bedrockArgs: import('@anthropic-ai/bedrock-sdk').ClientOptions = {
       ...ARGS,
       awsRegion,
-      baseURL: process.env.TWIGPINE_BEDROCK_BASE_URL?.trim() || undefined,
       ...(isEnvTruthy(process.env.OPENCLAUDE_SKIP_BEDROCK_AUTH) && {
         skipAuth: true,
       }),
@@ -902,18 +900,18 @@ export async function getAnthropicClient({
     }
     // we have always been lying about the return type - this doesn't support batching or models
     // Cast: the overloads demand a statically-known credential shape; ours is runtime-conditional.
-    return constructAnthropicClient(() => new AnthropicBedrock(
+    return new AnthropicBedrock(
       bedrockArgs as ConstructorParameters<typeof AnthropicBedrock>[0],
-    )) as unknown as Anthropic
+    ) as unknown as Anthropic
   }
   if (isEnvTruthy(process.env.OPENCLAUDE_USE_FOUNDRY)) {
     const { AnthropicFoundry } = await importOptionalRuntimeModuleForClient<
       typeof import('@anthropic-ai/foundry-sdk')
     >('@anthropic-ai/foundry-sdk', 'Azure Foundry')
     // Determine Azure AD token provider based on configuration
+    // SDK reads ANTHROPIC_FOUNDRY_API_KEY by default
     let azureADTokenProvider: (() => Promise<string>) | undefined
-    const foundryKey = process.env.TWIGPINE_FOUNDRY_API_KEY?.trim() || undefined
-    if (!foundryKey) {
+    if (!process.env.ANTHROPIC_FOUNDRY_API_KEY) {
       if (isEnvTruthy(process.env.OPENCLAUDE_SKIP_FOUNDRY_AUTH)) {
         // Mock token provider for testing/proxy scenarios (similar to Vertex mock GoogleAuth)
         azureADTokenProvider = () => Promise.resolve('')
@@ -935,14 +933,11 @@ export async function getAnthropicClient({
 
     const foundryArgs = {
       ...ARGS,
-      apiKey: foundryKey,
-      baseURL: process.env.TWIGPINE_FOUNDRY_BASE_URL?.trim() || undefined,
-      resource: process.env.TWIGPINE_FOUNDRY_RESOURCE?.trim() || undefined,
       ...(azureADTokenProvider && { azureADTokenProvider }),
       ...(isDebugToStdErr() && { logger: createStderrLogger() }),
     }
     // we have always been lying about the return type - this doesn't support batching or models
-    return constructAnthropicClient(() => new AnthropicFoundry(foundryArgs)) as unknown as Anthropic
+    return new AnthropicFoundry(foundryArgs) as unknown as Anthropic
   }
   if (isEnvTruthy(process.env.OPENCLAUDE_USE_VERTEX)) {
     // Anthropic-on-Vertex (Claude models). The Gemini-on-Vertex case already
@@ -1009,7 +1004,7 @@ export async function getAnthropicClient({
       // runtime, so narrow it back to the shared shape here.
       googleAuth = new GoogleAuth({
         scopes: ['https://www.googleapis.com/auth/cloud-platform'],
-        // Only use TWIGPINE_VERTEX_PROJECT_ID as last resort fallback
+        // Only use ANTHROPIC_VERTEX_PROJECT_ID as last resort fallback
         // This prevents the 12-second metadata server timeout when:
         // - No project env vars are set AND
         // - No credential keyfile is specified AND
@@ -1020,7 +1015,7 @@ export async function getAnthropicClient({
         ...(hasProjectEnvVar || hasKeyFile
           ? {}
           : {
-              projectId: process.env.TWIGPINE_VERTEX_PROJECT_ID,
+              projectId: process.env.ANTHROPIC_VERTEX_PROJECT_ID,
             }),
       }) as unknown as typeof googleAuth
     }
@@ -1032,7 +1027,7 @@ export async function getAnthropicClient({
       ...(isDebugToStdErr() && { logger: createStderrLogger() }),
     }
     // we have always been lying about the return type - this doesn't support batching or models
-    return constructAnthropicClient(() => new AnthropicVertex(vertexArgs)) as unknown as Anthropic
+    return new AnthropicVertex(vertexArgs) as unknown as Anthropic
   }
 
   // Determine authentication method based on available tokens
@@ -1040,10 +1035,10 @@ export async function getAnthropicClient({
     apiKey: isClaudeAiSubscriber || usesCustomAnthropicAuthToken
       ? null
       : useMiniMaxNativeProvider
-        ? process.env.MINIMAX_API_KEY || anthropicApiKey
+        ? process.env.MINIMAX_API_KEY || process.env.ANTHROPIC_API_KEY
         : apiKey ||
           (!isFirstPartyBaseUrl
-            ? anthropicApiKey?.trim()
+            ? process.env.ANTHROPIC_API_KEY?.trim()
             : getAnthropicApiKey()),
     // Pass an explicit null for non-Bearer routes so the SDK cannot fall back
     // to ANTHROPIC_AUTH_TOKEN from its own environment lookup.
@@ -1057,39 +1052,14 @@ export async function getAnthropicClient({
     process.env.USER_TYPE === 'ant' &&
     isEnvTruthy(process.env.USE_STAGING_OAUTH)
       ? { baseURL: getOauthConfig().BASE_API_URL }
-      : process.env.TWIGPINE_BASE_URL
-        ? { baseURL: process.env.TWIGPINE_BASE_URL.replace(/\/v1\/?$/i, '') }
+      : process.env.ANTHROPIC_BASE_URL
+        ? { baseURL: process.env.ANTHROPIC_BASE_URL.replace(/\/v1\/?$/i, '') }
         : {}),
     ...ARGS,
     ...(isDebugToStdErr() && { logger: createStderrLogger() }),
   }
 
-  return constructAnthropicClient(() => new Anthropic(clientConfig))
-}
-
-// The SDK reads these defaults independently, including custom headers even
-// when defaultHeaders is supplied. All supported values have already passed
-// through our env bridge and routing policy. Hide native defaults only during
-// synchronous construction, restoring the host's environment even on error.
-function constructAnthropicClient<T>(create: () => T): T {
-  const saved = new Map<string, string>()
-  try {
-    for (const key of [
-      'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL',
-      'ANTHROPIC_CUSTOM_HEADERS', 'ANTHROPIC_BEDROCK_BASE_URL',
-      'ANTHROPIC_FOUNDRY_API_KEY', 'ANTHROPIC_FOUNDRY_BASE_URL',
-      'ANTHROPIC_FOUNDRY_RESOURCE',
-    ]) {
-      const value = process.env[key]
-      if (value !== undefined) {
-        saved.set(key, value)
-        delete process.env[key]
-      }
-    }
-    return create()
-  } finally {
-    for (const [key, value] of saved) process.env[key] = value
-  }
+  return new Anthropic(clientConfig)
 }
 
 async function configureApiKeyHeaders(
@@ -1111,7 +1081,8 @@ function removeManagedAnthropicAuthHeaders(headers: Record<string, string>): voi
       delete headers[name]
     }
   }
-  // Null sentinels clear managed auth headers before the supported credential wins.
+  // The Anthropic SDK also reads ANTHROPIC_CUSTOM_HEADERS. Null sentinels clear
+  // those env-parsed managed auth headers before the supported credential wins.
   headers.Authorization = null as unknown as string
   headers['X-Api-Key'] = null as unknown as string
   headers['api-key'] = null as unknown as string
@@ -1119,7 +1090,7 @@ function removeManagedAnthropicAuthHeaders(headers: Record<string, string>): voi
 
 function getCustomHeaders(): Record<string, string> {
   const customHeaders: Record<string, string> = {}
-  const customHeadersEnv = process.env.TWIGPINE_CUSTOM_HEADERS
+  const customHeadersEnv = process.env.ANTHROPIC_CUSTOM_HEADERS
 
   if (!customHeadersEnv) return customHeaders
 

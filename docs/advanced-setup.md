@@ -2,22 +2,6 @@
 
 This guide is for users who want source builds, Bun workflows, provider profiles, diagnostics, or more control over runtime behavior.
 
-## Sharing a shell with Claude Code
-
-Use `OPENCLAUDE_CONFIG_DIR` for OpenClaude's settings. OpenClaude ignores
-`CLAUDE_CONFIG_DIR`. For Anthropic provider settings, replace the
-`ANTHROPIC_` prefix with `TWIGPINE_`. For example, set `TWIGPINE_API_KEY`
-and `TWIGPINE_MODEL` for OpenClaude while keeping Claude Code's values separate.
-These variables configure Anthropic-compatible requests. Twigpine OpenGateway
-uses `OPENGATEWAY_API_KEY`.
-
-Legacy names remain fallbacks during migration. A shell fallback prints one
-deprecation notice per process. Within each source, migrate the endpoint,
-credentials, custom headers, socket and trusted proxy hosts together. Setting
-any of these with the new prefix disables the legacy values for that group so
-an old proxy cannot receive a new key. Foundry credentials and endpoint form
-a separate group. Model settings fall back individually.
-
 ## Install Options
 
 OpenClaude requires Node.js `>=24.22.1` for npm installs and runtime (Node 26 recommended/default). Bun is
@@ -52,6 +36,23 @@ bun install
 bun run dev
 ```
 
+## Model defaults and custom options
+
+To give OpenClaude its own model defaults in a shell shared with Claude Code,
+set `TWIGPINE_DEFAULT_HAIKU_MODEL`, `TWIGPINE_DEFAULT_SONNET_MODEL`, or
+`TWIGPINE_DEFAULT_OPUS_MODEL`. For example, `TWIGPINE_DEFAULT_SONNET_MODEL`
+sets the model ID for the `sonnet` alias. Append `_NAME`, `_DESCRIPTION`, or
+`_SUPPORTED_CAPABILITIES` to any of these three names to customize that model.
+
+Use `TWIGPINE_CUSTOM_MODEL_OPTION` to add a model to the picker. Set
+`TWIGPINE_CUSTOM_MODEL_OPTION_NAME` and `TWIGPINE_CUSTOM_MODEL_OPTION_DESCRIPTION`
+to customize its label and description.
+
+Each setting falls back to its `ANTHROPIC_` spelling when the corresponding
+`TWIGPINE_` name is absent in the same source. Legacy shell settings trigger
+one deprecation notice per process. Keep using `ANTHROPIC_MODEL` for the
+main model override and the existing names for credentials and endpoints.
+
 ## Provider Examples
 
 An explicit `--provider` selection is reapplied after settings environment
@@ -59,8 +60,8 @@ variables are loaded. If the selection becomes invalid, reapplication raises a
 validation error instead of continuing with another provider enabled by settings.
 A runtime settings update rejected during provider validation keeps the
 previously active provider and transport configuration.
-For `--provider custom-anthropic`, keep `TWIGPINE_BASE_URL` set to a non-Anthropic
-endpoint and provide `TWIGPINE_AUTH_TOKEN` or `TWIGPINE_API_KEY`.
+For `--provider custom-anthropic`, keep `ANTHROPIC_BASE_URL` set to a non-Anthropic
+endpoint and provide `ANTHROPIC_AUTH_TOKEN` or `ANTHROPIC_API_KEY`.
 
 ### OpenAI
 
@@ -211,7 +212,7 @@ Minimal setup:
 
 ```bash
 export OPENCLAUDE_USE_VERTEX=1
-export TWIGPINE_VERTEX_PROJECT_ID=my-gcp-project
+export ANTHROPIC_VERTEX_PROJECT_ID=my-gcp-project
 export GOOGLE_CLOUD_PROJECT=my-gcp-project
 export CLOUD_ML_REGION=us-east5
 
@@ -672,17 +673,17 @@ Bearer token, and model directly. Do not set `OPENCLAUDE_USE_OPENAI`; that
 selects the OpenAI-compatible transport instead.
 
 ```bash
-export TWIGPINE_BASE_URL=https://anthropic-proxy.example
-export TWIGPINE_AUTH_TOKEN=your-provider-token
-export TWIGPINE_MODEL=your-model-name
+export ANTHROPIC_BASE_URL=https://anthropic-proxy.example
+export ANTHROPIC_AUTH_TOKEN=your-provider-token
+export ANTHROPIC_MODEL=your-model-name
 openclaude
 ```
 
-`TWIGPINE_AUTH_TOKEN` is sent as `Authorization: Bearer ...`. The
+`ANTHROPIC_AUTH_TOKEN` is sent as `Authorization: Bearer ...`. The
 `/provider` → `Add provider` menu uses that Bearer-token setup as **Custom
 (Anthropic-compatible)**, including optional extra request headers. For a
 directly configured endpoint that instead requires Anthropic's native
-`x-api-key` authentication, set `TWIGPINE_API_KEY` in place of the Bearer
+`x-api-key` authentication, set `ANTHROPIC_API_KEY` in place of the Bearer
 token; do not set both credentials.
 
 #### Auto mode on a self-hosted Messages API
@@ -692,7 +693,7 @@ Anthropic endpoint and credentials above. Set the following variable in the
 launching shell and request auto mode explicitly.
 
 ```bash
-export OPENCLAUDE_AUTO_MODE_BASE_URL="$TWIGPINE_BASE_URL"
+export OPENCLAUDE_AUTO_MODE_BASE_URL="$ANTHROPIC_BASE_URL"
 openclaude --permission-mode auto
 ```
 
@@ -715,17 +716,17 @@ The interactive CLI displays this warning when auto mode is active.
 
 #### Keeping a subscription (OAuth) session through a local proxy
 
-Pointing `TWIGPINE_BASE_URL` at any host other than `api.anthropic.com`
+Pointing `ANTHROPIC_BASE_URL` at any host other than `api.anthropic.com`
 normally switches the client to API-key mode, so a signed-in subscription
 session is dropped. To route traffic through a **local, transparent** proxy
 (compression, request inspection, caching) that forwards the `Authorization`
 and `anthropic-beta` headers to Anthropic unchanged, opt in with
-`TWIGPINE_FIRST_PARTY_PROXY_HOSTS` — a comma-separated `host[:port]` allowlist
+`ANTHROPIC_FIRST_PARTY_PROXY_HOSTS` — a comma-separated `host[:port]` allowlist
 that extends first-party detection:
 
 ```bash
-export TWIGPINE_BASE_URL=http://127.0.0.1:47821
-export TWIGPINE_FIRST_PARTY_PROXY_HOSTS=127.0.0.1:47821
+export ANTHROPIC_BASE_URL=http://127.0.0.1:47821
+export ANTHROPIC_FIRST_PARTY_PROXY_HOSTS=127.0.0.1:47821
 openclaude   # OAuth session persists; traffic rides the local proxy
 ```
 
@@ -785,7 +786,7 @@ the approach or tool arguments before retrying. This safeguard applies even when
 the general tool-failure threshold or turn limit is disabled.
 
 Model env vars are provider-scoped: first-party Anthropic sessions read
-`TWIGPINE_MODEL`, OpenAI-compatible sessions read `OPENAI_MODEL`, Gemini reads
+`ANTHROPIC_MODEL`, OpenAI-compatible sessions read `OPENAI_MODEL`, Gemini reads
 `GEMINI_MODEL`, Gemini on Vertex reads `GEMINI_VERTEX_MODEL`, and Mistral reads
 `MISTRAL_MODEL`. For manual Bedrock, Claude on Vertex,
 or Foundry launches, select the model with `--model`.

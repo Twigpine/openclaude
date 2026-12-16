@@ -8,7 +8,7 @@ import type { ContextData } from '../../utils/analyzeContext.js'
 import { processSlashCommand } from '../../utils/processUserInput/processSlashCommand.js'
 
 const originalEnv = {
-  TWIGPINE_API_KEY: process.env.TWIGPINE_API_KEY,
+  ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
   OPENAI_API_KEY: process.env.OPENAI_API_KEY,
 }
 
@@ -56,7 +56,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   try {
-    restoreEnv('TWIGPINE_API_KEY')
+    restoreEnv('ANTHROPIC_API_KEY')
     restoreEnv('OPENAI_API_KEY')
     mock.restore()
   } finally {
@@ -85,7 +85,7 @@ function waitForCaptured<T>(getValue: () => T | undefined): Promise<T> {
 }
 
 test('interactive command renders a transient report without provider credentials', async () => {
-  delete process.env.TWIGPINE_API_KEY
+  delete process.env.ANTHROPIC_API_KEY
   delete process.env.OPENAI_API_KEY
 
   const collectContextData = mock(async () => makeContextData())
@@ -143,7 +143,7 @@ test('interactive command failures still render transient output', async () => {
 })
 
 test('noninteractive command returns a text result without provider credentials', async () => {
-  delete process.env.TWIGPINE_API_KEY
+  delete process.env.ANTHROPIC_API_KEY
   delete process.env.OPENAI_API_KEY
 
   const collectContextData = mock(async () => makeContextData())

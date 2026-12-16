@@ -41,7 +41,7 @@ const ENV_KEYS = [
   'GEMINI_BASE_URL',
   'GEMINI_MODEL',
   'GOOGLE_CLOUD_PROJECT',
-  'TWIGPINE_CUSTOM_HEADERS',
+  'ANTHROPIC_CUSTOM_HEADERS',
   'NVIDIA_API_KEY',
   'NVIDIA_NIM',
   'MINIMAX_API_KEY',
@@ -280,7 +280,7 @@ beforeEach(async () => {
   delete process.env.GEMINI_BASE_URL
   delete process.env.GEMINI_MODEL
   delete process.env.GOOGLE_CLOUD_PROJECT
-  delete process.env.TWIGPINE_CUSTOM_HEADERS
+  delete process.env.ANTHROPIC_CUSTOM_HEADERS
   delete process.env.NVIDIA_API_KEY
   delete process.env.NVIDIA_NIM
   delete process.env.MINIMAX_API_KEY

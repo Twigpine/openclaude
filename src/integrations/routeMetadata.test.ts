@@ -164,22 +164,22 @@ test('getRouteCredentialEnvVars keeps descriptor env vars and openai fallback fo
 
 test('custom Anthropic credentials stay native and resolve to their proxy route', () => {
   expect(getRouteCredentialEnvVars('custom-anthropic')).toEqual([
-    'TWIGPINE_AUTH_TOKEN',
-    'TWIGPINE_API_KEY',
+    'ANTHROPIC_AUTH_TOKEN',
+    'ANTHROPIC_API_KEY',
   ])
   expect(
     resolveActiveRouteIdFromEnv({
-      TWIGPINE_BASE_URL: 'https://tenant.example/v1',
-      TWIGPINE_MODEL: 'tenant-model',
-      TWIGPINE_AUTH_TOKEN: 'tenant-token',
+      ANTHROPIC_BASE_URL: 'https://tenant.example/v1',
+      ANTHROPIC_MODEL: 'tenant-model',
+      ANTHROPIC_AUTH_TOKEN: 'tenant-token',
     }),
   ).toBe('custom-anthropic')
 
   expect(
     resolveActiveRouteIdFromEnv({
-      TWIGPINE_BASE_URL: 'https://api.anthropic.com',
-      TWIGPINE_MODEL: 'claude-sonnet-4-6',
-      TWIGPINE_AUTH_TOKEN: 'first-party-token',
+      ANTHROPIC_BASE_URL: 'https://api.anthropic.com',
+      ANTHROPIC_MODEL: 'claude-sonnet-4-6',
+      ANTHROPIC_AUTH_TOKEN: 'first-party-token',
     }),
   ).toBe('anthropic')
 
@@ -188,43 +188,43 @@ test('custom Anthropic credentials stay native and resolve to their proxy route'
       OPENCLAUDE_USE_OPENAI: '1',
       OPENAI_BASE_URL: 'https://api.openai.com/v1',
       OPENAI_API_KEY: 'openai-key',
-      TWIGPINE_BASE_URL: 'https://tenant.example/v1',
-      TWIGPINE_MODEL: 'tenant-model',
-      TWIGPINE_AUTH_TOKEN: 'tenant-token',
+      ANTHROPIC_BASE_URL: 'https://tenant.example/v1',
+      ANTHROPIC_MODEL: 'tenant-model',
+      ANTHROPIC_AUTH_TOKEN: 'tenant-token',
     }),
   ).toBe('openai')
 
   expect(
     resolveActiveRouteIdFromEnv({
-      TWIGPINE_BASE_URL: 'https://tenant.example/v1',
-      TWIGPINE_MODEL: 'tenant-model',
-      TWIGPINE_API_KEY: 'tenant-key',
+      ANTHROPIC_BASE_URL: 'https://tenant.example/v1',
+      ANTHROPIC_MODEL: 'tenant-model',
+      ANTHROPIC_API_KEY: 'tenant-key',
     }),
   ).toBe('custom-anthropic')
 
   expect(
     resolveActiveRouteIdFromEnv({
-      TWIGPINE_BASE_URL: 'https://tenant.example/v1',
-      TWIGPINE_MODEL: 'tenant-model',
-      TWIGPINE_API_KEY: 'tenant-key',
+      ANTHROPIC_BASE_URL: 'https://tenant.example/v1',
+      ANTHROPIC_MODEL: 'tenant-model',
+      ANTHROPIC_API_KEY: 'tenant-key',
       MINIMAX_API_KEY: 'ambient-minimax-key',
     }),
   ).toBe('custom-anthropic')
 
   expect(
     resolveActiveRouteIdFromEnv({
-      TWIGPINE_BASE_URL: 'https://api.minimax.io/anthropic',
-      TWIGPINE_MODEL: 'tenant-model',
-      TWIGPINE_AUTH_TOKEN: 'tenant-token',
+      ANTHROPIC_BASE_URL: 'https://api.minimax.io/anthropic',
+      ANTHROPIC_MODEL: 'tenant-model',
+      ANTHROPIC_AUTH_TOKEN: 'tenant-token',
     }),
   ).toBe('custom-anthropic')
 
   expect(
     resolveActiveRouteIdFromEnv(
       {
-        TWIGPINE_BASE_URL: 'https://api.anthropic.com',
-        TWIGPINE_MODEL: 'claude-sonnet-4-6',
-        TWIGPINE_API_KEY: 'first-party-key',
+        ANTHROPIC_BASE_URL: 'https://api.anthropic.com',
+        ANTHROPIC_MODEL: 'claude-sonnet-4-6',
+        ANTHROPIC_API_KEY: 'first-party-key',
       },
       {
         activeProfileProvider: 'zai',
@@ -794,9 +794,9 @@ test('resolveActiveRouteIdFromEnv treats MiniMax credential-only env as MiniMax'
 test('resolveActiveRouteIdFromEnv treats Anthropic-compatible MiniMax profile env as MiniMax', () => {
   expect(
     resolveActiveRouteIdFromEnv({
-      TWIGPINE_BASE_URL: 'https://api.minimax.io/anthropic',
-      TWIGPINE_API_KEY: 'minimax-key',
-      TWIGPINE_MODEL: 'MiniMax-M2.7',
+      ANTHROPIC_BASE_URL: 'https://api.minimax.io/anthropic',
+      ANTHROPIC_API_KEY: 'minimax-key',
+      ANTHROPIC_MODEL: 'MiniMax-M2.7',
     }),
   ).toBe('minimax')
 })
@@ -804,9 +804,9 @@ test('resolveActiveRouteIdFromEnv treats Anthropic-compatible MiniMax profile en
 test('resolveActiveRouteIdFromEnv recognizes the mainland China MiniMax endpoint', () => {
   expect(
     resolveActiveRouteIdFromEnv({
-      TWIGPINE_BASE_URL: 'https://api.minimaxi.com/anthropic',
-      TWIGPINE_API_KEY: 'minimax-key',
-      TWIGPINE_MODEL: 'MiniMax-M3',
+      ANTHROPIC_BASE_URL: 'https://api.minimaxi.com/anthropic',
+      ANTHROPIC_API_KEY: 'minimax-key',
+      ANTHROPIC_MODEL: 'MiniMax-M3',
     }),
   ).toBe('minimax')
 })

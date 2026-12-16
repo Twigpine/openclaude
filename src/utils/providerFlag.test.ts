@@ -79,11 +79,11 @@ const ENV_KEYS = [
   'OPENGATEWAY_BASE_URL',
   'CLOUDFLARE_API_TOKEN',
   'MISTRAL_MODEL',
-  'TWIGPINE_MODEL',
-  'TWIGPINE_BASE_URL',
-  'TWIGPINE_API_KEY',
-  'TWIGPINE_AUTH_TOKEN',
-  'TWIGPINE_CUSTOM_HEADERS',
+  'ANTHROPIC_MODEL',
+  'ANTHROPIC_BASE_URL',
+  'ANTHROPIC_API_KEY',
+  'ANTHROPIC_AUTH_TOKEN',
+  'ANTHROPIC_CUSTOM_HEADERS',
   'USER_TYPE',
 ]
 
@@ -189,29 +189,29 @@ describe('applyProviderFlag - anthropic', () => {
   })
 
   test('clears a previously selected custom Anthropic endpoint', () => {
-    process.env.TWIGPINE_BASE_URL = 'https://proxy.example/v1'
-    process.env.TWIGPINE_MODEL = 'proxy-model'
-    process.env.TWIGPINE_API_KEY = 'proxy-api-key'
-    process.env.TWIGPINE_AUTH_TOKEN = 'proxy-token'
-    process.env.TWIGPINE_CUSTOM_HEADERS = 'x-tenant: example'
+    process.env.ANTHROPIC_BASE_URL = 'https://proxy.example/v1'
+    process.env.ANTHROPIC_MODEL = 'proxy-model'
+    process.env.ANTHROPIC_API_KEY = 'proxy-api-key'
+    process.env.ANTHROPIC_AUTH_TOKEN = 'proxy-token'
+    process.env.ANTHROPIC_CUSTOM_HEADERS = 'x-tenant: example'
 
     const result = applyProviderFlag('anthropic', [])
 
     expect(result.error).toBeUndefined()
-    expect(process.env.TWIGPINE_BASE_URL).toBeUndefined()
-    expect(process.env.TWIGPINE_MODEL).toBeUndefined()
-    expect(process.env.TWIGPINE_API_KEY).toBeUndefined()
-    expect(process.env.TWIGPINE_AUTH_TOKEN).toBeUndefined()
-    expect(process.env.TWIGPINE_CUSTOM_HEADERS).toBeUndefined()
+    expect(process.env.ANTHROPIC_BASE_URL).toBeUndefined()
+    expect(process.env.ANTHROPIC_MODEL).toBeUndefined()
+    expect(process.env.ANTHROPIC_API_KEY).toBeUndefined()
+    expect(process.env.ANTHROPIC_AUTH_TOKEN).toBeUndefined()
+    expect(process.env.ANTHROPIC_CUSTOM_HEADERS).toBeUndefined()
   })
 
   test('preserves a first-party Anthropic API key', () => {
-    process.env.TWIGPINE_API_KEY = 'first-party-key'
+    process.env.ANTHROPIC_API_KEY = 'first-party-key'
 
     const result = applyProviderFlag('anthropic', [])
 
     expect(result.error).toBeUndefined()
-    expect(process.env.TWIGPINE_API_KEY).toBe('first-party-key')
+    expect(process.env.ANTHROPIC_API_KEY).toBe('first-party-key')
   })
 
   test('does not leave ApiSmart env-only selection active', () => {
@@ -241,8 +241,8 @@ describe('applyProviderFlag - custom Anthropic-compatible', () => {
     ['first-party endpoint', 'https://api.anthropic.com', 'proxy-token'],
     ['missing credentials', 'https://proxy.example/v1', undefined],
   ])('preserves the active provider on %s', (_label, baseUrl, token) => {
-    if (baseUrl) process.env.TWIGPINE_BASE_URL = baseUrl
-    if (token) process.env.TWIGPINE_AUTH_TOKEN = token
+    if (baseUrl) process.env.ANTHROPIC_BASE_URL = baseUrl
+    if (token) process.env.ANTHROPIC_AUTH_TOKEN = token
     process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.NVIDIA_NIM = '1'
     process.env.NVIDIA_API_KEY = 'nv-key'
@@ -256,36 +256,36 @@ describe('applyProviderFlag - custom Anthropic-compatible', () => {
   })
 
   test('requires a custom endpoint instead of sending its credential to Anthropic', () => {
-    process.env.TWIGPINE_AUTH_TOKEN = 'proxy-token'
+    process.env.ANTHROPIC_AUTH_TOKEN = 'proxy-token'
 
     const result = applyProviderFlag('custom-anthropic', [])
 
-    expect(result.error).toContain('TWIGPINE_BASE_URL')
+    expect(result.error).toContain('ANTHROPIC_BASE_URL')
   })
 
   test('rejects the first-party Anthropic endpoint instead of forwarding a custom credential', () => {
-    process.env.TWIGPINE_BASE_URL = 'https://api.anthropic.com'
-    process.env.TWIGPINE_AUTH_TOKEN = 'proxy-token'
+    process.env.ANTHROPIC_BASE_URL = 'https://api.anthropic.com'
+    process.env.ANTHROPIC_AUTH_TOKEN = 'proxy-token'
 
     const result = applyProviderFlag('custom-anthropic', [])
 
-    expect(result.error).toContain('non-Anthropic TWIGPINE_BASE_URL')
+    expect(result.error).toContain('non-Anthropic ANTHROPIC_BASE_URL')
   })
 
   test('rejects the internal first-party Anthropic staging endpoint', () => {
     process.env.USER_TYPE = 'ant'
-    process.env.TWIGPINE_BASE_URL = 'https://api-staging.anthropic.com'
-    process.env.TWIGPINE_AUTH_TOKEN = 'proxy-token'
+    process.env.ANTHROPIC_BASE_URL = 'https://api-staging.anthropic.com'
+    process.env.ANTHROPIC_AUTH_TOKEN = 'proxy-token'
 
     const result = applyProviderFlag('custom-anthropic', [])
 
-    expect(result.error).toContain('non-Anthropic TWIGPINE_BASE_URL')
+    expect(result.error).toContain('non-Anthropic ANTHROPIC_BASE_URL')
   })
 
   test('keeps native Anthropic routing and applies --model', () => {
-    process.env.TWIGPINE_BASE_URL = 'https://proxy.example/v1'
-    process.env.TWIGPINE_AUTH_TOKEN = 'proxy-token'
-    process.env.TWIGPINE_API_KEY = 'stale-anthropic-key'
+    process.env.ANTHROPIC_BASE_URL = 'https://proxy.example/v1'
+    process.env.ANTHROPIC_AUTH_TOKEN = 'proxy-token'
+    process.env.ANTHROPIC_API_KEY = 'stale-anthropic-key'
     process.env.OPENCLAUDE_USE_FOUNDRY = '1'
     process.env.OPENAI_BASE_URL = 'https://stale.example/v1'
     process.env.OPENAI_API_BASE = 'https://stale.example/v1'
@@ -306,15 +306,15 @@ describe('applyProviderFlag - custom Anthropic-compatible', () => {
     expect(process.env.OPENAI_AUTH_HEADER).toBeUndefined()
     expect(process.env.OPENAI_AUTH_SCHEME).toBeUndefined()
     expect(process.env.OPENAI_AUTH_HEADER_VALUE).toBeUndefined()
-    expect(process.env.TWIGPINE_BASE_URL).toBe('https://proxy.example/v1')
-    expect(process.env.TWIGPINE_AUTH_TOKEN).toBe('proxy-token')
-    expect(process.env.TWIGPINE_API_KEY).toBeUndefined()
-    expect(process.env.TWIGPINE_MODEL).toBe('proxy-model')
+    expect(process.env.ANTHROPIC_BASE_URL).toBe('https://proxy.example/v1')
+    expect(process.env.ANTHROPIC_AUTH_TOKEN).toBe('proxy-token')
+    expect(process.env.ANTHROPIC_API_KEY).toBeUndefined()
+    expect(process.env.ANTHROPIC_MODEL).toBe('proxy-model')
   })
 
   test('does not leave Concentrate env-only selection active', () => {
-    process.env.TWIGPINE_BASE_URL = 'https://proxy.example/v1'
-    process.env.TWIGPINE_AUTH_TOKEN = 'proxy-token'
+    process.env.ANTHROPIC_BASE_URL = 'https://proxy.example/v1'
+    process.env.ANTHROPIC_AUTH_TOKEN = 'proxy-token'
     process.env.CONCENTRATE_API_KEY = 'concentrate-key'
     process.env.CONCENTRATE_BASE_URL = 'https://api.concentrate.ai/v1'
     process.env.CONCENTRATE_MODEL = 'claude-sonnet-5'
@@ -328,14 +328,14 @@ describe('applyProviderFlag - custom Anthropic-compatible', () => {
   })
 
   test('accepts native x-api-key authentication', () => {
-    process.env.TWIGPINE_BASE_URL = 'https://proxy.example/v1'
-    process.env.TWIGPINE_API_KEY = 'stale-first-party-key'
+    process.env.ANTHROPIC_BASE_URL = 'https://proxy.example/v1'
+    process.env.ANTHROPIC_API_KEY = 'stale-first-party-key'
 
     const result = applyProviderFlag('custom-anthropic', [])
 
     expect(result.error).toBeUndefined()
-    expect(process.env.TWIGPINE_API_KEY).toBe('stale-first-party-key')
-    expect(process.env.TWIGPINE_AUTH_TOKEN).toBeUndefined()
+    expect(process.env.ANTHROPIC_API_KEY).toBe('stale-first-party-key')
+    expect(process.env.ANTHROPIC_AUTH_TOKEN).toBeUndefined()
   })
 })
 
@@ -646,7 +646,7 @@ describe('applyProviderFlag - descriptor-backed openai-compatible routes', () =>
     process.env.OPENAI_AUTH_HEADER = 'X-Proxy-Key'
     process.env.OPENAI_AUTH_SCHEME = 'raw'
     process.env.OPENAI_AUTH_HEADER_VALUE = 'proxy-secret'
-    process.env.TWIGPINE_CUSTOM_HEADERS = 'X-Tenant-Secret: tenant-secret'
+    process.env.ANTHROPIC_CUSTOM_HEADERS = 'X-Tenant-Secret: tenant-secret'
 
     const result = applyProviderFlag('llmtr', [])
 
@@ -656,7 +656,7 @@ describe('applyProviderFlag - descriptor-backed openai-compatible routes', () =>
     expect(process.env.OPENAI_AUTH_HEADER).toBeUndefined()
     expect(process.env.OPENAI_AUTH_SCHEME).toBeUndefined()
     expect(process.env.OPENAI_AUTH_HEADER_VALUE).toBeUndefined()
-    expect(process.env.TWIGPINE_CUSTOM_HEADERS).toBeUndefined()
+    expect(process.env.ANTHROPIC_CUSTOM_HEADERS).toBeUndefined()
   })
 
   test('LLMTR preserves custom endpoint auth settings when the endpoint is explicit', () => {
@@ -665,7 +665,7 @@ describe('applyProviderFlag - descriptor-backed openai-compatible routes', () =>
     process.env.OPENAI_AUTH_HEADER = 'X-Proxy-Key'
     process.env.OPENAI_AUTH_SCHEME = 'raw'
     process.env.OPENAI_AUTH_HEADER_VALUE = 'proxy-secret'
-    process.env.TWIGPINE_CUSTOM_HEADERS = 'X-Tenant-Secret: tenant-secret'
+    process.env.ANTHROPIC_CUSTOM_HEADERS = 'X-Tenant-Secret: tenant-secret'
 
     const result = applyProviderFlag('llmtr', [])
 
@@ -675,7 +675,7 @@ describe('applyProviderFlag - descriptor-backed openai-compatible routes', () =>
     expect(process.env.OPENAI_AUTH_HEADER).toBe('X-Proxy-Key')
     expect(process.env.OPENAI_AUTH_SCHEME).toBe('raw')
     expect(process.env.OPENAI_AUTH_HEADER_VALUE).toBe('proxy-secret')
-    expect(process.env.TWIGPINE_CUSTOM_HEADERS).toBe(
+    expect(process.env.ANTHROPIC_CUSTOM_HEADERS).toBe(
       'X-Tenant-Secret: tenant-secret',
     )
   })
@@ -711,7 +711,7 @@ describe('applyProviderFlag - descriptor-backed openai-compatible routes', () =>
     process.env.OPENAI_AUTH_HEADER = 'X-Proxy-Key'
     process.env.OPENAI_AUTH_SCHEME = 'raw'
     process.env.OPENAI_AUTH_HEADER_VALUE = 'proxy-secret'
-    process.env.TWIGPINE_CUSTOM_HEADERS = 'X-Tenant-Secret: tenant-secret'
+    process.env.ANTHROPIC_CUSTOM_HEADERS = 'X-Tenant-Secret: tenant-secret'
 
     const result = applyProviderFlag('commandcode', [])
 
@@ -724,7 +724,7 @@ describe('applyProviderFlag - descriptor-backed openai-compatible routes', () =>
     expect(process.env.OPENAI_AUTH_HEADER).toBeUndefined()
     expect(process.env.OPENAI_AUTH_SCHEME).toBeUndefined()
     expect(process.env.OPENAI_AUTH_HEADER_VALUE).toBeUndefined()
-    expect(process.env.TWIGPINE_CUSTOM_HEADERS).toBeUndefined()
+    expect(process.env.ANTHROPIC_CUSTOM_HEADERS).toBeUndefined()
   })
 
   test('clears a Command Code key copied into OPENAI_API_KEY when switching routes', () => {
@@ -1092,15 +1092,15 @@ describe('applyProviderFlag - minimax', () => {
   test('preserves MiniMax default base URL and model semantics', () => {
     process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
     process.env.OPENAI_MODEL = 'gpt-4o'
-    process.env.TWIGPINE_BASE_URL = 'https://api.anthropic.com'
-    process.env.TWIGPINE_MODEL = 'claude-sonnet-4-5'
+    process.env.ANTHROPIC_BASE_URL = 'https://api.anthropic.com'
+    process.env.ANTHROPIC_MODEL = 'claude-sonnet-4-5'
 
     const result = applyProviderFlag('minimax', [])
 
     expect(result.error).toBeUndefined()
     expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
-    expect(process.env.TWIGPINE_BASE_URL).toBe('https://api.minimax.io/anthropic')
-    expect(process.env.TWIGPINE_MODEL).toBe('MiniMax-M3.1-Flash')
+    expect(process.env.ANTHROPIC_BASE_URL).toBe('https://api.minimax.io/anthropic')
+    expect(process.env.ANTHROPIC_MODEL).toBe('MiniMax-M3.1-Flash')
     expect(process.env.OPENAI_BASE_URL).toBeUndefined()
     expect(process.env.OPENAI_MODEL).toBeUndefined()
   })
@@ -1401,7 +1401,7 @@ describe('applyProviderFlag - gmi-cloud', () => {
     process.env.OPENAI_AUTH_HEADER = 'api-key'
     process.env.OPENAI_AUTH_SCHEME = 'raw'
     process.env.OPENAI_AUTH_HEADER_VALUE = 'other-provider-secret'
-    process.env.TWIGPINE_CUSTOM_HEADERS = 'x-other: secret'
+    process.env.ANTHROPIC_CUSTOM_HEADERS = 'x-other: secret'
 
     applyProviderFlag('gmi-cloud', [])
 
@@ -1409,7 +1409,7 @@ describe('applyProviderFlag - gmi-cloud', () => {
     expect(process.env.OPENAI_AUTH_HEADER).toBeUndefined()
     expect(process.env.OPENAI_AUTH_SCHEME).toBeUndefined()
     expect(process.env.OPENAI_AUTH_HEADER_VALUE).toBeUndefined()
-    expect(process.env.TWIGPINE_CUSTOM_HEADERS).toBeUndefined()
+    expect(process.env.ANTHROPIC_CUSTOM_HEADERS).toBeUndefined()
     expect(process.env.OPENAI_API_KEY).toBe('gmi-secret-key')
   })
 
@@ -1495,11 +1495,11 @@ describe('applyProviderFlag - apismart', () => {
 
   test('clears inherited Anthropic custom headers', () => {
     process.env.APISMART_API_KEY = 'apismart-secret-key'
-    process.env.TWIGPINE_CUSTOM_HEADERS = 'X-Proxy-Auth: proxy-secret'
+    process.env.ANTHROPIC_CUSTOM_HEADERS = 'X-Proxy-Auth: proxy-secret'
 
     applyProviderFlag('apismart', [])
 
-    expect(process.env.TWIGPINE_CUSTOM_HEADERS).toBeUndefined()
+    expect(process.env.ANTHROPIC_CUSTOM_HEADERS).toBeUndefined()
   })
 
   test('uses APISMART_MODEL from env when --model is not provided', () => {
@@ -1775,7 +1775,7 @@ describe('applyModelFlagFromArgs', () => {
     applyModelFlagFromArgs(['--ide'])
     expect(process.env.OPENAI_MODEL).toBeUndefined()
     expect(process.env.GEMINI_MODEL).toBeUndefined()
-    expect(process.env.TWIGPINE_MODEL).toBeUndefined()
+    expect(process.env.ANTHROPIC_MODEL).toBeUndefined()
   })
 
   test('is a no-op when --provider is also present (handled by applyProviderFlagFromArgs)', () => {
@@ -1790,7 +1790,7 @@ describe('applyModelFlagFromArgs', () => {
       '--model=sonnet',
     ])
     expect(result).toBeUndefined()
-    expect(process.env.TWIGPINE_MODEL).toBeUndefined()
+    expect(process.env.ANTHROPIC_MODEL).toBeUndefined()
   })
 
   test('sets OPENAI_MODEL when OPENCLAUDE_USE_OPENAI is active', () => {
@@ -1868,9 +1868,9 @@ describe('applyModelFlagFromArgs', () => {
     expect(process.env.OPENAI_MODEL).toBe('gpt-4.1')
   })
 
-  test('falls back to TWIGPINE_MODEL when no provider flag is set', () => {
+  test('falls back to ANTHROPIC_MODEL when no provider flag is set', () => {
     applyModelFlagFromArgs(['--model', 'claude-sonnet-4-6'])
-    expect(process.env.TWIGPINE_MODEL).toBe('claude-sonnet-4-6')
+    expect(process.env.ANTHROPIC_MODEL).toBe('claude-sonnet-4-6')
   })
 
   test('overrides an existing *_MODEL value (saved profile override)', () => {
@@ -2000,7 +2000,7 @@ describe('applyProviderFlag - concentrate', () => {
     process.env.OPENAI_AUTH_HEADER = 'x-api-key'
     process.env.OPENAI_AUTH_SCHEME = 'raw'
     process.env.OPENAI_AUTH_HEADER_VALUE = 'stale-value'
-    process.env.TWIGPINE_CUSTOM_HEADERS = 'X-Proxy-Auth: proxy-secret'
+    process.env.ANTHROPIC_CUSTOM_HEADERS = 'X-Proxy-Auth: proxy-secret'
 
     applyProviderFlag('concentrate', [])
 
@@ -2008,7 +2008,7 @@ describe('applyProviderFlag - concentrate', () => {
     expect(process.env.OPENAI_AUTH_HEADER).toBeUndefined()
     expect(process.env.OPENAI_AUTH_SCHEME).toBeUndefined()
     expect(process.env.OPENAI_AUTH_HEADER_VALUE).toBeUndefined()
-    expect(process.env.TWIGPINE_CUSTOM_HEADERS).toBeUndefined()
+    expect(process.env.ANTHROPIC_CUSTOM_HEADERS).toBeUndefined()
   })
 })
 
@@ -2112,7 +2112,7 @@ describe('applyProviderFlag - api-route', () => {
     process.env.OPENAI_AUTH_HEADER = 'x-api-key'
     process.env.OPENAI_AUTH_SCHEME = 'raw'
     process.env.OPENAI_AUTH_HEADER_VALUE = 'stale-value'
-    process.env.TWIGPINE_CUSTOM_HEADERS = 'X-Proxy-Auth: proxy-secret'
+    process.env.ANTHROPIC_CUSTOM_HEADERS = 'X-Proxy-Auth: proxy-secret'
 
     applyProviderFlag('api-route', [])
 
@@ -2120,7 +2120,7 @@ describe('applyProviderFlag - api-route', () => {
     expect(process.env.OPENAI_AUTH_HEADER).toBeUndefined()
     expect(process.env.OPENAI_AUTH_SCHEME).toBeUndefined()
     expect(process.env.OPENAI_AUTH_HEADER_VALUE).toBeUndefined()
-    expect(process.env.TWIGPINE_CUSTOM_HEADERS).toBeUndefined()
+    expect(process.env.ANTHROPIC_CUSTOM_HEADERS).toBeUndefined()
   })
 
   test('clears a copied API Route key from OPENAI_API_KEY when switching to another provider', () => {

@@ -626,7 +626,7 @@ function applySupportedProfileCustomHeaders(
   env: ProfileEnv,
 ): ProfileEnv {
   const customHeaders = getSupportedProfileCustomHeadersEnv(profile)
-  return customHeaders ? { ...env, TWIGPINE_CUSTOM_HEADERS: customHeaders } : env
+  return customHeaders ? { ...env, ANTHROPIC_CUSTOM_HEADERS: customHeaders } : env
 }
 
 function buildAnthropicCredentialEnv(
@@ -635,8 +635,8 @@ function buildAnthropicCredentialEnv(
 ): ProfileEnv {
   if (!apiKey) return {}
   return provider === 'custom-anthropic'
-    ? { TWIGPINE_AUTH_TOKEN: apiKey }
-    : { TWIGPINE_API_KEY: apiKey }
+    ? { ANTHROPIC_AUTH_TOKEN: apiKey }
+    : { ANTHROPIC_API_KEY: apiKey }
 }
 
 function getModelCacheByProfile(
@@ -687,11 +687,11 @@ export function getProviderPresetDefaults(
     baseUrl: routeDefaults.baseUrl,
     model: routeDefaults.model,
     // The /provider custom Anthropic flow always saves a Bearer token. Keep
-    // direct TWIGPINE_API_KEY/x-api-key setups out of that field so opening
+    // direct ANTHROPIC_API_KEY/x-api-key setups out of that field so opening
     // the preset cannot silently change their authentication scheme.
     apiKey:
       preset === 'custom-anthropic'
-        ? process.env.TWIGPINE_AUTH_TOKEN?.trim() || undefined
+        ? process.env.ANTHROPIC_AUTH_TOKEN?.trim() || undefined
         : metadata.apiKey,
     requiresApiKey: metadata.requiresApiKey,
   }
@@ -735,10 +735,10 @@ function hasCompleteProviderSelection(
   }
   if (resolveEnvOnlyProviderRouteId(processEnv) !== null) return true
   if (
-    trimOrUndefined(processEnv.TWIGPINE_BASE_URL) !== undefined &&
-    trimOrUndefined(processEnv.TWIGPINE_MODEL) !== undefined &&
-    (trimOrUndefined(processEnv.TWIGPINE_AUTH_TOKEN) !== undefined ||
-      trimOrUndefined(processEnv.TWIGPINE_API_KEY) !== undefined)
+    trimOrUndefined(processEnv.ANTHROPIC_BASE_URL) !== undefined &&
+    trimOrUndefined(processEnv.ANTHROPIC_MODEL) !== undefined &&
+    (trimOrUndefined(processEnv.ANTHROPIC_AUTH_TOKEN) !== undefined ||
+      trimOrUndefined(processEnv.ANTHROPIC_API_KEY) !== undefined)
   ) {
     return true
   }
@@ -994,12 +994,12 @@ function isProcessEnvAlignedWithProfile(
   if (compatibilityMode === 'anthropic') {
     return (
       !hasProviderSelectionFlags(processEnv) &&
-      sameOptionalEnvValue(processEnv.TWIGPINE_BASE_URL, profile.baseUrl) &&
-      sameOptionalEnvValue(processEnv.TWIGPINE_MODEL, primaryModel) &&
+      sameOptionalEnvValue(processEnv.ANTHROPIC_BASE_URL, profile.baseUrl) &&
+      sameOptionalEnvValue(processEnv.ANTHROPIC_MODEL, primaryModel) &&
       (!includeApiKey ||
         (profile.provider === 'custom-anthropic'
-          ? sameOptionalEnvValue(processEnv.TWIGPINE_AUTH_TOKEN, profile.apiKey)
-          : sameOptionalEnvValue(processEnv.TWIGPINE_API_KEY, profile.apiKey)))
+          ? sameOptionalEnvValue(processEnv.ANTHROPIC_AUTH_TOKEN, profile.apiKey)
+          : sameOptionalEnvValue(processEnv.ANTHROPIC_API_KEY, profile.apiKey)))
     )
   }
 
@@ -1066,8 +1066,8 @@ function isProcessEnvAlignedWithProfile(
       processEnv.OPENCLAUDE_USE_GITHUB === undefined &&
       processEnv.OPENCLAUDE_USE_VERTEX === undefined &&
       processEnv.OPENCLAUDE_USE_FOUNDRY === undefined &&
-      sameOptionalEnvValue(processEnv.TWIGPINE_MODEL, primaryModel) &&
-      sameOptionalEnvValue(processEnv.TWIGPINE_BEDROCK_BASE_URL, profile.baseUrl)
+      sameOptionalEnvValue(processEnv.ANTHROPIC_MODEL, primaryModel) &&
+      sameOptionalEnvValue(processEnv.ANTHROPIC_BEDROCK_BASE_URL, profile.baseUrl)
     )
   }
 
@@ -1080,8 +1080,8 @@ function isProcessEnvAlignedWithProfile(
       processEnv.OPENCLAUDE_USE_GITHUB === undefined &&
       processEnv.OPENCLAUDE_USE_BEDROCK === undefined &&
       processEnv.OPENCLAUDE_USE_FOUNDRY === undefined &&
-      sameOptionalEnvValue(processEnv.TWIGPINE_MODEL, primaryModel) &&
-      sameOptionalEnvValue(processEnv.TWIGPINE_VERTEX_BASE_URL, profile.baseUrl)
+      sameOptionalEnvValue(processEnv.ANTHROPIC_MODEL, primaryModel) &&
+      sameOptionalEnvValue(processEnv.ANTHROPIC_VERTEX_BASE_URL, profile.baseUrl)
     )
   }
 
@@ -1270,8 +1270,8 @@ export function applyProviderProfileToProcessEnv(
         }) ?? {}
     } else {
       profileEnv = {
-        TWIGPINE_BASE_URL: profile.baseUrl,
-        TWIGPINE_MODEL: primaryModel,
+        ANTHROPIC_BASE_URL: profile.baseUrl,
+        ANTHROPIC_MODEL: primaryModel,
         ...buildAnthropicCredentialEnv(profile.provider, profile.apiKey),
       }
     }
@@ -2203,8 +2203,8 @@ function buildStartupProfileFromActiveProfile(
       return {
         profile: 'anthropic',
         env: applySupportedProfileCustomHeaders(activeProfile, {
-          TWIGPINE_BASE_URL: activeProfile.baseUrl,
-          TWIGPINE_MODEL: getPrimaryModel(activeProfile.model),
+          ANTHROPIC_BASE_URL: activeProfile.baseUrl,
+          ANTHROPIC_MODEL: getPrimaryModel(activeProfile.model),
           ...buildAnthropicCredentialEnv(
             activeProfile.provider,
             activeProfile.apiKey,

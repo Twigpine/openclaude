@@ -94,9 +94,9 @@ const SAVED_ENV = {
   OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
   OPENAI_API_BASE: process.env.OPENAI_API_BASE,
   OPENAI_MODEL: process.env.OPENAI_MODEL,
-  TWIGPINE_API_KEY: process.env.TWIGPINE_API_KEY,
-  TWIGPINE_BASE_URL: process.env.TWIGPINE_BASE_URL,
-  TWIGPINE_MODEL: process.env.TWIGPINE_MODEL,
+  ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
+  ANTHROPIC_BASE_URL: process.env.ANTHROPIC_BASE_URL,
+  ANTHROPIC_MODEL: process.env.ANTHROPIC_MODEL,
   USER_TYPE: process.env.USER_TYPE,
   OPENCLAUDE_MAX_CONTEXT_TOKENS:
     process.env.OPENCLAUDE_MAX_CONTEXT_TOKENS,
@@ -276,9 +276,9 @@ describe('getEffectiveContextWindowSize', () => {
     delete process.env.XAI_API_KEY
     delete process.env.OPENAI_BASE_URL
     delete process.env.OPENAI_API_BASE
-    delete process.env.TWIGPINE_API_KEY
-    delete process.env.TWIGPINE_BASE_URL
-    delete process.env.TWIGPINE_MODEL
+    delete process.env.ANTHROPIC_API_KEY
+    delete process.env.ANTHROPIC_BASE_URL
+    delete process.env.ANTHROPIC_MODEL
     delete process.env.USER_TYPE
     delete process.env.OPENCLAUDE_MAX_CONTEXT_TOKENS
     delete process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW

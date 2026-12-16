@@ -63,14 +63,14 @@ if (!runInProviderIsolatedChild) {
 
 const envKeys = [
   'AIMLAPI_API_KEY',
-  'TWIGPINE_AUTH_TOKEN',
-  'TWIGPINE_API_KEY',
-  'TWIGPINE_BASE_URL',
-  'TWIGPINE_FIRST_PARTY_PROXY_HOSTS',
-  'TWIGPINE_MODEL',
-  'TWIGPINE_SMALL_FAST_MODEL',
+  'ANTHROPIC_AUTH_TOKEN',
+  'ANTHROPIC_API_KEY',
+  'ANTHROPIC_BASE_URL',
+  'ANTHROPIC_FIRST_PARTY_PROXY_HOSTS',
+  'ANTHROPIC_MODEL',
+  'ANTHROPIC_SMALL_FAST_MODEL',
   'OPENCLAUDE_ALWAYS_ENABLE_EFFORT',
-  'TWIGPINE_UNIX_SOCKET',
+  'ANTHROPIC_UNIX_SOCKET',
   'OPENCLAUDE_ATTRIBUTION_HEADER',
   'OPENCLAUDE_ENTRYPOINT',
   'OPENCLAUDE_OAUTH_TOKEN',
@@ -467,7 +467,7 @@ function setClientTestEnv(): void {
   for (const key of envKeys) {
     delete process.env[key]
   }
-  process.env.TWIGPINE_API_KEY = 'sk-test-lifecycle'
+  process.env.ANTHROPIC_API_KEY = 'sk-test-lifecycle'
   process.env.OPENCLAUDE_CONFIG_DIR = fixturesRoot
   process.env.OPENCLAUDE_TEST_FIXTURES_ROOT = fixturesRoot
   process.env.OPENCLAUDE_FEATURE_FLAGS_FILE = join(
@@ -480,7 +480,7 @@ function setClientTestEnv(): void {
 }
 
 function setIgnoredApiKeyHelper(): void {
-  delete process.env.TWIGPINE_API_KEY
+  delete process.env.ANTHROPIC_API_KEY
   setFlagSettingsPath(undefined)
   setFlagSettingsInline({ apiKeyHelper: 'ignored-test-helper' })
   setAllowedSettingSources(['flagSettings'])
@@ -629,7 +629,7 @@ describeLifecycle('Claude API lifecycle tracking', () => {
     ],
     [
       'Unix-socket OAuth proxy',
-      'TWIGPINE_UNIX_SOCKET',
+      'ANTHROPIC_UNIX_SOCKET',
       '/tmp/openclaude-auth-test.sock',
       'auth-token',
     ],
@@ -642,7 +642,7 @@ describeLifecycle('Claude API lifecycle tracking', () => {
       process.env.OPENCLAUDE_MAX_RETRIES = '0'
       if (ambientAuth === 'api-key-helper') setIgnoredApiKeyHelper()
       if (ambientAuth === 'auth-token') {
-        process.env.TWIGPINE_AUTH_TOKEN = 'ignored-test-auth-token'
+        process.env.ANTHROPIC_AUTH_TOKEN = 'ignored-test-auth-token'
       }
       getClaudeAIOAuthTokens.cache?.clear?.()
 
@@ -662,7 +662,7 @@ describeLifecycle('Claude API lifecycle tracking', () => {
   test('Haiku side queries omit effort from native Anthropic requests when force enabled', async () => {
     setClientTestEnv()
     process.env.OPENCLAUDE_ALWAYS_ENABLE_EFFORT = '1'
-    process.env.TWIGPINE_SMALL_FAST_MODEL = 'claude-haiku-4-5-20251001'
+    process.env.ANTHROPIC_SMALL_FAST_MODEL = 'claude-haiku-4-5-20251001'
     process.env.OPENCLAUDE_MAX_RETRIES = '0'
     const queryLifecycle = new QueryLifecycleOperationTracker()
     let requestBody: Record<string, unknown> | undefined
@@ -711,7 +711,7 @@ describeLifecycle('Claude API lifecycle tracking', () => {
         },
       }),
     )
-    process.env.TWIGPINE_UNIX_SOCKET = '/tmp/openclaude-auth-test.sock'
+    process.env.ANTHROPIC_UNIX_SOCKET = '/tmp/openclaude-auth-test.sock'
     process.env.OPENCLAUDE_ATTRIBUTION_HEADER = '0'
     process.env.OPENCLAUDE_MAX_RETRIES = '0'
     getClaudeAIOAuthTokens.cache?.clear?.()
@@ -751,7 +751,7 @@ describeLifecycle('Claude API lifecycle tracking', () => {
 
   test('strips Anthropic billing attribution from a custom native endpoint', async () => {
     setClientTestEnv()
-    process.env.TWIGPINE_BASE_URL = 'https://custom-anthropic.example/v1'
+    process.env.ANTHROPIC_BASE_URL = 'https://custom-anthropic.example/v1'
     process.env.OPENCLAUDE_MAX_RETRIES = '0'
 
     const texts = systemBlockTexts(await capturePrimarySystemBlocks())
@@ -764,7 +764,7 @@ describeLifecycle('Claude API lifecycle tracking', () => {
 
   test('keeps required billing attribution for official OAuth when globally disabled', async () => {
     setClientTestEnv()
-    delete process.env.TWIGPINE_API_KEY
+    delete process.env.ANTHROPIC_API_KEY
     process.env.OPENCLAUDE_OAUTH_TOKEN = 'oauth-test-token'
     process.env.OPENCLAUDE_ATTRIBUTION_HEADER = '0'
     process.env.OPENCLAUDE_MAX_RETRIES = '0'
@@ -792,9 +792,9 @@ describeLifecycle('Claude API lifecycle tracking', () => {
 
   test('does not trust an Anthropic lookalike host with leftover OAuth state', async () => {
     setClientTestEnv()
-    delete process.env.TWIGPINE_API_KEY
+    delete process.env.ANTHROPIC_API_KEY
     process.env.OPENCLAUDE_OAUTH_TOKEN = 'oauth-test-token'
-    process.env.TWIGPINE_BASE_URL =
+    process.env.ANTHROPIC_BASE_URL =
       'https://api.anthropic.com.attacker.example/secret/path'
     process.env.OPENCLAUDE_MAX_RETRIES = '0'
 
@@ -807,11 +807,11 @@ describeLifecycle('Claude API lifecycle tracking', () => {
 
   test('keeps OAuth attribution through an approved loopback first-party proxy', async () => {
     setClientTestEnv()
-    delete process.env.TWIGPINE_API_KEY
+    delete process.env.ANTHROPIC_API_KEY
     process.env.OPENCLAUDE_OAUTH_TOKEN = 'oauth-test-token'
     process.env.OPENCLAUDE_ATTRIBUTION_HEADER = '0'
-    process.env.TWIGPINE_BASE_URL = 'http://127.0.0.1:47821'
-    process.env.TWIGPINE_FIRST_PARTY_PROXY_HOSTS = '127.0.0.1:47821'
+    process.env.ANTHROPIC_BASE_URL = 'http://127.0.0.1:47821'
+    process.env.ANTHROPIC_FIRST_PARTY_PROXY_HOSTS = '127.0.0.1:47821'
     process.env.OPENCLAUDE_MAX_RETRIES = '0'
     getClaudeAIOAuthTokens.cache?.clear?.()
 
@@ -831,7 +831,7 @@ describeLifecycle('Claude API lifecycle tracking', () => {
       await capturePrimarySystemBlocks({ model: 'MiniMax-M2.7' }),
     )
 
-    expect(process.env.TWIGPINE_BASE_URL).toBe(
+    expect(process.env.ANTHROPIC_BASE_URL).toBe(
       'https://api.minimax.io/anthropic',
     )
     expect(

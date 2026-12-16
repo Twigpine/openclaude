@@ -75,15 +75,15 @@ if (needsChild) {
   const { sideQuery } = await import('../sideQuery.js')
 
   const ENV_KEYS = [
-    'TWIGPINE_API_KEY',
-    'TWIGPINE_AUTH_TOKEN',
-    'TWIGPINE_BASE_URL',
+    'ANTHROPIC_API_KEY',
+    'ANTHROPIC_AUTH_TOKEN',
+    'ANTHROPIC_BASE_URL',
     'TWIGPINE_DEFAULT_HAIKU_MODEL',
     'TWIGPINE_DEFAULT_OPUS_MODEL',
     'TWIGPINE_DEFAULT_SONNET_MODEL',
-    'TWIGPINE_MODEL',
-    'TWIGPINE_SMALL_FAST_MODEL',
-    'TWIGPINE_UNIX_SOCKET',
+    'ANTHROPIC_MODEL',
+    'ANTHROPIC_SMALL_FAST_MODEL',
+    'ANTHROPIC_UNIX_SOCKET',
     'NVIDIA_NIM',
     'OPENAI_API_BASE',
     'OPENAI_API_KEY',
@@ -186,7 +186,7 @@ if (needsChild) {
     setAllowedSettingSources([...SETTING_SOURCES])
     resetSettingsCache()
     configRoot = mkdtempSync(join(tmpdir(), 'claude5-requests-'))
-    process.env.TWIGPINE_API_KEY = 'sk-test-claude5-requests'
+    process.env.ANTHROPIC_API_KEY = 'sk-test-claude5-requests'
     process.env.OPENCLAUDE_CONFIG_DIR = configRoot
     process.env.OPENCLAUDE_FEATURE_FLAGS_FILE = join(
       configRoot,
@@ -284,7 +284,7 @@ if (needsChild) {
         'claude-sonnet-5-5',
         'claude-fable-5-2',
       ]) {
-        process.env.TWIGPINE_MODEL = selected
+        process.env.ANTHROPIC_MODEL = selected
         const { bodies } = installFetchCapture([
           {
             type: 'text',
@@ -318,7 +318,7 @@ if (needsChild) {
     })
 
     test('keeps forced tool choice for models that accept it', async () => {
-      process.env.TWIGPINE_MODEL = 'claude-sonnet-5'
+      process.env.ANTHROPIC_MODEL = 'claude-sonnet-5'
       const { bodies } = installFetchCapture([
         {
           type: 'tool_use',
@@ -501,7 +501,7 @@ if (needsChild) {
       expect(sideCapture.bodies[0]).not.toHaveProperty('thinking')
 
       // Permission explainer keeps the opaque ARN and switches to json_schema output.
-      process.env.TWIGPINE_MODEL = opaqueArn
+      process.env.ANTHROPIC_MODEL = opaqueArn
       const explainCapture = installFetchCapture([
         {
           type: 'text',
@@ -623,7 +623,7 @@ if (needsChild) {
 
         // Model rejecting forced tool choice stays on the configured model and
         // uses json_schema structured output.
-        process.env.TWIGPINE_SMALL_FAST_MODEL = 'claude-opus-5-5'
+        process.env.ANTHROPIC_SMALL_FAST_MODEL = 'claude-opus-5-5'
         const structuredCapture = installFetchCapture([
           {
             type: 'text',
@@ -660,7 +660,7 @@ if (needsChild) {
 
         // Compatible small model keeps forced tool choice and omits temperature
         // when sampling parameters are rejected.
-        process.env.TWIGPINE_SMALL_FAST_MODEL = 'claude-haiku-5-5'
+        process.env.ANTHROPIC_SMALL_FAST_MODEL = 'claude-haiku-5-5'
         const toolCapture = installFetchCapture([
           {
             type: 'tool_use',

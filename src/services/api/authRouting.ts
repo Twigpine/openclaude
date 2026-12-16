@@ -33,13 +33,13 @@ function resolveAnthropicAttributionAuthTokenSource(
 ): 'oauth' | 'api_key' | 'none' {
   if (
     managedOAuthContext &&
-    (authTokenSource === 'TWIGPINE_AUTH_TOKEN' ||
+    (authTokenSource === 'ANTHROPIC_AUTH_TOKEN' ||
       authTokenSource === 'apiKeyHelper')
   ) {
     return 'none'
   }
   if (
-    authTokenSource === 'TWIGPINE_AUTH_TOKEN' ||
+    authTokenSource === 'ANTHROPIC_AUTH_TOKEN' ||
     authTokenSource === 'apiKeyHelper'
   ) {
     return 'api_key'
@@ -91,7 +91,7 @@ export function resolveAnthropicAttributionAuthFromSources({
   )
   const apiKey = managedOAuthIsEffective
     ? 'none'
-    : apiKeySource === 'TWIGPINE_API_KEY' || apiKeySource === 'apiKeyHelper'
+    : apiKeySource === 'ANTHROPIC_API_KEY' || apiKeySource === 'apiKeyHelper'
       ? 'external'
       : apiKeySource === '/login managed key'
         ? 'managed'

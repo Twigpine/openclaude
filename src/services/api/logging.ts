@@ -94,7 +94,7 @@ const GATEWAY_FINGERPRINTS: Partial<
 }
 
 // Gateways that use provider-owned domains (not self-hosted), so the
-// TWIGPINE_BASE_URL hostname is a reliable signal even without a
+// ANTHROPIC_BASE_URL hostname is a reliable signal even without a
 // distinctive response header.
 const GATEWAY_HOST_SUFFIXES: Partial<Record<KnownGateway, string[]>> = {
   // https://docs.databricks.com/aws/en/ai-gateway/
@@ -141,24 +141,24 @@ function detectGateway({
 
 function getAnthropicEnvMetadata() {
   return {
-    ...(process.env.TWIGPINE_BASE_URL
+    ...(process.env.ANTHROPIC_BASE_URL
       ? {
           baseUrl: redactUrlForDisplay(
             process.env
-              .TWIGPINE_BASE_URL as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
+              .ANTHROPIC_BASE_URL as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
           ) as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
         }
       : {}),
-    ...(process.env.TWIGPINE_MODEL
+    ...(process.env.ANTHROPIC_MODEL
       ? {
           envModel: process.env
-            .TWIGPINE_MODEL as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
+            .ANTHROPIC_MODEL as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
         }
       : {}),
-    ...(process.env.TWIGPINE_SMALL_FAST_MODEL
+    ...(process.env.ANTHROPIC_SMALL_FAST_MODEL
       ? {
           envSmallFastModel: process.env
-            .TWIGPINE_SMALL_FAST_MODEL as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
+            .ANTHROPIC_SMALL_FAST_MODEL as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
         }
       : {}),
   }
@@ -274,7 +274,7 @@ export function logAPIError({
   const gateway = detectGateway({
     headers:
       error instanceof APIError && error.headers ? error.headers : headers,
-    baseUrl: process.env.TWIGPINE_BASE_URL,
+    baseUrl: process.env.ANTHROPIC_BASE_URL,
   })
 
   const errStr = redactSensitiveInfo(getErrorMessage(error))
@@ -651,7 +651,7 @@ export function logAPISuccessAndDuration({
 }): void {
   const gateway = detectGateway({
     headers,
-    baseUrl: process.env.TWIGPINE_BASE_URL,
+    baseUrl: process.env.ANTHROPIC_BASE_URL,
   })
 
   let textContentLength: number | undefined

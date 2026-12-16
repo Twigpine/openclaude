@@ -4,7 +4,7 @@
  * `QueryOptions` has accepted `env` for a while; `SDKSessionOptions` could
  * not, so a host keeping several sessions in one process had to share one
  * environment between them. That matters when the variable selects the
- * provider — `TWIGPINE_BASE_URL`, `OPENAI_BASE_URL` and their keys are read
+ * provider — `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL` and their keys are read
  * per request, so two sessions aimed at different endpoints silently used
  * whichever had been set last.
  *

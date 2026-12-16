@@ -2010,7 +2010,7 @@ export function ProviderManager({
       provider === 'custom-anthropic' &&
       (isSetupPlaceholder(nextDraft.baseUrl) ||
         isFirstPartyAnthropicBaseUrlForEnv({
-          TWIGPINE_BASE_URL: nextDraft.baseUrl,
+          ANTHROPIC_BASE_URL: nextDraft.baseUrl,
           USER_TYPE: process.env.USER_TYPE,
         }))
     ) {

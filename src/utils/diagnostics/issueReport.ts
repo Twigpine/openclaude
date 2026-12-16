@@ -231,7 +231,7 @@ function resolveProviderModel(routeId: string, env: NodeJS.ProcessEnv): string {
     return env.MISTRAL_MODEL?.trim() || getRouteDefaultModel(routeId) || 'unknown'
   }
   if (routeId === 'anthropic') {
-    return env.TWIGPINE_MODEL?.trim() || getRouteDefaultModel(routeId) || 'unknown'
+    return env.ANTHROPIC_MODEL?.trim() || getRouteDefaultModel(routeId) || 'unknown'
   }
   return env.OPENAI_MODEL?.trim() || getRouteDefaultModel(routeId) || 'unknown'
 }
@@ -257,7 +257,7 @@ function resolveProviderBaseUrl(
     return env.MISTRAL_BASE_URL?.trim() || getRouteDefaultBaseUrl(routeId)
   }
   if (routeId === 'anthropic') {
-    return env.TWIGPINE_BASE_URL?.trim() || getRouteDefaultBaseUrl(routeId)
+    return env.ANTHROPIC_BASE_URL?.trim() || getRouteDefaultBaseUrl(routeId)
   }
   return (
     env.OPENAI_BASE_URL?.trim() ||

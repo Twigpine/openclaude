@@ -11,8 +11,6 @@ import {
   reapplyRememberedEnvFileValues,
   rememberLoadedEnvFileValues,
 } from './envFile.js'
-import { snapshotEnv } from '../test/envSnapshot.js'
-import { applyLegacyEnvAliases } from './envRebrand.js'
 import { PROVIDER_SELECTION_FLAGS } from './providerSelectionFlags.js'
 
 const TEST_ENV_KEYS = [
@@ -107,26 +105,6 @@ function writeTempEnvFile(content: string, fileName = '.env'): string {
   writeFileSync(filePath, content, 'utf-8')
   return filePath
 }
-
-it('does not combine provider-file credentials with a legacy shell endpoint', () => {
-  const restore = snapshotEnv([
-    'ANTHROPIC_BASE_URL', 'ANTHROPIC_API_KEY', 'TWIGPINE_BASE_URL',
-    'TWIGPINE_API_KEY', 'TWIGPINE_AUTH_TOKEN', 'TWIGPINE_CUSTOM_HEADERS',
-    'TWIGPINE_UNIX_SOCKET', 'TWIGPINE_FIRST_PARTY_PROXY_HOSTS',
-  ], { clear: true })
-  try {
-    process.env.ANTHROPIC_BASE_URL = 'https://other.example'
-    process.env.ANTHROPIC_API_KEY = 'other'
-    applyLegacyEnvAliases()
-    expect(process.env.TWIGPINE_BASE_URL).toBe('https://other.example')
-    loadEnvFile(writeTempEnvFile('TWIGPINE_API_KEY=selected'))
-    expect(process.env.TWIGPINE_API_KEY).toBe('selected')
-    expect(process.env.TWIGPINE_BASE_URL).toBeUndefined()
-    expect(process.env.ANTHROPIC_BASE_URL).toBe('https://other.example')
-  } finally {
-    restore()
-  }
-})
 
 describe('envFile parser', () => {
   it('parses basic KEY=VALUE', () => {

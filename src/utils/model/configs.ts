@@ -19,7 +19,7 @@ export type ModelConfig = LegacyProviderModelConfig
 // ---------------------------------------------------------------------------
 // OpenAI-compatible model mappings
 // Maps Claude model tiers to sensible defaults for popular providers.
-// Override with OPENAI_MODEL, TWIGPINE_MODEL, or settings.model
+// Override with OPENAI_MODEL, ANTHROPIC_MODEL, or settings.model
 // ---------------------------------------------------------------------------
 export const OPENAI_MODEL_DEFAULTS = {
   opus: 'gpt-4o',           // best reasoning

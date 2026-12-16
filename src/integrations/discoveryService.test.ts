@@ -26,7 +26,7 @@ const originalEnv = {
   OPENAI_AUTH_SCHEME: process.env.OPENAI_AUTH_SCHEME,
   APISMART_API_KEY: process.env.APISMART_API_KEY,
   MERGE_GATEWAY_API_KEY: process.env.MERGE_GATEWAY_API_KEY,
-  TWIGPINE_CUSTOM_HEADERS: process.env.TWIGPINE_CUSTOM_HEADERS,
+  ANTHROPIC_CUSTOM_HEADERS: process.env.ANTHROPIC_CUSTOM_HEADERS,
   OPENCLAUDE_USE_OPENAI: process.env.OPENCLAUDE_USE_OPENAI,
   OPENCLAUDE_USE_GEMINI: process.env.OPENCLAUDE_USE_GEMINI,
   OPENCLAUDE_USE_GEMINI_VERTEX: process.env.OPENCLAUDE_USE_GEMINI_VERTEX,
@@ -73,7 +73,7 @@ function clearProviderEnv(): void {
   delete process.env.OPENAI_AUTH_SCHEME
   delete process.env.APISMART_API_KEY
   delete process.env.MERGE_GATEWAY_API_KEY
-  delete process.env.TWIGPINE_CUSTOM_HEADERS
+  delete process.env.ANTHROPIC_CUSTOM_HEADERS
   delete process.env.OPENCLAUDE_USE_OPENAI
   delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.OPENCLAUDE_USE_GEMINI_VERTEX
@@ -117,7 +117,7 @@ afterEach(() => {
     restoreEnvValue('OPENAI_AUTH_SCHEME')
     restoreEnvValue('APISMART_API_KEY')
     restoreEnvValue('MERGE_GATEWAY_API_KEY')
-    restoreEnvValue('TWIGPINE_CUSTOM_HEADERS')
+    restoreEnvValue('ANTHROPIC_CUSTOM_HEADERS')
     restoreEnvValue('OPENCLAUDE_USE_OPENAI')
     restoreEnvValue('OPENCLAUDE_USE_GEMINI')
     restoreEnvValue('OPENCLAUDE_USE_GEMINI_VERTEX')
@@ -1600,7 +1600,7 @@ describe('discoverModelsForRoute', () => {
     const startupEnv: NodeJS.ProcessEnv = {
       OPENCLAUDE_USE_OPENAI: '1',
       OPENAI_BASE_URL: 'http://localhost:4000/v1',
-      TWIGPINE_CUSTOM_HEADERS: 'X-Test-Case: startup-context',
+      ANTHROPIC_CUSTOM_HEADERS: 'X-Test-Case: startup-context',
     }
 
     setMockFetch(mock((_input, init) => {
@@ -1637,7 +1637,7 @@ describe('discoverModelsForRoute', () => {
     const startupEnv: NodeJS.ProcessEnv = {
       OPENCLAUDE_USE_OPENAI: '1',
       OPENAI_BASE_URL: 'http://localhost:4000/v1',
-      TWIGPINE_CUSTOM_HEADERS: 'X-Tenant: acme',
+      ANTHROPIC_CUSTOM_HEADERS: 'X-Tenant: acme',
     }
 
     setMockFetch(mock((input: string | URL | Request, init?: RequestInit) => {
@@ -1686,7 +1686,7 @@ describe('discoverModelsForRoute', () => {
 
     const startupEnv: NodeJS.ProcessEnv = {
       OPENCLAUDE_USE_ANTHROPIC: '1',
-      TWIGPINE_BASE_URL: 'https://api.anthropic.com',
+      ANTHROPIC_BASE_URL: 'https://api.anthropic.com',
     }
 
     const result = await refreshStartupDiscoveryForActiveRoute({
@@ -1874,7 +1874,7 @@ for (const auth of customAuthCases) {
       'X-Tenant': 'tenant-a',
       ...(validName ? { [auth.name.toUpperCase()]: 'stale-key' } : {}),
     }
-    env.TWIGPINE_CUSTOM_HEADERS = Object.entries(callerHeaders)
+    env.ANTHROPIC_CUSTOM_HEADERS = Object.entries(callerHeaders)
       .map(([name, value]) => `${name}: ${value}`).join('\n')
     const requests: Array<{ url: string; headers: Record<string, string> }> = []
     setMockFetch(mock((input, init) => {

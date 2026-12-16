@@ -28,7 +28,7 @@ import { clearAgentDefinitionsCache } from '../../src/tools/AgentTool/loadAgents
 
 // Tests that drain fully (no early interrupt) trigger init(), which checks
 // for auth credentials. Provide a stub key so init() succeeds without network.
-const AUTH_KEY = 'TWIGPINE_API_KEY'
+const AUTH_KEY = 'ANTHROPIC_API_KEY'
 const DISABLE_BUILTIN_AGENTS_KEY = 'CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS'
 let savedApiKey: string | undefined
 let savedDisableBuiltinAgents: string | undefined

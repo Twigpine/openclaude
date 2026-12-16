@@ -48,8 +48,8 @@ const optionalNonEmptyString = z.preprocess(
 )
 
 const EnvSchema = z.object({
-  TWIGPINE_API_KEY: optionalNonEmptyString,
-  TWIGPINE_AUTH_TOKEN: optionalNonEmptyString,
+  ANTHROPIC_API_KEY: optionalNonEmptyString,
+  ANTHROPIC_AUTH_TOKEN: optionalNonEmptyString,
   OPENCLAUDE_CONFIG_DIR: optionalNonEmptyString,
   CLAUDE_CONFIG_DIR: optionalNonEmptyString,
   HTTP_PROXY: z.url().optional().or(z.literal('')),

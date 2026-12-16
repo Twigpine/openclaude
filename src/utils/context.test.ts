@@ -458,19 +458,19 @@ test('MiniMax-M2.7 uses the shared gateway-safe context cap by default', () => {
 })
 
 test('MiniMax China uses the M3 context limit before client setup', () => {
-  const savedBaseUrl = process.env.TWIGPINE_BASE_URL
-  const savedApiKey = process.env.TWIGPINE_API_KEY
+  const savedBaseUrl = process.env.ANTHROPIC_BASE_URL
+  const savedApiKey = process.env.ANTHROPIC_API_KEY
   try {
-    process.env.TWIGPINE_BASE_URL = 'https://api.minimaxi.com/anthropic'
-    process.env.TWIGPINE_API_KEY = 'china-test-key'
+    process.env.ANTHROPIC_BASE_URL = 'https://api.minimaxi.com/anthropic'
+    process.env.ANTHROPIC_API_KEY = 'china-test-key'
     expect(getContextWindowForModel('MiniMax-M3')).toBe(1_000_000)
     expect(getContextWindowForModel('MiniMax-M3.1-Flash')).toBe(1_000_000)
     expect(getMaxOutputTokensForModel('MiniMax-M3.1-Flash')).toBe(524_288)
   } finally {
-    if (savedBaseUrl === undefined) delete process.env.TWIGPINE_BASE_URL
-    else process.env.TWIGPINE_BASE_URL = savedBaseUrl
-    if (savedApiKey === undefined) delete process.env.TWIGPINE_API_KEY
-    else process.env.TWIGPINE_API_KEY = savedApiKey
+    if (savedBaseUrl === undefined) delete process.env.ANTHROPIC_BASE_URL
+    else process.env.ANTHROPIC_BASE_URL = savedBaseUrl
+    if (savedApiKey === undefined) delete process.env.ANTHROPIC_API_KEY
+    else process.env.ANTHROPIC_API_KEY = savedApiKey
   }
 })
 

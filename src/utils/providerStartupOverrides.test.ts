@@ -26,7 +26,7 @@ describe('clearStartupProviderOverrides', () => {
           MINIMAX_API_KEY: 'sk-minimax',
           VENICE_API_KEY: 'sk-venice',
           LONGCAT_API_KEY: 'sk-longcat',
-          TWIGPINE_AUTH_TOKEN: 'stale-proxy-token',
+          ANTHROPIC_AUTH_TOKEN: 'stale-proxy-token',
           GOOGLE_APPLICATION_CREDENTIALS: 'ambient-GOOGLE_APPLICATION_CREDENTIALS',
           GOOGLE_CLOUD_PROJECT: 'ambient-GOOGLE_CLOUD_PROJECT',
           GCLOUD_PROJECT: 'ambient-GCLOUD_PROJECT',
@@ -57,7 +57,7 @@ describe('clearStartupProviderOverrides', () => {
           MINIMAX_API_KEY: undefined,
           VENICE_API_KEY: undefined,
           LONGCAT_API_KEY: undefined,
-          TWIGPINE_AUTH_TOKEN: undefined,
+          ANTHROPIC_AUTH_TOKEN: undefined,
         }),
       }),
     )

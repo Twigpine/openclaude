@@ -50,7 +50,7 @@ async function renderNoticePlainText(
 }
 
 const SAVED_ARGV = process.argv
-const SAVED_API_KEY = process.env.TWIGPINE_API_KEY
+const SAVED_API_KEY = process.env.ANTHROPIC_API_KEY
 
 beforeEach(() => {
   // Reset argv each test so the dangerously-skip-permissions detector starts
@@ -63,15 +63,15 @@ beforeEach(() => {
   // Other status notices read auth state via getAnthropicApiKeyWithSource,
   // which throws when no key/token is present. Seed a dummy so getActiveNotices
   // can iterate every notice without unrelated failures crashing the test.
-  process.env.TWIGPINE_API_KEY = process.env.TWIGPINE_API_KEY ?? 'sk-test-dummy'
+  process.env.ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY ?? 'sk-test-dummy'
 })
 
 afterEach(() => {
   process.argv = SAVED_ARGV
   if (SAVED_API_KEY === undefined) {
-    delete process.env.TWIGPINE_API_KEY
+    delete process.env.ANTHROPIC_API_KEY
   } else {
-    process.env.TWIGPINE_API_KEY = SAVED_API_KEY
+    process.env.ANTHROPIC_API_KEY = SAVED_API_KEY
   }
   mock.restore()
 })

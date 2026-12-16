@@ -1143,7 +1143,7 @@ export function stripExcessMediaItems(
  */
 export function shouldCompressNativeToolHistory(options: {
   apiProvider: string
-  // firstParty alone is not enough: a custom TWIGPINE_BASE_URL (proxy /
+  // firstParty alone is not enough: a custom ANTHROPIC_BASE_URL (proxy /
   // compatible endpoint) also reports firstParty, but getPromptCachingEnabled
   // already returns false there — treating it as native would compress every
   // request against an endpoint we make no assumptions about. Mirror the

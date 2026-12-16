@@ -17,7 +17,7 @@ const realProvidersModule = await import(
 const realProviders = { ...realProvidersModule }
 
 const ENV_KEYS = [
-  'TWIGPINE_BASE_URL',
+  'ANTHROPIC_BASE_URL',
   'OPENCLAUDE_USE_OPENAI',
   'OPENCLAUDE_USE_GEMINI',
   'OPENCLAUDE_USE_GITHUB',
@@ -188,7 +188,7 @@ describe('useAdaptiveThinkingForModel', () => {
   })
 
   test('preserves explicit third-party adaptive_thinking exclusion for Claude 5', async () => {
-    process.env.TWIGPINE_BASE_URL = 'https://custom-anthropic.example/v1'
+    process.env.ANTHROPIC_BASE_URL = 'https://custom-anthropic.example/v1'
     process.env.TWIGPINE_DEFAULT_OPUS_MODEL = 'claude-opus-5'
     process.env.TWIGPINE_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES = 'thinking'
     const mod = await importFreshThinkingModule('firstParty')

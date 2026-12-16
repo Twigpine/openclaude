@@ -19,7 +19,7 @@ import {
 
 // These tests iterate fully (no interrupt), so init() runs and may check for
 // auth credentials. Provide a stub key so init() succeeds without network.
-const AUTH_KEY = 'TWIGPINE_API_KEY'
+const AUTH_KEY = 'ANTHROPIC_API_KEY'
 let savedApiKey: string | undefined
 
 beforeAll(async () => {

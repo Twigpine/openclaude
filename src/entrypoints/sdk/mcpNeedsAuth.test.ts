@@ -2332,8 +2332,8 @@ test('THE NEXT TURN AFTER AUTHENTICATION REPORTS THE CONNECTED SERVER AND ITS RE
   // system:init reports the key's source, so a key must be present to build
   // it — a placeholder, never sent anywhere: the turn stops at system:init,
   // before the model is called.
-  const restoreEnv = snapshotEnv(['TWIGPINE_API_KEY'])
-  process.env.TWIGPINE_API_KEY = 'test-key-for-system-init'
+  const restoreEnv = snapshotEnv(['ANTHROPIC_API_KEY'])
+  process.env.ANTHROPIC_API_KEY = 'test-key-for-system-init'
   const url = serveNeedingAuth()
   const session = openGatedSession(url)
 

@@ -522,7 +522,7 @@ function findCachedCatalogEntryForApiName(
     baseUrl,
     apiKey,
     cacheKey: cacheIdentity,
-    headers: parseCustomHeadersEnv(runtimeEnv.TWIGPINE_CUSTOM_HEADERS),
+    headers: parseCustomHeadersEnv(runtimeEnv.ANTHROPIC_CUSTOM_HEADERS),
   })
   const cached = getCachedModelsSync(cacheKey, getDiscoveryCacheTtlMs(routeId), {
     includeStale: options?.includeStale === true,

@@ -105,8 +105,7 @@ describe('toCanonicalEnvName', () => {
 
   test('leaves canonical and unrelated names alone', () => {
     expect(toCanonicalEnvName('OPENCLAUDE_CONFIG_DIR')).toBeUndefined()
-    expect(toCanonicalEnvName('TWIGPINE_API_KEY')).toBeUndefined()
-    expect(toCanonicalEnvName('ANTHROPIC_UNRELATED')).toBeUndefined()
+    expect(toCanonicalEnvName('ANTHROPIC_API_KEY')).toBeUndefined()
     expect(toCanonicalEnvName('PATH')).toBeUndefined()
   })
 })
@@ -212,37 +211,39 @@ describe('canonicalizeEnvKeys', () => {
 })
 
 describe('applyLegacyEnvAliases', () => {
-  test('keeps Claude Code credentials and endpoints separate from OpenClaude', () => {
-    const env: NodeJS.ProcessEnv = {
-      ANTHROPIC_API_KEY: 'other-key',
-      ANTHROPIC_AUTH_TOKEN: 'other-token',
-      ANTHROPIC_BASE_URL: 'https://other.example',
-      TWIGPINE_API_KEY: 'openclaude-key',
-      ANTHROPIC_MODEL: 'legacy-model',
+  test('falls back per model setting without remapping credentials or the main model', () => {
+    const original = {
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'legacy-opus',
+      TWIGPINE_DEFAULT_OPUS_MODEL: 'my-opus',
+      ANTHROPIC_CUSTOM_MODEL_OPTION: 'my-custom-model',
+      ANTHROPIC_MODEL: 'main',
+      ANTHROPIC_API_KEY: 'unrelated',
     }
+    const env: NodeJS.ProcessEnv = { ...original }
     applyLegacyEnvAliases(env)
-    expect(env.TWIGPINE_API_KEY).toBe('openclaude-key')
-    expect(env.TWIGPINE_BASE_URL).toBeUndefined()
-    expect(env.TWIGPINE_AUTH_TOKEN).toBeUndefined()
-    expect(env.TWIGPINE_MODEL).toBe('legacy-model')
-    expect(env.ANTHROPIC_API_KEY).toBe('other-key')
+
+    expect(env).toEqual({
+      ...original,
+      TWIGPINE_CUSTOM_MODEL_OPTION: 'my-custom-model',
+    })
     expect(writes).toHaveLength(1)
-    expect(writes[0]).toContain('TWIGPINE_')
-    expect(writes[0]).not.toContain('legacy-model')
+    expect(writes[0]).toContain('TWIGPINE_*')
+    expect(writes[0]).not.toContain('my-custom-model')
   })
 
-  test('migrates legacy provider settings and respects explicit SDK unsets', () => {
+  test('keeps model settings precedence and explicit SDK unsets', () => {
     expect(canonicalizeEnvKeys({
-      ANTHROPIC_BASE_URL: 'https://proxy.example',
-      ANTHROPIC_AUTH_TOKEN: 'token',
+      ANTHROPIC_DEFAULT_SONNET_MODEL: 'old',
+      TWIGPINE_DEFAULT_SONNET_MODEL: 'new',
+      ANTHROPIC_DEFAULT_SONNET_MODEL_NAME: 'Custom Sonnet',
     })).toEqual({
-      TWIGPINE_BASE_URL: 'https://proxy.example',
-      TWIGPINE_AUTH_TOKEN: 'token',
+      TWIGPINE_DEFAULT_SONNET_MODEL: 'new',
+      TWIGPINE_DEFAULT_SONNET_MODEL_NAME: 'Custom Sonnet',
     })
     expect(canonicalizeEnvEntries([
-      ['TWIGPINE_API_KEY', undefined],
-      ['ANTHROPIC_API_KEY', 'old'],
-    ])).toEqual([['TWIGPINE_API_KEY', undefined]])
+      ['TWIGPINE_CUSTOM_MODEL_OPTION', undefined],
+      ['ANTHROPIC_CUSTOM_MODEL_OPTION', 'legacy'],
+    ])).toEqual([['TWIGPINE_CUSTOM_MODEL_OPTION', undefined]])
   })
 
   test('prefers the canonical name over a legacy value', () => {

@@ -185,12 +185,12 @@ describe('integration artifact generator', () => {
   classification: 'anthropic',
   defaultBaseUrl: 'https://api.anthropic.com',
   defaultModel: 'claude-sonnet-4-6',
-  setup: { requiresAuth: true, authMode: 'api-key', credentialEnvVars: ['TWIGPINE_API_KEY'] },
+  setup: { requiresAuth: true, authMode: 'api-key', credentialEnvVars: ['ANTHROPIC_API_KEY'] },
   transportConfig: { kind: 'anthropic-native' },
   preset: {
     id: 'anthropic',
     description: 'Zulu direct API',
-    apiKeyEnvVars: ['TWIGPINE_API_KEY'],
+    apiKeyEnvVars: ['ANTHROPIC_API_KEY'],
   },
   usage: { supported: false },
 }

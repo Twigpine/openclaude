@@ -8,7 +8,7 @@
  */
 
 import { randomUUID } from 'crypto'
-import { sdkEnvEntries } from '../../utils/envRebrand.js'
+import { canonicalizeEnvEntries } from '../../utils/envRebrand.js'
 import type { CanUseToolFn } from '../../hooks/useCanUseTool.js'
 import type { PermissionDecision, PermissionMode } from '../../types/permissions.js'
 import {
@@ -614,7 +614,7 @@ export function captureCredentialScope(
   // Captured inside the turn's tool call, where its variables are applied.
   const turnEnv = new Map(Object.entries(process.env))
   if (options?.env) {
-    for (const [key, value] of sdkEnvEntries(
+    for (const [key, value] of canonicalizeEnvEntries(
       Object.entries(options.env),
     )) {
       if (value === undefined) {

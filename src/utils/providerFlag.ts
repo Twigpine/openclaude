@@ -388,9 +388,9 @@ function getModelFlagRouteIdentity(): string {
     process.env.OPENAI_API_BASE,
     process.env.OPENAI_API_FORMAT,
     process.env.OPENAI_AZURE_STYLE,
-    process.env.TWIGPINE_BASE_URL,
-    process.env.TWIGPINE_BEDROCK_BASE_URL,
-    process.env.TWIGPINE_VERTEX_BASE_URL,
+    process.env.ANTHROPIC_BASE_URL,
+    process.env.ANTHROPIC_BEDROCK_BASE_URL,
+    process.env.ANTHROPIC_VERTEX_BASE_URL,
     process.env.GEMINI_BASE_URL,
     process.env.MISTRAL_BASE_URL,
     process.env.GITHUB_ENTERPRISE_URL,
@@ -417,7 +417,7 @@ function applyModelToActiveProviderEnv(effectiveModel: string): void {
   } else if (useOpenAI || useGithub) {
     process.env.OPENAI_MODEL = effectiveModel
   } else {
-    process.env.TWIGPINE_MODEL = effectiveModel
+    process.env.ANTHROPIC_MODEL = effectiveModel
   }
 }
 
@@ -463,21 +463,21 @@ export function applyProviderFlag(
 
   // Validate before provider-state cleanup so invalid requests do not mutate env.
   if (provider === 'custom-anthropic') {
-    if (!process.env.TWIGPINE_BASE_URL?.trim()) {
+    if (!process.env.ANTHROPIC_BASE_URL?.trim()) {
       return {
-        error: 'Custom Anthropic-compatible provider requires TWIGPINE_BASE_URL.',
+        error: 'Custom Anthropic-compatible provider requires ANTHROPIC_BASE_URL.',
       }
     }
     if (isFirstPartyAnthropicBaseUrlForEnv(process.env)) {
       return {
-        error: 'Custom Anthropic-compatible provider requires a non-Anthropic TWIGPINE_BASE_URL.',
+        error: 'Custom Anthropic-compatible provider requires a non-Anthropic ANTHROPIC_BASE_URL.',
       }
     }
-    const hasAuthToken = Boolean(process.env.TWIGPINE_AUTH_TOKEN?.trim())
-    const hasApiKey = Boolean(process.env.TWIGPINE_API_KEY?.trim())
+    const hasAuthToken = Boolean(process.env.ANTHROPIC_AUTH_TOKEN?.trim())
+    const hasApiKey = Boolean(process.env.ANTHROPIC_API_KEY?.trim())
     if (!hasAuthToken && !hasApiKey) {
       return {
-        error: 'Custom Anthropic-compatible provider requires TWIGPINE_AUTH_TOKEN or TWIGPINE_API_KEY.',
+        error: 'Custom Anthropic-compatible provider requires ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY.',
       }
     }
   }
@@ -597,10 +597,10 @@ export function applyProviderFlag(
       // provider and may have been supplied directly through the environment.
       const hadCustomAnthropicEndpoint =
         !isFirstPartyAnthropicBaseUrlForEnv(process.env)
-      delete process.env.TWIGPINE_BASE_URL
-      delete process.env.TWIGPINE_MODEL
+      delete process.env.ANTHROPIC_BASE_URL
+      delete process.env.ANTHROPIC_MODEL
       if (hadCustomAnthropicEndpoint) {
-        delete process.env.TWIGPINE_API_KEY
+        delete process.env.ANTHROPIC_API_KEY
       }
       // `--provider anthropic` is an explicit selection even though the
       // default provider has no positive mode flag. Do not let a dedicated
@@ -609,17 +609,17 @@ export function applyProviderFlag(
       delete process.env.APISMART_MODEL
       delete process.env.API_ROUTE_API_KEY
       delete process.env.API_ROUTE_MODEL
-      delete process.env.TWIGPINE_AUTH_TOKEN
-      delete process.env.TWIGPINE_CUSTOM_HEADERS
+      delete process.env.ANTHROPIC_AUTH_TOKEN
+      delete process.env.ANTHROPIC_CUSTOM_HEADERS
       break
     }
 
     case 'custom-anthropic':
-      const hasAuthToken = Boolean(process.env.TWIGPINE_AUTH_TOKEN?.trim())
+      const hasAuthToken = Boolean(process.env.ANTHROPIC_AUTH_TOKEN?.trim())
       if (hasAuthToken) {
-        delete process.env.TWIGPINE_API_KEY
+        delete process.env.ANTHROPIC_API_KEY
       } else {
-        delete process.env.TWIGPINE_AUTH_TOKEN
+        delete process.env.ANTHROPIC_AUTH_TOKEN
       }
       delete process.env.OPENAI_BASE_URL
       delete process.env.OPENAI_API_BASE
@@ -629,8 +629,8 @@ export function applyProviderFlag(
       delete process.env.OPENAI_AUTH_HEADER
       delete process.env.OPENAI_AUTH_SCHEME
       delete process.env.OPENAI_AUTH_HEADER_VALUE
-      process.env.TWIGPINE_MODEL ??= defaultModel
-      if (model) process.env.TWIGPINE_MODEL = model
+      process.env.ANTHROPIC_MODEL ??= defaultModel
+      if (model) process.env.ANTHROPIC_MODEL = model
       break
 
     case 'chatgpt-plan':
@@ -640,7 +640,7 @@ export function applyProviderFlag(
       delete process.env.OPENAI_API_BASE
       delete process.env.OPENAI_API_KEY
       delete process.env.OPENAI_API_KEYS
-      delete process.env.TWIGPINE_CUSTOM_HEADERS
+      delete process.env.ANTHROPIC_CUSTOM_HEADERS
       clearUnsupportedOpenAIShimSettings(provider)
       break
 
@@ -733,11 +733,11 @@ export function applyProviderFlag(
       delete process.env.OPENAI_AUTH_HEADER
       delete process.env.OPENAI_AUTH_SCHEME
       delete process.env.OPENAI_AUTH_HEADER_VALUE
-      process.env.TWIGPINE_BASE_URL = defaultBaseUrl ?? 'https://api.minimax.io/anthropic'
-      process.env.TWIGPINE_MODEL = defaultModel ?? 'MiniMax-M3.1-Flash'
-      if (model) process.env.TWIGPINE_MODEL = model
-      if (process.env.MINIMAX_API_KEY && !process.env.TWIGPINE_API_KEY) {
-        process.env.TWIGPINE_API_KEY = process.env.MINIMAX_API_KEY
+      process.env.ANTHROPIC_BASE_URL = defaultBaseUrl ?? 'https://api.minimax.io/anthropic'
+      process.env.ANTHROPIC_MODEL = defaultModel ?? 'MiniMax-M3.1-Flash'
+      if (model) process.env.ANTHROPIC_MODEL = model
+      if (process.env.MINIMAX_API_KEY && !process.env.ANTHROPIC_API_KEY) {
+        process.env.ANTHROPIC_API_KEY = process.env.MINIMAX_API_KEY
       }
       if (copiedOpenAIKeyProvider === 'minimax') {
         delete process.env.OPENAI_API_KEY
@@ -848,7 +848,7 @@ export function applyProviderFlag(
       // GMI Cloud is Bearer-only chat completions: drop an API format or
       // custom auth header left over from another provider.
       clearUnsupportedOpenAIShimSettings('gmi-cloud')
-      delete process.env.TWIGPINE_CUSTOM_HEADERS
+      delete process.env.ANTHROPIC_CUSTOM_HEADERS
       applyOpenAIBaseUrlDefault(
         provider,
         defaultBaseUrl ?? 'https://api.gmi-serving.com/v1',
@@ -884,7 +884,7 @@ export function applyProviderFlag(
       // contract as env-only setup and saved profiles. ApiSmart does not
       // support alternate API formats or custom auth headers.
       clearUnsupportedOpenAIShimSettings('apismart')
-      delete process.env.TWIGPINE_CUSTOM_HEADERS
+      delete process.env.ANTHROPIC_CUSTOM_HEADERS
       applyOpenAIBaseUrlDefault(
         provider,
         defaultBaseUrl ?? 'https://gw.apismart.ai/v1',
@@ -926,7 +926,7 @@ export function applyProviderFlag(
       // Concentrate uses the standard OpenAI-compatible wire contract with no
       // alternate API formats or custom auth headers.
       clearUnsupportedOpenAIShimSettings('concentrate')
-      delete process.env.TWIGPINE_CUSTOM_HEADERS
+      delete process.env.ANTHROPIC_CUSTOM_HEADERS
       {
         const baseUrlOverride = usableProviderModelEnvValue(
           process.env.CONCENTRATE_BASE_URL,
@@ -1071,7 +1071,7 @@ export function applyProviderFlag(
           isCanonicalApiRouteInferenceBaseUrl(getConfiguredOpenAIBaseUrl()))
       ) {
         clearUnsupportedOpenAIShimSettings(provider)
-        delete process.env.TWIGPINE_CUSTOM_HEADERS
+        delete process.env.ANTHROPIC_CUSTOM_HEADERS
       }
       // DedicatedCredentialsOnly: only Command Code-owned credential aliases
       // authenticate this route. Mirror the resolved dedicated key into

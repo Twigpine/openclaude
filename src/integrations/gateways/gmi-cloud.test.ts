@@ -110,9 +110,9 @@ test('curated models resolve limits from their shared descriptors', () => {
 test("GMI's Anthropic-compatible endpoint on the same host stays a custom Anthropic route", () => {
   expect(
     resolveActiveRouteIdFromEnv({
-      TWIGPINE_BASE_URL: 'https://api.gmi-serving.com',
-      TWIGPINE_API_KEY: 'gmi-key',
-      TWIGPINE_MODEL: 'anthropic/claude-sonnet-4.6',
+      ANTHROPIC_BASE_URL: 'https://api.gmi-serving.com',
+      ANTHROPIC_API_KEY: 'gmi-key',
+      ANTHROPIC_MODEL: 'anthropic/claude-sonnet-4.6',
     }),
   ).toBe('custom-anthropic')
   expect(

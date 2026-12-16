@@ -816,7 +816,7 @@ describe('background session finalizer', () => {
       OPENCLAUDE_CONFIG_DIR: configDir,
     }
     for (const key of [
-      'TWIGPINE_API_KEY',
+      'ANTHROPIC_API_KEY',
       'OPENAI_API_KEY',
       'OPENAI_API_KEYS',
       'GEMINI_API_KEY',

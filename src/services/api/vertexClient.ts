@@ -145,9 +145,9 @@ export class AnthropicVertex extends BaseAnthropic {
 
   constructor({
     authClient,
-    baseURL = readEnv('TWIGPINE_VERTEX_BASE_URL'),
+    baseURL = readEnv('ANTHROPIC_VERTEX_BASE_URL'),
     googleAuth,
-    projectId = readEnv('TWIGPINE_VERTEX_PROJECT_ID') ?? null,
+    projectId = readEnv('ANTHROPIC_VERTEX_PROJECT_ID') ?? null,
     region = readEnv('CLOUD_ML_REGION') ?? null,
     ...opts
   }: AnthropicVertexOptions = {}) {
@@ -235,7 +235,7 @@ export class AnthropicVertex extends BaseAnthropic {
     if (MODEL_ENDPOINTS.has(options.path) && options.method === 'post') {
       if (!this.projectId) {
         throw new Error(
-          'No projectId was given and it could not be resolved from credentials. The client should be instantiated with the `projectId` option or the `TWIGPINE_VERTEX_PROJECT_ID` environment variable should be set.',
+          'No projectId was given and it could not be resolved from credentials. The client should be instantiated with the `projectId` option or the `ANTHROPIC_VERTEX_PROJECT_ID` environment variable should be set.',
         )
       }
 
@@ -262,7 +262,7 @@ export class AnthropicVertex extends BaseAnthropic {
     ) {
       if (!this.projectId) {
         throw new Error(
-          'No projectId was given and it could not be resolved from credentials. The client should be instantiated with the `projectId` option or the `TWIGPINE_VERTEX_PROJECT_ID` environment variable should be set.',
+          'No projectId was given and it could not be resolved from credentials. The client should be instantiated with the `projectId` option or the `ANTHROPIC_VERTEX_PROJECT_ID` environment variable should be set.',
         )
       }
 

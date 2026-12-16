@@ -11,8 +11,6 @@ import { PROVIDER_PRESET_MANIFEST } from '../integrations/generated/integrationM
 // credential paths that either predate descriptors or are accepted by
 // provider-specific auth helpers outside setup.credentialEnvVars.
 const FALLBACK_SECRET_ENV_KEYS: readonly string[] = [
-  'ANTHROPIC_API_KEY',
-  'ANTHROPIC_AUTH_TOKEN',
   'OPENAI_API_KEYS',
   'OPENAI_API_KEY',
   'OPENAI_AUTH_HEADER_VALUE',

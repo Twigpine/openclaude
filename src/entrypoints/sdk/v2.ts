@@ -7,7 +7,7 @@
 
 import { randomUUID } from 'crypto'
 import { dirname } from 'path'
-import { sdkEnvEntries } from '../../utils/envRebrand.js'
+import { canonicalizeEnvEntries } from '../../utils/envRebrand.js'
 import type { CallToolResult, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js'
 import { QueryEngine } from '../../QueryEngine.js'
 import {
@@ -150,7 +150,7 @@ export type SDKSessionOptions = {
    * `QueryOptions` already accepts this; a session could not, so a host that
    * keeps several sessions in one process had to share one environment
    * between them. That is a problem when the variable in question selects the
-   * provider: `TWIGPINE_BASE_URL`, `OPENAI_BASE_URL` and the matching keys
+   * provider: `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL` and the matching keys
    * are read per request, so two sessions pointed at different endpoints
    * silently used whichever was set last.
    *
@@ -477,21 +477,20 @@ class SDKSessionImpl implements SDKSession {
     // be set and never restored. Reading the host's object before the lock
     // also means a throwing getter cannot leave the mutex held: nothing has
     // been taken yet.
-    const rawEntries = Object.entries(overrides)
-    if (rawEntries.length === 0) return null
+    const entries = canonicalizeEnvEntries(Object.entries(overrides))
+    if (entries.length === 0) return null
     await acquireEnvMutex()
     // Null-prototype: `__proto__` is a variable name like any other here, and
     // on a plain object it would be swallowed by the prototype setter instead
     // of being remembered — leaving the one key we must restore unrestorable.
     const snapshot: Record<string, string | undefined> = Object.create(null)
     try {
-      const entries = sdkEnvEntries(rawEntries)
       // Provider construction normalizes routing and hydrates saved credentials.
       // These outputs belong to the turn even when not explicit overrides.
       const keys = new Set([
         ...entries.map(([key]) => key),
-        'TWIGPINE_API_KEY', 'TWIGPINE_BASE_URL', 'TWIGPINE_MODEL',
-        'TWIGPINE_CUSTOM_HEADERS', 'OPENCLAUDE_USE_OPENAI',
+        'ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_MODEL',
+        'ANTHROPIC_CUSTOM_HEADERS', 'OPENCLAUDE_USE_OPENAI',
         'OPENAI_API_KEY', 'OPENAI_API_KEYS', 'OPENAI_BASE_URL', 'OPENAI_MODEL',
         'OPENAI_API_FORMAT', 'OPENAI_AZURE_STYLE', 'OPENAI_AUTH_HEADER',
         'OPENAI_AUTH_SCHEME', 'OPENAI_AUTH_HEADER_VALUE',

@@ -264,7 +264,7 @@ export async function executeOpenAIRequest(
     : new Set(
         Object.keys(
           parseCustomHeadersEnv(
-            requestProcessEnv.TWIGPINE_CUSTOM_HEADERS,
+            requestProcessEnv.ANTHROPIC_CUSTOM_HEADERS,
           ) ?? {},
         ).map(name => name.toLowerCase()),
       )

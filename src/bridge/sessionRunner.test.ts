@@ -10,15 +10,15 @@ const baseOpts = {
   useCcrV2: false as const,
 }
 
-test('buildChildEnv does not leak TWIGPINE_API_KEY to child', () => {
+test('buildChildEnv does not leak ANTHROPIC_API_KEY to child', () => {
   const parentEnv = {
     PATH: '/usr/bin',
     HOME: '/home/user',
-    TWIGPINE_API_KEY: 'sk-ant-secret-key',
+    ANTHROPIC_API_KEY: 'sk-ant-secret-key',
     OPENCLAUDE_SESSION_ACCESS_TOKEN: 'will-be-overwritten',
   }
   const env = buildChildEnv(parentEnv, baseOpts)
-  expect(env.TWIGPINE_API_KEY).toBeUndefined()
+  expect(env.ANTHROPIC_API_KEY).toBeUndefined()
 })
 
 test('buildChildEnv does not leak OPENAI_API_KEY to child', () => {
@@ -49,7 +49,7 @@ test('buildChildEnv includes PATH and HOME from parent', () => {
   const parentEnv = {
     PATH: '/usr/bin:/usr/local/bin',
     HOME: '/home/user',
-    TWIGPINE_API_KEY: 'sk-secret',
+    ANTHROPIC_API_KEY: 'sk-secret',
   }
   const env = buildChildEnv(parentEnv, baseOpts)
   expect(env.PATH).toBe('/usr/bin:/usr/local/bin')

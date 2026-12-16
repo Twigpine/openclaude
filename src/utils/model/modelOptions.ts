@@ -151,8 +151,8 @@ function getScopedAdditionalModelOptions(): ModelOption[] {
 export function getDefaultOptionForUser(fastMode = false): ModelOption {
   const is3P = !isFirstPartyAnthropicProvider()
   const currentDefaultModel =
-    isCustomAnthropicProvider() && process.env.TWIGPINE_MODEL
-      ? process.env.TWIGPINE_MODEL
+    isCustomAnthropicProvider() && process.env.ANTHROPIC_MODEL
+      ? process.env.ANTHROPIC_MODEL
       : getDefaultMainLoopModelSetting()
 
   if (process.env.USER_TYPE === 'ant' && !is3P) {
@@ -662,10 +662,10 @@ function getModelOptionsBase(fastMode = false): ModelOption[] {
   })
   if (getTransportKindForRoute(activeRouteId ?? '') === 'anthropic-proxy') {
     const directEnvOption =
-      profileModelOptions.length === 0 && process.env.TWIGPINE_MODEL
+      profileModelOptions.length === 0 && process.env.ANTHROPIC_MODEL
         ? [{
-            value: process.env.TWIGPINE_MODEL,
-            label: process.env.TWIGPINE_MODEL,
+            value: process.env.ANTHROPIC_MODEL,
+            label: process.env.ANTHROPIC_MODEL,
             description: 'Custom Anthropic-compatible endpoint',
           }]
         : []

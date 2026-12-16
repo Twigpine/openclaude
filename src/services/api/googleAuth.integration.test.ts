@@ -18,11 +18,11 @@ const envKeys = [
   'GOOGLE_APPLICATION_CREDENTIALS', 'GOOGLE_CLOUD_PROJECT', 'GCLOUD_PROJECT',
   'GOOGLE_CLOUD_QUOTA_PROJECT', 'GOOGLE_PROJECT_ID',
   'OPENCLAUDE_USE_VERTEX', 'OPENCLAUDE_SKIP_VERTEX_AUTH',
-  'TWIGPINE_VERTEX_PROJECT_ID', 'TWIGPINE_VERTEX_BASE_URL', 'CLOUD_ML_REGION',
+  'ANTHROPIC_VERTEX_PROJECT_ID', 'ANTHROPIC_VERTEX_BASE_URL', 'CLOUD_ML_REGION',
   'OPENCLAUDE_USE_GEMINI', 'GEMINI_AUTH_MODE', 'GEMINI_API_KEY', 'GOOGLE_API_KEY',
   'GEMINI_ACCESS_TOKEN', 'GEMINI_BASE_URL', 'GEMINI_MODEL',
   'OPENCLAUDE_USE_OPENAI', 'OPENCLAUDE_USE_BEDROCK', 'OPENCLAUDE_USE_FOUNDRY',
-  'OPENCLAUDE_USE_GITHUB', 'OPENCLAUDE_USE_MISTRAL', 'TWIGPINE_CUSTOM_HEADERS',
+  'OPENCLAUDE_USE_GITHUB', 'OPENCLAUDE_USE_MISTRAL', 'ANTHROPIC_CUSTOM_HEADERS',
 ] as const
 
 let restoreEnv: () => void
@@ -117,7 +117,7 @@ function expectRealAuthFlow(): void {
 test('Vertex loads ADC and forwards real Google auth Headers to rawPredict', async () => {
   process.env.OPENCLAUDE_USE_VERTEX = '1'
   process.env.CLOUD_ML_REGION = 'us-east5'
-  process.env.TWIGPINE_VERTEX_PROJECT_ID = 'fixture-target'
+  process.env.ANTHROPIC_VERTEX_PROJECT_ID = 'fixture-target'
   const client = await getAnthropicClient({
     maxRetries: 0, model: 'claude-sonnet-4-6', fetchOverride: apiFetch,
   })

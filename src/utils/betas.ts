@@ -181,8 +181,8 @@ export function getAutoModeEndpointTrust(): boolean | undefined {
     getOriginalProcessEnvBeforeSettings().OPENCLAUDE_AUTO_MODE_BASE_URL
   if (!trusted) return undefined
   if (
-    trusted !== process.env.TWIGPINE_BASE_URL ||
-    process.env.TWIGPINE_UNIX_SOCKET ||
+    trusted !== process.env.ANTHROPIC_BASE_URL ||
+    process.env.ANTHROPIC_UNIX_SOCKET ||
     !isCustomAnthropicProvider()
   ) {
     return false
@@ -284,7 +284,7 @@ function getBetaCacheKey(model: string): string {
   return [
     model.toLowerCase(),
     getAPIProvider(),
-    process.env.TWIGPINE_BASE_URL ?? '',
+    process.env.ANTHROPIC_BASE_URL ?? '',
     process.env.USER_TYPE ?? '',
     process.env.OPENCLAUDE_USE_GITHUB ?? '',
   ].join('\0')
@@ -420,11 +420,11 @@ export const getAllModelBetas = memoize((model: string): string[] => {
     betaHeaders.push(PROMPT_CACHING_SCOPE_BETA_HEADER)
   }
 
-  // If TWIGPINE_BETAS is set, split it by commas and add to betaHeaders.
+  // If ANTHROPIC_BETAS is set, split it by commas and add to betaHeaders.
   // This is an explicit user opt-in, so honor it regardless of model.
-  if (process.env.TWIGPINE_BETAS) {
+  if (process.env.ANTHROPIC_BETAS) {
     betaHeaders.push(
-      ...process.env.TWIGPINE_BETAS.split(',')
+      ...process.env.ANTHROPIC_BETAS.split(',')
         .map(_ => _.trim())
         .filter(Boolean),
     )

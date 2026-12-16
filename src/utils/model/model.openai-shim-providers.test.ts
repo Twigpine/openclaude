@@ -45,11 +45,11 @@ async function importFreshModelModule() {
   }
   mock.module('./providers.js', () => ({
     getAPIProvider,
-    isFirstPartyAnthropicBaseUrl: () => !process.env.TWIGPINE_BASE_URL,
+    isFirstPartyAnthropicBaseUrl: () => !process.env.ANTHROPIC_BASE_URL,
     isFirstPartyAnthropicProvider: () =>
-      getAPIProvider() === 'firstParty' && !process.env.TWIGPINE_BASE_URL,
+      getAPIProvider() === 'firstParty' && !process.env.ANTHROPIC_BASE_URL,
     isCustomAnthropicProvider: () =>
-      getAPIProvider() === 'firstParty' && !!process.env.TWIGPINE_BASE_URL,
+      getAPIProvider() === 'firstParty' && !!process.env.ANTHROPIC_BASE_URL,
   }))
   mock.module('./modelAllowlist.js', () => ({
     isModelAllowed: (model: string) => allowedModels?.has(model) ?? true,
@@ -80,9 +80,9 @@ const SAVED_ENV = {
   OPENCLAUDE_USE_FOUNDRY: process.env.OPENCLAUDE_USE_FOUNDRY,
   NVIDIA_NIM: process.env.NVIDIA_NIM,
   MINIMAX_API_KEY: process.env.MINIMAX_API_KEY,
-  TWIGPINE_SMALL_FAST_MODEL: process.env.TWIGPINE_SMALL_FAST_MODEL,
-  TWIGPINE_MODEL: process.env.TWIGPINE_MODEL,
-  TWIGPINE_BASE_URL: process.env.TWIGPINE_BASE_URL,
+  ANTHROPIC_SMALL_FAST_MODEL: process.env.ANTHROPIC_SMALL_FAST_MODEL,
+  ANTHROPIC_MODEL: process.env.ANTHROPIC_MODEL,
+  ANTHROPIC_BASE_URL: process.env.ANTHROPIC_BASE_URL,
   MIMO_API_KEY: process.env.MIMO_API_KEY,
   CONCENTRATE_API_KEY: process.env.CONCENTRATE_API_KEY,
   CONCENTRATE_BASE_URL: process.env.CONCENTRATE_BASE_URL,
@@ -147,7 +147,7 @@ beforeEach(async () => {
   delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.NVIDIA_NIM
   delete process.env.MINIMAX_API_KEY
-  delete process.env.TWIGPINE_MODEL
+  delete process.env.ANTHROPIC_MODEL
   delete process.env.MIMO_API_KEY
   delete process.env.CONCENTRATE_API_KEY
   delete process.env.CONCENTRATE_BASE_URL
@@ -280,7 +280,7 @@ test('xiaomi mimo provider reads OPENAI_MODEL, not stale settings.model', async 
 
 test('direct OpenAI defaults every tier to Luna and respects explicit models and gateways', async () => {
   process.env.OPENCLAUDE_USE_OPENAI = '1'
-  delete process.env.TWIGPINE_SMALL_FAST_MODEL
+  delete process.env.ANTHROPIC_SMALL_FAST_MODEL
   process.env.OPENAI_BASE_URL = 'https://eu.api.openai.com/v1'
   const models = await importFreshModelModule()
   const getters = [
@@ -368,7 +368,7 @@ test('getSmallFastModel returns OPENAI_MODEL for Xiaomi MiMo', async () => {
 test('Gemini small-fast and haiku defaults use a model that is still served', async () => {
   process.env.OPENCLAUDE_USE_GEMINI = '1'
   delete process.env.GEMINI_MODEL
-  delete process.env.TWIGPINE_SMALL_FAST_MODEL
+  delete process.env.ANTHROPIC_SMALL_FAST_MODEL
 
   const { getSmallFastModel, getDefaultHaikuModel } =
     await importFreshModelModule()
@@ -617,24 +617,24 @@ test('getDefaultHaikuModel returns OPENAI_MODEL for MiniMax', async () => {
 })
 
 test('getDefaultMainLoopModelSetting keeps the configured custom Anthropic model', async () => {
-  process.env.TWIGPINE_BASE_URL = 'https://tenant.example'
-  process.env.TWIGPINE_MODEL = 'tenant-model'
+  process.env.ANTHROPIC_BASE_URL = 'https://tenant.example'
+  process.env.ANTHROPIC_MODEL = 'tenant-model'
 
   const { getDefaultMainLoopModelSetting } = await importFreshModelModule()
   expect(getDefaultMainLoopModelSetting()).toBe('tenant-model')
 })
 
 test('modelDisplayString uses the configured custom Anthropic default', async () => {
-  process.env.TWIGPINE_BASE_URL = 'https://tenant.example'
-  process.env.TWIGPINE_MODEL = 'tenant-model'
+  process.env.ANTHROPIC_BASE_URL = 'https://tenant.example'
+  process.env.ANTHROPIC_MODEL = 'tenant-model'
 
   const { modelDisplayString } = await importFreshModelModule()
   expect(modelDisplayString(null)).toBe('Default (tenant-model)')
 })
 
 test('custom Anthropic endpoints retain their configured model and conservative defaults', async () => {
-  process.env.TWIGPINE_BASE_URL = 'https://tenant.example'
-  process.env.TWIGPINE_MODEL = 'tenant-model'
+  process.env.ANTHROPIC_BASE_URL = 'https://tenant.example'
+  process.env.ANTHROPIC_MODEL = 'tenant-model'
 
   const { getDefaultOpusModel, getDefaultSonnetModel, getSmallFastModel } =
     await importFreshModelModule()

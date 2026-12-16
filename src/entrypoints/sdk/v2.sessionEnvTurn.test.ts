@@ -30,7 +30,7 @@ const KEY = 'OPENCLAUDE_TEST_SESSION_ENV_TURN'
 
 const authEnvKeys = [
   'OPENCLAUDE_CONFIG_DIR', 'OPENCLAUDE_SIMPLE', 'OPENCLAUDE_OAUTH_TOKEN',
-  'TWIGPINE_API_KEY', 'TWIGPINE_AUTH_TOKEN', 'TWIGPINE_BASE_URL',
+  'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL',
   'OPENCLAUDE_USE_OPENAI', 'OPENCLAUDE_USE_BEDROCK', 'OPENCLAUDE_USE_VERTEX',
   'OPENCLAUDE_USE_FOUNDRY', 'OPENCLAUDE_USE_GITHUB', 'OPENCLAUDE_USE_GEMINI',
   'OPENCLAUDE_USE_GEMINI_VERTEX', 'OPENCLAUDE_USE_MISTRAL',
@@ -290,8 +290,8 @@ describe('SDKSessionOptions.env through a turn', () => {
   ]) {
     test(`restores provider-derived environment after a ${route.key} request`, async () => {
       const keys = [
-        'TWIGPINE_API_KEY', 'TWIGPINE_BASE_URL', 'TWIGPINE_MODEL',
-        'TWIGPINE_CUSTOM_HEADERS', 'OPENAI_API_KEY', 'OPENAI_API_KEYS',
+        'ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_MODEL',
+        'ANTHROPIC_CUSTOM_HEADERS', 'OPENAI_API_KEY', 'OPENAI_API_KEYS',
         'OPENAI_BASE_URL', 'OPENAI_MODEL', 'OPENAI_API_FORMAT',
         'OPENAI_AZURE_STYLE', 'OPENAI_AUTH_HEADER', 'OPENAI_AUTH_SCHEME',
         'OPENAI_AUTH_HEADER_VALUE', 'OPENCLAUDE_USE_OPENAI', route.key,
@@ -311,13 +311,13 @@ describe('SDKSessionOptions.env through a turn', () => {
         process.env.OPENAI_AZURE_STYLE = '1'
         process.env.OPENAI_API_FORMAT = 'responses'
         if (route.native) {
-          process.env.TWIGPINE_API_KEY = 'ambient-native-key'
-          process.env.TWIGPINE_MODEL = 'ambient-model'
+          process.env.ANTHROPIC_API_KEY = 'ambient-native-key'
+          process.env.ANTHROPIC_MODEL = 'ambient-model'
           process.env.OPENCLAUDE_USE_OPENAI = '1'
         }
         if (route.key === 'API_ROUTE_API_KEY') {
           process.env.OPENAI_API_KEYS = 'ambient-pool-key'
-          process.env.TWIGPINE_CUSTOM_HEADERS = 'X-Ambient: before'
+          process.env.ANTHROPIC_CUSTOM_HEADERS = 'X-Ambient: before'
         }
         const before = Object.fromEntries(keys.map(key => [key, process.env[key]]))
         globalThis.fetch = (async (input, init) => {

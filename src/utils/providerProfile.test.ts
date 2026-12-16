@@ -199,8 +199,8 @@ test('anthropic launch preserves unmanaged process env values', async () => {
   const env = await buildLaunchEnv({
     profile: 'anthropic',
     persisted: profile('anthropic', {
-      TWIGPINE_MODEL: 'claude-sonnet-4-6',
-      TWIGPINE_API_KEY: 'sk-ant-persisted',
+      ANTHROPIC_MODEL: 'claude-sonnet-4-6',
+      ANTHROPIC_API_KEY: 'sk-ant-persisted',
     }),
     goal: 'balanced',
     processEnv: {
@@ -212,8 +212,8 @@ test('anthropic launch preserves unmanaged process env values', async () => {
 
   assert.equal(env.PATH, '/usr/local/bin:/usr/bin')
   assert.equal(env.HOME, '/Users/example')
-  assert.equal(env.TWIGPINE_MODEL, 'claude-sonnet-4-6')
-  assert.equal(env.TWIGPINE_API_KEY, 'sk-ant-persisted')
+  assert.equal(env.ANTHROPIC_MODEL, 'claude-sonnet-4-6')
+  assert.equal(env.ANTHROPIC_API_KEY, 'sk-ant-persisted')
   assert.equal(env.OPENAI_MODEL, undefined)
 })
 
@@ -941,7 +941,7 @@ test('openai launch does not let a distinct proxy target inherit the saved aimla
 })
 
 test('openai launch withholds ambient custom headers from a keyless proxy aimlapi profile', async () => {
-  // TWIGPINE_CUSTOM_HEADERS reaches the proxy: client.ts merges it into the
+  // ANTHROPIC_CUSTOM_HEADERS reaches the proxy: client.ts merges it into the
   // defaultHeaders passed to the OpenAI shim client, and its filter only drops
   // the three standard auth header names — a custom-named secret rides through.
   const env = await buildLaunchEnv({
@@ -954,12 +954,12 @@ test('openai launch withholds ambient custom headers from a keyless proxy aimlap
     goal: 'coding',
     processEnv: {
       OPENAI_BASE_URL: 'https://proxy.example.com/v1',
-      TWIGPINE_CUSTOM_HEADERS: 'X-Proxy-Auth: ambient-canonical-secret',
+      ANTHROPIC_CUSTOM_HEADERS: 'X-Proxy-Auth: ambient-canonical-secret',
     },
   })
 
   assert.equal(env.OPENCLAUDE_PROVIDER_ROUTE_ID, 'aimlapi')
-  assert.equal(env.TWIGPINE_CUSTOM_HEADERS, undefined)
+  assert.equal(env.ANTHROPIC_CUSTOM_HEADERS, undefined)
 
   // Headers the profile itself persisted are the user's own configuration for
   // that proxy, so they survive — and an ambient value cannot override them.
@@ -969,16 +969,16 @@ test('openai launch withholds ambient custom headers from a keyless proxy aimlap
       OPENCLAUDE_PROVIDER_ROUTE_ID: 'aimlapi',
       OPENAI_BASE_URL: 'https://proxy.example.com/v1',
       OPENAI_MODEL: 'gpt-4o',
-      TWIGPINE_CUSTOM_HEADERS: 'X-Proxy-Auth: profile-own-proxy-secret',
+      ANTHROPIC_CUSTOM_HEADERS: 'X-Proxy-Auth: profile-own-proxy-secret',
     }),
     goal: 'coding',
     processEnv: {
       OPENAI_BASE_URL: 'https://proxy.example.com/v1',
-      TWIGPINE_CUSTOM_HEADERS: 'X-Proxy-Auth: ambient-canonical-secret',
+      ANTHROPIC_CUSTOM_HEADERS: 'X-Proxy-Auth: ambient-canonical-secret',
     },
   })
   assert.equal(
-    owned.TWIGPINE_CUSTOM_HEADERS,
+    owned.ANTHROPIC_CUSTOM_HEADERS,
     'X-Proxy-Auth: profile-own-proxy-secret',
   )
 
@@ -993,10 +993,10 @@ test('openai launch withholds ambient custom headers from a keyless proxy aimlap
     goal: 'coding',
     processEnv: {
       OPENAI_BASE_URL: 'https://api.aimlapi.com/v1',
-      TWIGPINE_CUSTOM_HEADERS: 'X-Trace: ambient-value',
+      ANTHROPIC_CUSTOM_HEADERS: 'X-Trace: ambient-value',
     },
   })
-  assert.equal(canonical.TWIGPINE_CUSTOM_HEADERS, 'X-Trace: ambient-value')
+  assert.equal(canonical.ANTHROPIC_CUSTOM_HEADERS, 'X-Trace: ambient-value')
 })
 
 test('openai launch withholds ambient credentials from a look-alike canonical path', async () => {
@@ -2063,7 +2063,7 @@ test('saveProfileFile restricts permissions when overwriting an existing profile
 
     saveProfileFile(
       createProfileFile('anthropic', {
-        TWIGPINE_AUTH_TOKEN: 'custom-bearer-token',
+        ANTHROPIC_AUTH_TOKEN: 'custom-bearer-token',
       }),
       { cwd },
     )
@@ -2440,59 +2440,59 @@ test('buildStartupEnvFromProfile applies persisted gemini settings when no provi
 test('buildStartupEnvFromProfile restores a persisted custom Anthropic Bearer token', async () => {
   const env = await buildStartupEnvFromProfile({
     persisted: profile('anthropic', {
-      TWIGPINE_BASE_URL: 'https://anthropic-proxy.example/v1',
-      TWIGPINE_MODEL: 'claude-proxy-model',
-      TWIGPINE_AUTH_TOKEN: 'persisted-proxy-token',
-      TWIGPINE_CUSTOM_HEADERS: 'X-Tenant: example',
+      ANTHROPIC_BASE_URL: 'https://anthropic-proxy.example/v1',
+      ANTHROPIC_MODEL: 'claude-proxy-model',
+      ANTHROPIC_AUTH_TOKEN: 'persisted-proxy-token',
+      ANTHROPIC_CUSTOM_HEADERS: 'X-Tenant: example',
     }),
     processEnv: {},
   })
 
-  assert.equal(env.TWIGPINE_BASE_URL, 'https://anthropic-proxy.example/v1')
-  assert.equal(env.TWIGPINE_MODEL, 'claude-proxy-model')
-  assert.equal(env.TWIGPINE_AUTH_TOKEN, 'persisted-proxy-token')
-  assert.equal(env.TWIGPINE_API_KEY, undefined)
-  assert.equal(env.TWIGPINE_CUSTOM_HEADERS, 'X-Tenant: example')
+  assert.equal(env.ANTHROPIC_BASE_URL, 'https://anthropic-proxy.example/v1')
+  assert.equal(env.ANTHROPIC_MODEL, 'claude-proxy-model')
+  assert.equal(env.ANTHROPIC_AUTH_TOKEN, 'persisted-proxy-token')
+  assert.equal(env.ANTHROPIC_API_KEY, undefined)
+  assert.equal(env.ANTHROPIC_CUSTOM_HEADERS, 'X-Tenant: example')
 })
 
 test('buildStartupEnvFromProfile does not leak a stray API key into a persisted custom Anthropic Bearer profile', async () => {
   const env = await buildStartupEnvFromProfile({
     persisted: profile('anthropic', {
-      TWIGPINE_BASE_URL: 'https://anthropic-proxy.example/v1',
-      TWIGPINE_MODEL: 'claude-proxy-model',
-      TWIGPINE_AUTH_TOKEN: 'persisted-proxy-token',
+      ANTHROPIC_BASE_URL: 'https://anthropic-proxy.example/v1',
+      ANTHROPIC_MODEL: 'claude-proxy-model',
+      ANTHROPIC_AUTH_TOKEN: 'persisted-proxy-token',
     }),
-    processEnv: { TWIGPINE_API_KEY: 'sk-ant-stray-shell-key' },
+    processEnv: { ANTHROPIC_API_KEY: 'sk-ant-stray-shell-key' },
   })
 
-  assert.equal(env.TWIGPINE_AUTH_TOKEN, 'persisted-proxy-token')
-  assert.equal(env.TWIGPINE_API_KEY, undefined)
+  assert.equal(env.ANTHROPIC_AUTH_TOKEN, 'persisted-proxy-token')
+  assert.equal(env.ANTHROPIC_API_KEY, undefined)
 })
 
 test('buildStartupEnvFromProfile preserves explicit custom Anthropic environment setup', async () => {
   const processEnv: NodeJS.ProcessEnv = {
-    TWIGPINE_BASE_URL: 'https://anthropic-proxy.example/v1',
-    TWIGPINE_MODEL: 'claude-proxy-model',
-    TWIGPINE_AUTH_TOKEN: 'env-proxy-token',
+    ANTHROPIC_BASE_URL: 'https://anthropic-proxy.example/v1',
+    ANTHROPIC_MODEL: 'claude-proxy-model',
+    ANTHROPIC_AUTH_TOKEN: 'env-proxy-token',
   }
   const env = await buildStartupEnvFromProfile({ persisted: null, processEnv })
 
   assert.equal(env, processEnv)
   assert.equal(env.OPENCLAUDE_USE_OPENAI, undefined)
-  assert.equal(env.TWIGPINE_AUTH_TOKEN, 'env-proxy-token')
+  assert.equal(env.ANTHROPIC_AUTH_TOKEN, 'env-proxy-token')
 })
 
 test('buildStartupEnvFromProfile preserves custom Anthropic x-api-key setup', async () => {
   const processEnv: NodeJS.ProcessEnv = {
-    TWIGPINE_BASE_URL: 'https://anthropic-proxy.example/v1',
-    TWIGPINE_MODEL: 'claude-proxy-model',
-    TWIGPINE_API_KEY: 'env-proxy-key',
+    ANTHROPIC_BASE_URL: 'https://anthropic-proxy.example/v1',
+    ANTHROPIC_MODEL: 'claude-proxy-model',
+    ANTHROPIC_API_KEY: 'env-proxy-key',
   }
   const env = await buildStartupEnvFromProfile({ persisted: null, processEnv })
 
   assert.equal(env, processEnv)
   assert.equal(env.OPENCLAUDE_USE_OPENAI, undefined)
-  assert.equal(env.TWIGPINE_API_KEY, 'env-proxy-key')
+  assert.equal(env.ANTHROPIC_API_KEY, 'env-proxy-key')
 })
 
 test('buildStartupEnvFromProfile rehydrates stored Gemini access token for access-token profile mode', async () => {
@@ -2673,9 +2673,9 @@ test('legacy anthropic saved profiles still deserialize and rebuild startup env'
   try {
     saveProfileFile(
       profile('anthropic', {
-        TWIGPINE_BASE_URL: 'https://api.anthropic.com',
-        TWIGPINE_MODEL: 'claude-sonnet-4-6',
-        TWIGPINE_API_KEY: 'sk-ant-live',
+        ANTHROPIC_BASE_URL: 'https://api.anthropic.com',
+        ANTHROPIC_MODEL: 'claude-sonnet-4-6',
+        ANTHROPIC_API_KEY: 'sk-ant-live',
       }),
       { cwd: tempDir },
     )
@@ -2690,9 +2690,9 @@ test('legacy anthropic saved profiles still deserialize and rebuild startup env'
     })
 
     assert.equal(env.OPENCLAUDE_USE_OPENAI, undefined)
-    assert.equal(env.TWIGPINE_BASE_URL, 'https://api.anthropic.com')
-    assert.equal(env.TWIGPINE_MODEL, 'claude-sonnet-4-6')
-    assert.equal(env.TWIGPINE_API_KEY, 'sk-ant-live')
+    assert.equal(env.ANTHROPIC_BASE_URL, 'https://api.anthropic.com')
+    assert.equal(env.ANTHROPIC_MODEL, 'claude-sonnet-4-6')
+    assert.equal(env.ANTHROPIC_API_KEY, 'sk-ant-live')
   } finally {
     rmSync(tempDir, { recursive: true, force: true })
   }
@@ -2704,8 +2704,8 @@ test('bedrock persisted profiles load and rebuild the dedicated startup env', as
   try {
     saveProfileFile(
       profile('bedrock', {
-        TWIGPINE_MODEL: 'claude-sonnet-4-6',
-        TWIGPINE_BEDROCK_BASE_URL: 'https://bedrock-proxy.example',
+        ANTHROPIC_MODEL: 'claude-sonnet-4-6',
+        ANTHROPIC_BEDROCK_BASE_URL: 'https://bedrock-proxy.example',
       }),
       { cwd: tempDir },
     )
@@ -2720,9 +2720,9 @@ test('bedrock persisted profiles load and rebuild the dedicated startup env', as
     })
 
     assert.equal(env.OPENCLAUDE_USE_BEDROCK, '1')
-    assert.equal(env.TWIGPINE_MODEL, 'claude-sonnet-4-6')
+    assert.equal(env.ANTHROPIC_MODEL, 'claude-sonnet-4-6')
     assert.equal(
-      env.TWIGPINE_BEDROCK_BASE_URL,
+      env.ANTHROPIC_BEDROCK_BASE_URL,
       'https://bedrock-proxy.example',
     )
     assert.equal(env.OPENCLAUDE_USE_OPENAI, undefined)

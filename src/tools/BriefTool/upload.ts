@@ -60,7 +60,7 @@ function debug(msg: string): void {
 /**
  * Base URL for uploads. Must match the host the token is valid for.
  *
- * Subprocess hosts (cowork) pass TWIGPINE_BASE_URL alongside
+ * Subprocess hosts (cowork) pass ANTHROPIC_BASE_URL alongside
  * OPENCLAUDE_OAUTH_TOKEN — prefer that since getOauthConfig() only
  * returns staging when USE_STAGING_OAUTH is set, which such hosts don't
  * set. Without this a staging token hits api.anthropic.com → 401 → silent
@@ -69,7 +69,7 @@ function debug(msg: string): void {
 function getBridgeBaseUrl(): string {
   return (
     getBridgeBaseUrlOverride() ??
-    process.env.TWIGPINE_BASE_URL ??
+    process.env.ANTHROPIC_BASE_URL ??
     getOauthConfig().BASE_API_URL
   )
 }

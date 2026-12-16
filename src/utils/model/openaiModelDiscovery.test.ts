@@ -38,7 +38,7 @@ function restoreEnv(key: string, value: string | undefined): void {
 
 function clearCompetingProviderEnv(): void {
   for (const key of [
-    'TWIGPINE_BASE_URL',
+    'ANTHROPIC_BASE_URL',
     'CHATGPT_ACCOUNT_ID',
     'OPENCLAUDE_USE_BEDROCK',
     'OPENCLAUDE_USE_FOUNDRY',

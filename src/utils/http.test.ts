@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { getWebFetchUserAgent } from './http.js'
 
 const ROUTING_ENV_KEYS = [
-  'TWIGPINE_BASE_URL',
+  'ANTHROPIC_BASE_URL',
   'OPENCLAUDE_USE_OPENAI',
   'OPENCLAUDE_USE_FOUNDRY',
   'OPENCLAUDE_USE_BEDROCK',
@@ -35,7 +35,7 @@ afterEach(() => {
 })
 
 test('WebFetch identifies a custom Anthropic endpoint as third-party', () => {
-  process.env.TWIGPINE_BASE_URL = 'https://proxy.example/v1'
+  process.env.ANTHROPIC_BASE_URL = 'https://proxy.example/v1'
 
   expect(getWebFetchUserAgent()).toContain(
     '+https://github.com/Twigpine/openclaude',
@@ -43,7 +43,7 @@ test('WebFetch identifies a custom Anthropic endpoint as third-party', () => {
 })
 
 test('WebFetch preserves the Anthropic support URL for first-party endpoints', () => {
-  process.env.TWIGPINE_BASE_URL = 'https://api.anthropic.com'
+  process.env.ANTHROPIC_BASE_URL = 'https://api.anthropic.com'
 
   expect(getWebFetchUserAgent()).toContain('+https://support.anthropic.com/')
 })

@@ -9,7 +9,7 @@ import {
 } from '../../src/test/sharedMutationLock.js'
 
 // sendMessage drains trigger init(), which checks auth. Stub it for CI.
-const AUTH_KEY = 'TWIGPINE_API_KEY'
+const AUTH_KEY = 'ANTHROPIC_API_KEY'
 let savedApiKey: string | undefined
 
 beforeAll(async () => {

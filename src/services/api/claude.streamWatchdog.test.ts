@@ -39,8 +39,8 @@ const hadSavedMacro = Object.hasOwn(globalThis, 'MACRO')
 const savedMacro = (globalThis as Record<string, unknown>).MACRO
 let fixturesRoot: string | undefined
 const envKeys = [
-  'TWIGPINE_API_KEY',
-  'TWIGPINE_AUTH_TOKEN',
+  'ANTHROPIC_API_KEY',
+  'ANTHROPIC_AUTH_TOKEN',
   'OPENCLAUDE_DISABLE_NONSTREAMING_FALLBACK',
   'OPENCLAUDE_TEST_FIXTURES_ROOT',
   'OPENCLAUDE_DISABLE_STREAM_WATCHDOG',
@@ -315,7 +315,7 @@ beforeEach(async () => {
     delete process.env[key]
   }
   fixturesRoot = mkdtempSync(join(tmpdir(), 'claude-watchdog-vcr-'))
-  process.env.TWIGPINE_API_KEY = 'sk-test-watchdog'
+  process.env.ANTHROPIC_API_KEY = 'sk-test-watchdog'
   process.env.OPENCLAUDE_TEST_FIXTURES_ROOT = fixturesRoot
   process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS = '25'
   process.env.OPENCLAUDE_MAX_RETRIES = '0'

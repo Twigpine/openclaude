@@ -37,7 +37,6 @@ import {
   setFlagSettingsPath,
   setProjectRoot,
 } from '../bootstrap/state.js'
-import { applyLegacyEnvAliases } from './envRebrand.js'
 import { CODE_MODE_ENV_VAR } from './managedEnvConstants.js'
 import { resetSettingsCache } from './settings/settingsCache.js'
 import {
@@ -174,29 +173,6 @@ describe('Code Mode settings env boundary', () => {
       },
     }
   }
-
-  it('keeps a legacy shell key when Code Mode and a legacy endpoint share settings', () => {
-    const restoreEnv = snapshotEnv([
-      'ANTHROPIC_API_KEY', 'TWIGPINE_API_KEY', 'TWIGPINE_BASE_URL',
-      'TWIGPINE_AUTH_TOKEN', 'TWIGPINE_CUSTOM_HEADERS',
-      'TWIGPINE_UNIX_SOCKET', 'TWIGPINE_FIRST_PARTY_PROXY_HOSTS',
-    ], { clear: true })
-    const { restore } = writeSettingsFiles({
-      user: { env: { ANTHROPIC_BASE_URL: 'https://proxy.example', [CODE_MODE_ENV_VAR]: '0' } },
-    })
-    try {
-      process.env.ANTHROPIC_API_KEY = 'shell-key'
-      applyLegacyEnvAliases()
-      applySafeConfigEnvironmentVariables()
-      applyConfigEnvironmentVariables()
-
-      expect(process.env.TWIGPINE_BASE_URL).toBe('https://proxy.example')
-      expect(process.env.TWIGPINE_API_KEY).toBe('shell-key')
-    } finally {
-      restore()
-      restoreEnv()
-    }
-  })
 
   it('does not apply project settings before trust', () => {
     const { restore } = writeSettingsFiles({
@@ -404,12 +380,12 @@ describe('host-managed API Route settings boundary', () => {
 describe('remembered custom Anthropic validation', () => {
   const envKeys = [
     ...PROVIDER_SELECTION_FLAGS, ...ENV_KEYS,
-    'TWIGPINE_BASE_URL', 'TWIGPINE_AUTH_TOKEN', 'TWIGPINE_API_KEY',
-    'TWIGPINE_MODEL', 'NVIDIA_NIM', 'OPENAI_API_BASE', 'OPENAI_API_FORMAT',
+    'ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY',
+    'ANTHROPIC_MODEL', 'NVIDIA_NIM', 'OPENAI_API_BASE', 'OPENAI_API_FORMAT',
     'OPENAI_AUTH_HEADER', 'OPENAI_AUTH_SCHEME', 'OPENAI_AUTH_HEADER_VALUE',
     'CONCENTRATE_API_KEY', 'CONCENTRATE_BASE_URL', 'CONCENTRATE_MODEL',
     'APISMART_API_KEY', 'APISMART_MODEL',
-    'TWIGPINE_UNIX_SOCKET',
+    'ANTHROPIC_UNIX_SOCKET',
   ]
   for (const [name, applySettings] of [
     ['pre-trust', applySafeConfigEnvironmentVariables],
@@ -419,27 +395,27 @@ describe('remembered custom Anthropic validation', () => {
       const restoreEnv = snapshotEnv(envKeys)
       clearRememberedProviderFlagForTests()
       try {
-        delete process.env.TWIGPINE_UNIX_SOCKET
-        process.env.TWIGPINE_BASE_URL = 'https://proxy.example/v1'
-        process.env.TWIGPINE_AUTH_TOKEN = 'proxy-token'
+        delete process.env.ANTHROPIC_UNIX_SOCKET
+        process.env.ANTHROPIC_BASE_URL = 'https://proxy.example/v1'
+        process.env.ANTHROPIC_AUTH_TOKEN = 'proxy-token'
         expect(applyProviderFlagFromArgs(['--provider', 'custom-anthropic'], {
           rememberForSettingsEnv: true,
         })?.error).toBeUndefined()
         saveGlobalConfig(current => ({
           ...current,
-          env: { TWIGPINE_BASE_URL: ' ', OPENCLAUDE_USE_FOUNDRY: '1' },
+          env: { ANTHROPIC_BASE_URL: ' ', OPENCLAUDE_USE_FOUNDRY: '1' },
         }))
 
-        expect(() => applySettings()).toThrow('TWIGPINE_BASE_URL')
+        expect(() => applySettings()).toThrow('ANTHROPIC_BASE_URL')
 
         // Correcting settings allows the remembered native route to win again.
         saveGlobalConfig(current => ({
           ...current,
-          env: { TWIGPINE_BASE_URL: 'https://proxy.example/v1' },
+          env: { ANTHROPIC_BASE_URL: 'https://proxy.example/v1' },
         }))
         expect(() => applySettings()).not.toThrow()
         expect(process.env.OPENCLAUDE_USE_FOUNDRY).toBeUndefined()
-        expect(process.env.TWIGPINE_BASE_URL).toBe('https://proxy.example/v1')
+        expect(process.env.ANTHROPIC_BASE_URL).toBe('https://proxy.example/v1')
       } finally {
         clearRememberedProviderFlagForTests()
         restoreEnv()
@@ -568,7 +544,7 @@ describe('standalone --model with an active saved profile', () => {
     clearRememberedModelFlagForTests()
     clearProviderProfileEnvFromProcessEnv()
     for (const flag of PROVIDER_SELECTION_FLAGS) delete process.env[flag]
-    delete process.env.TWIGPINE_SMALL_FAST_MODEL
+    delete process.env.ANTHROPIC_SMALL_FAST_MODEL
     process.env.OPENCLAUDE_CONFIG_DIR = tempDir
     saveGlobalConfig(current => ({
       ...current,

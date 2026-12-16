@@ -32,21 +32,15 @@ describe('subprocessEnv', () => {
       'OPENCLAUDE_SUBPROCESS_ENV_SCRUB',
       'CLAUDE_CODE_SUBPROCESS_ENV_SCRUB',
       'ANTHROPIC_API_KEY',
-      'TWIGPINE_API_KEY',
-      'INPUT_TWIGPINE_AUTH_TOKEN',
     ]
     const restore = snapshotEnv(keys, { clear: true })
     try {
       process.env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB = '1'
       process.env.ANTHROPIC_API_KEY = 'secret'
-      process.env.TWIGPINE_API_KEY = 'key'
-      process.env.INPUT_TWIGPINE_AUTH_TOKEN = 'token'
 
       const env = subprocessEnv()
 
       expect(env.ANTHROPIC_API_KEY).toBeUndefined()
-      expect(env.TWIGPINE_API_KEY).toBeUndefined()
-      expect(env.INPUT_TWIGPINE_AUTH_TOKEN).toBeUndefined()
     } finally {
       restore()
     }

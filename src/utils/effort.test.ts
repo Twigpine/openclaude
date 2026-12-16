@@ -26,7 +26,7 @@ const realModelSupportOverrides = {
 
 const originalEnv = { ...process.env }
 const routingEnvKeys = [
-  'TWIGPINE_BASE_URL',
+  'ANTHROPIC_BASE_URL',
   'TWIGPINE_DEFAULT_HAIKU_MODEL',
   'TWIGPINE_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES',
   'TWIGPINE_DEFAULT_OPUS_MODEL',
