@@ -124,14 +124,25 @@ export async function listSessionsTouchedSince(
 }
 
 /**
- * Stamp from manual /dream. Optimistic — fires at prompt-build time,
- * no post-skill completion hook. Best-effort.
+ * Stamp from manual /dream. Called from the command's one-shot Stop hook,
+ * so it only fires once the turn finished without being aborted; when
+ * session hooks cannot run it is called at prompt-build time instead.
+ * Best-effort.
+ *
+ * `atMs` is the time the run selected its sessions. The lock mtime is also
+ * the watermark listSessionsTouchedSince filters on, so a completion-time
+ * stamp must be backdated to it: stamping "now" would skip sessions that
+ * were touched while the dream was running and never reviewed.
  */
-export async function recordConsolidation(): Promise<void> {
+export async function recordConsolidation(atMs?: number): Promise<void> {
   try {
     // Memory dir may not exist yet (manual /dream before any auto-trigger).
     await mkdir(getAutoMemPath(), { recursive: true })
     await writeFile(lockPath(), String(process.pid))
+    if (atMs !== undefined) {
+      const t = atMs / 1000 // utimes wants seconds
+      await utimes(lockPath(), t, t)
+    }
   } catch (e: unknown) {
     logForDebugging(
       `[autoDream] recordConsolidation write failed: ${(e as Error).message}`,
