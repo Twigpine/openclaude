@@ -703,15 +703,17 @@ test('active-message hard cap blocks when forced compaction fails', async () => 
   expect(text).toContain('stopped before sending another oversized request')
 })
 
-test('SDK hard cap explains an unknown window even after routing to a known model', async () => {
+test.each(['stable', 'updated'])('SDK hard cap uses the pre-routing window with %s provider limits', async limits => {
   const restoreEnv = snapshotEnv([
     'OPENCLAUDE_USE_OPENAI',
+    'OPENCLAUDE_OPENAI_CONTEXT_WINDOWS',
     'OPENCLAUDE_SMART_ROUTING',
     'OPENCLAUDE_SMART_ROUTING_STRONG',
     'OPENCLAUDE_SMART_ROUTING_SIMPLE',
   ])
   try {
     process.env.OPENCLAUDE_USE_OPENAI = '1'
+    delete process.env.OPENCLAUDE_OPENAI_CONTEXT_WINDOWS
     process.env.OPENCLAUDE_SMART_ROUTING = '1'
     process.env.OPENCLAUDE_SMART_ROUTING_STRONG = 'gpt-4o'
     process.env.OPENCLAUDE_SMART_ROUTING_SIMPLE = 'gpt-4o'
@@ -727,7 +729,19 @@ test('SDK hard cap explains an unknown window even after routing to a known mode
         canUseTool,
         toolUseContext: context,
         querySource: 'sdk',
-        deps: { ...deps, autocompact: autoCompactIfNeeded },
+        deps: {
+          ...deps,
+          autocompact: async (...args) => {
+            const result = await autoCompactIfNeeded(...args)
+            if (limits === 'updated') {
+              // Simulate a provider switch that supplies the missing window.
+              process.env.OPENCLAUDE_OPENAI_CONTEXT_WINDOWS = JSON.stringify({
+                [context.options.mainLoopModel]: 200_000,
+              })
+            }
+            return result
+          },
+        },
       }),
     )
 
