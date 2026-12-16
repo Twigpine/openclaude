@@ -41,8 +41,14 @@ bun run dev
 To give OpenClaude its own model defaults in a shell shared with Claude Code,
 set `TWIGPINE_DEFAULT_HAIKU_MODEL`, `TWIGPINE_DEFAULT_SONNET_MODEL`, or
 `TWIGPINE_DEFAULT_OPUS_MODEL`. For example, `TWIGPINE_DEFAULT_SONNET_MODEL`
-sets the model ID for the `sonnet` alias. Append `_NAME`, `_DESCRIPTION`, or
-`_SUPPORTED_CAPABILITIES` to any of these three names to customize that model.
+sets the model ID for the `sonnet` alias. These model IDs take precedence over
+provider defaults, including when you use the Anthropic API directly.
+
+On providers such as Amazon Bedrock, append `_NAME` or `_DESCRIPTION` to a
+tier setting to change its label or description in the model picker. Append
+`_SUPPORTED_CAPABILITIES` to specify which capabilities the model supports.
+When you use the Anthropic API directly, the picker keeps its built-in tier
+labels and descriptions, and OpenClaude ignores `_SUPPORTED_CAPABILITIES`.
 
 Use `TWIGPINE_CUSTOM_MODEL_OPTION` to add a model to the picker. Set
 `TWIGPINE_CUSTOM_MODEL_OPTION_NAME` and `TWIGPINE_CUSTOM_MODEL_OPTION_DESCRIPTION`
