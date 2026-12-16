@@ -52,6 +52,7 @@ import {
   saveGlobalConfig,
 } from './config.js'
 import { logAntError, logForDebugging } from './debug.js'
+import { getEnvApiKey } from './envRebrand.js'
 import {
   getClaudeConfigHomeDir,
   isBareMode,
@@ -244,12 +245,13 @@ export function getAnthropicApiKeyWithSource(
   key: null | string
   source: ApiKeySource
 } {
+  const envKey = getEnvApiKey()
   // --bare: hermetic auth. Only TWIGPINE_API_KEY env or apiKeyHelper from
   // the --settings flag. Never touches keychain, config file, or approval
   // lists. 3P (Bedrock/Vertex/Foundry) uses provider creds, not this path.
   if (isBareMode()) {
-    if (process.env.TWIGPINE_API_KEY) {
-      return { key: process.env.TWIGPINE_API_KEY, source: 'TWIGPINE_API_KEY' }
+    if (envKey) {
+      return { key: envKey, source: 'TWIGPINE_API_KEY' }
     }
     if (getConfiguredApiKeyHelper()) {
       return {
@@ -264,9 +266,7 @@ export function getAnthropicApiKeyWithSource(
 
   // On homespace, don't use TWIGPINE_API_KEY (use Console key instead)
   // https://anthropic.slack.com/archives/C08428WSLKV/p1747331773214779
-  const apiKeyEnv = isRunningOnHomespace()
-    ? undefined
-    : process.env.TWIGPINE_API_KEY
+  const apiKeyEnv = isRunningOnHomespace() ? undefined : envKey
 
   // Always check for direct environment variable when the user ran claude --print.
   // This is useful for CI, etc.

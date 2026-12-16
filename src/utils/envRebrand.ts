@@ -12,6 +12,7 @@
  * canonical values too.
  */
 
+import { hash } from 'node:crypto'
 import { LEGACY_ENV_NAMES } from './legacyEnvNames.generated.js'
 
 const CLAUDE_CODE_PREFIX = 'CLAUDE_CODE_'
@@ -135,19 +136,31 @@ export function canonicalizeEnvKeys(
   return Object.fromEntries(canonicalizeEnvEntries(entries))
 }
 
-// Track names only. A legacy shell fallback must not become an explicit
-// OpenClaude setting when a provider file, settings or SDK turn supplies
-// its own route later. Leave values changed since bootstrap alone.
+// Identify bootstrap copies even if a host later rotates the legacy value.
+// Keep fingerprints so the bridge doesn't retain old credentials.
 const inheritedAliases = new Map<string, string>()
+
+function isInheritedAlias(name: string): boolean {
+  const fingerprint = inheritedAliases.get(name)
+  const value = process.env[name]
+  return fingerprint !== undefined && value !== undefined &&
+    hash('sha256', value) === fingerprint
+}
+
+/** Follow host refreshes only while the shell fallback is still in effect. */
+export function getEnvApiKey(): string | undefined {
+  return isInheritedAlias('TWIGPINE_API_KEY')
+    ? process.env.ANTHROPIC_API_KEY
+    : process.env.TWIGPINE_API_KEY
+}
 
 export function shadowedProviderAliases(names: Iterable<string>): string[] {
   if (!inheritedAliases.size) return []
   const blocked = new Set(names)
   blockConflictingAliases(blocked)
   const shadowed: string[] = []
-  for (const [canonical, legacy] of inheritedAliases) {
-    if (blocked.has(canonical) && process.env[canonical] !== undefined &&
-        process.env[canonical] === process.env[legacy]) {
+  for (const canonical of inheritedAliases.keys()) {
+    if (blocked.has(canonical) && isInheritedAlias(canonical)) {
       shadowed.push(canonical)
     }
   }
@@ -189,7 +202,7 @@ export function applyLegacyEnvAliases(
       const value = env[name]
       if (value === undefined) continue
       if (env === process.env && prefix === ANTHROPIC_PREFIX) {
-        inheritedAliases.set(canonical, name)
+        inheritedAliases.set(canonical, hash('sha256', value))
       }
       env[canonical] = value
       legacyNames.push(name)

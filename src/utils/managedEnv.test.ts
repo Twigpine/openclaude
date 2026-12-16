@@ -37,6 +37,7 @@ import {
   setFlagSettingsPath,
   setProjectRoot,
 } from '../bootstrap/state.js'
+import { applyLegacyEnvAliases } from './envRebrand.js'
 import { CODE_MODE_ENV_VAR } from './managedEnvConstants.js'
 import { resetSettingsCache } from './settings/settingsCache.js'
 import {
@@ -173,6 +174,29 @@ describe('Code Mode settings env boundary', () => {
       },
     }
   }
+
+  it('keeps a legacy shell key when Code Mode and a legacy endpoint share settings', () => {
+    const restoreEnv = snapshotEnv([
+      'ANTHROPIC_API_KEY', 'TWIGPINE_API_KEY', 'TWIGPINE_BASE_URL',
+      'TWIGPINE_AUTH_TOKEN', 'TWIGPINE_CUSTOM_HEADERS',
+      'TWIGPINE_UNIX_SOCKET', 'TWIGPINE_FIRST_PARTY_PROXY_HOSTS',
+    ], { clear: true })
+    const { restore } = writeSettingsFiles({
+      user: { env: { ANTHROPIC_BASE_URL: 'https://proxy.example', [CODE_MODE_ENV_VAR]: '0' } },
+    })
+    try {
+      process.env.ANTHROPIC_API_KEY = 'shell-key'
+      applyLegacyEnvAliases()
+      applySafeConfigEnvironmentVariables()
+      applyConfigEnvironmentVariables()
+
+      expect(process.env.TWIGPINE_BASE_URL).toBe('https://proxy.example')
+      expect(process.env.TWIGPINE_API_KEY).toBe('shell-key')
+    } finally {
+      restore()
+      restoreEnv()
+    }
+  })
 
   it('does not apply project settings before trust', () => {
     const { restore } = writeSettingsFiles({

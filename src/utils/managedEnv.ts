@@ -1,7 +1,11 @@
 import { isRemoteManagedSettingsEligible } from '../services/remoteManagedSettings/syncCache.js'
 import { clearCACertsCache } from './caCerts.js'
 import { getGlobalConfig } from './config.js'
-import { canonicalizeEnvKeys, shadowedProviderAliases } from './envRebrand.js'
+import {
+  canonicalizeEnvEntryKey,
+  canonicalizeEnvKeys,
+  shadowedProviderAliases,
+} from './envRebrand.js'
 import { reapplyRememberedEnvFileValues } from './envFile.js'
 import { isEnvTruthy } from './envUtils.js'
 import {
@@ -116,11 +120,13 @@ function withoutProjectScopedCodeModeEnv(
   env: Record<string, string> | undefined,
 ): Record<string, string> {
   if (!env) return {}
-  const canonical = canonicalizeEnvKeys(env)
-  if (!Object.keys(canonical).some(isCodeModeEnvKey)) return env
+  // applyTrustedEnv needs the original spelling to distinguish explicit
+  // provider settings from legacy aliases.
+  const isCodeMode = (key: string) => isCodeModeEnvKey(canonicalizeEnvEntryKey(key))
+  if (!Object.keys(env).some(isCodeMode)) return env
   const out: Record<string, string> = {}
-  for (const [key, value] of Object.entries(canonical)) {
-    if (!isCodeModeEnvKey(key)) out[key] = value
+  for (const [key, value] of Object.entries(env)) {
+    if (!isCodeMode(key)) out[key] = value
   }
   // Settings env keys preserve casing and Windows treats variable names
   // case-insensitively, so reconstruction keeps the exact key casing the

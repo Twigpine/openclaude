@@ -11,6 +11,7 @@ import {
 } from '../../integrations/index.js'
 import { publicBuildVersion } from '../../utils/version.js'
 import { resetModelStringsForTestingOnly } from '../../bootstrap/state.js'
+import { applyLegacyEnvAliases } from '../../utils/envRebrand.js'
 import { snapshotEnv } from '../../test/envSnapshot.js'
 import {
   buildLaunchEnv,
@@ -613,6 +614,43 @@ test('does not forward a custom bearer token to the first-party Anthropic endpoi
 
   expect(capturedHeaders?.get('authorization')).toBeNull()
   expect(capturedHeaders?.get('x-api-key')).toBe('first-party-api-key')
+})
+
+test('refreshes an inherited legacy API key until explicitly overridden', async () => {
+  const restore = snapshotEnv([
+    'OPENCLAUDE_SIMPLE', 'OPENCLAUDE_USE_GEMINI', 'ANTHROPIC_API_KEY',
+    'ANTHROPIC_BASE_URL', 'TWIGPINE_API_KEY', 'TWIGPINE_BASE_URL',
+    'TWIGPINE_AUTH_TOKEN', 'TWIGPINE_CUSTOM_HEADERS',
+    'TWIGPINE_UNIX_SOCKET', 'TWIGPINE_FIRST_PARTY_PROXY_HOSTS',
+  ], { clear: true })
+  try {
+    process.env.OPENCLAUDE_SIMPLE = '1'
+    process.env.ANTHROPIC_API_KEY = 'initial'
+    process.env.ANTHROPIC_BASE_URL = 'https://proxy.example'
+    applyLegacyEnvAliases()
+    const { StructuredIO } = await import('../../cli/structuredIO.js')
+    const { getAnthropicApiKeyWithSource } = await import('../../utils/auth.js')
+    const io = new StructuredIO((async function* () {
+      const variables = { ANTHROPIC_API_KEY: 'rotated' }
+      yield JSON.stringify({ type: 'update_environment_variables', variables }) + '\n'
+    })())
+    for await (const message of io.structuredInput) {
+      throw new Error('Unexpected forwarded message ' + message.type)
+    }
+    expect(getAnthropicApiKeyWithSource().key).toBe('rotated')
+    const client = await getAnthropicClient({ maxRetries: 0 })
+    expect(client.apiKey).toBe('rotated')
+
+    delete process.env.ANTHROPIC_API_KEY
+    expect(getAnthropicApiKeyWithSource().key).toBeNull()
+    process.env.TWIGPINE_API_KEY = 'explicit'
+    process.env.ANTHROPIC_API_KEY = 'later'
+    expect(getAnthropicApiKeyWithSource().key).toBe('explicit')
+    delete process.env.TWIGPINE_API_KEY
+    expect(getAnthropicApiKeyWithSource().key).toBeNull()
+  } finally {
+    restore()
+  }
 })
 
 test('routes a custom Anthropic endpoint with native x-api-key authentication', async () => {

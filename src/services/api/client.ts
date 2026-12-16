@@ -33,6 +33,7 @@ import {
 } from '../../bootstrap/state.js'
 import { getOauthConfig } from '../../constants/oauth.js'
 import { isDebugToStdErr, logForDebugging } from '../../utils/debug.js'
+import { getEnvApiKey } from '../../utils/envRebrand.js'
 import {
   getAWSRegion,
   getVertexRegionForModel,
@@ -713,6 +714,7 @@ export async function getAnthropicClient({
 
   const isClaudeAiSubscriber =
     shouldUseFirstPartyAuth && isClaudeAISubscriber()
+  const anthropicApiKey = getEnvApiKey()
   const anthropicAuthToken = process.env.TWIGPINE_AUTH_TOKEN?.trim()
   const usesCustomAnthropicAuthToken = shouldUseCustomAnthropicBearerAuth({
     providerOverride,
@@ -732,9 +734,8 @@ export async function getAnthropicClient({
     )
   } else if (apiProvider === 'firstParty' && !isFirstPartyBaseUrl) {
     removeManagedAnthropicAuthHeaders(defaultHeaders)
-    const anthropicApiKey = process.env.TWIGPINE_API_KEY?.trim()
-    if (anthropicApiKey) {
-      defaultHeaders['X-Api-Key'] = anthropicApiKey
+    if (anthropicApiKey?.trim()) {
+      defaultHeaders['X-Api-Key'] = anthropicApiKey.trim()
     }
   }
 
@@ -1039,10 +1040,10 @@ export async function getAnthropicClient({
     apiKey: isClaudeAiSubscriber || usesCustomAnthropicAuthToken
       ? null
       : useMiniMaxNativeProvider
-        ? process.env.MINIMAX_API_KEY || process.env.TWIGPINE_API_KEY
+        ? process.env.MINIMAX_API_KEY || anthropicApiKey
         : apiKey ||
           (!isFirstPartyBaseUrl
-            ? process.env.TWIGPINE_API_KEY?.trim()
+            ? anthropicApiKey?.trim()
             : getAnthropicApiKey()),
     // Pass an explicit null for non-Bearer routes so the SDK cannot fall back
     // to ANTHROPIC_AUTH_TOKEN from its own environment lookup.
