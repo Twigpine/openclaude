@@ -12,6 +12,12 @@ import { parseFrontmatter } from '../utils/frontmatterParser.js'
 import { isMemoryWriteApprovalRequired } from '../utils/governancePolicy.js'
 import { isAutoMemoryEnabled } from './paths.js'
 
+// Bump whenever the way documents are derived from memory files changes
+// (e.g. which frontmatter field becomes the title). A persisted index whose
+// metadata carries a different version is rebuilt instead of restored, so it
+// cannot keep serving documents produced by an older derivation.
+export const INDEX_FORMAT_VERSION = 2
+
 const ORAMA_SCHEMA = {
   filename: 'string',
   path: 'string',
@@ -199,6 +205,7 @@ export async function initMemdirIndex(memoryDir: string): Promise<void> {
       let storedFileFingerprint = ''
       let storedContentHash = ''
       let storedIndexHash = ''
+      let storedFormatVersion = -1
       try {
         const meta = JSON.parse(readFileSync(metaPath, 'utf-8'))
         storedFileCount = typeof meta.fileCount === 'number' ? meta.fileCount : -1
@@ -206,9 +213,10 @@ export async function initMemdirIndex(memoryDir: string): Promise<void> {
         storedFileFingerprint = typeof meta.fileFingerprint === 'string' ? meta.fileFingerprint : (typeof meta.contentHash === 'string' ? meta.contentHash : '')
         storedContentHash = typeof meta.contentHash === 'string' ? meta.contentHash : ''
         storedIndexHash = typeof meta.indexHash === 'string' ? meta.indexHash : ''
+        storedFormatVersion = typeof meta.formatVersion === 'number' ? meta.formatVersion : -1
       } catch { /* missing or corrupt meta — rebuild */ }
 
-      if (stats.latestMtime <= indexMtime && stats.count === storedFileCount && stats.totalSize === storedTotalSize && stats.fileFingerprint === storedFileFingerprint && stats.contentHash === storedContentHash) {
+      if (storedFormatVersion === INDEX_FORMAT_VERSION && stats.latestMtime <= indexMtime && stats.count === storedFileCount && stats.totalSize === storedTotalSize && stats.fileFingerprint === storedFileFingerprint && stats.contentHash === storedContentHash) {
         try {
           const data = readFileSync(indexPath)
           if (!storedIndexHash || createHash('sha256').update(data).digest('hex') !== storedIndexHash) {
@@ -378,6 +386,7 @@ async function saveIndexWithStats(memoryDir: string, knownStats?: MdStats): Prom
     writeFileSync(indexPath, indexData)
     const stats = knownStats ?? getMdStats(memoryDir)
     const meta = {
+      formatVersion: INDEX_FORMAT_VERSION,
       fileCount: stats.count,
       totalSize: stats.totalSize,
       fileFingerprint: stats.fileFingerprint,

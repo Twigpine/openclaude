@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach } from 'bun:test'
-import { mkdtempSync, writeFileSync, rmSync, existsSync, symlinkSync } from 'fs'
+import { mkdtempSync, readFileSync, writeFileSync, rmSync, existsSync, symlinkSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import {
@@ -8,7 +8,10 @@ import {
   rebuildIndex,
   clearAllIndices,
   getIndexPath,
+  getIndexMetaPath,
+  INDEX_FORMAT_VERSION,
 } from './vectorIndex.js'
+import { setGovernancePolicySettingsForSourceForTesting } from '../utils/governancePolicy.js'
 
 describe('memdir vectorIndex', () => {
   let memDir: string
@@ -73,6 +76,42 @@ ${body}`
 
     const blank = await searchMemdirIndex('quaggacontent', memDir)
     expect(blank.map(r => r.title)).toEqual(['blank-name'])
+  })
+
+  it('stamps the index format version and rebuilds metadata that lacks it', async () => {
+    // Persistence only runs with auto memory on and write approval off.
+    const previousDisable = process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY
+    process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY = '0'
+    setGovernancePolicySettingsForSourceForTesting(() => ({
+      memory: { requireApprovalBeforeWrite: false },
+    }))
+    try {
+      writeMem('versioned.md', 'Versioned', 'reference', 'Format version', 'okapicontent')
+      await initMemdirIndex(memDir)
+
+      const metaPath = getIndexMetaPath(memDir)
+      expect(existsSync(getIndexPath(memDir))).toBe(true)
+      const meta = JSON.parse(readFileSync(metaPath, 'utf-8'))
+      expect(meta.formatVersion).toBe(INDEX_FORMAT_VERSION)
+
+      // Metadata persisted before the format version existed.
+      const { formatVersion: _dropped, ...legacyMeta } = meta
+      writeFileSync(metaPath, JSON.stringify(legacyMeta), 'utf-8')
+      clearAllIndices()
+
+      const results = await searchMemdirIndex('okapicontent', memDir)
+      expect(results.map(r => r.title)).toEqual(['Versioned'])
+      expect(JSON.parse(readFileSync(metaPath, 'utf-8')).formatVersion).toBe(
+        INDEX_FORMAT_VERSION,
+      )
+    } finally {
+      setGovernancePolicySettingsForSourceForTesting(null)
+      if (previousDisable === undefined) {
+        delete process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY
+      } else {
+        process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY = previousDisable
+      }
+    }
   })
 
   it('finds nothing on empty memory dir', async () => {
