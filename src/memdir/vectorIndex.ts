@@ -12,8 +12,8 @@ import { parseFrontmatter } from '../utils/frontmatterParser.js'
 import { isMemoryWriteApprovalRequired } from '../utils/governancePolicy.js'
 import { isAutoMemoryEnabled } from './paths.js'
 
-// Bump whenever the way documents are derived from memory files changes
-// (e.g. which frontmatter field becomes the title). A persisted index whose
+// Bump whenever ORAMA_SCHEMA or the way documents are derived from memory
+// files changes (e.g. which frontmatter field becomes the title). A persisted index whose
 // metadata carries a different version is rebuilt instead of restored, so it
 // cannot keep serving documents produced by an older derivation.
 export const INDEX_FORMAT_VERSION = 2
@@ -222,23 +222,14 @@ export async function initMemdirIndex(memoryDir: string): Promise<void> {
           if (!storedIndexHash || createHash('sha256').update(data).digest('hex') !== storedIndexHash) {
             throw new Error('persisted vector index checksum mismatch')
           }
-          const restored = await restore('binary', data) as OramaDb<typeof ORAMA_SCHEMA>
-          const schema = restored.schema
-          const expectedFields = Object.keys(ORAMA_SCHEMA) as Array<keyof typeof ORAMA_SCHEMA>
-          let isCompatible = !!schema
-          if (schema) {
-            for (const key of expectedFields) {
-              if (schema[key] !== ORAMA_SCHEMA[key]) {
-                isCompatible = false
-                break
-              }
-            }
-          }
-          if (isCompatible) {
-            state.db = restored
-            state.lastBuiltStats = stats
-            return
-          }
+          // Orama's restore() rehydrates into a database created with a
+          // placeholder schema, so the restored schema can never be compared
+          // against ORAMA_SCHEMA. Compatibility is carried by the metadata
+          // instead: INDEX_FORMAT_VERSION covers the schema and document
+          // derivation, and indexHash covers the bytes.
+          state.db = await restore('binary', data) as OramaDb<typeof ORAMA_SCHEMA>
+          state.lastBuiltStats = stats
+          return
         } catch {
           // Corrupted index — rebuild
         }
