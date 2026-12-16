@@ -1,13 +1,25 @@
 import { feature } from 'bun:bundle'
-import { normalize, posix, win32 } from 'path'
+import { basename, dirname, normalize, posix, win32 } from 'path'
 import {
+  ENTRYPOINT_NAME,
+  getEntrypointSizeFeedback,
+} from '../memdir/memdir.js'
+import {
+  getAutoMemEntrypoint,
   getAutoMemPath,
   getMemoryBaseDir,
   isAutoMemoryEnabled,
   isAutoMemPath,
 } from '../memdir/paths.js'
-import { isAgentMemoryPath } from '../tools/AgentTool/agentMemory.js'
+import {
+  type AgentMemoryScope,
+  getAgentMemoryEntrypoint,
+  isAgentMemoryPath,
+} from '../tools/AgentTool/agentMemory.js'
+import { getLoadedMemoryEntrypointText } from './claudemd.js'
 import { getClaudeConfigHomeDir } from './envUtils.js'
+import { applyLineEndings } from './file.js'
+import type { LineEndingType } from './fileRead.js'
 import {
   posixPathToWindowsPath,
   windowsPathToPosixPath,
@@ -144,6 +156,92 @@ export function isAutoManagedMemoryFile(filePath: string): boolean {
     return true
   }
   return false
+}
+
+const AGENT_MEMORY_SCOPES: readonly AgentMemoryScope[] = [
+  'user',
+  'project',
+  'local',
+]
+
+/**
+ * Check if a file path is one of the MEMORY.md indexes that session start
+ * loads through truncateEntrypointContent: the private auto-memory index, the
+ * team memory index, or an agent memory index (<agent-memory root>/<agent>/).
+ * A MEMORY.md anywhere else (including deeper inside a memory dir) is not
+ * loaded as an index, so it does not match.
+ *
+ * Every comparison goes through toComparable, so on Windows a spelling that
+ * differs only in case or separators (`memory.md`, `c:\...`) still matches the
+ * index it writes to; other platforms stay case-sensitive. The agent check
+ * rebuilds each scope's entrypoint instead of using getAgentMemoryRoot, whose
+ * prefix match is deliberately exact for permission checks.
+ */
+export function isMemoryEntrypointFile(filePath: string): boolean {
+  return getMemoryEntrypointKind(filePath) !== null
+}
+
+/**
+ * Which index a path is: 'auto' and 'team' load through claudemd.ts, 'agent'
+ * through buildMemoryPrompt. null for any other file.
+ */
+function getMemoryEntrypointKind(
+  filePath: string,
+): 'auto' | 'team' | 'agent' | null {
+  // Cheap reject first — this runs on every file write/edit.
+  if (toComparable(basename(filePath)) !== toComparable(ENTRYPOINT_NAME)) {
+    return null
+  }
+  // Every index loader (auto, team, agent) is gated on auto memory.
+  if (!isAutoMemoryEnabled()) {
+    return null
+  }
+  const normalizedPath = normalize(filePath)
+  const normalizedCmp = toComparable(normalizedPath)
+  if (normalizedCmp === toComparable(getAutoMemEntrypoint())) {
+    return 'auto'
+  }
+  if (
+    feature('TEAMMEM') &&
+    teamMemPaths!.isTeamMemoryEnabled() &&
+    normalizedCmp === toComparable(teamMemPaths!.getTeamMemEntrypoint())
+  ) {
+    return 'team'
+  }
+  // <agent dir>/MEMORY.md: take the agent dir name from the path as written
+  // and compare against the entrypoint each scope would generate for it.
+  const agentDirName = basename(dirname(normalizedPath))
+  const isAgentIndex = AGENT_MEMORY_SCOPES.some(
+    scope =>
+      normalizedCmp ===
+      toComparable(getAgentMemoryEntrypoint(agentDirName, scope)),
+  )
+  return isAgentIndex ? 'agent' : null
+}
+
+/**
+ * Size feedback to append to a file write/edit tool result when the written
+ * file is a memory index nearing or exceeding the load-time caps. Returns null
+ * for every other file (no I/O — `content` is what the tool just wrote).
+ * `endings` is the line-ending style the tool persists with, so the
+ * measurement matches the bytes on disk (CRLF adds one byte per line).
+ */
+export function getMemoryIndexSizeFeedback(
+  filePath: string,
+  content: string,
+  endings: LineEndingType = 'LF',
+): string | null {
+  const kind = getMemoryEntrypointKind(filePath)
+  if (kind === null) {
+    return null
+  }
+  const written = applyLineEndings(content, endings)
+  // Measure what the loader caps. The auto and team indexes load through
+  // claudemd.ts, which drops frontmatter and block HTML comments first;
+  // agent indexes are capped as written by buildMemoryPrompt.
+  return getEntrypointSizeFeedback(
+    kind === 'agent' ? written : getLoadedMemoryEntrypointText(written),
+  )
 }
 
 // Check if a directory path is a memory-related directory.

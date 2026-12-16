@@ -33,6 +33,7 @@ import {
 } from '../../utils/gitDiff.js'
 import { lazySchema } from '../../utils/lazySchema.js'
 import { logError } from '../../utils/log.js'
+import { getMemoryIndexSizeFeedback } from '../../utils/memoryFileDetection.js'
 import { expandPath } from '../../utils/path.js'
 import {
   checkWritePermissionForTool,
@@ -84,6 +85,12 @@ const outputSchema = lazySchema(() =>
         'The original file content before the write (null for new files)',
       ),
     gitDiff: gitDiffSchema().optional(),
+    memoryIndexFeedback: z
+      .string()
+      .optional()
+      .describe(
+        'Size feedback when the written file is a memory index near or over its load cap',
+      ),
   }),
 )
 type OutputSchema = ReturnType<typeof outputSchema>
@@ -359,6 +366,11 @@ export const FileWriteTool = buildTool({
       })
     }
 
+    const memoryIndexFeedback = getMemoryIndexSizeFeedback(
+      fullFilePath,
+      content,
+    )
+
     if (oldContent) {
       const patch = getPatchForDisplay({
         filePath: file_path,
@@ -379,6 +391,7 @@ export const FileWriteTool = buildTool({
         structuredPatch: patch,
         originalFile: oldContent,
         ...(gitDiff && { gitDiff }),
+        ...(memoryIndexFeedback && { memoryIndexFeedback }),
       }
       // Track lines added and removed for file updates, right before yielding result
       countLinesChanged(patch)
@@ -402,6 +415,7 @@ export const FileWriteTool = buildTool({
       structuredPatch: [],
       originalFile: null,
       ...(gitDiff && { gitDiff }),
+      ...(memoryIndexFeedback && { memoryIndexFeedback }),
     }
 
     // For creation of new files, count all lines as additions, right before yielding the result
@@ -418,19 +432,25 @@ export const FileWriteTool = buildTool({
       data,
     }
   },
-  mapToolResultToToolResultBlockParam({ filePath, type }, toolUseID) {
+  mapToolResultToToolResultBlockParam(
+    { filePath, type, memoryIndexFeedback },
+    toolUseID,
+  ) {
+    const feedbackSuffix = memoryIndexFeedback
+      ? `\n\n${memoryIndexFeedback}`
+      : ''
     switch (type) {
       case 'create':
         return {
           tool_use_id: toolUseID,
           type: 'tool_result',
-          content: `File created successfully at: ${filePath}`,
+          content: `File created successfully at: ${filePath}${feedbackSuffix}`,
         }
       case 'update':
         return {
           tool_use_id: toolUseID,
           type: 'tool_result',
-          content: `The file ${filePath} has been updated successfully.`,
+          content: `The file ${filePath} has been updated successfully.${feedbackSuffix}`,
         }
     }
   },

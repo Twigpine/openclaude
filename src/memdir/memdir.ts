@@ -118,6 +118,52 @@ export function truncateEntrypointContent(raw: string): EntrypointTruncation {
   }
 }
 
+// Fraction of either cap at which a write to the index starts getting a
+// "getting close" reminder, so the model can trim before entries are dropped.
+export const ENTRYPOINT_SIZE_REMINDER_RATIO = 0.8
+
+/**
+ * Feedback for the model right after it writes a MEMORY.md index, measured
+ * with the same counting as truncateEntrypointContent (trimmed content, UTF-8
+ * bytes). Load-time truncation keeps the head of the file, so once the index
+ * outgrows a cap the newest entries silently stop loading — this surfaces that
+ * at write time instead. Returns null while the index is comfortably under
+ * both caps.
+ */
+export function getEntrypointSizeFeedback(raw: string): string | null {
+  const { lineCount, byteCount, wasLineTruncated, wasByteTruncated } =
+    truncateEntrypointContent(raw)
+
+  if (wasLineTruncated || wasByteTruncated) {
+    const over = [
+      wasLineTruncated &&
+        `${lineCount} lines (cap: ${MAX_ENTRYPOINT_LINES}, over by ${lineCount - MAX_ENTRYPOINT_LINES})`,
+      wasByteTruncated &&
+        `${formatFileSize(byteCount)} (cap: ${formatFileSize(MAX_ENTRYPOINT_BYTES)}, over by ${formatFileSize(byteCount - MAX_ENTRYPOINT_BYTES)})`,
+    ]
+      .filter(Boolean)
+      .join(' and ')
+    return `WARNING: ${ENTRYPOINT_NAME} is now ${over}. Entries beyond the cap will NOT be loaded in future sessions. Shorten the index now: keep each entry to one short line and move detail into topic files.`
+  }
+
+  const nearLines =
+    lineCount >= MAX_ENTRYPOINT_LINES * ENTRYPOINT_SIZE_REMINDER_RATIO
+  const nearBytes =
+    byteCount >= MAX_ENTRYPOINT_BYTES * ENTRYPOINT_SIZE_REMINDER_RATIO
+  if (!nearLines && !nearBytes) {
+    return null
+  }
+
+  const near = [
+    nearLines && `${lineCount} lines (cap: ${MAX_ENTRYPOINT_LINES})`,
+    nearBytes &&
+      `${formatFileSize(byteCount)} (cap: ${formatFileSize(MAX_ENTRYPOINT_BYTES)})`,
+  ]
+    .filter(Boolean)
+    .join(' and ')
+  return `Reminder: ${ENTRYPOINT_NAME} is now ${near}, close to the cap beyond which entries are not loaded. Keep index entries to one short line each and move detail into topic files.`
+}
+
 /* eslint-disable @typescript-eslint/no-require-imports */
 const teamMemPrompts = feature('TEAMMEM')
   ? (require('./teamMemPrompts.js') as typeof import('./teamMemPrompts.js'))
