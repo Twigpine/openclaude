@@ -191,6 +191,9 @@ jobs:
       - name: Context efficiency tests
         run: bun run test:context-efficiency
 
+      - name: Feature gate tests
+        run: bun run test:feature-gates
+
   launcher-compatibility:
     needs: changes
     if: ${{ github.event_name == 'push' || needs.changes.outputs.code == 'true' }}

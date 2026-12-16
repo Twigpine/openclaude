@@ -288,14 +288,14 @@ describe('redactSecrets', () => {
     expect(redactSecrets('')).toBe('')
   })
 
-  test('removes the value for every rule and leaves nothing for a rescan to find', () => {
+  test('replaces the whole value for every rule', () => {
     for (const [ruleId, sample] of Object.entries(SAMPLES)) {
-      const redacted = redactSecrets(`before ${sample} after`)
-      expect(redacted).not.toContain(sample)
-      expect(redacted).toContain('[REDACTED]')
-      expect(redacted).toStartWith('before ')
-      expect(redacted).toEndWith(' after')
-      expect(ruleIdsFor(redacted)).not.toContain(ruleId)
+      // Exact output, so a rule that keeps part of the value (for example a
+      // visible prefix before [REDACTED]) fails here.
+      expect({ ruleId, redacted: redactSecrets(`before ${sample} after`) }).toEqual({
+        ruleId,
+        redacted: 'before [REDACTED] after',
+      })
     }
   })
 
