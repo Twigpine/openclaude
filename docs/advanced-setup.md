@@ -60,11 +60,14 @@ GPT-6.1 Terra, GPT-6 Luna, and earlier Astra and Sol releases. These
 have a 1,050,000-token context window and a 128,000-token output limit.
 Account access varies. Codex and ChatGPT plan use separate model lists.
 
-For tool calls with reasoning, use the Responses API. Astra, Sol, and Terra
-default to Responses on the direct OpenAI route. For GPT-6 Luna, set
-`OPENAI_API_FORMAT=responses` to use reasoning with tools. [Luna on Chat
-Completions](https://developers.openai.com/api/docs/models/gpt-6-luna)
-only supports function calls with reasoning disabled.
+On direct OpenAI and Azure deployments named with the exact API model ID,
+GPT-6 Astra, Sol, and Terra default to Responses. GPT-5.4 Pro and GPT-5.2 Pro
+require Responses. Custom Azure deployment names still need explicit settings.
+
+GPT-6 Luna defaults to Chat Completions without a catalog effort setting.
+[Luna requires reasoning to be disabled for Chat Completions tool calls](https://developers.openai.com/api/docs/models/gpt-6-luna),
+so OpenClaude suppresses selected effort on those requests. Set
+`OPENAI_API_FORMAT=responses` to use reasoning with tools.
 
 ### Codex via ChatGPT auth
 

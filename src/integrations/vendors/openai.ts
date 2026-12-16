@@ -79,7 +79,7 @@ export default defineVendor({
     routing: {
       matchDefaultBaseUrl: true,
       // Regional endpoints use the same model catalog and transport rules.
-      matchBaseUrlHosts: ['*.api.openai.com'],
+      matchBaseUrlHosts: ['api.openai.com', '*.api.openai.com'],
       fallbackWhenUseOpenAI: true,
     },
     credentialEnvVars: ['OPENAI_API_KEYS', 'OPENAI_API_KEY'],
@@ -110,7 +110,9 @@ export default defineVendor({
       ...gpt6Models.map(({ id, label, contextWindow }) =>
         reasoningModel(
           id, label, contextWindow, gpt6Reasoning,
-          id === 'gpt-6-luna' ? undefined : { defaultApiFormat: 'responses' },
+          id === 'gpt-6-luna'
+            ? { suppressReasoningWithChatTools: true }
+            : { defaultApiFormat: 'responses' },
         ),
       ),
       // providerConfig auto-routes these models to Responses on OpenAI and

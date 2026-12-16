@@ -26,6 +26,7 @@ import {
 import { getCatalogEntriesForRoute } from '../../integrations/registry.js'
 import {
   getRouteDefaultBaseUrl,
+  isAzureStyleBaseUrl,
   isChatGPTPlanRoute,
   getRouteDefaultModel,
   isApismartBaseUrl,
@@ -554,27 +555,7 @@ function isDefaultOrDirectOpenAIBaseUrl(baseUrl: string | undefined): boolean {
   }
 }
 
-// Azure-style endpoint detection shared by the responses auto-route gate and
-// the shim's URL/auth handling. OPENAI_AZURE_STYLE=1 forces Azure handling
-// for endpoints whose hostname would not otherwise match (APIM-fronted,
-// private link); hostname-based otherwise (not raw URL) to prevent bypass
-// via path segments like https://evil.com/cognitiveservices.azure.com/.
-export function isAzureStyleBaseUrl(
-  baseUrl: string | undefined,
-  processEnv: NodeJS.ProcessEnv = process.env,
-): boolean {
-  if (isEnvTruthy(processEnv.OPENAI_AZURE_STYLE)) return true
-  if (!baseUrl) return false
-  try {
-    const hostname = new URL(baseUrl).hostname
-    return hostname.endsWith('.openai.azure.com') ||
-      hostname.endsWith('.cognitiveservices.azure.com') ||
-      hostname.endsWith('.services.ai.azure.com') ||
-      hostname.endsWith('.inference.ml.azure.com')
-  } catch {
-    return false
-  }
-}
+export { isAzureStyleBaseUrl }
 
 export function baseUrlSupportsResponsesAutoRoute(
   baseUrl: string | undefined,

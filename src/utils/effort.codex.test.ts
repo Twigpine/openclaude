@@ -228,6 +228,24 @@ test('gpt-5.4 on the OpenAI provider still supports effort selection', async () 
   ])
 })
 
+test('Luna only defaults to medium effort on Responses', async () => {
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
+  process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
+  delete process.env.OPENAI_API_FORMAT
+  const { getDefaultEffortForModel, resolveAppliedEffort } = await importFreshEffortModule({
+    provider: 'openai', supportsCodexReasoningEffort: false,
+  })
+  const model = 'gpt-6-luna'
+  expect(getDefaultEffortForModel(model)).toBeUndefined()
+  expect(resolveAppliedEffort(model, undefined)).toBeUndefined()
+  expect(getDefaultEffortForModel('gpt-6.2-sol')).toBe('medium')
+  process.env.OPENAI_API_FORMAT = 'chat_completions'
+  expect(resolveAppliedEffort(model, undefined)).toBeUndefined()
+  process.env.OPENAI_API_FORMAT = 'responses'
+  expect(resolveAppliedEffort(model, undefined)).toBe('medium')
+  expect(resolveAppliedEffort(model, 'high')).toBe('high')
+})
+
 test('Azure borrows GPT effort defaults without offering max alongside xhigh', async () => {
   const snapshot = {
     OPENCLAUDE_USE_OPENAI: process.env.OPENCLAUDE_USE_OPENAI,

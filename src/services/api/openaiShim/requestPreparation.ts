@@ -237,15 +237,16 @@ export function prepareOpenAIRequest({
     baseUrl: request.baseUrl,
     processEnv: requestProcessEnv,
   })
-  const suppressReasoningForForcedChat =
+  const suppressReasoningWithTools =
     effectiveTransport === 'chat_completions' &&
     Array.isArray(params.tools) &&
     params.tools.length > 0 &&
-    modelRequiresResponsesApi(request.resolvedModel) &&
-    baseUrlSupportsResponsesAutoRoute(request.baseUrl, requestProcessEnv)
+    (shimConfig.suppressReasoningWithChatTools ||
+      (modelRequiresResponsesApi(request.resolvedModel) &&
+        baseUrlSupportsResponsesAutoRoute(request.baseUrl, requestProcessEnv)))
   const reasoningRequestPlan = resolveOpenAIShimReasoningRequestPlan({
     model: runtimeModel,
-    requestedEffort: suppressReasoningForForcedChat
+    requestedEffort: suppressReasoningWithTools
       ? undefined
       : request.reasoning?.effort,
     requestThinkingType:

@@ -7,7 +7,11 @@ import { getAPIProvider } from './model/providers.js'
 import { isClaude5ModelId } from './model/modelIdMatch.js'
 import { get3PModelCapabilityOverride } from './model/modelSupportOverrides.js'
 import { getAntModelOverrideConfig, resolveAntModel } from './model/antModels.js'
-import { baseUrlSupportsResponsesAutoRoute, supportsCodexReasoningEffort } from '../services/api/providerConfig.js'
+import {
+  baseUrlSupportsResponsesAutoRoute,
+  parseOpenAICompatibleApiFormat,
+  supportsCodexReasoningEffort,
+} from '../services/api/providerConfig.js'
 import {
   ensureIntegrationsLoaded,
   getCatalogEntriesForRoute,
@@ -369,7 +373,15 @@ function resolveCatalogReasoningMetadata(
   const descriptor = entry.modelDescriptorId
     ? context?.modelDescriptors?.[entry.modelDescriptorId] ?? getModel(entry.modelDescriptorId)
     : undefined
-  const reasoning = entry.reasoning ?? descriptor?.reasoning
+  let reasoning = entry.reasoning ?? descriptor?.reasoning
+  // The agent normally supplies tools. Leave the default unset on Chat
+  // Completions, while preserving explicit choices for tool-free requests.
+  const shim = entry.transportOverrides?.openaiShim
+  if (reasoning && shim?.suppressReasoningWithChatTools) {
+    const format = parseOpenAICompatibleApiFormat(processEnv.OPENAI_API_FORMAT) ??
+      shim.defaultApiFormat ?? 'chat_completions'
+    if (format === 'chat_completions') reasoning = { ...reasoning, defaultLevel: undefined }
+  }
 
   return {
     capabilities: entry.capabilities ?? descriptor?.capabilities,

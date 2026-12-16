@@ -65,13 +65,58 @@ test('regional OpenAI uses the same catalog without rewriting the base URL', () 
 })
 
 test.each([
+  'https://api.openai.com',
+  'https://eu.api.openai.com/v1',
+  'https://myres.openai.azure.com/openai/v1',
+])('an explicit endpoint can select the catalog without a parent provider flag on %s', baseUrl => {
+  const options = { model: 'gpt-6.2-sol', baseUrl, processEnv: {} }
+  expect(resolveProviderRequest(options).transport).toBe('responses')
+  expect(resolveModelRuntimeLimitsWithSource(options)).toEqual({
+    contextWindow: 1_050_000, maxOutputTokens: 128_000, contextWindowSource: 'route-catalog',
+  })
+})
+
+test.each([
+  ['https://myres.openai.azure.com/openai/v1', undefined],
+  ['https://myres.cognitiveservices.azure.com', undefined],
+  ['https://myres.services.ai.azure.com/models', undefined],
+  ['https://myres.inference.ml.azure.com', undefined],
+  ['https://apim.example/azure-openai', '1'],
+] as const)('Azure uses catalog transports and limits on %s', (baseUrl, azureStyle) => {
+  const env = { ...processEnv, OPENAI_API_BASE: baseUrl, OPENAI_AZURE_STYLE: azureStyle }
+  for (const model of gpt6) {
+    const options = { model, processEnv: env }
+    expect(resolveProviderRequest(options).transport)
+      .toBe(model === 'gpt-6-luna' ? 'chat_completions' : 'responses')
+    expect(resolveProviderRequest({ ...options, apiFormat: 'chat_completions' }).transport)
+      .toBe('chat_completions')
+    expect(resolveModelRuntimeLimitsWithSource(options)).toEqual({
+      contextWindow: 1_050_000, maxOutputTokens: 128_000, contextWindowSource: 'route-catalog',
+    })
+  }
+  for (const [model, contextWindow] of [['gpt-5.2-pro', 400_000], ['gpt-5.4-pro', 1_050_000]] as const) {
+    const options = { model, processEnv: env }
+    expect(resolveProviderRequest({ ...options, apiFormat: 'chat_completions' }).transport)
+      .toBe('responses')
+    expect(resolveModelRuntimeLimitsWithSource(options)).toEqual({
+      contextWindow, maxOutputTokens: 128_000, contextWindowSource: 'route-catalog',
+    })
+  }
+})
+
+test.each([
+  'https://myres.openai.azure.com.example/v1',
+  'https://gateway.example/myres.openai.azure.com/openai/v1',
+  'https://apim.example/azure-openai',
   'https://eu.api.openai.com.example/v1',
   'https://gateway.example/eu.api.openai.com/v1',
   'https://notapi.openai.com/v1',
 ])('keeps %s outside the direct OpenAI catalog', baseUrl => {
-  const options = { baseUrl, processEnv, model: 'gpt-5.2-pro' }
-  expect(resolveProviderRequest(options).transport).toBe('chat_completions')
-  expect(resolveModelRuntimeLimitsWithSource(options).contextWindow).toBeUndefined()
+  for (const model of ['gpt-5.2-pro', 'gpt-6.2-sol']) {
+    const options = { baseUrl, processEnv, model }
+    expect(resolveProviderRequest(options).transport).toBe('chat_completions')
+    expect(resolveModelRuntimeLimitsWithSource(options).contextWindow).toBeUndefined()
+  }
 })
 
 test.each([baseUrl, 'https://us.api.openai.com/v1'])('requires Responses for streaming Pro models on %s', baseUrl => {
