@@ -738,9 +738,11 @@ test('SDK hard cap explains an unknown window even after routing to a known mode
       (message): message is Message =>
         (message as { isApiErrorMessage?: boolean }).isApiErrorMessage === true,
     )
-    expect(error?.message.content[0].text).toContain(
+    const text = error?.message.content[0].text
+    expect(text).toContain(
       'Automatic compaction is unavailable because the context window for this model is unknown',
     )
+    expect(text).toContain('modelLimits or OPENCLAUDE_OPENAI_CONTEXT_WINDOWS')
   } finally {
     resetRoutingTally()
     restoreEnv()
