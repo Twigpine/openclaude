@@ -2605,7 +2605,15 @@ test('providerOverride OpenAI gpt effort does not fall back to ambient provider'
   expect(requestBody).not.toHaveProperty('reasoning_effort')
 })
 
-test('normal OpenAI gpt effort uses catalog metadata', async () => {
+test.each([
+  ['gpt-5.6-sol', 'xhigh'],
+  ['gpt-5.6-terra', 'max'],
+  ['gpt-6.3-astra', 'max'],
+  ['gpt-6.2-sol', 'xhigh'],
+  ['gpt-6.1-terra', 'medium'],
+  ['gpt-5.2-pro', 'high'],
+] as const)('direct OpenAI %s sends %s effort with Responses tools', async (model, effortValue) => {
+  let requestUrl = ''
   let requestBody: Record<string, unknown> | undefined
   delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
@@ -2613,10 +2621,11 @@ test('normal OpenAI gpt effort uses catalog metadata', async () => {
   process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
   process.env.OPENAI_API_KEY = 'test-key'
 
-  globalThis.fetch = (async (_input, init) => {
+  globalThis.fetch = (async (input, init) => {
+    requestUrl = String(input)
     requestBody = JSON.parse(String(init?.body))
     return new Response(JSON.stringify({
-      id: 'resp-normal-openai', model: 'gpt-5.6-sol',
+      id: 'resp-normal-openai', model,
       output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'ok' }] }],
       usage: { input_tokens: 8, output_tokens: 3, total_tokens: 11 },
     }), { headers: { 'Content-Type': 'application/json' } })
@@ -2624,13 +2633,23 @@ test('normal OpenAI gpt effort uses catalog metadata', async () => {
 
   const client = (await getAnthropicClient({
     maxRetries: 0,
-    model: 'gpt-5.6-sol',
-    effortValue: 'xhigh',
+    model,
+    effortValue,
   })) as unknown as ShimClient
 
-  await client.beta.messages.create({ model: 'gpt-5.6-sol', messages: [{ role: 'user', content: 'hello' }], max_tokens: 64, stream: false })
+  await client.beta.messages.create({
+    model,
+    messages: [{ role: 'user', content: 'hello' }],
+    tools: [{ name: 'get_weather', input_schema: { type: 'object', properties: {} } }],
+    max_tokens: 64,
+    stream: false,
+  })
 
-  expect(requestBody?.reasoning).toEqual({ effort: 'xhigh', summary: 'auto' })
+  expect(requestUrl).toBe('https://api.openai.com/v1/responses')
+  expect(requestBody?.model).toBe(model)
+  expect(requestBody?.tools).toHaveLength(1)
+  expect(requestBody?.reasoning).toEqual({ effort: effortValue, summary: 'auto' })
+  expect(requestBody).not.toHaveProperty('reasoning_effort')
 })
 
 test('auto-routed Azure gpt-5.4 and gpt-5.5 requests preserve selected effort', async () => {

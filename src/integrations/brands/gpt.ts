@@ -1,4 +1,5 @@
 import { defineBrand } from '../define.js'
+import gptModels from '../models/gpt.js'
 
 export default defineBrand({
   id: 'gpt',
@@ -12,27 +13,5 @@ export default defineBrand({
     supportsReasoning: false,
     supportsPreciseTokenCount: true,
   },
-  modelIds: [
-    'gpt-5.5',
-    'gpt-5.5-mini',
-    'gpt-5.5-nano',
-    'gpt-5.4',
-    'gpt-5.4-mini',
-    'gpt-5.4-nano',
-    'gpt-5-mini',
-    'gpt-4.1',
-    'gpt-4.1-mini',
-    'gpt-4.1-nano',
-    'gpt-4o',
-    'gpt-4o-mini',
-    'gpt-4-turbo',
-    'gpt-4',
-    'o1-preview',
-    'o1-mini',
-    'o1-pro',
-    'o1',
-    'o3-mini',
-    'o3',
-    'o4-mini',
-  ],
+  modelIds: gptModels.map(model => model.id),
 })

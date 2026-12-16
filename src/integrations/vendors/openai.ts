@@ -1,4 +1,54 @@
 import { defineVendor } from '../define.js'
+import type {
+  ModelCatalogEntry,
+  OpenAIShimTransportConfig,
+  ReasoningControlMetadata,
+} from '../descriptors.js'
+import { gpt6Models } from '../models/gpt.js'
+
+// https://developers.openai.com/api/docs/models/all
+// Keep the API catalog separate from Codex aliases and ChatGPT plan discovery.
+function reasoningModel(
+  id: string,
+  label: string,
+  contextWindow: number | undefined,
+  reasoning: ReasoningControlMetadata,
+  openaiShim?: OpenAIShimTransportConfig,
+): ModelCatalogEntry {
+  return {
+    id,
+    apiName: id,
+    label,
+    modelDescriptorId: id,
+    contextWindow,
+    maxOutputTokens: 128_000,
+    capabilities: { supportsReasoning: true },
+    reasoning,
+    ...(openaiShim ? { transportOverrides: { openaiShim } } : {}),
+  }
+}
+
+const gpt5Reasoning = {
+  mode: 'levels',
+  levels: ['low', 'medium', 'high', 'xhigh'],
+  wireFormat: 'reasoning_effort',
+} satisfies ReasoningControlMetadata
+
+const gpt56Reasoning: ReasoningControlMetadata = {
+  ...gpt5Reasoning,
+  levels: [...gpt5Reasoning.levels, 'max'],
+  defaultLevel: 'high',
+}
+
+const gpt6Reasoning: ReasoningControlMetadata = {
+  ...gpt56Reasoning,
+  defaultLevel: 'medium',
+}
+
+const proReasoning = {
+  ...gpt5Reasoning,
+  levels: ['medium', 'high', 'xhigh'],
+} satisfies ReasoningControlMetadata
 
 export default defineVendor({
   id: 'openai',
@@ -53,17 +103,26 @@ export default defineVendor({
   catalog: {
     source: 'static',
     models: [
-      // gpt-5.6 (sol/terra/luna): reject function tools + reasoning_effort on
-      // /v1/chat/completions, so modelRequiresResponsesApi routes them to
-      // /v1/responses. The reasoning metadata here makes buildResponsesBody
-      // emit nested reasoning.effort; requiredApiFormat is intentionally NOT
-      // set so an explicit OPENAI_API_FORMAT=chat_completions stays an escape
-      // hatch.
-      { id: 'gpt-5.6-sol', apiName: 'gpt-5.6-sol', label: 'GPT-5.6 Sol', modelDescriptorId: 'gpt-5.6-sol', contextWindow: 1_050_000, maxOutputTokens: 128_000, capabilities: { supportsReasoning: true }, reasoning: { mode: 'levels', levels: ['low', 'medium', 'high', 'xhigh'], defaultLevel: 'high', wireFormat: 'reasoning_effort' } },
-      { id: 'gpt-5.6-terra', apiName: 'gpt-5.6-terra', label: 'GPT-5.6 Terra', modelDescriptorId: 'gpt-5.6-terra', contextWindow: 1_050_000, maxOutputTokens: 128_000, capabilities: { supportsReasoning: true }, reasoning: { mode: 'levels', levels: ['low', 'medium', 'high', 'xhigh'], defaultLevel: 'high', wireFormat: 'reasoning_effort' } },
-      { id: 'gpt-5.6-luna', apiName: 'gpt-5.6-luna', label: 'GPT-5.6 Luna', modelDescriptorId: 'gpt-5.6-luna', contextWindow: 1_050_000, maxOutputTokens: 128_000, capabilities: { supportsReasoning: true }, reasoning: { mode: 'levels', levels: ['low', 'medium', 'high', 'xhigh'], defaultLevel: 'high', wireFormat: 'reasoning_effort' } },
-      { id: 'gpt-5.5', apiName: 'gpt-5.5', label: 'GPT-5.5', modelDescriptorId: 'gpt-5.5', contextWindow: 272_000, maxOutputTokens: 128_000, capabilities: { supportsReasoning: true }, reasoning: { mode: 'levels', levels: ['low', 'medium', 'high', 'xhigh'], defaultLevel: 'high', wireFormat: 'reasoning_effort' } },
-      { id: 'gpt-5.4', apiName: 'gpt-5.4', label: 'GPT-5.4', modelDescriptorId: 'gpt-5.4', contextWindow: 1_050_000, maxOutputTokens: 128_000, capabilities: { supportsReasoning: true }, reasoning: { mode: 'levels', levels: ['low', 'medium', 'high', 'xhigh'], defaultLevel: 'high', wireFormat: 'reasoning_effort' } },
+      // Use Responses for agent tools. Luna also supports tools on Chat
+      // Completions with reasoning disabled, so keep its existing transport.
+      ...gpt6Models.map(({ id, label, contextWindow }) =>
+        reasoningModel(
+          id, label, contextWindow, gpt6Reasoning,
+          id === 'gpt-6-luna' ? undefined : { defaultApiFormat: 'responses' },
+        ),
+      ),
+      // providerConfig auto-routes these models to Responses on OpenAI and
+      // Azure. Preserve the explicit Chat Completions override and Codex cap.
+      reasoningModel('gpt-5.6-sol', 'GPT-5.6 Sol', 1_050_000, gpt56Reasoning),
+      reasoningModel('gpt-5.6-terra', 'GPT-5.6 Terra', 1_050_000, gpt56Reasoning),
+      reasoningModel('gpt-5.6-luna', 'GPT-5.6 Luna', 1_050_000, gpt56Reasoning),
+      reasoningModel('gpt-5.5', 'GPT-5.5', 272_000, { ...gpt5Reasoning, defaultLevel: 'high' }),
+      reasoningModel('gpt-5.4', 'GPT-5.4', 1_050_000, { ...gpt5Reasoning, defaultLevel: 'high' }),
+      // GPT-5.5 Pro lacks streaming. The two streaming Pro models are Responses-only.
+      reasoningModel('gpt-5.4-pro', 'GPT-5.4 Pro', 1_050_000, proReasoning, { requiredApiFormat: 'responses' }),
+      reasoningModel('gpt-5.4-mini', 'GPT-5.4 Mini', 400_000, gpt5Reasoning),
+      reasoningModel('gpt-5.2', 'GPT-5.2', 400_000, gpt5Reasoning),
+      reasoningModel('gpt-5.2-pro', 'GPT-5.2 Pro', 400_000, proReasoning, { requiredApiFormat: 'responses' }),
       { id: 'gpt-5-mini', apiName: 'gpt-5-mini', label: 'GPT-5 Mini' },
       { id: 'gpt-4o', apiName: 'gpt-4o', label: 'GPT-4o' },
       { id: 'gpt-4o-mini', apiName: 'gpt-4o-mini', label: 'GPT-4o Mini' },

@@ -51,8 +51,20 @@ endpoint and provide `ANTHROPIC_AUTH_TOKEN` or `ANTHROPIC_API_KEY`.
 ```bash
 export OPENCLAUDE_USE_OPENAI=1
 export OPENAI_API_KEY=sk-...
-export OPENAI_MODEL=gpt-4o
+export OPENAI_MODEL=gpt-6.2-sol
 ```
+
+The direct OpenAI `/model` picker includes GPT-6.3 Astra, GPT-6.2 Sol,
+GPT-6.1 Terra, GPT-6 Luna, and earlier Astra and Sol releases. These
+[OpenAI API models](https://developers.openai.com/api/docs/models/all)
+have a 1,050,000-token context window and a 128,000-token output limit.
+Account access varies. Codex and ChatGPT plan use separate model lists.
+
+For tool calls with reasoning, use the Responses API. Astra, Sol, and Terra
+default to Responses on the direct OpenAI route. For GPT-6 Luna, set
+`OPENAI_API_FORMAT=responses` to use reasoning with tools. [Luna on Chat
+Completions](https://developers.openai.com/api/docs/models/gpt-6-luna)
+only supports function calls with reasoning disabled.
 
 ### Codex via ChatGPT auth
 

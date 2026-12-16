@@ -1252,8 +1252,9 @@ export function resolveProviderRequest(options?: {
       ? undefined
       : descriptor.reasoning
   const catalogReasoningLevels =
-    explicitBaseUrlRuntimeContext?.catalogEntry?.modelDescriptorId === 'k3' &&
-    explicitBaseUrlRuntimeContext.catalogEntry.reasoning?.wireFormat === 'reasoning_effort'
+    (explicitBaseUrlRuntimeContext?.catalogEntry?.modelDescriptorId === 'k3' ||
+      explicitBaseUrlRuntimeContext?.routeId === 'openai') &&
+    explicitBaseUrlRuntimeContext.catalogEntry?.reasoning?.wireFormat === 'reasoning_effort'
       ? explicitBaseUrlRuntimeContext.catalogEntry.reasoning.levels
       : undefined
   const isK3 = catalogReasoningLevels?.includes('max') &&
