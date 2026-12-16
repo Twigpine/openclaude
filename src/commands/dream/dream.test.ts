@@ -139,6 +139,24 @@ describe('/dream consolidation stamp', () => {
     expect(stopHooks()).toHaveLength(0)
   })
 
+  test('the completion stamp is backdated to when sessions were selected', async () => {
+    const recordConsolidation = mock(async (_atMs?: number) => {})
+    const dream = await loadDream(recordConsolidation)
+    const { context, stopHooks } = createContext()
+
+    const before = Date.now()
+    const prompt = await buildPrompt(dream, context)
+    const after = Date.now()
+    // The dream turn runs for a while before it completes.
+    await new Promise(resolve => setTimeout(resolve, 25))
+    await stopHooks()[0]!.callback(dreamTurn(prompt, toolResult()))
+
+    expect(recordConsolidation).toHaveBeenCalledTimes(1)
+    const stampedAt = recordConsolidation.mock.calls[0]![0] as number
+    expect(stampedAt).toBeGreaterThanOrEqual(before)
+    expect(stampedAt).toBeLessThanOrEqual(after)
+  })
+
   test('a hook left by an aborted run does not stamp a later turn', async () => {
     const recordConsolidation = mock(async () => {})
     const dream = await loadDream(recordConsolidation)

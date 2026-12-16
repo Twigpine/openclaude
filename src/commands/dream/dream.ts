@@ -71,11 +71,12 @@ function sessionStopHooksRun(): boolean {
 async function stampOnTurnComplete(
   context: ToolUseContext,
   prompt: string,
+  selectedAt: number,
 ): Promise<void> {
   if (!sessionStopHooksRun()) {
     // No completion signal available: stamp optimistically at prompt-build
     // time so a manual run still resets the auto-dream clock.
-    await recordConsolidation()
+    await recordConsolidation(selectedAt)
     return
   }
   const sessionId = getSessionId()
@@ -88,7 +89,10 @@ async function stampOnTurnComplete(
     async messages => {
       removeFunctionHook(context.setAppState, sessionId, 'Stop', STAMP_HOOK_ID)
       if (isDreamTurnCurrent(messages, prompt)) {
-        await recordConsolidation()
+        // Backdate to when the sessions were selected: the stamp is also
+        // the watermark for the next run's session list, so sessions touched
+        // while this dream ran must stay eligible.
+        await recordConsolidation(selectedAt)
       }
       return true // Never block the Stop
     },
@@ -120,6 +124,7 @@ const command = {
       lastAt = 0
     }
 
+    const selectedAt = Date.now()
     let sessionIds: string[]
     try {
       sessionIds = await listSessionsTouchedSince(lastAt)
@@ -150,7 +155,7 @@ ${sessionIds.map(id => `- ${id}`).join('\n')}`
     // Record the consolidation timestamp once the turn completes (or now,
     // when session hooks cannot run), so auto-dream knows when the last
     // manual run happened.
-    await stampOnTurnComplete(context, prompt)
+    await stampOnTurnComplete(context, prompt, selectedAt)
 
     return [{ type: 'text', text: prompt }]
   },
