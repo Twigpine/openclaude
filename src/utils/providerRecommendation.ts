@@ -1,3 +1,5 @@
+import { getOpenAIFallbackModel } from './model/openaiDefaults.js'
+
 export type RecommendationGoal = 'latency' | 'balanced' | 'coding'
 
 export type OllamaModelDescriptor = {
@@ -212,10 +214,13 @@ export function normalizeRecommendationGoal(
   return 'balanced'
 }
 
-export function getGoalDefaultOpenAIModel(goal: RecommendationGoal): string {
+export function getGoalDefaultOpenAIModel(
+  goal: RecommendationGoal,
+  baseUrl?: string,
+): string {
   switch (goal) {
     case 'latency':
-      return 'gpt-4o-mini'
+      return getOpenAIFallbackModel(baseUrl, 'gpt-4o-mini')
     case 'coding':
       return 'gpt-5.5'
     case 'balanced':

@@ -1099,7 +1099,6 @@ export function buildOpenAIProfileEnv(options: {
     return null
   }
 
-  const defaultModel = getGoalDefaultOpenAIModel(options.goal)
   const secretSource: SecretValueSource = {
     OPENAI_API_KEYS: key,
     OPENAI_API_KEY: key,
@@ -1111,27 +1110,29 @@ export function buildOpenAIProfileEnv(options: {
       secretSource,
     ),
   )
-  const shellOpenAIBaseUrl = sanitizeProviderConfigValue(
-    processEnv.OPENAI_BASE_URL,
-    secretSource,
-  )
+  const shellOpenAIBaseUrl =
+    sanitizeProviderConfigValue(processEnv.OPENAI_BASE_URL, secretSource) ??
+    sanitizeProviderConfigValue(processEnv.OPENAI_API_BASE, secretSource)
+  const explicitBaseUrl = sanitizeProviderConfigValue(options.baseUrl, secretSource)
+  const requestedBaseUrl = explicitBaseUrl ?? shellOpenAIBaseUrl ?? DEFAULT_OPENAI_BASE_URL
+  // Check the shell transport separately so an explicit URL cannot carry over a Codex model.
   const shellOpenAIRequest = resolveProviderRequest({
     model: shellOpenAIModel,
     baseUrl: shellOpenAIBaseUrl,
-    fallbackModel: defaultModel,
+    fallbackModel: getGoalDefaultOpenAIModel(options.goal, requestedBaseUrl),
     apiFormat: processEnv.OPENAI_API_FORMAT,
+    processEnv,
   })
   const useShellOpenAIConfig = shellOpenAIRequest.transport !== 'codex_responses'
+  const resolvedBaseUrl = useShellOpenAIConfig
+    ? requestedBaseUrl
+    : explicitBaseUrl ?? DEFAULT_OPENAI_BASE_URL
   const normalizedModel =
     normalizeProfileModel(
       sanitizeProviderConfigValue(options.model, secretSource),
     ) ||
     (useShellOpenAIConfig ? shellOpenAIModel : undefined) ||
-    defaultModel
-  const resolvedBaseUrl =
-    sanitizeProviderConfigValue(options.baseUrl, secretSource) ||
-    (useShellOpenAIConfig ? shellOpenAIBaseUrl : undefined) ||
-    DEFAULT_OPENAI_BASE_URL
+    getGoalDefaultOpenAIModel(options.goal, resolvedBaseUrl)
 
   return {
     ...(resolveRouteIdFromBaseUrl(resolvedBaseUrl) === 'aimlapi' && key
@@ -2221,15 +2222,16 @@ export async function buildLaunchEnv(options: {
     (!persistedOpenAIModel && !persistedOpenAIBaseUrl) ||
     persistedOpenAIRequest.transport !== 'codex_responses'
 
+  const resolvedBaseUrl =
+    (useShellOpenAIConfig ? shellOpenAIBaseUrl : undefined) ||
+    (usePersistedOpenAIConfig ? persistedOpenAIBaseUrl : undefined) ||
+    DEFAULT_OPENAI_BASE_URL
   const env: ProfileEnv = {
-    OPENAI_BASE_URL:
-      (useShellOpenAIConfig ? shellOpenAIBaseUrl : undefined) ||
-      (usePersistedOpenAIConfig ? persistedOpenAIBaseUrl : undefined) ||
-      DEFAULT_OPENAI_BASE_URL,
+    OPENAI_BASE_URL: resolvedBaseUrl,
     OPENAI_MODEL:
       (useShellOpenAIConfig ? shellOpenAIModel : undefined) ||
       (usePersistedOpenAIConfig ? persistedOpenAIModel : undefined) ||
-      defaultOpenAIModel,
+      getGoalDefaultOpenAIModel(options.goal, resolvedBaseUrl),
   }
   const openAIApiFormat =
     parseOpenAICompatibleApiFormat(processEnv.OPENAI_API_FORMAT) ||

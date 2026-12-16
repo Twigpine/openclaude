@@ -80,6 +80,7 @@ const SAVED_ENV = {
   OPENCLAUDE_USE_FOUNDRY: process.env.OPENCLAUDE_USE_FOUNDRY,
   NVIDIA_NIM: process.env.NVIDIA_NIM,
   MINIMAX_API_KEY: process.env.MINIMAX_API_KEY,
+  ANTHROPIC_SMALL_FAST_MODEL: process.env.ANTHROPIC_SMALL_FAST_MODEL,
   ANTHROPIC_MODEL: process.env.ANTHROPIC_MODEL,
   ANTHROPIC_BASE_URL: process.env.ANTHROPIC_BASE_URL,
   MIMO_API_KEY: process.env.MIMO_API_KEY,
@@ -275,6 +276,28 @@ test('xiaomi mimo provider reads OPENAI_MODEL, not stale settings.model', async 
   const { getUserSpecifiedModelSetting } = await importFreshModelModule()
   const model = getUserSpecifiedModelSetting()
   expect(model).toBe('mimo-v2.5-pro')
+})
+
+test('direct OpenAI defaults every tier to Luna and respects explicit models and gateways', async () => {
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
+  delete process.env.ANTHROPIC_SMALL_FAST_MODEL
+  process.env.OPENAI_BASE_URL = 'https://eu.api.openai.com/v1'
+  const models = await importFreshModelModule()
+  const getters = [
+    models.getDefaultMainLoopModelSetting,
+    models.getDefaultOpusModel,
+    models.getDefaultSonnetModel,
+    models.getDefaultHaikuModel,
+    models.getSmallFastModel,
+  ]
+  for (const getModel of getters) expect(getModel()).toBe('gpt-6-luna')
+  process.env.OPENAI_MODEL = 'my-model'
+  for (const getModel of getters) expect(getModel()).toBe('my-model')
+
+  delete process.env.OPENAI_MODEL
+  process.env.OPENAI_BASE_URL = 'https://gateway.example/v1'
+  expect(models.getDefaultMainLoopModelSetting()).toBe('gpt-4o')
+  expect(models.getSmallFastModel()).toBe('gpt-4o-mini')
 })
 
 test('openai provider still reads OPENAI_MODEL (regression guard)', async () => {

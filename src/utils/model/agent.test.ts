@@ -21,6 +21,8 @@ const actualProviders = realProvidersForCleanup
 const originalSubagentModel = process.env.OPENCLAUDE_SUBAGENT_MODEL
 const originalOpenAIModel = process.env.OPENAI_MODEL
 const originalDefaultModelEnv = {
+  OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
+  OPENAI_API_BASE: process.env.OPENAI_API_BASE,
   ANTHROPIC_DEFAULT_OPUS_MODEL: process.env.ANTHROPIC_DEFAULT_OPUS_MODEL,
   ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES:
     process.env.ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES,
@@ -352,12 +354,12 @@ describe('getAgentModel provider-aware fallback', () => {
 
     test('keeps existing direct alias parsing for non-Claude providers', async () => {
       mockProvider('openai')
-      delete process.env.OPENAI_MODEL
+      process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
 
       const { getAgentModel } = await importAgentModule()
       const result = getAgentModel(undefined, 'gpt-4o', 'haiku', 'default')
 
-      expect(result).toBe('gpt-4o-mini')
+      expect(result).toBe('gpt-6-luna')
     })
 
     test('OPENCLAUDE_SUBAGENT_MODEL overrides tool-specified custom model', async () => {
@@ -401,13 +403,13 @@ describe('getAgentModel provider-aware fallback', () => {
 
     test('allows tool-specified aliases when the alias is in availableModels', async () => {
       mockProvider('openai')
-      delete process.env.OPENAI_MODEL
+      process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
       setAvailableModelsForTest(['haiku'])
 
       const { getAgentModel } = await importAgentModule()
       const result = getAgentModel(undefined, 'gpt-4o', 'haiku', 'default')
 
-      expect(result).toBe('gpt-4o-mini')
+      expect(result).toBe('gpt-6-luna')
     })
 
     test('does not let tier-matching aliases bypass availableModels', async () => {

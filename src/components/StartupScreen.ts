@@ -7,7 +7,7 @@ import { getGeminiVertexModel, getGeminiVertexLocation, getGeminiVertexProjectId
  * Addresses: https://github.com/Twigpine/openclaude/issues/55
  */
 
-import { isLocalProviderUrl, resolveProviderRequest } from '../services/api/providerConfig.js'
+import { getConfiguredOpenAIModel, isLocalProviderUrl, resolveProviderRequest } from '../services/api/providerConfig.js'
 import {
   getRouteLabel,
   isMiniMaxBaseUrl,
@@ -115,7 +115,7 @@ export function detectProvider(modelOverride?: string): { name: string; model: s
   }
 
   if (useOpenAI) {
-    const rawModel = modelOverride || process.env.OPENAI_MODEL || 'gpt-4o'
+    const rawModel = modelOverride || getConfiguredOpenAIModel()
     const resolvedRequest = resolveProviderRequest({
       model: rawModel,
       baseUrl: process.env.OPENAI_BASE_URL,

@@ -6,6 +6,7 @@ import { DEFAULT_GEMINI_VERTEX_MODEL, getGeminiVertexModel } from '../geminiAuth
  * literals with process.env.USER_TYPE === 'ant' for Bun to remove the codenames
  * during dead code elimination
  */
+import { getConfiguredOpenAIModel } from '../../services/api/providerConfig.js'
 import { getMainLoopModelOverride } from '../../bootstrap/state.js'
 import {
   getSubscriptionType,
@@ -108,7 +109,7 @@ export function getSmallFastModel(): ModelName {
   }
   // For OpenAI provider, use OPENAI_MODEL or a sensible default
   if (getAPIProvider() === 'openai') {
-    return process.env.OPENAI_MODEL || 'gpt-4o-mini'
+    return getConfiguredOpenAIModel('gpt-4o-mini')
   }
   // Codex provider — OPENAI_MODEL is always set for Codex profiles; only fall
   // back to a codex-spark alias when an override env strips it.
@@ -260,7 +261,7 @@ export function getDefaultOpusModel(): ModelName {
   }
   // OpenAI provider: use user-specified model or default
   if (getAPIProvider() === 'openai') {
-    return process.env.OPENAI_MODEL || 'gpt-4o'
+    return getConfiguredOpenAIModel()
   }
   // Codex provider: use user-specified model or default
   if (getAPIProvider() === 'codex') {
@@ -314,7 +315,7 @@ export function getDefaultSonnetModel(): ModelName {
   }
   // OpenAI provider
   if (getAPIProvider() === 'openai') {
-    return process.env.OPENAI_MODEL || 'gpt-4o'
+    return getConfiguredOpenAIModel()
   }
   // Codex provider
   if (getAPIProvider() === 'codex') {
@@ -358,7 +359,7 @@ export function getDefaultHaikuModel(): ModelName {
   }
   // OpenAI provider
   if (getAPIProvider() === 'openai') {
-    return process.env.OPENAI_MODEL || 'gpt-4o-mini'
+    return getConfiguredOpenAIModel('gpt-4o-mini')
   }
   // Codex provider
   if (getAPIProvider() === 'codex') {
@@ -478,7 +479,7 @@ export function getDefaultMainLoopModelSetting(): ModelName | ModelAlias {
   }
   // OpenAI provider: always use the configured OpenAI model
   if (getAPIProvider() === 'openai') {
-    return process.env.OPENAI_MODEL || 'gpt-4o'
+    return getConfiguredOpenAIModel()
   }
   // Codex provider: always use the configured Codex model
   if (getAPIProvider() === 'codex') {

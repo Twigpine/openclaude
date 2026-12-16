@@ -358,12 +358,15 @@ again or exporting provider-specific environment variables.
 
 ### Fastest OpenAI setup
 
+With the direct OpenAI API, leaving `OPENAI_MODEL` unset uses `gpt-6-luna`
+for the main conversation and background tasks. Set `OPENAI_MODEL` to override it.
+Luna uses `reasoning_effort: "none"` for Chat Completions requests with tools.
+
 macOS / Linux:
 
 ```bash
 export OPENCLAUDE_USE_OPENAI=1
 export OPENAI_API_KEY=sk-your-key-here
-export OPENAI_MODEL=gpt-4o
 
 openclaude
 ```
@@ -373,7 +376,6 @@ Windows PowerShell:
 ```powershell
 $env:OPENCLAUDE_USE_OPENAI="1"
 $env:OPENAI_API_KEY="sk-your-key-here"
-$env:OPENAI_MODEL="gpt-4o"
 
 openclaude
 ```

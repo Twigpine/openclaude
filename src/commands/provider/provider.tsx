@@ -1,3 +1,4 @@
+import { getOpenAIFallbackModel } from '../../utils/model/openaiDefaults.js'
 import { getGeminiVertexModel, getGeminiVertexLocation, getGeminiVertexProjectId, geminiVertexAdcWillResolveProject } from '../../utils/geminiAuth.js'
 import * as React from 'react'
 
@@ -144,13 +145,13 @@ type Step =
   | { name: 'auto-goal' }
   | { name: 'auto-detect'; goal: RecommendationGoal }
   | { name: 'ollama-detect' }
-  | { name: 'openai-key'; defaultModel: string }
-  | { name: 'openai-base'; apiKey: string; defaultModel: string }
+  | { name: 'openai-key'; goal?: RecommendationGoal }
+  | { name: 'openai-base'; apiKey: string; goal?: RecommendationGoal }
   | {
       name: 'openai-model'
       apiKey: string
       baseUrl: string | null
-      defaultModel: string
+      goal?: RecommendationGoal
     }
   | { name: 'mistral-key'; defaultModel: string }
   | { name: 'mistral-base'; apiKey: string; defaultModel: string }
@@ -200,7 +201,7 @@ type TextEntryDialogProps = {
 }
 
 type ProviderWizardDefaults = {
-  openAIModel: string
+  openAIModel: string | undefined
   openAIBaseUrl: string
   geminiModel: string
   mistralModel: string
@@ -264,12 +265,10 @@ export function getProviderWizardDefaults(
   processEnv: NodeJS.ProcessEnv = process.env,
 ): ProviderWizardDefaults {
   const secretSource = processEnv as SecretSourceEnv
-  const safeOpenAIModel =
-    sanitizeProviderConfigValue(processEnv.OPENAI_MODEL, secretSource) ||
-    'gpt-4o'
   const safeOpenAIBaseUrl =
     sanitizeProviderConfigValue(processEnv.OPENAI_BASE_URL, secretSource) ||
     DEFAULT_OPENAI_BASE_URL
+  const safeOpenAIModel = sanitizeProviderConfigValue(processEnv.OPENAI_MODEL, secretSource)
   const safeGeminiModel =
     sanitizeProviderConfigValue(processEnv.GEMINI_MODEL, secretSource) ||
     DEFAULT_GEMINI_MODEL
@@ -488,7 +487,7 @@ function buildSavedProfileSummary(
           routeId: env.OPENCLAUDE_PROVIDER_ROUTE_ID,
         }),
         modelLabel: getSafeDisplayValue(
-          env.OPENAI_MODEL ?? 'gpt-4o',
+          env.OPENAI_MODEL ?? getOpenAIFallbackModel(baseUrl),
           process.env,
           env,
         ),
@@ -772,12 +771,12 @@ function AutoGoalChooser({
     {
       label: 'Coding',
       value: 'coding',
-      description: 'Prefer coding-oriented local models or GPT-4o defaults',
+      description: 'Prefer coding-oriented local models or GPT-5.5',
     },
     {
       label: 'Latency',
       value: 'latency',
-      description: 'Prefer faster local models or gpt-4o-mini defaults',
+      description: 'Prefer faster local models or GPT-6 Luna',
     },
   ]
 
@@ -809,7 +808,7 @@ function AutoRecommendationStep({
   goal: RecommendationGoal
   onBack: () => void
   onSave: (profile: ProviderProfile, env: ProfileEnv) => void
-  onNeedOpenAI: (defaultModel: string) => void
+  onNeedOpenAI: () => void
   onCancel: () => void
 }): React.ReactNode {
   const [status, setStatus] = React.useState<
@@ -936,7 +935,7 @@ function AutoRecommendationStep({
             ]}
             onChange={(value: string) => {
               if (value === 'continue') {
-                onNeedOpenAI(status.defaultModel)
+                onNeedOpenAI()
               } else if (value === 'back') {
                 onBack()
               } else {
@@ -1317,10 +1316,7 @@ export function ProviderWizard({
             } else if (value === 'ollama') {
               setStep({ name: 'ollama-detect' })
             } else if (value === 'openai') {
-              setStep({
-                name: 'openai-key',
-                defaultModel: defaults.openAIModel,
-              })
+              setStep({ name: 'openai-key' })
             } else if (value === 'gemini') {
               setStep({ name: 'gemini-auth-method' })
             } else if (value === 'mistral') {
@@ -1357,8 +1353,8 @@ export function ProviderWizard({
           goal={step.goal}
           onBack={() => setStep({ name: 'auto-goal' })}
           onSave={(profile, env) => finishProfileSave(onDone, profile, env)}
-          onNeedOpenAI={defaultModel =>
-            setStep({ name: 'openai-key', defaultModel })
+          onNeedOpenAI={() =>
+            setStep({ name: 'openai-key', goal: step.goal })
           }
           onCancel={() => onDone()}
         />
@@ -1402,7 +1398,7 @@ export function ProviderWizard({
             setStep({
               name: 'openai-base',
               apiKey,
-              defaultModel: step.defaultModel,
+              goal: step.goal,
             })
           }}
           onCancel={() => setStep({ name: 'choose' })}
@@ -1431,13 +1427,13 @@ export function ProviderWizard({
               name: 'openai-model',
               apiKey: step.apiKey,
               baseUrl: value.trim() || null,
-              defaultModel: step.defaultModel,
+              goal: step.goal,
             })
           }}
           onCancel={() =>
             setStep({
               name: 'openai-key',
-              defaultModel: step.defaultModel,
+              goal: step.goal,
             })
           }
         />
@@ -1447,21 +1443,25 @@ export function ProviderWizard({
     case 'openai-model':
       {
         const openAIMetadata = getProviderPresetUiMetadata('openai')
+        const baseUrl = step.baseUrl ?? DEFAULT_OPENAI_BASE_URL
+        const defaultModel = step.goal
+          ? getGoalDefaultOpenAIModel(step.goal, baseUrl)
+          : defaults.openAIModel ?? getOpenAIFallbackModel(baseUrl)
       return (
         <TextEntryDialog
           resetStateKey={step.name}
           title={`${openAIMetadata.name} setup`}
           subtitle="Step 3 of 3"
-          description={`Enter a model name. Leave blank for ${step.defaultModel}.`}
-          initialValue={defaults.openAIModel ?? step.defaultModel}
-          placeholder={step.defaultModel}
+          description={`Enter a model name. Leave blank for ${defaultModel}.`}
+          initialValue={defaults.openAIModel ?? defaultModel}
+          placeholder={defaultModel}
           allowEmpty
           onSubmit={value => {
             const env = buildOpenAIProfileEnv({
               goal: normalizeRecommendationGoal(null),
               apiKey: step.apiKey,
               baseUrl: step.baseUrl,
-              model: value.trim() || step.defaultModel,
+              model: value.trim() || defaultModel,
               processEnv: {},
             })
             if (env) {
@@ -1472,7 +1472,7 @@ export function ProviderWizard({
             setStep({
               name: 'openai-base',
               apiKey: step.apiKey,
-              defaultModel: step.defaultModel,
+              goal: step.goal,
             })
           }
         />
