@@ -77,6 +77,42 @@ export function isTeamMemoryEnabled(): boolean {
   return getFeatureValue_CACHED_MAY_BE_STALE('tengu_herring_clock', true)
 }
 
+// Latched on first use so every consumer sees one answer for the whole
+// session. The memory prompt is part of the cached system prompt, and the
+// sync watcher only starts once at setup, so a mid-session auth change must
+// not flip the prompt between turns.
+let teamMemorySyncAvailableForSession: boolean | undefined
+
+/**
+ * Whether team memory is actually shared in this session: team memory is
+ * enabled AND the sync service can run (first-party OAuth). Without sync the
+ * team directory is just a local folder, so prompts must not tell the model
+ * (or the user) that its contents are shared or synced. Existing files under
+ * the team directory stay readable either way; this only gates the claims.
+ *
+ * The sync service is required lazily: it imports this module, and its
+ * dependency graph is not needed until the first prompt is built. The check
+ * itself is synchronous and does no network I/O.
+ */
+export function isTeamMemorySyncEnabledForSession(): boolean {
+  if (!isTeamMemoryEnabled()) {
+    return false
+  }
+  if (teamMemorySyncAvailableForSession === undefined) {
+    /* eslint-disable @typescript-eslint/no-require-imports */
+    const teamMemorySync =
+      require('../services/teamMemorySync/index.js') as typeof import('../services/teamMemorySync/index.js')
+    /* eslint-enable @typescript-eslint/no-require-imports */
+    teamMemorySyncAvailableForSession =
+      teamMemorySync.isTeamMemorySyncAvailable()
+  }
+  return teamMemorySyncAvailableForSession
+}
+
+export function _resetTeamMemorySyncAvailabilityForTesting(): void {
+  teamMemorySyncAvailableForSession = undefined
+}
+
 /**
  * Returns the team memory path: <memoryBase>/projects/<sanitized-project-root>/memory/team/
  * Lives as a subdirectory of the auto-memory directory, scoped per-project.
