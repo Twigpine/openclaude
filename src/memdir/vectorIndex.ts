@@ -132,6 +132,20 @@ function getMdStats(memoryDir: string): MdStats {
   return { count, totalSize, latestMtime, fileFingerprint, contentHash }
 }
 
+// Memory files are written with a `name` frontmatter field (see
+// MEMORY_FRONTMATTER_EXAMPLE); auto-extracted facts use `title`. Accept both
+// so model-written memories are not indexed under their filename.
+function getMemoryTitle(
+  frontmatter: Record<string, unknown> | undefined,
+  filename: string,
+): string {
+  for (const key of ['name', 'title'] as const) {
+    const value = frontmatter?.[key]
+    if (typeof value === 'string' && value.trim()) return value.trim()
+  }
+  return filename.replace(/\.md$/, '')
+}
+
 async function scanMdFiles(
   memoryDir: string,
 ): Promise<Array<{ filename: string; path: string; title: string; type: string; description: string; content: string }>> {
@@ -145,7 +159,7 @@ async function scanMdFiles(
       results.push({
         filename: f.name,
         path: f.relPath,
-        title: typeof fm?.title === 'string' ? fm.title : f.name.replace(/\.md$/, ''),
+        title: getMemoryTitle(fm, f.name),
         type: typeof fm?.type === 'string' ? fm.type : 'reference',
         description: typeof fm?.description === 'string' ? fm.description : '',
         content: parsed?.content ?? '',

@@ -45,6 +45,36 @@ ${body}`
     expect(results.some(r => r.title.includes('PostgreSQL'))).toBe(true)
   })
 
+  it('uses the name frontmatter field written by memory files as the title', async () => {
+    writeFileSync(
+      join(memDir, 'feedback_testing.md'),
+      '---\nname: Integration tests hit a real database\ndescription: Testing policy\ntype: feedback\n---\n\nDo not mock the database in integration tests',
+      'utf-8',
+    )
+
+    const results = await searchMemdirIndex('database', memDir)
+    expect(results.map(r => r.title)).toEqual(['Integration tests hit a real database'])
+  })
+
+  it('prefers name over title and falls back to the filename', async () => {
+    writeFileSync(
+      join(memDir, 'both.md'),
+      '---\nname: Canonical Name\ntitle: Legacy Title\ntype: reference\ndescription: Both fields\n---\n\nzebracontent',
+      'utf-8',
+    )
+    writeFileSync(
+      join(memDir, 'blank-name.md'),
+      '---\nname: "  "\ntype: reference\ndescription: Blank name\n---\n\nquaggacontent',
+      'utf-8',
+    )
+
+    const both = await searchMemdirIndex('zebracontent', memDir)
+    expect(both.map(r => r.title)).toEqual(['Canonical Name'])
+
+    const blank = await searchMemdirIndex('quaggacontent', memDir)
+    expect(blank.map(r => r.title)).toEqual(['blank-name'])
+  })
+
   it('finds nothing on empty memory dir', async () => {
     await initMemdirIndex(memDir)
     const results = await searchMemdirIndex('anything', memDir)
