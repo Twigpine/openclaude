@@ -435,10 +435,12 @@ export function buildSearchingPastContextSection(autoMemDir: string): string[] {
 /**
  * Load the unified memory prompt for inclusion in the system prompt.
  * Dispatches based on which memory systems are enabled:
- *   - auto + team: combined prompt (both directories)
- *   - auto only: memory lines (single directory)
+ *   - auto + team with sync available: combined prompt (both directories)
+ *   - auto only, or team without sync: memory lines (single directory)
  * Team memory requires auto memory (enforced by isTeamMemoryEnabled), so
- * there is no team-only branch.
+ * there is no team-only branch. The combined prompt tells the model that
+ * team memories are shared and synced, so it is only used when the sync
+ * service can actually run in this session.
  *
  * Returns null when auto memory is disabled.
  */
@@ -472,7 +474,7 @@ export async function loadMemoryPrompt(): Promise<string | null> {
       : undefined
 
   if (feature('TEAMMEM')) {
-    if (teamMemPaths!.isTeamMemoryEnabled()) {
+    if (teamMemPaths!.isTeamMemorySyncEnabledForSession()) {
       const autoDir = getAutoMemPath()
       const teamDir = teamMemPaths!.getTeamMemPath()
       // Harness guarantees these directories exist so the model can write
@@ -530,7 +532,7 @@ export async function loadMemoryPrompt(): Promise<string | null> {
   // Gate on the GB flag directly, not isTeamMemoryEnabled() — that function
   // checks isAutoMemoryEnabled() first, which is definitionally false in this
   // branch. We want "was this user in the team-memory cohort at all."
-  if (getFeatureValue_CACHED_MAY_BE_STALE('tengu_herring_clock', false)) {
+  if (getFeatureValue_CACHED_MAY_BE_STALE('tengu_herring_clock', true)) {
     logEvent('tengu_team_memdir_disabled', {})
   }
   return null

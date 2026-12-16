@@ -1189,6 +1189,11 @@ export const getClaudeMds = (
     'tengu_paper_halyard',
     false,
   )
+  // Only describe team memory as shared when sync can run in this session;
+  // otherwise the team directory is a local folder that nobody else sees.
+  const teamMemSynced = feature('TEAMMEM')
+    ? teamMemPaths!.isTeamMemorySyncEnabledForSession()
+    : false
 
   for (const file of memoryFiles) {
     if (filter && !filter(file.type)) continue
@@ -1201,7 +1206,9 @@ export const getClaudeMds = (
           : file.type === 'Local'
             ? " (user's private project instructions, not checked in)"
             : feature('TEAMMEM') && file.type === 'TeamMem'
-              ? ' (shared team memory, synced across the organization)'
+              ? teamMemSynced
+                ? ' (shared team memory, synced across the organization)'
+                : ' (team memory folder, stored locally and not synced in this session)'
               : file.type === 'AutoMem'
                 ? " (user's auto-memory, persists across conversations)"
                 : " (user's private global instructions for all projects)"
@@ -1209,7 +1216,7 @@ export const getClaudeMds = (
       const content = file.content.trim()
       if (feature('TEAMMEM') && file.type === 'TeamMem') {
         memories.push(
-          `Contents of ${file.path}${description}:\n\n<team-memory-content source="shared">\n${content}\n</team-memory-content>`,
+          `Contents of ${file.path}${description}:\n\n<team-memory-content source="${teamMemSynced ? 'shared' : 'local'}">\n${content}\n</team-memory-content>`,
         )
       } else {
         memories.push(`Contents of ${file.path}${description}:\n\n${content}`)
