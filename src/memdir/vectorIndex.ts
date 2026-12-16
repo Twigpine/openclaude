@@ -10,6 +10,7 @@ import { create, insert, search, type Orama as OramaDb } from '@orama/orama'
 import { persist, restore } from '@orama/plugin-data-persistence'
 import { parseFrontmatter } from '../utils/frontmatterParser.js'
 import { isMemoryWriteApprovalRequired } from '../utils/governancePolicy.js'
+import { classifyMemoryEntry } from './memoryTraversal.js'
 import { isAutoMemoryEnabled } from './paths.js'
 
 // Bump whenever ORAMA_SCHEMA or the way documents are derived from memory
@@ -65,7 +66,6 @@ interface FileInfo {
 function getSortedMdFiles(memoryDir: string): FileInfo[] {
   const files: FileInfo[] = []
   function walk(dir: string, depth: number) {
-    if (depth > 4) return
     let entries: Dirent[]
     try {
       entries = readdirSync(dir, { withFileTypes: true })
@@ -78,13 +78,11 @@ function getSortedMdFiles(memoryDir: string): FileInfo[] {
     for (const entry of entries) {
       const fullPath = join(dir, entry.name)
 
-      if (entry.isSymbolicLink()) continue
+      const kind = classifyMemoryEntry(entry, depth)
 
-      if (entry.isDirectory()) {
-        if (!entry.name.startsWith('.') || entry.name === '.facts') {
-          walk(fullPath, depth + 1)
-        }
-      } else if (entry.name.endsWith('.md') && entry.name !== 'MEMORY.md' && !entry.name.startsWith('.')) {
+      if (kind === 'directory') {
+        walk(fullPath, depth + 1)
+      } else if (kind === 'memory-file') {
         try {
           const st = statSync(fullPath)
           files.push({
