@@ -1099,7 +1099,6 @@ export function buildOpenAIProfileEnv(options: {
     return null
   }
 
-  const defaultModel = getGoalDefaultOpenAIModel(options.goal)
   const secretSource: SecretValueSource = {
     OPENAI_API_KEYS: key,
     OPENAI_API_KEY: key,
@@ -1111,21 +1110,23 @@ export function buildOpenAIProfileEnv(options: {
       secretSource,
     ),
   )
-  const shellOpenAIBaseUrl = sanitizeProviderConfigValue(
-    processEnv.OPENAI_BASE_URL,
-    secretSource,
-  )
+  const shellOpenAIBaseUrl =
+    sanitizeProviderConfigValue(processEnv.OPENAI_BASE_URL, secretSource) ??
+    sanitizeProviderConfigValue(processEnv.OPENAI_API_BASE, secretSource)
+  const explicitBaseUrl = sanitizeProviderConfigValue(options.baseUrl, secretSource)
+  const requestedBaseUrl = explicitBaseUrl ?? shellOpenAIBaseUrl ?? DEFAULT_OPENAI_BASE_URL
+  // Check the shell transport separately so an explicit URL cannot carry over a Codex model.
   const shellOpenAIRequest = resolveProviderRequest({
     model: shellOpenAIModel,
     baseUrl: shellOpenAIBaseUrl,
-    fallbackModel: defaultModel,
+    fallbackModel: getGoalDefaultOpenAIModel(options.goal, requestedBaseUrl),
     apiFormat: processEnv.OPENAI_API_FORMAT,
+    processEnv,
   })
   const useShellOpenAIConfig = shellOpenAIRequest.transport !== 'codex_responses'
-  const resolvedBaseUrl =
-    sanitizeProviderConfigValue(options.baseUrl, secretSource) ||
-    (useShellOpenAIConfig ? shellOpenAIBaseUrl : undefined) ||
-    DEFAULT_OPENAI_BASE_URL
+  const resolvedBaseUrl = useShellOpenAIConfig
+    ? requestedBaseUrl
+    : explicitBaseUrl ?? DEFAULT_OPENAI_BASE_URL
   const normalizedModel =
     normalizeProfileModel(
       sanitizeProviderConfigValue(options.model, secretSource),

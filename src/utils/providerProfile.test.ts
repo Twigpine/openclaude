@@ -3077,6 +3077,32 @@ test('sanitizeProviderConfigValue drops secret-like poisoned values', () => {
   )
 })
 
+test('OpenAI latency profiles follow OPENAI_API_BASE unless explicitly overridden', async () => {
+  const processEnv = {
+    OPENAI_API_BASE: 'https://openrouter.ai/api/v1',
+    OPENAI_API_KEY: 'sk-live',
+  }
+  const saved = buildOpenAIProfileEnv({ goal: 'latency', processEnv })
+  const launched = await buildLaunchEnv({
+    profile: 'openai',
+    persisted: null,
+    goal: 'latency',
+    processEnv,
+  })
+  for (const env of [saved, launched]) {
+    assert.equal(env?.OPENAI_BASE_URL, processEnv.OPENAI_API_BASE)
+    assert.equal(env?.OPENAI_MODEL, 'gpt-4o-mini')
+  }
+
+  const direct = buildOpenAIProfileEnv({
+    goal: 'latency',
+    baseUrl: 'https://api.openai.com/v1',
+    processEnv,
+  })
+  assert.equal(direct?.OPENAI_BASE_URL, 'https://api.openai.com/v1')
+  assert.equal(direct?.OPENAI_MODEL, 'gpt-6-luna')
+})
+
 test('openai profiles ignore codex shell transport hints', () => {
   const env = buildOpenAIProfileEnv({
     goal: 'balanced',

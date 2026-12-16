@@ -354,7 +354,7 @@ describe('getAgentModel provider-aware fallback', () => {
 
     test('keeps existing direct alias parsing for non-Claude providers', async () => {
       mockProvider('openai')
-      delete process.env.OPENAI_MODEL
+      process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
 
       const { getAgentModel } = await importAgentModule()
       const result = getAgentModel(undefined, 'gpt-4o', 'haiku', 'default')
@@ -403,7 +403,7 @@ describe('getAgentModel provider-aware fallback', () => {
 
     test('allows tool-specified aliases when the alias is in availableModels', async () => {
       mockProvider('openai')
-      delete process.env.OPENAI_MODEL
+      process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
       setAvailableModelsForTest(['haiku'])
 
       const { getAgentModel } = await importAgentModule()
