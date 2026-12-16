@@ -12,10 +12,13 @@ import {
   isAutoMemPath,
 } from '../memdir/paths.js'
 import {
-  getAgentMemoryRoot,
+  type AgentMemoryScope,
+  getAgentMemoryEntrypoint,
   isAgentMemoryPath,
 } from '../tools/AgentTool/agentMemory.js'
 import { getClaudeConfigHomeDir } from './envUtils.js'
+import { applyLineEndings } from './file.js'
+import type { LineEndingType } from './fileRead.js'
 import {
   posixPathToWindowsPath,
   windowsPathToPosixPath,
@@ -154,16 +157,28 @@ export function isAutoManagedMemoryFile(filePath: string): boolean {
   return false
 }
 
+const AGENT_MEMORY_SCOPES: readonly AgentMemoryScope[] = [
+  'user',
+  'project',
+  'local',
+]
+
 /**
  * Check if a file path is one of the MEMORY.md indexes that session start
  * loads through truncateEntrypointContent: the private auto-memory index, the
  * team memory index, or an agent memory index (<agent-memory root>/<agent>/).
  * A MEMORY.md anywhere else (including deeper inside a memory dir) is not
  * loaded as an index, so it does not match.
+ *
+ * Every comparison goes through toComparable, so on Windows a spelling that
+ * differs only in case or separators (`memory.md`, `c:\...`) still matches the
+ * index it writes to; other platforms stay case-sensitive. The agent check
+ * rebuilds each scope's entrypoint instead of using getAgentMemoryRoot, whose
+ * prefix match is deliberately exact for permission checks.
  */
 export function isMemoryEntrypointFile(filePath: string): boolean {
   // Cheap reject first — this runs on every file write/edit.
-  if (basename(filePath) !== ENTRYPOINT_NAME) {
+  if (toComparable(basename(filePath)) !== toComparable(ENTRYPOINT_NAME)) {
     return false
   }
   // Every index loader (auto, team, agent) is gated on auto memory.
@@ -182,11 +197,13 @@ export function isMemoryEntrypointFile(filePath: string): boolean {
   ) {
     return true
   }
-  const agentMemoryRoot = getAgentMemoryRoot(normalizedPath)
-  return (
-    agentMemoryRoot !== undefined &&
-    toComparable(dirname(dirname(normalizedPath))) ===
-      toComparable(agentMemoryRoot)
+  // <agent dir>/MEMORY.md: take the agent dir name from the path as written
+  // and compare against the entrypoint each scope would generate for it.
+  const agentDirName = basename(dirname(normalizedPath))
+  return AGENT_MEMORY_SCOPES.some(
+    scope =>
+      normalizedCmp ===
+      toComparable(getAgentMemoryEntrypoint(agentDirName, scope)),
   )
 }
 
@@ -194,15 +211,18 @@ export function isMemoryEntrypointFile(filePath: string): boolean {
  * Size feedback to append to a file write/edit tool result when the written
  * file is a memory index nearing or exceeding the load-time caps. Returns null
  * for every other file (no I/O — `content` is what the tool just wrote).
+ * `endings` is the line-ending style the tool persists with, so the
+ * measurement matches the bytes on disk (CRLF adds one byte per line).
  */
 export function getMemoryIndexSizeFeedback(
   filePath: string,
   content: string,
+  endings: LineEndingType = 'LF',
 ): string | null {
   if (!isMemoryEntrypointFile(filePath)) {
     return null
   }
-  return getEntrypointSizeFeedback(content)
+  return getEntrypointSizeFeedback(applyLineEndings(content, endings))
 }
 
 // Check if a directory path is a memory-related directory.

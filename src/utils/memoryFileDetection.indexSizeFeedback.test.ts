@@ -1,19 +1,31 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import * as fs from 'fs'
+import { mkdtempSync, realpathSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
 import { dirname, join } from 'path'
 import { getIsInteractive, setIsInteractive } from '../bootstrap/state.js'
 import {
   getEntrypointSizeFeedback,
+  MAX_ENTRYPOINT_BYTES,
   MAX_ENTRYPOINT_LINES,
 } from '../memdir/memdir.js'
-import { getAutoMemEntrypoint, isAutoMemoryEnabled } from '../memdir/paths.js'
+import {
+  getAutoMemEntrypoint,
+  getAutoMemPath,
+  isAutoMemoryEnabled,
+} from '../memdir/paths.js'
 import { getAgentMemoryEntrypoint } from '../tools/AgentTool/agentMemory.js'
 import { FileEditTool } from '../tools/FileEditTool/FileEditTool.js'
 import { FileWriteTool } from '../tools/FileWriteTool/FileWriteTool.js'
 import {
+  getClaudeConfigHomeDirOverrideForTesting,
+  setClaudeConfigHomeDirForTesting,
+} from './envUtils.js'
+import {
   getMemoryIndexSizeFeedback,
   isMemoryEntrypointFile,
 } from './memoryFileDetection.js'
+import { resetSettingsCache } from './settings/settingsCache.js'
 
 const OVER_CAP = Array.from(
   { length: MAX_ENTRYPOINT_LINES + 5 },
@@ -21,6 +33,9 @@ const OVER_CAP = Array.from(
 ).join('\n')
 
 const ENV_KEYS = [
+  'OPENCLAUDE_CONFIG_DIR',
+  'CLAUDE_CONFIG_DIR',
+  'OPENCLAUDE_COWORK_MEMORY_PATH_OVERRIDE',
   'OPENCLAUDE_DISABLE_AUTO_MEMORY',
   'OPENCLAUDE_SIMPLE',
   'OPENCLAUDE_REMOTE',
@@ -29,6 +44,32 @@ const ENV_KEYS = [
 
 let originalEnv: Record<string, string | undefined> = {}
 let originalInteractive = false
+let configHome = ''
+let previousConfigHomeOverride: string | undefined
+
+// Auto memory must be on for these tests no matter what the machine's own
+// settings say: a user/project settings file with `memory.autoWrite: false`
+// or `autoMemoryEnabled: false` would otherwise turn it off. Point the config
+// home at an empty temp dir, drop cached settings and memory paths, and use
+// the explicit OPENCLAUDE_DISABLE_AUTO_MEMORY=0 provisioning path, which is
+// evaluated before any settings source.
+function isolateMemorySettings(): void {
+  configHome = realpathSync(mkdtempSync(join(tmpdir(), 'memory-index-cfg-')))
+  previousConfigHomeOverride = getClaudeConfigHomeDirOverrideForTesting()
+  setClaudeConfigHomeDirForTesting(configHome)
+  process.env.OPENCLAUDE_CONFIG_DIR = configHome
+  process.env.CLAUDE_CONFIG_DIR = configHome
+  process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY = '0'
+  resetSettingsCache()
+  getAutoMemPath.cache.clear?.()
+}
+
+function restoreMemorySettings(): void {
+  setClaudeConfigHomeDirForTesting(previousConfigHomeOverride)
+  resetSettingsCache()
+  getAutoMemPath.cache.clear?.()
+  rmSync(configHome, { recursive: true, force: true })
+}
 
 beforeEach(() => {
   originalEnv = Object.fromEntries(ENV_KEYS.map(k => [k, process.env[k]]))
@@ -37,6 +78,7 @@ beforeEach(() => {
   }
   originalInteractive = getIsInteractive()
   setIsInteractive(true)
+  isolateMemorySettings()
 })
 
 afterEach(() => {
@@ -48,6 +90,7 @@ afterEach(() => {
     }
   }
   setIsInteractive(originalInteractive)
+  restoreMemorySettings()
 })
 
 describe('getMemoryIndexSizeFeedback', () => {
@@ -100,17 +143,111 @@ describe('getMemoryIndexSizeFeedback', () => {
   })
 
   test('never reads the filesystem', () => {
+    // Resolve the (memoized) memory dir before spying: beforeEach cleared it,
+    // and the first resolution legitimately reads settings.
+    const index = getAutoMemEntrypoint()
     const readSync = spyOn(fs, 'readFileSync')
     const statSync = spyOn(fs, 'statSync')
     try {
       getMemoryIndexSizeFeedback(join(process.cwd(), 'src', 'a.ts'), OVER_CAP)
-      getMemoryIndexSizeFeedback(getAutoMemEntrypoint(), OVER_CAP)
+      getMemoryIndexSizeFeedback(index, OVER_CAP)
       expect(readSync).not.toHaveBeenCalled()
       expect(statSync).not.toHaveBeenCalled()
     } finally {
       readSync.mockRestore()
       statSync.mockRestore()
     }
+  })
+})
+
+describe('getMemoryIndexSizeFeedback line endings', () => {
+  // 200 lines of 124 ASCII chars: 24,999 bytes with LF (under the byte cap),
+  // 25,198 bytes once persisted with CRLF (over it).
+  const content = Array.from({ length: MAX_ENTRYPOINT_LINES }, () =>
+    'a'.repeat(124),
+  ).join('\n')
+
+  test('LF content just under the byte cap is only a reminder', () => {
+    expect(Buffer.byteLength(content)).toBe(MAX_ENTRYPOINT_BYTES - 1)
+    for (const feedback of [
+      getMemoryIndexSizeFeedback(getAutoMemEntrypoint(), content),
+      getMemoryIndexSizeFeedback(getAutoMemEntrypoint(), content, 'LF'),
+    ]) {
+      expect(feedback).toStartWith('Reminder: MEMORY.md is now')
+    }
+  })
+
+  test('the same content persisted with CRLF is measured as written and warns', () => {
+    const feedback = getMemoryIndexSizeFeedback(
+      getAutoMemEntrypoint(),
+      content,
+      'CRLF',
+    )
+    expect(feedback).toStartWith('WARNING: MEMORY.md is now')
+    expect(feedback).toContain('24.6KB (cap: 24.4KB, over by 198 bytes)')
+  })
+})
+
+describe('isMemoryEntrypointFile path spelling', () => {
+  // Same index, spelled with a lower-case file name and an upper-cased
+  // directory — the same file on a case-insensitive Windows filesystem.
+  function respell(entrypoint: string): string {
+    return join(dirname(entrypoint).toUpperCase(), 'memory.md')
+  }
+
+  test('stays case-sensitive off Windows', () => {
+    if (process.platform === 'win32') return
+    for (const entrypoint of [
+      getAutoMemEntrypoint(),
+      getAgentMemoryEntrypoint('reviewer', 'project'),
+    ]) {
+      expect(isMemoryEntrypointFile(entrypoint)).toBe(true)
+      expect(isMemoryEntrypointFile(respell(entrypoint))).toBe(false)
+      expect(
+        isMemoryEntrypointFile(join(dirname(entrypoint), 'memory.md')),
+      ).toBe(false)
+    }
+  })
+
+  test('accepts case-only differences on Windows', async () => {
+    // IS_WINDOWS is captured at module load, so load a fresh copy of the
+    // module while the platform reads as win32.
+    const originalPlatform = Object.getOwnPropertyDescriptor(
+      process,
+      'platform',
+    )!
+    let onWindows: typeof import('./memoryFileDetection.js')
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    try {
+      onWindows = (await import(
+        `./memoryFileDetection.js?win32=${Date.now()}-${Math.random()}`
+      )) as typeof import('./memoryFileDetection.js')
+    } finally {
+      Object.defineProperty(process, 'platform', originalPlatform)
+    }
+
+    const entrypoints = [
+      getAutoMemEntrypoint(),
+      getAgentMemoryEntrypoint('reviewer', 'user'),
+      getAgentMemoryEntrypoint('reviewer', 'project'),
+      getAgentMemoryEntrypoint('reviewer', 'local'),
+    ]
+    for (const entrypoint of entrypoints) {
+      expect(onWindows.isMemoryEntrypointFile(entrypoint)).toBe(true)
+      expect(onWindows.isMemoryEntrypointFile(respell(entrypoint))).toBe(true)
+      expect(
+        onWindows.getMemoryIndexSizeFeedback(respell(entrypoint), OVER_CAP),
+      ).toStartWith('WARNING: MEMORY.md is now')
+    }
+    // Still an exact-location match: other files and nested copies are not
+    // indexes on Windows either.
+    const autoMemDir = dirname(getAutoMemEntrypoint())
+    expect(
+      onWindows.isMemoryEntrypointFile(join(autoMemDir, 'topic.md')),
+    ).toBe(false)
+    expect(
+      onWindows.isMemoryEntrypointFile(join(autoMemDir, 'nested', 'memory.md')),
+    ).toBe(false)
   })
 })
 

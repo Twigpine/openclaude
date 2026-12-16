@@ -81,18 +81,30 @@ export async function getFileModificationTimeAsync(
   return Math.floor(s.mtimeMs)
 }
 
+/**
+ * The text writeTextContent persists for `content` with the given line
+ * endings. Exported so callers that measure a write (e.g. memory index size
+ * feedback) see exactly what lands on disk.
+ */
+export function applyLineEndings(
+  content: string,
+  endings: LineEndingType,
+): string {
+  if (endings === 'CRLF') {
+    // Normalize any existing CRLF to LF first so a new_string that already
+    // contains \r\n (raw model output) doesn't become \r\r\n after the join.
+    return content.replaceAll('\r\n', '\n').split('\n').join('\r\n')
+  }
+  return content
+}
+
 export function writeTextContent(
   filePath: string,
   content: string,
   encoding: BufferEncoding,
   endings: LineEndingType,
 ): void {
-  let toWrite = content
-  if (endings === 'CRLF') {
-    // Normalize any existing CRLF to LF first so a new_string that already
-    // contains \r\n (raw model output) doesn't become \r\r\n after the join.
-    toWrite = content.replaceAll('\r\n', '\n').split('\n').join('\r\n')
-  }
+  const toWrite = applyLineEndings(content, endings)
 
   writeFileSyncAndFlush_DEPRECATED(filePath, toWrite, { encoding })
 }

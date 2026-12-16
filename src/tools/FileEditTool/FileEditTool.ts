@@ -561,9 +561,12 @@ export const FileEditTool = buildTool({
       })
     }
 
+    // Measure what writeTextContent persisted: `updatedFile` is LF-normalized,
+    // and a CRLF index is one byte per line larger on disk.
     const memoryIndexFeedback = getMemoryIndexSizeFeedback(
       absoluteFilePath,
       updatedFile,
+      endings,
     )
 
     // 8. Yield result
