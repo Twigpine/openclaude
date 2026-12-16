@@ -1190,6 +1190,8 @@ test('OpenAI setup signs in with ChatGPT and saves a plan model without an API k
   const onDone = mock(() => {})
   mockProviderManagerDependencies(() => undefined, async () => undefined, { addProviderProfile })
   mock.module('../services/api/chatgptPlan.js', () => ({
+    // Bun retains the mock's export names for later imports in this shard.
+    ...realChatGPTPlan,
     chatGPTPlanLoginError: async () => 'Sign in required',
     loginChatGPTPlan: login,
     listChatGPTPlanModels: async () => [{ apiName: 'preview', label: 'Plan preview' }],

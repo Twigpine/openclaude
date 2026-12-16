@@ -27,6 +27,10 @@ const { getCombinedTools, loadReexposedMcpTools } = await import('./mcp.js')
 afterAll(() => {
   try {
     mock.restore()
+    // mock.restore() does not undo mock.module(): re-register the real client
+    // so the stub cannot leak into later test files in the same process
+    // (resourceTemplates.test.ts calls the real getMcpToolsCommandsAndResources).
+    mock.module('../services/mcp/client.js', () => realMcpClient)
     if (originalDisableExperimentalBetas === undefined) {
       delete process.env.OPENCLAUDE_DISABLE_EXPERIMENTAL_BETAS
     } else {
