@@ -131,7 +131,12 @@ import { resolveNextFallbackProviderFromState } from './utils/providerFallback.j
 import { setActiveProviderProfile, getActiveProviderProfile } from './utils/providerProfiles.js'
 import { getPrimaryModel } from './utils/providerModels.js'
 import { recordContentReplacement } from './utils/sessionStorage.js'
-import { handleStopHooks } from './query/stopHooks.js'
+import { takeManualDream } from './commands/dream/dream.js'
+import {
+  recordConsolidation,
+  tryAcquireDreamGuard,
+} from './services/autoDream/consolidationLock.js'
+import { handleStopHooks, isMainThreadCacheParamSource } from './query/stopHooks.js'
 import {
   createToolFailureLoopGuardState,
   updateToolFailureLoopGuard,
@@ -851,8 +856,23 @@ async function* queryLoop(
     })
   }
 
+  // SkillTool can expand /dream after the first model call. Reserve the
+  // directory before processing its prompt and hold it through continuations.
+  let dreamAt: number | undefined
+  await using dreamLocks = new AsyncDisposableStack()
+
   // eslint-disable-next-line no-constant-condition
   while (true) {
+    if (dreamAt === undefined && isMainThreadCacheParamSource(querySource)) {
+      dreamAt = takeManualDream(state.messages)
+      if (dreamAt !== undefined && !dreamLocks.use(await tryAcquireDreamGuard())) {
+        yield createAssistantMessage({
+          content: 'Could not lock the memory directory for /dream. Try again after any active consolidation finishes.',
+        })
+        return { reason: 'completed' }
+      }
+    }
+
     // Destructure state at the top of each iteration. toolUseContext alone
     // is reassigned within an iteration (queryTracking, messages updates);
     // the rest are read-only between continue sites.
@@ -2795,6 +2815,11 @@ async function* queryLoop(
         }
       }
 
+      // Only this exit has passed Stop hooks and all continuation checks.
+      // API errors also return "completed" above, without reaching here.
+      if (dreamAt !== undefined && !toolUseContext.abortController.signal.aborted) {
+        await recordConsolidation(dreamAt)
+      }
       recordPostAutocompactTurn()
       return { reason: 'completed' }
     }

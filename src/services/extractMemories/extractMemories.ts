@@ -370,7 +370,7 @@ export function initExtractMemories(): void {
     // The combined prompt routes memories into the "shared" team directory,
     // so only use it when team sync can actually run in this session.
     const teamMemoryEnabled = feature('TEAMMEM')
-      ? teamMemPaths!.isTeamMemorySyncEnabledForSession()
+      ? await teamMemPaths!.isTeamMemorySyncEnabledForSession()
       : false
 
     const skipIndex = getFeatureValue_CACHED_MAY_BE_STALE(

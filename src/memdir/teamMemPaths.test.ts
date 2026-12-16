@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, expect, mock, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, mock, spyOn, test } from 'bun:test'
 import { feature } from 'bun:bundle'
 import { mkdtemp, rm } from 'fs/promises'
 import { tmpdir } from 'os'
@@ -8,6 +8,7 @@ import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
 } from '../test/sharedMutationLock.js'
+import * as git from '../utils/git.js'
 import { getClaudeMds } from '../utils/claudemd.js'
 import {
   getClaudeConfigHomeDirOverrideForTesting,
@@ -59,10 +60,12 @@ beforeEach(() => {
   syncAvailable = false
   availabilityChecks = 0
   installSyncMock()
+  spyOn(git, 'getGithubRepo').mockResolvedValue('owner/repo')
   _resetTeamMemorySyncAvailabilityForTesting()
 })
 
 afterEach(() => {
+  mock.restore()
   _resetTeamMemorySyncAvailabilityForTesting()
   mock.module('../services/teamMemorySync/index.js', () => realSync)
 })
@@ -90,44 +93,61 @@ const TEAM_PROMPT_CLAIMS = [
   'Team memories are synced at the beginning of every session',
 ]
 
-test('team memory counts as synced when the sync service is available', () => {
+test('team memory counts as synced when the sync service is available', async () => {
   syncAvailable = true
 
-  expect(isTeamMemorySyncEnabledForSession()).toBe(true)
+  expect(await isTeamMemorySyncEnabledForSession()).toBe(true)
 })
 
-test('team memory does not count as synced when the sync service is unavailable', () => {
+test('team memory does not count as synced when the sync service is unavailable', async () => {
   syncAvailable = false
 
   // The team directory itself stays enabled so existing files remain
   // readable; only the "shared/synced" claim is withheld.
   expect(isTeamMemoryEnabled()).toBe(true)
-  expect(isTeamMemorySyncEnabledForSession()).toBe(false)
+  expect(await isTeamMemorySyncEnabledForSession()).toBe(false)
 })
 
-test('sync availability is decided once and stays stable for the session', () => {
+test('sync availability is decided once and stays stable for the session', async () => {
   syncAvailable = false
-  expect(isTeamMemorySyncEnabledForSession()).toBe(false)
+  expect(await isTeamMemorySyncEnabledForSession()).toBe(false)
 
   syncAvailable = true
-  expect(isTeamMemorySyncEnabledForSession()).toBe(false)
+  expect(await isTeamMemorySyncEnabledForSession()).toBe(false)
   expect(availabilityChecks).toBe(1)
 
   _resetTeamMemorySyncAvailabilityForTesting()
-  expect(isTeamMemorySyncEnabledForSession()).toBe(true)
+  expect(await isTeamMemorySyncEnabledForSession()).toBe(true)
 
   syncAvailable = false
-  expect(isTeamMemorySyncEnabledForSession()).toBe(true)
+  expect(await isTeamMemorySyncEnabledForSession()).toBe(true)
   expect(availabilityChecks).toBe(2)
 })
 
-test('team memory never counts as synced when auto memory is disabled', () => {
+test('team memory never counts as synced when auto memory is disabled', async () => {
   process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY = '1'
   syncAvailable = true
 
-  expect(isTeamMemorySyncEnabledForSession()).toBe(false)
+  expect(await isTeamMemorySyncEnabledForSession()).toBe(false)
   expect(availabilityChecks).toBe(0)
 })
+
+test.skipIf(!teamMemBuild)(
+  'OAuth without a GitHub.com remote keeps the prompt and team index local',
+  async () => {
+    syncAvailable = true
+    const repo = spyOn(git, 'getGithubRepo').mockResolvedValue(null)
+    const [prompt, index] = await Promise.all([
+      loadMemoryPrompt(),
+      getClaudeMds([{ path: 'team/MEMORY.md', type: 'TeamMem', content: 'notes' }]),
+    ])
+    expect(prompt).toContain('# auto memory')
+    for (const claim of TEAM_PROMPT_CLAIMS) expect(prompt).not.toContain(claim)
+    expect(index).toContain('<team-memory-content source="local">')
+    expect(index).toContain('notes')
+    expect(repo).toHaveBeenCalledTimes(1)
+  },
+)
 
 test('memory prompt is private-only when team sync is unavailable', async () => {
   syncAvailable = false
@@ -157,7 +177,7 @@ test.skipIf(!teamMemBuild)(
 
 test.skipIf(!teamMemBuild)(
   'team MEMORY.md stays loaded but is only labelled shared when sync is available',
-  () => {
+  async () => {
     const teamIndex = [
       {
         path: '/tmp/memory/team/MEMORY.md',
@@ -167,7 +187,7 @@ test.skipIf(!teamMemBuild)(
     ]
 
     syncAvailable = false
-    const local = getClaudeMds(teamIndex)
+    const local = await getClaudeMds(teamIndex)
     expect(local).toContain('- [Deploy notes](deploy.md)')
     expect(local).toContain('stored locally and not synced in this session')
     expect(local).toContain('<team-memory-content source="local">')
@@ -175,7 +195,7 @@ test.skipIf(!teamMemBuild)(
 
     _resetTeamMemorySyncAvailabilityForTesting()
     syncAvailable = true
-    const shared = getClaudeMds(teamIndex)
+    const shared = await getClaudeMds(teamIndex)
     expect(shared).toContain('- [Deploy notes](deploy.md)')
     expect(shared).toContain('shared team memory, synced across the organization')
     expect(shared).toContain('<team-memory-content source="shared">')

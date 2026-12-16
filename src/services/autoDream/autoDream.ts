@@ -40,6 +40,7 @@ import {
   readLastConsolidatedAt,
   listSessionsTouchedSince,
   tryAcquireConsolidationLock,
+  tryAcquireDreamGuard,
   rollbackConsolidationLock,
 } from './consolidationLock.js'
 import {
@@ -178,6 +179,11 @@ export function initAutoDream(): void {
     }
 
     // --- Lock ---
+    await using guard = await tryAcquireDreamGuard()
+    if (!guard) return
+    // A manual run may have finished while we were scanning sessions.
+    if (!force && (await readLastConsolidatedAt()) !== lastAt) return
+
     // Under force, skip acquire entirely — use the existing mtime so
     // kill's rollback is a no-op (rewinds to where it already is).
     // The lock file stays untouched; next non-force turn sees it as-is.

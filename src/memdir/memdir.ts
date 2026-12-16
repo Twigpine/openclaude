@@ -520,7 +520,7 @@ export async function loadMemoryPrompt(): Promise<string | null> {
       : undefined
 
   if (feature('TEAMMEM')) {
-    if (teamMemPaths!.isTeamMemorySyncEnabledForSession()) {
+    if (await teamMemPaths!.isTeamMemorySyncEnabledForSession()) {
       const autoDir = getAutoMemPath()
       const teamDir = teamMemPaths!.getTeamMemPath()
       // Harness guarantees these directories exist so the model can write

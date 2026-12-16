@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
+import { mkdtemp, rm } from 'fs/promises'
+import { tmpdir } from 'os'
+import { join } from 'path'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
@@ -23,6 +26,8 @@ type ForkParams = Parameters<typeof realForkedAgent.runForkedAgent>[0]
 type ForkResult = Awaited<ReturnType<typeof realForkedAgent.runForkedAgent>>
 type HookContext = Parameters<typeof realForkedAgent.createCacheSafeParams>[0]
 type TaskRecord = { status?: string }
+
+let memoryDir: string
 
 const PRIOR_MTIME = 1_700_000_000_000
 
@@ -73,7 +78,7 @@ function registerAutoDreamStubs({
   }))
   mock.module('../../memdir/paths.js', () => ({
     ...realPaths,
-    getAutoMemPath: () => '/tmp/auto-dream-test/memory',
+    getAutoMemPath: () => memoryDir,
     isAutoMemoryEnabled: () => true,
   }))
   mock.module('../../utils/governancePolicy.js', () => ({
@@ -118,9 +123,10 @@ async function loadAutoDream() {
 describe('autoDream turn cap', () => {
   beforeEach(async () => {
     await acquireSharedMutationLock('autoDream.test.ts')
+    memoryDir = await mkdtemp(join(tmpdir(), 'auto-dream-'))
   })
 
-  afterEach(() => {
+  afterEach(async () => {
     try {
       mock.restore()
       mock.module('../../bootstrap/state.js', () => realBootstrapState)
@@ -130,9 +136,24 @@ describe('autoDream turn cap', () => {
       mock.module('../../utils/forkedAgent.js', () => realForkedAgent)
       mock.module('./config.js', () => realConfig)
       mock.module('./consolidationLock.js', () => realConsolidationLock)
+      await rm(memoryDir, { recursive: true, force: true })
     } finally {
       releaseSharedMutationLock()
     }
+  })
+
+  test('skips the fork while a manual dream holds the memory directory', async () => {
+    const runForkedAgent = mock(async () => forkResult([]))
+    registerAutoDreamStubs({
+      runForkedAgent,
+      rollbackConsolidationLock: mock(async () => {}),
+      debugLog: mock((_message: string) => {}),
+    })
+    const { executeAutoDream } = await loadAutoDream()
+    await using guard = await realConsolidationLock.tryAcquireDreamGuard()
+    expect(guard).not.toBeNull()
+    await executeAutoDream(createHarness().context)
+    expect(runForkedAgent).not.toHaveBeenCalled()
   })
 
   test('caps the background fork at AUTO_DREAM_MAX_TURNS', async () => {

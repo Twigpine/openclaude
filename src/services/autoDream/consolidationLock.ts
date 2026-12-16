@@ -10,6 +10,7 @@ import { getProjectRoot } from '../../bootstrap/state.js'
 import { getAutoMemPath } from '../../memdir/paths.js'
 import { logForDebugging } from '../../utils/debug.js'
 import { isProcessRunning } from '../../utils/genericProcessUtils.js'
+import { lock } from '../../utils/lockfile.js'
 import { listCandidates } from '../../utils/listSessionsImpl.js'
 import { getProjectDir } from '../../utils/sessionStorage.js'
 
@@ -20,6 +21,27 @@ const HOLDER_STALE_MS = 60 * 60 * 1000
 
 function lockPath(): string {
   return join(getAutoMemPath(), LOCK_FILE)
+}
+
+// A renewable, cross-process reservation separate from the cooldown mtime.
+// Hold it for the whole query/fork, including Stop hook continuations.
+export async function tryAcquireDreamGuard(): Promise<AsyncDisposable | null> {
+  try {
+    await mkdir(getAutoMemPath(), { recursive: true })
+    const release = await lock(lockPath(), {
+      realpath: false, // No successful consolidation yet on the first run.
+      stale: 60_000,
+      onCompromised: error => logForDebugging(`[dream] lost guard: ${error.message}`),
+    })
+    return {
+      [Symbol.asyncDispose]: () => release().catch(error => {
+        logForDebugging(`[dream] guard release failed: ${error.message}`)
+      }),
+    }
+  } catch (error) {
+    logForDebugging(`[dream] could not reserve consolidation: ${error}`)
+    return null
+  }
 }
 
 /**
@@ -124,10 +146,7 @@ export async function listSessionsTouchedSince(
 }
 
 /**
- * Stamp from manual /dream. Called from the command's one-shot Stop hook,
- * so it only fires once the turn finished without being aborted; when
- * session hooks cannot run it is called at prompt-build time instead.
- * Best-effort.
+ * Best-effort stamp after the manual /dream query completes successfully.
  *
  * `atMs` is the time the run selected its sessions. The lock mtime is also
  * the watermark listSessionsTouchedSince filters on, so a completion-time
