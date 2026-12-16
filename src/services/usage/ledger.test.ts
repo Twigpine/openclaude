@@ -34,10 +34,10 @@ const PROVIDER_ENV_KEYS = [
   'OPENCLAUDE_USE_FOUNDRY',
   'OPENAI_BASE_URL',
   'OPENAI_API_BASE',
-  'ANTHROPIC_BASE_URL',
-  'ANTHROPIC_MODEL',
-  'ANTHROPIC_AUTH_TOKEN',
-  'ANTHROPIC_API_KEY',
+  'TWIGPINE_BASE_URL',
+  'TWIGPINE_MODEL',
+  'TWIGPINE_AUTH_TOKEN',
+  'TWIGPINE_API_KEY',
 ] as const
 const ENV_KEYS = ['TEST_ENABLE_SESSION_PERSISTENCE', ...PROVIDER_ENV_KEYS] as const
 const savedEnv = new Map<string, string | undefined>()
@@ -162,9 +162,9 @@ describe('buildUsageEvent', () => {
 
   test('labels a custom Anthropic proxy as its own route', () => {
     for (const key of PROVIDER_ENV_KEYS) delete process.env[key]
-    process.env.ANTHROPIC_BASE_URL = 'https://llm-proxy.example.com'
-    process.env.ANTHROPIC_MODEL = 'claude-sonnet-4-6'
-    process.env.ANTHROPIC_AUTH_TOKEN = 'proxy-token'
+    process.env.TWIGPINE_BASE_URL = 'https://llm-proxy.example.com'
+    process.env.TWIGPINE_MODEL = 'claude-sonnet-4-6'
+    process.env.TWIGPINE_AUTH_TOKEN = 'proxy-token'
     const event = buildUsageEvent({ usage: usage(), model: 'claude-sonnet-4-6' })
     expect(event.route).toBe('custom-anthropic')
     expect(JSON.stringify(event)).not.toContain('proxy-token')

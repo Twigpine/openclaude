@@ -671,7 +671,7 @@ export function buildAPIProviderProperties(): Property[] {
     pushRedactedUrlProperty(
       properties,
       'Anthropic base URL',
-      process.env.ANTHROPIC_BASE_URL,
+      process.env.TWIGPINE_BASE_URL,
       secretSource,
     );
   } else if (apiProvider === 'bedrock') {
@@ -697,7 +697,7 @@ export function buildAPIProviderProperties(): Property[] {
       process.env.VERTEX_BASE_URL,
       secretSource,
     );
-    const gcpProject = process.env.ANTHROPIC_VERTEX_PROJECT_ID;
+    const gcpProject = process.env.TWIGPINE_VERTEX_PROJECT_ID;
     if (gcpProject) {
       properties.push({
         label: 'GCP project',
@@ -717,10 +717,10 @@ export function buildAPIProviderProperties(): Property[] {
     pushRedactedUrlProperty(
       properties,
       'Microsoft Foundry base URL',
-      process.env.ANTHROPIC_FOUNDRY_BASE_URL,
+      process.env.TWIGPINE_FOUNDRY_BASE_URL,
       secretSource,
     );
-    const foundryResource = process.env.ANTHROPIC_FOUNDRY_RESOURCE;
+    const foundryResource = process.env.TWIGPINE_FOUNDRY_RESOURCE;
     if (foundryResource) {
       properties.push({
         label: 'Microsoft Foundry resource',

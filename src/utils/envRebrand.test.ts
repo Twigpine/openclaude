@@ -105,7 +105,8 @@ describe('toCanonicalEnvName', () => {
 
   test('leaves canonical and unrelated names alone', () => {
     expect(toCanonicalEnvName('OPENCLAUDE_CONFIG_DIR')).toBeUndefined()
-    expect(toCanonicalEnvName('ANTHROPIC_API_KEY')).toBeUndefined()
+    expect(toCanonicalEnvName('TWIGPINE_API_KEY')).toBeUndefined()
+    expect(toCanonicalEnvName('ANTHROPIC_UNRELATED')).toBeUndefined()
     expect(toCanonicalEnvName('PATH')).toBeUndefined()
   })
 })
@@ -211,6 +212,39 @@ describe('canonicalizeEnvKeys', () => {
 })
 
 describe('applyLegacyEnvAliases', () => {
+  test('keeps Claude Code credentials and endpoints separate from OpenClaude', () => {
+    const env: NodeJS.ProcessEnv = {
+      ANTHROPIC_API_KEY: 'other-key',
+      ANTHROPIC_AUTH_TOKEN: 'other-token',
+      ANTHROPIC_BASE_URL: 'https://other.example',
+      TWIGPINE_API_KEY: 'openclaude-key',
+      ANTHROPIC_MODEL: 'legacy-model',
+    }
+    applyLegacyEnvAliases(env)
+    expect(env.TWIGPINE_API_KEY).toBe('openclaude-key')
+    expect(env.TWIGPINE_BASE_URL).toBeUndefined()
+    expect(env.TWIGPINE_AUTH_TOKEN).toBeUndefined()
+    expect(env.TWIGPINE_MODEL).toBe('legacy-model')
+    expect(env.ANTHROPIC_API_KEY).toBe('other-key')
+    expect(writes).toHaveLength(1)
+    expect(writes[0]).toContain('TWIGPINE_')
+    expect(writes[0]).not.toContain('legacy-model')
+  })
+
+  test('migrates legacy provider settings and respects explicit SDK unsets', () => {
+    expect(canonicalizeEnvKeys({
+      ANTHROPIC_BASE_URL: 'https://proxy.example',
+      ANTHROPIC_AUTH_TOKEN: 'token',
+    })).toEqual({
+      TWIGPINE_BASE_URL: 'https://proxy.example',
+      TWIGPINE_AUTH_TOKEN: 'token',
+    })
+    expect(canonicalizeEnvEntries([
+      ['TWIGPINE_API_KEY', undefined],
+      ['ANTHROPIC_API_KEY', 'old'],
+    ])).toEqual([['TWIGPINE_API_KEY', undefined]])
+  })
+
   test('prefers the canonical name over a legacy value', () => {
     const env = {
       CLAUDE_CODE_SIMPLE: '1',

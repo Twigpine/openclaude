@@ -84,14 +84,14 @@ describe('detectProviderFromEnv — priority order', () => {
     }
   })
 
-  test('ANTHROPIC_API_KEY wins over all others', () => {
+  test('TWIGPINE_API_KEY wins over all others', () => {
     expect(
       scan({
-        ANTHROPIC_API_KEY: 'sk-ant-x',
+        TWIGPINE_API_KEY: 'sk-ant-x',
         OPENAI_API_KEY: 'sk-x',
         GEMINI_API_KEY: 'gem-x',
       }),
-    ).toEqual({ kind: 'anthropic', source: 'ANTHROPIC_API_KEY set' })
+    ).toEqual({ kind: 'anthropic', source: 'TWIGPINE_API_KEY set' })
   })
 
   test('CODEX_API_KEY beats OpenAI/Gemini/etc', () => {
@@ -224,7 +224,7 @@ describe('detectProviderFromEnv — priority order', () => {
   test('empty-string values are ignored', () => {
     expect(
       scan({
-        ANTHROPIC_API_KEY: '',
+        TWIGPINE_API_KEY: '',
         OPENAI_API_KEY: '   ',
         GEMINI_API_KEY: 'gem-x',
       }),
@@ -354,7 +354,7 @@ describe('detectBestProvider — orchestrator', () => {
     })
 
     const result = await detectBestProvider({
-      env: { ANTHROPIC_API_KEY: 'sk-ant' },
+      env: { TWIGPINE_API_KEY: 'sk-ant' },
       fetchImpl,
       timeoutMs: 200,
       hasCodexAuth: () => false,

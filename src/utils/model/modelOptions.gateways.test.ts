@@ -60,9 +60,9 @@ const originalEnv = {
   OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
   OPENAI_MODEL: process.env.OPENAI_MODEL,
   OPENAI_API_KEY: process.env.OPENAI_API_KEY,
-  ANTHROPIC_BASE_URL: process.env.ANTHROPIC_BASE_URL,
-  ANTHROPIC_MODEL: process.env.ANTHROPIC_MODEL,
-  ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
+  TWIGPINE_BASE_URL: process.env.TWIGPINE_BASE_URL,
+  TWIGPINE_MODEL: process.env.TWIGPINE_MODEL,
+  TWIGPINE_API_KEY: process.env.TWIGPINE_API_KEY,
   OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
   ATLAS_CLOUD_API_KEY: process.env.ATLAS_CLOUD_API_KEY,
   CODEX_API_KEY: process.env.CODEX_API_KEY,
@@ -232,9 +232,9 @@ test('saved Z.AI profile follows explicit runtime endpoints across the model pic
 })
 
 test('custom Anthropic endpoints use the third-party default description', async () => {
-  process.env.ANTHROPIC_BASE_URL = 'https://proxy.example/v1'
-  process.env.ANTHROPIC_MODEL = 'proxy-model'
-  process.env.ANTHROPIC_API_KEY = 'proxy-key'
+  process.env.TWIGPINE_BASE_URL = 'https://proxy.example/v1'
+  process.env.TWIGPINE_MODEL = 'proxy-model'
+  process.env.TWIGPINE_API_KEY = 'proxy-key'
 
   const { getModelOptions } = await importFreshModelOptionsModule('firstParty')
   const defaultOption = getModelOptions().find(option => option.value === null)
@@ -244,8 +244,8 @@ test('custom Anthropic endpoints use the third-party default description', async
 })
 
 test('custom Anthropic endpoints omit first-party pricing from every model option', async () => {
-  process.env.ANTHROPIC_BASE_URL = 'https://proxy.example/v1'
-  process.env.ANTHROPIC_API_KEY = 'proxy-key'
+  process.env.TWIGPINE_BASE_URL = 'https://proxy.example/v1'
+  process.env.TWIGPINE_API_KEY = 'proxy-key'
 
   const { getModelOptions } = await importFreshModelOptionsModule('firstParty')
   const options = getModelOptions()

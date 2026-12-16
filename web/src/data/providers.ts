@@ -54,7 +54,7 @@ export const providers: Provider[] = [
     name: 'Anthropic / Claude',
     group: 'subscriptions',
     setup: '/login or env vars',
-    envVars: ['ANTHROPIC_API_KEY'],
+    envVars: ['TWIGPINE_API_KEY'],
     notes: 'Sign in with an Anthropic account or use an API key directly.',
   },
   {
@@ -437,7 +437,7 @@ export const providers: Provider[] = [
     name: 'Custom (Anthropic-compatible)',
     group: 'custom',
     setup: '/provider or env vars',
-    envVars: ['ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_MODEL'],
+    envVars: ['TWIGPINE_AUTH_TOKEN', 'TWIGPINE_BASE_URL', 'TWIGPINE_MODEL'],
     notes: 'Any Anthropic Messages API-compatible provider.',
   },
 ]

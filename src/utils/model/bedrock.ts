@@ -91,8 +91,8 @@ async function createBedrockClient() {
 
   const clientConfig: ConstructorParameters<typeof BedrockClient>[0] = {
     region,
-    ...(process.env.ANTHROPIC_BEDROCK_BASE_URL && {
-      endpoint: process.env.ANTHROPIC_BEDROCK_BASE_URL,
+    ...(process.env.TWIGPINE_BEDROCK_BASE_URL && {
+      endpoint: process.env.TWIGPINE_BEDROCK_BASE_URL,
     }),
     ...(await getAWSClientProxyConfig()),
     ...(skipAuth ? await getBedrockNoAuthConfig() : {}),
@@ -122,8 +122,8 @@ export async function createBedrockRuntimeClient() {
 
   const clientConfig: ConstructorParameters<typeof BedrockRuntimeClient>[0] = {
     region,
-    ...(process.env.ANTHROPIC_BEDROCK_BASE_URL && {
-      endpoint: process.env.ANTHROPIC_BEDROCK_BASE_URL,
+    ...(process.env.TWIGPINE_BEDROCK_BASE_URL && {
+      endpoint: process.env.TWIGPINE_BEDROCK_BASE_URL,
     }),
     ...(await getAWSClientProxyConfig()),
     ...(skipAuth ? await getBedrockNoAuthConfig() : {}),

@@ -627,8 +627,8 @@ test.each(['root', 'delegated', 'forked skill'] as const)('the %s chat can disco
   await acquireSharedMutationLock('gRPC MCP sign-in')
   const restoreMacro = installTestMacro()
   const cwd = mkdtempSync(join(tmpdir(), 'grpc-mcp-auth-'))
-  const restoreEnv = snapshotEnv(['ANTHROPIC_API_KEY', 'OPENCLAUDE_CONFIG_DIR'])
-  process.env.ANTHROPIC_API_KEY = 'test-key'
+  const restoreEnv = snapshotEnv(['TWIGPINE_API_KEY', 'OPENCLAUDE_CONFIG_DIR'])
+  process.env.TWIGPINE_API_KEY = 'test-key'
   process.env.OPENCLAUDE_CONFIG_DIR = join(cwd, 'config')
   const previousCwd = bootstrap.getCwdState()
   const previousProject = bootstrap.getProjectRoot()

@@ -144,7 +144,7 @@ const TEAMMATE_ENV_VARS = [
   'MISTRAL_MODEL',
   'MISTRAL_BASE_URL',
   // Custom API endpoint
-  'ANTHROPIC_BASE_URL',
+  'TWIGPINE_BASE_URL',
   // Config directory override (preferred name + legacy alias)
   'OPENCLAUDE_CONFIG_DIR',
   'CLAUDE_CONFIG_DIR',

@@ -1473,8 +1473,8 @@ describe('resolveOpenAIShimRuntimeContext - xAI catalog metadata', () => {
 describe('resolveOpenAIShimRuntimeContext - provider override route preference', () => {
   it('uses the resolved request route for provider-override runtime limits', () => {
     const processEnv = {
-      ANTHROPIC_BASE_URL: 'https://api.anthropic.com',
-      ANTHROPIC_MODEL: 'claude-sonnet-4-6',
+      TWIGPINE_BASE_URL: 'https://api.anthropic.com',
+      TWIGPINE_MODEL: 'claude-sonnet-4-6',
     }
 
     expect(resolveModelRuntimeLimits({

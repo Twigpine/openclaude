@@ -286,7 +286,7 @@ describe('checkLocalModelContextLoad', () => {
     await withEnv(
       {
         ENABLE_TOOL_SEARCH: 'true',
-        ANTHROPIC_MODEL: 'claude-sonnet-4',
+        TWIGPINE_MODEL: 'claude-sonnet-4',
         OPENAI_MODEL: undefined,
         OPENCLAUDE_DISABLE_EXPERIMENTAL_BETAS: undefined,
         OPENCLAUDE_USE_OPENAI: undefined,
@@ -381,7 +381,7 @@ describe('active provider local detection', () => {
   test('detects local Anthropic-compatible base URLs for the active Anthropic provider', () => {
     expect(
       isActiveProviderLocalModel({
-        ANTHROPIC_BASE_URL: 'http://localhost:8080',
+        TWIGPINE_BASE_URL: 'http://localhost:8080',
       }),
     ).toBe(true)
   })

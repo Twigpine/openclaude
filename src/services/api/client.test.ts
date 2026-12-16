@@ -115,23 +115,23 @@ const originalEnv = {
   CONCENTRATE_MODEL: process.env.CONCENTRATE_MODEL,
   NVIDIA_NIM: process.env.NVIDIA_NIM,
   NVIDIA_API_KEY: process.env.NVIDIA_API_KEY,
-  ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
-  ANTHROPIC_AUTH_TOKEN: process.env.ANTHROPIC_AUTH_TOKEN,
-  ANTHROPIC_BASE_URL: process.env.ANTHROPIC_BASE_URL,
-  ANTHROPIC_MODEL: process.env.ANTHROPIC_MODEL,
-  ANTHROPIC_CUSTOM_HEADERS: process.env.ANTHROPIC_CUSTOM_HEADERS,
-  ANTHROPIC_DEFAULT_OPUS_MODEL:
-    process.env.ANTHROPIC_DEFAULT_OPUS_MODEL,
-  ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES:
-    process.env.ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES,
-  ANTHROPIC_DEFAULT_SONNET_MODEL:
-    process.env.ANTHROPIC_DEFAULT_SONNET_MODEL,
-  ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES:
-    process.env.ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES,
-  ANTHROPIC_DEFAULT_HAIKU_MODEL:
-    process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL,
-  ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES:
-    process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES,
+  TWIGPINE_API_KEY: process.env.TWIGPINE_API_KEY,
+  TWIGPINE_AUTH_TOKEN: process.env.TWIGPINE_AUTH_TOKEN,
+  TWIGPINE_BASE_URL: process.env.TWIGPINE_BASE_URL,
+  TWIGPINE_MODEL: process.env.TWIGPINE_MODEL,
+  TWIGPINE_CUSTOM_HEADERS: process.env.TWIGPINE_CUSTOM_HEADERS,
+  TWIGPINE_DEFAULT_OPUS_MODEL:
+    process.env.TWIGPINE_DEFAULT_OPUS_MODEL,
+  TWIGPINE_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES:
+    process.env.TWIGPINE_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES,
+  TWIGPINE_DEFAULT_SONNET_MODEL:
+    process.env.TWIGPINE_DEFAULT_SONNET_MODEL,
+  TWIGPINE_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES:
+    process.env.TWIGPINE_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES,
+  TWIGPINE_DEFAULT_HAIKU_MODEL:
+    process.env.TWIGPINE_DEFAULT_HAIKU_MODEL,
+  TWIGPINE_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES:
+    process.env.TWIGPINE_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES,
   USER_TYPE: process.env.USER_TYPE,
   USE_STAGING_OAUTH: process.env.USE_STAGING_OAUTH,
   OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED:
@@ -182,17 +182,17 @@ function clearEnvForMiniMaxOnlyTest(): void {
   delete process.env.APISMART_API_KEY
   delete process.env.NVIDIA_NIM
   delete process.env.NVIDIA_API_KEY
-  process.env.ANTHROPIC_API_KEY = 'must-not-forward'
-  delete process.env.ANTHROPIC_AUTH_TOKEN
-  delete process.env.ANTHROPIC_BASE_URL
-  delete process.env.ANTHROPIC_MODEL
-  delete process.env.ANTHROPIC_CUSTOM_HEADERS
-  delete process.env.ANTHROPIC_DEFAULT_OPUS_MODEL
-  delete process.env.ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES
-  delete process.env.ANTHROPIC_DEFAULT_SONNET_MODEL
-  delete process.env.ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES
-  delete process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL
-  delete process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES
+  process.env.TWIGPINE_API_KEY = 'must-not-forward'
+  delete process.env.TWIGPINE_AUTH_TOKEN
+  delete process.env.TWIGPINE_BASE_URL
+  delete process.env.TWIGPINE_MODEL
+  delete process.env.TWIGPINE_CUSTOM_HEADERS
+  delete process.env.TWIGPINE_DEFAULT_OPUS_MODEL
+  delete process.env.TWIGPINE_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES
+  delete process.env.TWIGPINE_DEFAULT_SONNET_MODEL
+  delete process.env.TWIGPINE_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES
+  delete process.env.TWIGPINE_DEFAULT_HAIKU_MODEL
+  delete process.env.TWIGPINE_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES
   delete process.env.USER_TYPE
   delete process.env.USE_STAGING_OAUTH
 }
@@ -249,17 +249,17 @@ beforeEach(async () => {
   delete process.env.OPENAI_AUTH_HEADER_VALUE
   delete process.env.NVIDIA_NIM
   delete process.env.NVIDIA_API_KEY
-  process.env.ANTHROPIC_API_KEY = 'must-not-forward'
-  delete process.env.ANTHROPIC_AUTH_TOKEN
-  delete process.env.ANTHROPIC_BASE_URL
-  delete process.env.ANTHROPIC_MODEL
-  delete process.env.ANTHROPIC_CUSTOM_HEADERS
-  delete process.env.ANTHROPIC_DEFAULT_OPUS_MODEL
-  delete process.env.ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES
-  delete process.env.ANTHROPIC_DEFAULT_SONNET_MODEL
-  delete process.env.ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES
-  delete process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL
-  delete process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES
+  process.env.TWIGPINE_API_KEY = 'must-not-forward'
+  delete process.env.TWIGPINE_AUTH_TOKEN
+  delete process.env.TWIGPINE_BASE_URL
+  delete process.env.TWIGPINE_MODEL
+  delete process.env.TWIGPINE_CUSTOM_HEADERS
+  delete process.env.TWIGPINE_DEFAULT_OPUS_MODEL
+  delete process.env.TWIGPINE_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES
+  delete process.env.TWIGPINE_DEFAULT_SONNET_MODEL
+  delete process.env.TWIGPINE_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES
+  delete process.env.TWIGPINE_DEFAULT_HAIKU_MODEL
+  delete process.env.TWIGPINE_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES
   delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED
   delete process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID
 })
@@ -322,34 +322,34 @@ afterEach(() => {
     restoreEnv('CONCENTRATE_MODEL', originalEnv.CONCENTRATE_MODEL)
     restoreEnv('NVIDIA_NIM', originalEnv.NVIDIA_NIM)
     restoreEnv('NVIDIA_API_KEY', originalEnv.NVIDIA_API_KEY)
-    restoreEnv('ANTHROPIC_API_KEY', originalEnv.ANTHROPIC_API_KEY)
-    restoreEnv('ANTHROPIC_AUTH_TOKEN', originalEnv.ANTHROPIC_AUTH_TOKEN)
-    restoreEnv('ANTHROPIC_BASE_URL', originalEnv.ANTHROPIC_BASE_URL)
-    restoreEnv('ANTHROPIC_MODEL', originalEnv.ANTHROPIC_MODEL)
-    restoreEnv('ANTHROPIC_CUSTOM_HEADERS', originalEnv.ANTHROPIC_CUSTOM_HEADERS)
+    restoreEnv('TWIGPINE_API_KEY', originalEnv.TWIGPINE_API_KEY)
+    restoreEnv('TWIGPINE_AUTH_TOKEN', originalEnv.TWIGPINE_AUTH_TOKEN)
+    restoreEnv('TWIGPINE_BASE_URL', originalEnv.TWIGPINE_BASE_URL)
+    restoreEnv('TWIGPINE_MODEL', originalEnv.TWIGPINE_MODEL)
+    restoreEnv('TWIGPINE_CUSTOM_HEADERS', originalEnv.TWIGPINE_CUSTOM_HEADERS)
     restoreEnv(
-      'ANTHROPIC_DEFAULT_OPUS_MODEL',
-      originalEnv.ANTHROPIC_DEFAULT_OPUS_MODEL,
+      'TWIGPINE_DEFAULT_OPUS_MODEL',
+      originalEnv.TWIGPINE_DEFAULT_OPUS_MODEL,
     )
     restoreEnv(
-      'ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES',
-      originalEnv.ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES,
+      'TWIGPINE_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES',
+      originalEnv.TWIGPINE_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES,
     )
     restoreEnv(
-      'ANTHROPIC_DEFAULT_SONNET_MODEL',
-      originalEnv.ANTHROPIC_DEFAULT_SONNET_MODEL,
+      'TWIGPINE_DEFAULT_SONNET_MODEL',
+      originalEnv.TWIGPINE_DEFAULT_SONNET_MODEL,
     )
     restoreEnv(
-      'ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES',
-      originalEnv.ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES,
+      'TWIGPINE_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES',
+      originalEnv.TWIGPINE_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES,
     )
     restoreEnv(
-      'ANTHROPIC_DEFAULT_HAIKU_MODEL',
-      originalEnv.ANTHROPIC_DEFAULT_HAIKU_MODEL,
+      'TWIGPINE_DEFAULT_HAIKU_MODEL',
+      originalEnv.TWIGPINE_DEFAULT_HAIKU_MODEL,
     )
     restoreEnv(
-      'ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES',
-      originalEnv.ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES,
+      'TWIGPINE_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES',
+      originalEnv.TWIGPINE_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES,
     )
     restoreEnv('USER_TYPE', originalEnv.USER_TYPE)
     restoreEnv('USE_STAGING_OAUTH', originalEnv.USE_STAGING_OAUTH)
@@ -392,10 +392,10 @@ test('first-party Anthropic requests execute the configured fetch wrapper withou
   delete process.env.XAI_API_KEY
   delete process.env.MIMO_API_KEY
   delete process.env.VENICE_API_KEY
-  process.env.ANTHROPIC_API_KEY = 'must-not-forward'
-  delete process.env.ANTHROPIC_AUTH_TOKEN
-  delete process.env.ANTHROPIC_BASE_URL
-  delete process.env.ANTHROPIC_MODEL
+  process.env.TWIGPINE_API_KEY = 'must-not-forward'
+  delete process.env.TWIGPINE_AUTH_TOKEN
+  delete process.env.TWIGPINE_BASE_URL
+  delete process.env.TWIGPINE_MODEL
 
   const fetchOverride = (async (_input, init) => {
     capturedHeaders = new Headers(init?.headers)
@@ -478,9 +478,9 @@ test('native Anthropic client validates and clamps API_TIMEOUT_MS', async () => 
   delete process.env.CONCENTRATE_API_KEY
   delete process.env.NVIDIA_NIM
   delete process.env.NVIDIA_API_KEY
-  delete process.env.ANTHROPIC_BASE_URL
-  delete process.env.ANTHROPIC_MODEL
-  process.env.ANTHROPIC_API_KEY = 'anthropic-test-key'
+  delete process.env.TWIGPINE_BASE_URL
+  delete process.env.TWIGPINE_MODEL
+  process.env.TWIGPINE_API_KEY = 'anthropic-test-key'
 
   try {
     const timeoutOf = async (): Promise<number> => {
@@ -517,7 +517,7 @@ test('native Anthropic client validates and clamps API_TIMEOUT_MS', async () => 
   }
 })
 
-test('routes a custom Anthropic endpoint with ANTHROPIC_AUTH_TOKEN without requiring an API key', async () => {
+test('routes a custom Anthropic endpoint with TWIGPINE_AUTH_TOKEN without requiring an API key', async () => {
   let capturedUrl: string | undefined
   let capturedHeaders: Headers | undefined
 
@@ -528,12 +528,12 @@ test('routes a custom Anthropic endpoint with ANTHROPIC_AUTH_TOKEN without requi
   delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.OPENCLAUDE_USE_GITHUB
   delete process.env.OPENCLAUDE_USE_MISTRAL
-  process.env.ANTHROPIC_API_KEY = 'must-not-forward'
-  process.env.ANTHROPIC_AUTH_TOKEN = 'custom-anthropic-token'
-  process.env.ANTHROPIC_BASE_URL = 'https://anthropic.example/api/v1'
+  process.env.TWIGPINE_API_KEY = 'must-not-forward'
+  process.env.TWIGPINE_AUTH_TOKEN = 'custom-anthropic-token'
+  process.env.TWIGPINE_BASE_URL = 'https://anthropic.example/api/v1'
   process.env.USER_TYPE = 'ant'
   process.env.USE_STAGING_OAUTH = '1'
-  process.env.ANTHROPIC_CUSTOM_HEADERS = 'X-Tenant: tenant-a\nauthorization: stale-value'
+  process.env.TWIGPINE_CUSTOM_HEADERS = 'X-Tenant: tenant-a\nauthorization: stale-value'
 
   const fetchOverride = (async (input, init) => {
     capturedUrl =
@@ -585,8 +585,8 @@ test('does not forward a custom bearer token to the first-party Anthropic endpoi
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
   delete process.env.GEMINI_AUTH_MODE
-  process.env.ANTHROPIC_AUTH_TOKEN = 'custom-anthropic-token'
-  process.env.ANTHROPIC_BASE_URL = 'https://api.anthropic.com'
+  process.env.TWIGPINE_AUTH_TOKEN = 'custom-anthropic-token'
+  process.env.TWIGPINE_BASE_URL = 'https://api.anthropic.com'
 
   const fetchOverride = (async (_input, init) => {
     capturedHeaders = new Headers(init?.headers)
@@ -625,10 +625,10 @@ test('routes a custom Anthropic endpoint with native x-api-key authentication', 
   delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.OPENCLAUDE_USE_GITHUB
   delete process.env.OPENCLAUDE_USE_MISTRAL
-  delete process.env.ANTHROPIC_AUTH_TOKEN
-  process.env.ANTHROPIC_API_KEY = 'custom-anthropic-api-key'
-  process.env.ANTHROPIC_BASE_URL = 'https://anthropic.example/api'
-  process.env.ANTHROPIC_CUSTOM_HEADERS =
+  delete process.env.TWIGPINE_AUTH_TOKEN
+  process.env.TWIGPINE_API_KEY = 'custom-anthropic-api-key'
+  process.env.TWIGPINE_BASE_URL = 'https://anthropic.example/api'
+  process.env.TWIGPINE_CUSTOM_HEADERS =
     'X-Tenant: tenant-a\nauthorization: stale-value\nx-api-key: stale-key'
 
   const fetchOverride = (async (_input, init) => {
@@ -644,11 +644,20 @@ test('routes a custom Anthropic endpoint with native x-api-key authentication', 
     )
   }) as FetchType
 
-  const client = await getAnthropicClient({ maxRetries: 0, model: 'claude-sonnet-4-6', fetchOverride })
+  const restore = snapshotEnv(['ANTHROPIC_CUSTOM_HEADERS'])
+  let client
+  try {
+    process.env.ANTHROPIC_CUSTOM_HEADERS = 'X-Other: unrelated'
+    client = await getAnthropicClient({ maxRetries: 0, model: 'claude-sonnet-4-6', fetchOverride })
+    expect(process.env.ANTHROPIC_CUSTOM_HEADERS).toBe('X-Other: unrelated')
+  } finally {
+    restore()
+  }
   await client.messages.create({
     model: 'claude-sonnet-4-6', messages: [{ role: 'user', content: 'hello' }], max_tokens: 64,
   })
 
+  expect(capturedHeaders?.get('x-other')).toBeNull()
   expect(capturedHeaders?.get('x-api-key')).toBe('custom-anthropic-api-key')
   expect(capturedHeaders?.get('authorization')).toBeNull()
   expect(capturedHeaders?.get('x-tenant')).toBe('tenant-a')
@@ -659,7 +668,7 @@ test('routes Gemini provider requests through the OpenAI-compatible shim', async
   let capturedHeaders: Headers | undefined
   let capturedBody: Record<string, unknown> | undefined
 
-  process.env.ANTHROPIC_AUTH_TOKEN = 'must-not-reach-gemini'
+  process.env.TWIGPINE_AUTH_TOKEN = 'must-not-reach-gemini'
 
   globalThis.fetch = (async (input, init) => {
     capturedUrl =
@@ -892,8 +901,8 @@ test('routes env-only MiniMax requests through the Anthropic-compatible API', as
   expect(capturedUrl).toBe('https://api.minimax.io/anthropic/v1/messages?beta=true')
   expect(capturedHeaders?.get('x-api-key')).toBe('minimax-test-key')
   expect(capturedBody?.model).toBe('MiniMax-M2.5')
-  expect(process.env.ANTHROPIC_BASE_URL).toBe('https://api.minimax.io/anthropic')
-  expect(process.env.ANTHROPIC_API_KEY).toBe('minimax-test-key')
+  expect(process.env.TWIGPINE_BASE_URL).toBe('https://api.minimax.io/anthropic')
+  expect(process.env.TWIGPINE_API_KEY).toBe('minimax-test-key')
   expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
   expect(response).toMatchObject({
     role: 'assistant',
@@ -908,8 +917,8 @@ for (const host of ['api.minimax.io', 'api.minimaxi.com']) {
         clearEnvForMiniMaxOnlyTest()
         process.env.MINIMAX_API_KEY = 'minimax-test-key'
         if (protocol === 'anthropic') {
-          process.env.ANTHROPIC_BASE_URL = `https://${host}/anthropic`
-          if (savedModel) process.env.ANTHROPIC_MODEL = savedModel
+          process.env.TWIGPINE_BASE_URL = `https://${host}/anthropic`
+          if (savedModel) process.env.TWIGPINE_MODEL = savedModel
         } else {
           process.env.OPENCLAUDE_USE_OPENAI = '1'
           process.env.OPENAI_BASE_URL = `https://${host}/v1`
@@ -961,14 +970,14 @@ for (const host of ['api.minimax.io', 'api.minimaxi.com']) {
   }
 }
 
-for (const credentialEnv of ['ANTHROPIC_API_KEY', 'MINIMAX_API_KEY']) {
+for (const credentialEnv of ['TWIGPINE_API_KEY', 'MINIMAX_API_KEY']) {
   for (const dormantBaseEnv of ['OPENAI_BASE_URL', 'OPENAI_API_BASE']) {
     for (const host of ['api.minimax.io', 'api.minimaxi.com', 'api.minimax.chat']) {
       test(`MiniMax native ${host} preserves ${credentialEnv} despite dormant ${dormantBaseEnv}`, async () => {
         clearEnvForMiniMaxOnlyTest()
         process.env[dormantBaseEnv] = 'https://unrelated.example/v1'
-        process.env.ANTHROPIC_BASE_URL = `https://${host}/anthropic`
-        process.env.ANTHROPIC_MODEL = 'MiniMax-M3'
+        process.env.TWIGPINE_BASE_URL = `https://${host}/anthropic`
+        process.env.TWIGPINE_MODEL = 'MiniMax-M3'
         process.env.OPENAI_MODEL = 'stale-model'
         const { getMainLoopModel } = await import('../../utils/model/model.js')
         expect(getMainLoopModel()).toBe('MiniMax-M3')
@@ -1004,7 +1013,7 @@ for (const baseEnv of ['OPENAI_BASE_URL', 'OPENAI_API_BASE']) {
       process.env[baseEnv] = 'https://api.minimaxi.com/v1'
       process.env[credentialEnv] = 'china-test-key'
       process.env.OPENAI_MODEL = 'MiniMax-M3'
-      process.env.ANTHROPIC_MODEL = 'claude-sonnet-4-6'
+      process.env.TWIGPINE_MODEL = 'claude-sonnet-4-6'
       const models = await import('../../utils/model/model.js')
       const selectedModel = models.getMainLoopModel()
       expect([selectedModel, models.getDefaultMainLoopModel(), models.getSmallFastModel(),
@@ -1115,12 +1124,12 @@ test('selected Gemini ignores dormant native MiniMax transport settings', async 
   process.env.OPENCLAUDE_USE_GEMINI = '1'
   process.env.GEMINI_API_KEY = 'gemini-test-key'
   process.env.GEMINI_MODEL = 'gemini-2.5-pro'
-  process.env.ANTHROPIC_BASE_URL = 'http://api.minimaxi.com/anthropic'
+  process.env.TWIGPINE_BASE_URL = 'http://api.minimaxi.com/anthropic'
   process.env.MINIMAX_API_KEY = 'dormant-mini-key'
   process.env.OPENAI_BASE_URL = 'https://unrelated.example/v1'
   await expect(getAnthropicClient({ maxRetries: 0, model: 'gemini-2.5-pro' })).resolves.toBeDefined()
   expect(process.env.OPENCLAUDE_USE_GEMINI).toBe('1')
-  expect(process.env.ANTHROPIC_API_KEY).toBe('must-not-forward')
+  expect(process.env.TWIGPINE_API_KEY).toBe('must-not-forward')
 })
 
 test('dormant MiniMax China configuration cannot replace an explicit OpenAI route', async () => {
@@ -1128,8 +1137,8 @@ test('dormant MiniMax China configuration cannot replace an explicit OpenAI rout
   process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://openai.example/v1'
   process.env.OPENAI_API_KEY = 'selected-openai-key'
-  process.env.ANTHROPIC_BASE_URL = 'https://api.minimaxi.com/anthropic'
-  process.env.ANTHROPIC_API_KEY = 'dormant-china-key'
+  process.env.TWIGPINE_BASE_URL = 'https://api.minimaxi.com/anthropic'
+  process.env.TWIGPINE_API_KEY = 'dormant-china-key'
   let capturedUrl: string | undefined
   let capturedHeaders: Headers | undefined
   globalThis.fetch = (async (input, init) => {
@@ -1156,10 +1165,10 @@ test('dormant MiniMax China configuration cannot replace an explicit OpenAI rout
   expect(await validateModel('sonnet')).toEqual({ valid: true })
 })
 
-for (const baseEnv of ['ANTHROPIC_BASE_URL', 'OPENAI_BASE_URL', 'OPENAI_API_BASE']) {
+for (const baseEnv of ['TWIGPINE_BASE_URL', 'OPENAI_BASE_URL', 'OPENAI_API_BASE']) {
   test(`MiniMax China rejects HTTP before sending credentials via ${baseEnv}`, async () => {
     clearEnvForMiniMaxOnlyTest()
-    if (baseEnv !== 'ANTHROPIC_BASE_URL') process.env.OPENCLAUDE_USE_OPENAI = '1'
+    if (baseEnv !== 'TWIGPINE_BASE_URL') process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env[baseEnv] = 'http://api.minimaxi.com/anthropic'
     process.env.MINIMAX_API_KEY = 'china-test-key'
     let fetchCount = 0
@@ -1176,17 +1185,17 @@ for (const baseEnv of ['ANTHROPIC_BASE_URL', 'OPENAI_BASE_URL', 'OPENAI_API_BASE
     })()).rejects.toThrow('MiniMax base URL must use HTTPS')
     expect(fetchCount).toBe(0)
     expect(process.env.OPENAI_API_KEY).toBeUndefined()
-    expect(process.env.ANTHROPIC_API_KEY).toBe('must-not-forward')
+    expect(process.env.TWIGPINE_API_KEY).toBe('must-not-forward')
   })
 }
 
 for (const dormantBaseEnv of ['OPENAI_BASE_URL', 'OPENAI_API_BASE']) {
-  for (const credentialEnv of ['MINIMAX_API_KEY', 'ANTHROPIC_API_KEY']) {
+  for (const credentialEnv of ['MINIMAX_API_KEY', 'TWIGPINE_API_KEY']) {
     for (const host of ['api.minimax.io', 'api.minimaxi.com', 'api.minimax.chat']) {
       test(`MiniMax native HTTP ${host} rejects ${credentialEnv} despite dormant ${dormantBaseEnv}`, async () => {
         clearEnvForMiniMaxOnlyTest()
         process.env[dormantBaseEnv] = 'https://unrelated.example/v1'
-        process.env.ANTHROPIC_BASE_URL = `http://${host}/anthropic`
+        process.env.TWIGPINE_BASE_URL = `http://${host}/anthropic`
         process.env[credentialEnv] = 'native-test-key'
         let calls = 0
         globalThis.fetch = (async () => {
@@ -1251,7 +1260,7 @@ test('env-only MiniMax fallback preserves legacy OPENAI_MODEL as Anthropic model
 
   expect(capturedUrl).toBe('https://api.minimax.io/anthropic/v1/messages?beta=true')
   expect(capturedBody?.model).toBe('MiniMax-M2.7-highspeed')
-  expect(process.env.ANTHROPIC_MODEL).toBe('MiniMax-M2.7-highspeed')
+  expect(process.env.TWIGPINE_MODEL).toBe('MiniMax-M2.7-highspeed')
 })
 
 test('env-only MiniMax fallback drops stale OpenAI shim options', async () => {
@@ -1318,7 +1327,7 @@ test('env-only MiniMax fallback replaces stale non-MiniMax model env', async () 
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
   delete process.env.GEMINI_AUTH_MODE
-  process.env.ANTHROPIC_API_KEY = 'anthropic-test-key'
+  process.env.TWIGPINE_API_KEY = 'anthropic-test-key'
   process.env.MINIMAX_API_KEY = 'minimax-test-key'
   process.env.OPENAI_MODEL = 'gpt-4o'
 
@@ -1328,8 +1337,8 @@ test('env-only MiniMax fallback replaces stale non-MiniMax model env', async () 
   })
 
   expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
-  expect(process.env.ANTHROPIC_MODEL).toBe('MiniMax-M2.7')
-  expect(process.env.ANTHROPIC_API_KEY).toBe('minimax-test-key')
+  expect(process.env.TWIGPINE_MODEL).toBe('MiniMax-M2.7')
+  expect(process.env.TWIGPINE_API_KEY).toBe('minimax-test-key')
 })
 
 test('env-only MiniMax fallback does not override explicit OpenAI credentials', async () => {
@@ -1338,7 +1347,7 @@ test('env-only MiniMax fallback does not override explicit OpenAI credentials', 
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
   delete process.env.GEMINI_AUTH_MODE
-  process.env.ANTHROPIC_API_KEY = 'anthropic-test-key'
+  process.env.TWIGPINE_API_KEY = 'anthropic-test-key'
   process.env.OPENAI_API_KEY = 'openai-test-key'
   process.env.MINIMAX_API_KEY = 'minimax-test-key'
 
@@ -1359,7 +1368,7 @@ test('env-only MiniMax fallback ignores non-MiniMax base overrides', async () =>
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
   delete process.env.GEMINI_AUTH_MODE
-  process.env.ANTHROPIC_API_KEY = 'anthropic-test-key'
+  process.env.TWIGPINE_API_KEY = 'anthropic-test-key'
   process.env.MINIMAX_API_KEY = 'minimax-test-key'
   process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
   process.env.OPENAI_MODEL = 'MiniMax-M2.7'
@@ -1403,7 +1412,7 @@ test('routes env-only API Route requests through the OpenAI-compatible shim', as
   delete process.env.GEMINI_AUTH_MODE
   process.env.API_ROUTE_API_KEY = 'api-route-test-key'
   process.env.API_ROUTE_MODEL = 'claude-sonnet-4-6'
-  process.env.ANTHROPIC_CUSTOM_HEADERS = 'X-Proxy-Auth: ambient-proxy-secret'
+  process.env.TWIGPINE_CUSTOM_HEADERS = 'X-Proxy-Auth: ambient-proxy-secret'
 
   globalThis.fetch = (async (input, init) => {
     capturedUrl =
@@ -1604,7 +1613,7 @@ test('routes env-only Concentrate requests through the OpenAI-compatible shim', 
   process.env.CONCENTRATE_API_KEY = 'concentrate-test-key'
   process.env.CONCENTRATE_BASE_URL = 'https://api.concentrate.ai/v1'
   process.env.CONCENTRATE_MODEL = 'claude-sonnet-5'
-  process.env.ANTHROPIC_CUSTOM_HEADERS = 'X-Proxy-Auth: ambient-proxy-secret'
+  process.env.TWIGPINE_CUSTOM_HEADERS = 'X-Proxy-Auth: ambient-proxy-secret'
 
   globalThis.fetch = (async (input, init) => {
     capturedUrl =
@@ -1999,7 +2008,7 @@ test('env-only xAI fallback ignores non-xAI base overrides', async () => {
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
   delete process.env.GEMINI_AUTH_MODE
-  process.env.ANTHROPIC_API_KEY = 'anthropic-test-key'
+  process.env.TWIGPINE_API_KEY = 'anthropic-test-key'
   process.env.XAI_API_KEY = 'xai-test-key'
   process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
   process.env.OPENAI_MODEL = 'grok-4'
@@ -2194,8 +2203,8 @@ test('env-only Fireworks fallback replaces stale OpenAI model env', async () => 
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
   delete process.env.GEMINI_AUTH_MODE
-  delete process.env.ANTHROPIC_API_KEY
-  delete process.env.ANTHROPIC_AUTH_TOKEN
+  delete process.env.TWIGPINE_API_KEY
+  delete process.env.TWIGPINE_AUTH_TOKEN
   process.env.FIREWORKS_API_KEY = 'fireworks-test-key'
   process.env.OPENAI_MODEL = 'gpt-4o'
 
@@ -2216,9 +2225,9 @@ test('env-only Fireworks fallback preserves Fireworks OPENAI_API_BASE host overr
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
   delete process.env.GEMINI_AUTH_MODE
-  delete process.env.ANTHROPIC_API_KEY
-  delete process.env.ANTHROPIC_AUTH_TOKEN
-  delete process.env.ANTHROPIC_BASE_URL
+  delete process.env.TWIGPINE_API_KEY
+  delete process.env.TWIGPINE_AUTH_TOKEN
+  delete process.env.TWIGPINE_BASE_URL
   delete process.env.OPENAI_BASE_URL
   process.env.FIREWORKS_API_KEY = 'fireworks-test-key'
   process.env.OPENAI_API_BASE = 'https://api.fireworks.ai/inference/v1'
@@ -2342,14 +2351,14 @@ test('env-only Fireworks fallback ignores non-Fireworks base overrides', async (
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
   delete process.env.GEMINI_AUTH_MODE
-  process.env.ANTHROPIC_API_KEY = 'anthropic-test-key'
+  process.env.TWIGPINE_API_KEY = 'anthropic-test-key'
   process.env.FIREWORKS_API_KEY = 'fireworks-test-key'
   process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
   process.env.OPENAI_MODEL = 'accounts/fireworks/models/deepseek-v3'
 
   await getAnthropicClient({ maxRetries: 0, model: 'accounts/fireworks/models/deepseek-v3' })
 
-  // ANTHROPIC_API_KEY takes precedence — Fireworks env-only provider does not activate
+  // TWIGPINE_API_KEY takes precedence — Fireworks env-only provider does not activate
   expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
   expect(process.env.OPENAI_API_KEY).toBeUndefined()
   expect(process.env.OPENAI_BASE_URL).toBe('https://api.openai.com/v1')
@@ -2364,8 +2373,8 @@ test('env-only Fireworks does not activate when MiniMax key is present', async (
   delete process.env.GEMINI_MODEL
   delete process.env.GEMINI_BASE_URL
   delete process.env.GEMINI_AUTH_MODE
-  delete process.env.ANTHROPIC_API_KEY
-  delete process.env.ANTHROPIC_AUTH_TOKEN
+  delete process.env.TWIGPINE_API_KEY
+  delete process.env.TWIGPINE_AUTH_TOKEN
   process.env.MINIMAX_API_KEY = 'minimax-test-key'
   process.env.FIREWORKS_API_KEY = 'fireworks-test-key'
 
@@ -2418,7 +2427,7 @@ test('strips Anthropic-specific custom headers before sending OpenAI-compatible 
   process.env.OPENAI_API_KEY = 'openai-test-key'
   process.env.OPENAI_BASE_URL = 'http://example.test/v1'
   process.env.OPENAI_MODEL = 'gpt-4o'
-  process.env.ANTHROPIC_CUSTOM_HEADERS = [
+  process.env.TWIGPINE_CUSTOM_HEADERS = [
     'anthropic-version: 2023-06-01',
     'anthropic-beta: prompt-caching-2024-07-31',
     'x-anthropic-additional-protection: true',
@@ -2484,7 +2493,7 @@ test('strips Anthropic-specific custom headers before sending OpenAI-compatible 
 test('strips Anthropic-specific custom headers on providerOverride shim requests too', async () => {
   let capturedHeaders: Headers | undefined
 
-  process.env.ANTHROPIC_CUSTOM_HEADERS = [
+  process.env.TWIGPINE_CUSTOM_HEADERS = [
     'anthropic-version: 2023-06-01',
     'anthropic-beta: prompt-caching-2024-07-31',
     'x-claude-remote-session-id: remote-123',
@@ -3163,8 +3172,8 @@ test('providerOverride third-party false beats force enable under a first-party 
   let requestBody: Record<string, unknown> | undefined
   delete process.env.OPENCLAUDE_USE_GEMINI
   process.env.OPENCLAUDE_ALWAYS_ENABLE_EFFORT = '1'
-  process.env.ANTHROPIC_DEFAULT_SONNET_MODEL = 'gateway-custom-model'
-  process.env.ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES = ''
+  process.env.TWIGPINE_DEFAULT_SONNET_MODEL = 'gateway-custom-model'
+  process.env.TWIGPINE_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES = ''
 
   globalThis.fetch = (async (_input, init) => {
     requestBody = JSON.parse(String(init?.body))
@@ -3849,7 +3858,7 @@ test('rejects CRLF-injected custom headers before sending OpenAI-compatible shim
   process.env.OPENAI_API_KEY = 'openai-test-key'
   process.env.OPENAI_BASE_URL = 'http://example.test/v1'
   process.env.OPENAI_MODEL = 'gpt-4o'
-  process.env.ANTHROPIC_CUSTOM_HEADERS =
+  process.env.TWIGPINE_CUSTOM_HEADERS =
     'x-safe-header: keep-me\r\nx-injected: bad'
 
   globalThis.fetch = (async (_input, init) => {

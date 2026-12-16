@@ -37,7 +37,7 @@ import {
 import { MockQueryEngine } from './helpers/mock-engine.js'
 
 // sendMessage drains trigger init(), which checks auth. Stub it for CI.
-const AUTH_KEY = 'ANTHROPIC_API_KEY'
+const AUTH_KEY = 'TWIGPINE_API_KEY'
 const DISABLE_BUILTIN_AGENTS_KEY = 'CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS'
 let savedApiKey: string | undefined
 let savedDisableBuiltinAgents: string | undefined

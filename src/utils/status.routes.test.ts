@@ -11,6 +11,7 @@ const ORIGINAL_ENV = { ...process.env }
 // test so assertions stay deterministic regardless of the developer shell.
 const PROVIDER_ENV_PREFIXES = [
   'ANTHROPIC_',
+  'TWIGPINE_',
   'ATLAS_',
   'AWS_',
   'BEDROCK_',

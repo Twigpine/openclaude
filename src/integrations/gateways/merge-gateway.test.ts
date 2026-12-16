@@ -74,7 +74,7 @@ describe('Merge Gateway', () => {
       process.env.OPENAI_AUTH_HEADER = 'X-Stale-Key'
       process.env.OPENAI_AUTH_SCHEME = 'Token'
       process.env.OPENAI_AUTH_HEADER_VALUE = 'stale-secret'
-      process.env.ANTHROPIC_CUSTOM_HEADERS = 'X-Stale-Secret: old-secret'
+      process.env.TWIGPINE_CUSTOM_HEADERS = 'X-Stale-Secret: old-secret'
 
       expect(
         applyProviderFlag('merge-gateway', [
@@ -90,14 +90,14 @@ describe('Merge Gateway', () => {
       expect(String(process.env.OPENAI_MODEL)).toBe('default_routing')
       expect(resolveActiveRouteIdFromEnv(process.env)).toBe('merge-gateway')
 
-      for (const name of ['OPENAI_AUTH_HEADER', 'OPENAI_AUTH_SCHEME', 'OPENAI_AUTH_HEADER_VALUE', 'ANTHROPIC_CUSTOM_HEADERS']) {
+      for (const name of ['OPENAI_AUTH_HEADER', 'OPENAI_AUTH_SCHEME', 'OPENAI_AUTH_HEADER_VALUE', 'TWIGPINE_CUSTOM_HEADERS']) {
         expect(process.env[name]).toBeUndefined()
       }
       // A direct canonical selection must also ignore stale settings at request time.
       process.env.OPENAI_AUTH_HEADER = 'X-Stale-Key'
       process.env.OPENAI_AUTH_SCHEME = 'Token'
       process.env.OPENAI_AUTH_HEADER_VALUE = 'stale-secret'
-      process.env.ANTHROPIC_CUSTOM_HEADERS = 'X-Stale-Secret: old-secret'
+      process.env.TWIGPINE_CUSTOM_HEADERS = 'X-Stale-Secret: old-secret'
       let authorization: string | null = null
       globalThis.fetch = asMockFetch(mock((_input, init) => {
         const headers = new Headers(init?.headers)

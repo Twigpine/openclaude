@@ -43,7 +43,7 @@ let getEnhancedPRAttribution: (typeof import('./attribution.js'))[
 let testSettings: SettingsJson = {}
 
 const originalEnv = {
-  ANTHROPIC_MODEL: process.env.ANTHROPIC_MODEL,
+  TWIGPINE_MODEL: process.env.TWIGPINE_MODEL,
   OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED:
     process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED,
   OPENCLAUDE_USE_BEDROCK: process.env.OPENCLAUDE_USE_BEDROCK,
@@ -60,13 +60,13 @@ const originalEnv = {
   OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
   OPENAI_API_BASE: process.env.OPENAI_API_BASE,
   OPENAI_API_KEY: process.env.OPENAI_API_KEY,
-  ANTHROPIC_BASE_URL: process.env.ANTHROPIC_BASE_URL,
-  ANTHROPIC_DEFAULT_OPUS_MODEL:
-    process.env.ANTHROPIC_DEFAULT_OPUS_MODEL,
-  ANTHROPIC_DEFAULT_SONNET_MODEL:
-    process.env.ANTHROPIC_DEFAULT_SONNET_MODEL,
-  ANTHROPIC_DEFAULT_HAIKU_MODEL:
-    process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL,
+  TWIGPINE_BASE_URL: process.env.TWIGPINE_BASE_URL,
+  TWIGPINE_DEFAULT_OPUS_MODEL:
+    process.env.TWIGPINE_DEFAULT_OPUS_MODEL,
+  TWIGPINE_DEFAULT_SONNET_MODEL:
+    process.env.TWIGPINE_DEFAULT_SONNET_MODEL,
+  TWIGPINE_DEFAULT_HAIKU_MODEL:
+    process.env.TWIGPINE_DEFAULT_HAIKU_MODEL,
   GEMINI_MODEL: process.env.GEMINI_MODEL,
   MISTRAL_MODEL: process.env.MISTRAL_MODEL,
   MINIMAX_API_KEY: process.env.MINIMAX_API_KEY,
@@ -121,11 +121,11 @@ beforeEach(async () => {
   delete process.env.OPENAI_BASE_URL
   delete process.env.OPENAI_API_BASE
   delete process.env.OPENAI_API_KEY
-  delete process.env.ANTHROPIC_MODEL
-  delete process.env.ANTHROPIC_BASE_URL
-  delete process.env.ANTHROPIC_DEFAULT_OPUS_MODEL
-  delete process.env.ANTHROPIC_DEFAULT_SONNET_MODEL
-  delete process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL
+  delete process.env.TWIGPINE_MODEL
+  delete process.env.TWIGPINE_BASE_URL
+  delete process.env.TWIGPINE_DEFAULT_OPUS_MODEL
+  delete process.env.TWIGPINE_DEFAULT_SONNET_MODEL
+  delete process.env.TWIGPINE_DEFAULT_HAIKU_MODEL
   delete process.env.GEMINI_MODEL
   delete process.env.MISTRAL_MODEL
   delete process.env.MINIMAX_API_KEY

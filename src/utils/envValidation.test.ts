@@ -2,8 +2,8 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { validateEnvVars } from './envValidation.js'
 
 const optionalEnvVars = [
-  'ANTHROPIC_API_KEY',
-  'ANTHROPIC_AUTH_TOKEN',
+  'TWIGPINE_API_KEY',
+  'TWIGPINE_AUTH_TOKEN',
   'OPENCLAUDE_CONFIG_DIR',
   'CLAUDE_CONFIG_DIR',
   'NODE_EXTRA_CA_CERTS',

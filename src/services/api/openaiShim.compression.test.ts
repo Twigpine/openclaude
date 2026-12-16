@@ -16,8 +16,8 @@ const originalEnv = {
   OPENAI_API_KEY: process.env.OPENAI_API_KEY,
   OPENAI_API_FORMAT: process.env.OPENAI_API_FORMAT,
   OPENAI_MODEL: process.env.OPENAI_MODEL,
-  ANTHROPIC_BASE_URL: process.env.ANTHROPIC_BASE_URL,
-  ANTHROPIC_MODEL: process.env.ANTHROPIC_MODEL,
+  TWIGPINE_BASE_URL: process.env.TWIGPINE_BASE_URL,
+  TWIGPINE_MODEL: process.env.TWIGPINE_MODEL,
   OPENCLAUDE_USE_GITHUB: process.env.OPENCLAUDE_USE_GITHUB,
   GITHUB_TOKEN: process.env.GITHUB_TOKEN,
   OPENCLAUDE_LOCAL_FAST_PATH: process.env.OPENCLAUDE_LOCAL_FAST_PATH,
@@ -495,8 +495,8 @@ test('FIX: 1M context model with 30 exchanges → only first 5 mid-truncated', a
 test('provider override uses Z.AI Flash limits instead of ambient Anthropic limits', async () => {
   delete process.env.OPENCLAUDE_USE_OPENAI
   delete process.env.OPENAI_BASE_URL
-  process.env.ANTHROPIC_BASE_URL = 'https://api.anthropic.com'
-  process.env.ANTHROPIC_MODEL = 'claude-sonnet-4-6'
+  process.env.TWIGPINE_BASE_URL = 'https://api.anthropic.com'
+  process.env.TWIGPINE_MODEL = 'claude-sonnet-4-6'
   const messages = buildLongConversation(25, 5_000)
 
   const zaiBody = await captureRequestBody(messages, 'claude-sonnet-4-6', {

@@ -18,7 +18,7 @@ import { parseCustomHeadersEnv } from '../providerCustomHeaders.js'
 
 const ROUTE = 'nvidia-nim'
 const originalEnv = {
-  ANTHROPIC_CUSTOM_HEADERS: process.env.ANTHROPIC_CUSTOM_HEADERS,
+  TWIGPINE_CUSTOM_HEADERS: process.env.TWIGPINE_CUSTOM_HEADERS,
   CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR,
   OPENCLAUDE_CONFIG_DIR: process.env.OPENCLAUDE_CONFIG_DIR,
   OPENCLAUDE_USE_OPENAI: process.env.OPENCLAUDE_USE_OPENAI,
@@ -84,7 +84,7 @@ describe('nvidia-nim discovery cache key parity', () => {
     tempDir = mkdtempSync(join(tmpdir(), 'openclaude-nvidia-nim-cache-test-'))
     process.env.CLAUDE_CONFIG_DIR = tempDir
     process.env.OPENCLAUDE_CONFIG_DIR = tempDir
-    delete process.env.ANTHROPIC_CUSTOM_HEADERS
+    delete process.env.TWIGPINE_CUSTOM_HEADERS
   })
 
   afterEach(() => {
@@ -118,14 +118,14 @@ describe('nvidia-nim discovery cache key parity', () => {
 
     withEnv(
       {
-        ANTHROPIC_CUSTOM_HEADERS: 'x-tenant=acme,x-env=prod',
+        TWIGPINE_CUSTOM_HEADERS: 'x-tenant=acme,x-env=prod',
       },
       () => {
         const pickerKey = getDiscoveryCacheKey(ROUTE, {
           baseUrl,
           apiKey,
           headers: parseCustomHeadersEnv(
-            process.env.ANTHROPIC_CUSTOM_HEADERS,
+            process.env.TWIGPINE_CUSTOM_HEADERS,
           ),
         })
 
@@ -133,7 +133,7 @@ describe('nvidia-nim discovery cache key parity', () => {
           baseUrl,
           apiKey,
           headers: parseCustomHeadersEnv(
-            process.env.ANTHROPIC_CUSTOM_HEADERS,
+            process.env.TWIGPINE_CUSTOM_HEADERS,
           ),
         })
 
@@ -158,27 +158,27 @@ describe('nvidia-nim discovery cache key parity', () => {
     const pickerKey = getDiscoveryCacheKey(ROUTE, {
       baseUrl,
       apiKey: 'key-a',
-      headers: parseCustomHeadersEnv(processEnv.ANTHROPIC_CUSTOM_HEADERS),
+      headers: parseCustomHeadersEnv(processEnv.TWIGPINE_CUSTOM_HEADERS),
     })
 
     expect(getNvidiaNimDiscoveryCacheKeyForEnv(processEnv)).toBe(pickerKey)
   })
 
-  test('absent ANTHROPIC_CUSTOM_HEADERS leaves picker and inline keys identical', () => {
+  test('absent TWIGPINE_CUSTOM_HEADERS leaves picker and inline keys identical', () => {
     const baseUrl = 'https://integrate.api.nvidia.com/v1'
     const apiKey = 'nvapi-test'
 
-    delete process.env.ANTHROPIC_CUSTOM_HEADERS
+    delete process.env.TWIGPINE_CUSTOM_HEADERS
 
     const pickerKey = getDiscoveryCacheKey(ROUTE, {
       baseUrl,
       apiKey,
-      headers: parseCustomHeadersEnv(process.env.ANTHROPIC_CUSTOM_HEADERS),
+      headers: parseCustomHeadersEnv(process.env.TWIGPINE_CUSTOM_HEADERS),
     })
     const inlineKey = getDiscoveryCacheKey(ROUTE, {
       baseUrl,
       apiKey,
-      headers: parseCustomHeadersEnv(process.env.ANTHROPIC_CUSTOM_HEADERS),
+      headers: parseCustomHeadersEnv(process.env.TWIGPINE_CUSTOM_HEADERS),
     })
 
     expect(inlineKey).toBe(pickerKey)

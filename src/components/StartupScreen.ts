@@ -179,9 +179,9 @@ export function detectProvider(modelOverride?: string): { name: string; model: s
 
   // Default: Anthropic - check settings.model first, then env vars
   const settings = getSettings_DEPRECATED() || {}
-  const modelSetting = modelOverride || process.env.ANTHROPIC_MODEL || process.env.OPENCLAUDE_MODEL || settings.model || 'claude-sonnet-4-6'
+  const modelSetting = modelOverride || process.env.TWIGPINE_MODEL || process.env.OPENCLAUDE_MODEL || settings.model || 'claude-sonnet-4-6'
   const resolvedModel = parseUserSpecifiedModel(modelSetting)
-  const baseUrl = process.env.ANTHROPIC_BASE_URL ?? 'https://api.anthropic.com'
+  const baseUrl = process.env.TWIGPINE_BASE_URL ?? 'https://api.anthropic.com'
   const isLocal = isLocalProviderUrl(baseUrl)
   const name = isMiniMaxBaseUrl(baseUrl) ? 'MiniMax' : 'Anthropic'
   return { name, model: resolvedModel, baseUrl, isLocal }

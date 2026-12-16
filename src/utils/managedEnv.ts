@@ -1,7 +1,7 @@
 import { isRemoteManagedSettingsEligible } from '../services/remoteManagedSettings/syncCache.js'
 import { clearCACertsCache } from './caCerts.js'
 import { getGlobalConfig } from './config.js'
-import { canonicalizeEnvKeys } from './envRebrand.js'
+import { canonicalizeEnvKeys, shadowedProviderAliases } from './envRebrand.js'
 import { reapplyRememberedEnvFileValues } from './envFile.js'
 import { isEnvTruthy } from './envUtils.js'
 import {
@@ -23,7 +23,7 @@ import {
 } from './settings/settings.js'
 
 /**
- * `claude ssh` remote: ANTHROPIC_UNIX_SOCKET routes auth through a -R forwarded
+ * `claude ssh` remote: TWIGPINE_UNIX_SOCKET routes auth through a -R forwarded
  * socket to a local proxy, and the launcher sets a handful of placeholder auth
  * env vars that the remote's ~/.claude settings.env MUST NOT clobber (see
  * isAnthropicAuthEnabled). Strip them from any settings-sourced env object.
@@ -31,12 +31,12 @@ import {
 function withoutSSHTunnelVars(
   env: Record<string, string> | undefined,
 ): Record<string, string> {
-  if (!env || !process.env.ANTHROPIC_UNIX_SOCKET) return env || {}
+  if (!env || !process.env.TWIGPINE_UNIX_SOCKET) return env || {}
   const {
-    ANTHROPIC_UNIX_SOCKET: _1,
-    ANTHROPIC_BASE_URL: _2,
-    ANTHROPIC_API_KEY: _3,
-    ANTHROPIC_AUTH_TOKEN: _4,
+    TWIGPINE_UNIX_SOCKET: _1,
+    TWIGPINE_BASE_URL: _2,
+    TWIGPINE_API_KEY: _3,
+    TWIGPINE_AUTH_TOKEN: _4,
     OPENCLAUDE_OAUTH_TOKEN: _5,
     ...rest
   } = env
@@ -99,6 +99,13 @@ function filterSettingsEnv(
   )
 }
 
+function applyTrustedEnv(env: Record<string, string> | undefined): void {
+  const filtered = filterSettingsEnv(env)
+  const explicit = Object.keys(filtered).filter(key => Object.hasOwn(env ?? {}, key))
+  for (const key of shadowedProviderAliases(explicit)) delete process.env[key]
+  Object.assign(process.env, filtered)
+}
+
 /**
  * Keep project/local settings from injecting the Code Mode key into the
  * process environment while preserving the user, flag, and policy cascade.
@@ -110,7 +117,7 @@ function withoutProjectScopedCodeModeEnv(
 ): Record<string, string> {
   if (!env) return {}
   const canonical = canonicalizeEnvKeys(env)
-  if (!Object.keys(canonical).some(isCodeModeEnvKey)) return canonical
+  if (!Object.keys(canonical).some(isCodeModeEnvKey)) return env
   const out: Record<string, string> = {}
   for (const [key, value] of Object.entries(canonical)) {
     if (!isCodeModeEnvKey(key)) out[key] = value
@@ -147,7 +154,7 @@ function withoutProjectScopedCodeModeEnv(
  *
  * Project-scoped sources (projectSettings, localSettings) are excluded because they live
  * inside the project directory and could be committed by a malicious actor to redirect
- * traffic (e.g., ANTHROPIC_BASE_URL) to an attacker-controlled server.
+ * traffic (e.g., TWIGPINE_BASE_URL) to an attacker-controlled server.
  */
 const TRUSTED_SETTING_SOURCES = [
   'userSettings',
@@ -158,10 +165,10 @@ const TRUSTED_SETTING_SOURCES = [
 /**
  * Apply environment variables from trusted sources to process.env.
  * Called before the trust dialog so that user/enterprise env vars like
- * ANTHROPIC_BASE_URL take effect during first-run/onboarding.
+ * TWIGPINE_BASE_URL take effect during first-run/onboarding.
  *
  * For trusted sources (user settings, managed settings, CLI flags), ALL env vars
- * are applied — including ones like ANTHROPIC_BASE_URL that would be dangerous
+ * are applied — including ones like TWIGPINE_BASE_URL that would be dangerous
  * from project-scoped settings.
  *
  * For project-scoped sources (projectSettings, localSettings), only safe env vars
@@ -180,7 +187,7 @@ export function applySafeConfigEnvironmentVariables(): void {
   // Global config (~/.openclaude.json) is user-controlled. In CCD mode,
   // filterSettingsEnv strips keys that were in the spawn env snapshot so
   // the desktop host's operational vars (OTEL, etc.) are not overridden.
-  Object.assign(process.env, filterSettingsEnv(getGlobalConfig().env))
+  applyTrustedEnv(getGlobalConfig().env)
 
   // Apply ALL env vars from trusted setting sources, policySettings last.
   // Gate on isSettingSourceEnabled so SDK settingSources: [] (isolation mode)
@@ -189,24 +196,18 @@ export function applySafeConfigEnvironmentVariables(): void {
   for (const source of TRUSTED_SETTING_SOURCES) {
     if (source === 'policySettings') continue
     if (!isSettingSourceEnabled(source)) continue
-    Object.assign(
-      process.env,
-      filterSettingsEnv(getSettingsForSource(source)?.env),
-    )
+    applyTrustedEnv(getSettingsForSource(source)?.env)
   }
 
   // Compute remote-managed-settings eligibility now, with userSettings and
   // flagSettings env applied. Eligibility reads OPENCLAUDE_USE_BEDROCK,
-  // ANTHROPIC_BASE_URL — both settable via settings.env.
+  // TWIGPINE_BASE_URL — both settable via settings.env.
   // getSettingsForSource('policySettings') below consults the remote cache,
   // which guards on this. The two-phase structure makes the ordering
   // dependency visible: non-policy env → eligibility → policy env.
   isRemoteManagedSettingsEligible()
 
-  Object.assign(
-    process.env,
-    filterSettingsEnv(getSettingsForSource('policySettings')?.env),
-  )
+  applyTrustedEnv(getSettingsForSource('policySettings')?.env)
 
   // Apply only safe env vars from the fully-merged settings (which includes
   // project-scoped sources). For safe vars that also exist in trusted sources,
@@ -250,14 +251,9 @@ export function applySafeConfigEnvironmentVariables(): void {
 export function applyConfigEnvironmentVariables(): void {
   const previousEnv = { ...process.env }
   try {
-    Object.assign(process.env, filterSettingsEnv(getGlobalConfig().env))
+    applyTrustedEnv(getGlobalConfig().env)
 
-    Object.assign(
-      process.env,
-      filterSettingsEnv(
-        withoutProjectScopedCodeModeEnv(getSettings_DEPRECATED()?.env),
-      ),
-    )
+    applyTrustedEnv(withoutProjectScopedCodeModeEnv(getSettings_DEPRECATED()?.env))
 
     // Keep runtime provider/model env aligned with the active profile, except
     // when an explicit provider selection is already present in process.env.

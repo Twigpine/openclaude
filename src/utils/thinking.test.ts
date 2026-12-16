@@ -17,7 +17,7 @@ const realProvidersModule = await import(
 const realProviders = { ...realProvidersModule }
 
 const ENV_KEYS = [
-  'ANTHROPIC_BASE_URL',
+  'TWIGPINE_BASE_URL',
   'OPENCLAUDE_USE_OPENAI',
   'OPENCLAUDE_USE_GEMINI',
   'OPENCLAUDE_USE_GITHUB',
@@ -31,12 +31,12 @@ const ENV_KEYS = [
   'NVIDIA_NIM',
   'MINIMAX_API_KEY',
   'XAI_API_KEY',
-  'ANTHROPIC_DEFAULT_OPUS_MODEL',
-  'ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES',
-  'ANTHROPIC_DEFAULT_SONNET_MODEL',
-  'ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES',
-  'ANTHROPIC_DEFAULT_HAIKU_MODEL',
-  'ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES',
+  'TWIGPINE_DEFAULT_OPUS_MODEL',
+  'TWIGPINE_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES',
+  'TWIGPINE_DEFAULT_SONNET_MODEL',
+  'TWIGPINE_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES',
+  'TWIGPINE_DEFAULT_HAIKU_MODEL',
+  'TWIGPINE_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES',
   'OPENCLAUDE_DISABLE_ADAPTIVE_THINKING',
   'OPENCLAUDE_DISABLE_THINKING',
   'USER_TYPE',
@@ -124,14 +124,14 @@ describe('modelSupportsThinking — Z.AI GLM', () => {
   test('does not reuse stale capability overrides after env changes', async () => {
     process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_BASE_URL = 'https://dashscope.aliyuncs.com/compatible-mode/v1'
-    process.env.ANTHROPIC_DEFAULT_SONNET_MODEL = 'GLM-5.1'
-    process.env.ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES = ''
+    process.env.TWIGPINE_DEFAULT_SONNET_MODEL = 'GLM-5.1'
+    process.env.TWIGPINE_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES = ''
     const { modelSupportsThinking } = await importFreshThinkingModule()
 
     expect(modelSupportsThinking('GLM-5.1')).toBe(false)
 
-    delete process.env.ANTHROPIC_DEFAULT_SONNET_MODEL
-    delete process.env.ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES
+    delete process.env.TWIGPINE_DEFAULT_SONNET_MODEL
+    delete process.env.TWIGPINE_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES
     process.env.OPENAI_BASE_URL = 'https://api.z.ai/api/coding/paas/v4'
 
     expect(modelSupportsThinking('GLM-5.1')).toBe(true)
@@ -188,9 +188,9 @@ describe('useAdaptiveThinkingForModel', () => {
   })
 
   test('preserves explicit third-party adaptive_thinking exclusion for Claude 5', async () => {
-    process.env.ANTHROPIC_BASE_URL = 'https://custom-anthropic.example/v1'
-    process.env.ANTHROPIC_DEFAULT_OPUS_MODEL = 'claude-opus-5'
-    process.env.ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES = 'thinking'
+    process.env.TWIGPINE_BASE_URL = 'https://custom-anthropic.example/v1'
+    process.env.TWIGPINE_DEFAULT_OPUS_MODEL = 'claude-opus-5'
+    process.env.TWIGPINE_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES = 'thinking'
     const mod = await importFreshThinkingModule('firstParty')
     expect(mod.modelSupportsAdaptiveThinking('claude-opus-5')).toBe(false)
     expect(mod.useAdaptiveThinkingForModel('claude-opus-5')).toBe(false)
@@ -210,8 +210,8 @@ describe('useAdaptiveThinkingForModel', () => {
     })
     resetSettingsCache()
     process.env.OPENCLAUDE_USE_BEDROCK = '1'
-    process.env.ANTHROPIC_DEFAULT_OPUS_MODEL = opaqueArn
-    process.env.ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES = 'thinking'
+    process.env.TWIGPINE_DEFAULT_OPUS_MODEL = opaqueArn
+    process.env.TWIGPINE_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES = 'thinking'
     try {
       const mod = await importFreshThinkingModule('bedrock')
       expect(mod.modelSupportsAdaptiveThinking(opaqueArn)).toBe(false)
@@ -219,7 +219,7 @@ describe('useAdaptiveThinkingForModel', () => {
       expect(mod.modelSupportsAdaptiveThinking(taggedArn)).toBe(false)
       expect(mod.useAdaptiveThinkingForModel(taggedArn)).toBe(false)
 
-      delete process.env.ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES
+      delete process.env.TWIGPINE_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES
       expect(mod.modelSupportsAdaptiveThinking(taggedArn)).toBe(true)
       expect(mod.useAdaptiveThinkingForModel(taggedArn)).toBe(true)
     } finally {

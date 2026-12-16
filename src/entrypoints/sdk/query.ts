@@ -8,7 +8,7 @@
 import type { ContentBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import { randomUUID, type UUID } from 'crypto'
 import { dirname } from 'path'
-import { canonicalizeEnvEntries } from '../../utils/envRebrand.js'
+import { sdkEnvEntries } from '../../utils/envRebrand.js'
 import { QueryEngine } from '../../QueryEngine.js'
 import {
   getDefaultAppState,
@@ -627,10 +627,11 @@ class QueryImpl implements Query {
             await acquireEnvMutex()
             envMutexAcquired = true
             self.envSnapshot = {}
-            for (const key of Object.keys(self.envOverrides!)) {
+            const entries = sdkEnvEntries(Object.entries(self.envOverrides!))
+            for (const [key] of entries) {
               self.envSnapshot[key] = process.env[key]
             }
-            for (const [key, value] of Object.entries(self.envOverrides!)) {
+            for (const [key, value] of entries) {
               if (value === undefined) {
                 delete process.env[key]
               } else {
@@ -1063,9 +1064,9 @@ class QueryImpl implements Query {
       // Cast to string to avoid type conflict between internal and SDK ApiKeySource
       const internalSource: string = source
       // Map internal ApiKeySource to SDK ApiKeySource
-      // Internal has additional values: apiKeyHelper, ANTHROPIC_API_KEY, /login managed key
+      // Internal has additional values: apiKeyHelper, TWIGPINE_API_KEY, /login managed key
       const mapToSdkSource = (src: string): ApiKeySource => {
-        if (src === 'apiKeyHelper' || src === 'ANTHROPIC_API_KEY' || src === '/login managed key') {
+        if (src === 'apiKeyHelper' || src === 'TWIGPINE_API_KEY' || src === '/login managed key') {
           return 'user' // These are user-provided keys
         }
         // SDK ApiKeySource: "user" | "project" | "org" | "temporary" | "oauth" | "none"
@@ -1177,7 +1178,7 @@ export function query(params: {
   // (Claude SDK convention: { FOO: undefined } means "unset inherited FOO")
   const rawEnvOverrides = options.env ?? settings?.env
   const envOverrides: Record<string, string | undefined> | undefined = rawEnvOverrides
-    ? Object.fromEntries(canonicalizeEnvEntries(Object.entries(rawEnvOverrides)))
+    ? Object.fromEntries(Object.entries(rawEnvOverrides))
     : undefined
 
   // Ensure init() has been called (memoized, safe to call multiple times).

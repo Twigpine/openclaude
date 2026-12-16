@@ -1325,7 +1325,7 @@ export function getAdditionalModelOptionsCacheScope(): string | null {
     authHeader: normalizeCacheScopeHeaderValue(process.env.OPENAI_AUTH_HEADER).toLowerCase(),
     authScheme: normalizeCacheScopeHeaderValue(process.env.OPENAI_AUTH_SCHEME).toLowerCase(),
     authHeaderValue: normalizeCacheScopeHeaderValue(process.env.OPENAI_AUTH_HEADER_VALUE),
-    customHeaders: normalizeCacheScopeHeaderValue(process.env.ANTHROPIC_CUSTOM_HEADERS),
+    customHeaders: normalizeCacheScopeHeaderValue(process.env.TWIGPINE_CUSTOM_HEADERS),
   })
 
   return `openai:${request.baseUrl.toLowerCase()}:${partition}`

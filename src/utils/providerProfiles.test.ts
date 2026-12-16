@@ -60,13 +60,13 @@ const RESTORED_KEYS = [
   'CODEX_CREDENTIAL_SOURCE',
   'CHATGPT_ACCOUNT_ID',
   'CODEX_ACCOUNT_ID',
-  'ANTHROPIC_BEDROCK_BASE_URL',
-  'ANTHROPIC_BASE_URL',
-  'ANTHROPIC_MODEL',
-  'ANTHROPIC_API_KEY',
-  'ANTHROPIC_AUTH_TOKEN',
-  'ANTHROPIC_CUSTOM_HEADERS',
-  'ANTHROPIC_VERTEX_BASE_URL',
+  'TWIGPINE_BEDROCK_BASE_URL',
+  'TWIGPINE_BASE_URL',
+  'TWIGPINE_MODEL',
+  'TWIGPINE_API_KEY',
+  'TWIGPINE_AUTH_TOKEN',
+  'TWIGPINE_CUSTOM_HEADERS',
+  'TWIGPINE_VERTEX_BASE_URL',
   'GEMINI_BASE_URL',
   'GEMINI_MODEL',
   'GEMINI_API_KEY',
@@ -700,7 +700,7 @@ describe('applyProviderProfileToProcessEnv', () => {
     expect(process.env.API_ROUTE_API_KEY).toBeUndefined()
     expect(process.env.API_ROUTE_MODEL).toBeUndefined()
     expect(process.env.OPENAI_API_KEY).toBeUndefined()
-    expect(process.env.ANTHROPIC_API_KEY).toBe('anthropic-key')
+    expect(process.env.TWIGPINE_API_KEY).toBe('anthropic-key')
   }, 20_000)
 
   test('API Route profile without a base URL uses the canonical endpoint and ambient key', async () => {
@@ -937,8 +937,8 @@ describe('applyProviderProfileToProcessEnv', () => {
 
     expect(process.env.OPENCLAUDE_USE_BEDROCK).toBe('1')
     expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
-    expect(process.env.ANTHROPIC_MODEL).toBe('claude-sonnet-4-6')
-    expect(process.env.ANTHROPIC_BEDROCK_BASE_URL).toBe(
+    expect(process.env.TWIGPINE_MODEL).toBe('claude-sonnet-4-6')
+    expect(process.env.TWIGPINE_BEDROCK_BASE_URL).toBe(
       'https://bedrock-proxy.example',
     )
     expect(getFreshAPIProvider()).toBe('bedrock')
@@ -1297,9 +1297,9 @@ describe('applyProviderProfileToProcessEnv', () => {
       }),
     )
 
-    expect(process.env.ANTHROPIC_BASE_URL).toBe('https://api.minimax.io/anthropic')
-    expect(process.env.ANTHROPIC_MODEL).toBe('MiniMax-M2.7')
-    expect(process.env.ANTHROPIC_API_KEY).toBe('minimax-live-key')
+    expect(process.env.TWIGPINE_BASE_URL).toBe('https://api.minimax.io/anthropic')
+    expect(process.env.TWIGPINE_MODEL).toBe('MiniMax-M2.7')
+    expect(process.env.TWIGPINE_API_KEY).toBe('minimax-live-key')
     expect(process.env.MINIMAX_API_KEY).toBe('minimax-live-key')
     expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
     expect(process.env.OPENAI_API_FORMAT).toBeUndefined()
@@ -1307,7 +1307,7 @@ describe('applyProviderProfileToProcessEnv', () => {
     expect(process.env.OPENAI_AUTH_HEADER).toBeUndefined()
     expect(process.env.OPENAI_AUTH_SCHEME).toBeUndefined()
     expect(process.env.OPENAI_AUTH_HEADER_VALUE).toBeUndefined()
-    expect(process.env.ANTHROPIC_CUSTOM_HEADERS).toBeUndefined()
+    expect(process.env.TWIGPINE_CUSTOM_HEADERS).toBeUndefined()
   })
 
   test('venice profile applies OpenAI-compatible env with VENICE_API_KEY mirror', async () => {
@@ -1693,7 +1693,7 @@ describe('applyProviderProfileToProcessEnv', () => {
     expect(process.env.OPENAI_AUTH_HEADER).toBe('X-Proxy-Key')
     expect(process.env.OPENAI_AUTH_SCHEME).toBe('raw')
     expect(process.env.OPENAI_AUTH_HEADER_VALUE).toBe('proxy-auth-value')
-    expect(process.env.ANTHROPIC_CUSTOM_HEADERS).toBe(
+    expect(process.env.TWIGPINE_CUSTOM_HEADERS).toBe(
       'X-Proxy-Trace: enabled',
     )
     expect(process.env.OPENAI_API_KEY).toBeUndefined()
@@ -2471,7 +2471,7 @@ describe('applyProviderProfileToProcessEnv', () => {
     expect(process.env.OPENAI_AUTH_HEADER).toBeUndefined()
     expect(process.env.OPENAI_AUTH_SCHEME).toBeUndefined()
     expect(process.env.OPENAI_AUTH_HEADER_VALUE).toBeUndefined()
-    expect(process.env.ANTHROPIC_CUSTOM_HEADERS).toBeUndefined()
+    expect(process.env.TWIGPINE_CUSTOM_HEADERS).toBeUndefined()
   })
 
   test('supported routes apply sanitized profile custom headers to env', async () => {
@@ -2490,7 +2490,7 @@ describe('applyProviderProfileToProcessEnv', () => {
     )
 
     expect(process.env.OPENCLAUDE_USE_OPENAI).toBe('1')
-    expect(process.env.ANTHROPIC_CUSTOM_HEADERS).toBe(
+    expect(process.env.TWIGPINE_CUSTOM_HEADERS).toBe(
       'X-Team: devtools\nX-Trace: enabled',
     )
   })
@@ -2511,7 +2511,7 @@ describe('applyProviderProfileToProcessEnv', () => {
     )
 
     expect(process.env.OPENCLAUDE_USE_OPENAI).toBe('1')
-    expect(process.env.ANTHROPIC_CUSTOM_HEADERS).toBeUndefined()
+    expect(process.env.TWIGPINE_CUSTOM_HEADERS).toBeUndefined()
   })
 
   test('unsupported routes do not apply profile custom headers to env', async () => {
@@ -2528,10 +2528,10 @@ describe('applyProviderProfileToProcessEnv', () => {
       }),
     )
 
-    expect(process.env.ANTHROPIC_CUSTOM_HEADERS).toBeUndefined()
+    expect(process.env.TWIGPINE_CUSTOM_HEADERS).toBeUndefined()
   })
 
-  test('anthropic profile with multi-model string sets only first model in ANTHROPIC_MODEL', async () => {
+  test('anthropic profile with multi-model string sets only first model in TWIGPINE_MODEL', async () => {
     const { applyProviderProfileToProcessEnv } =
       await importFreshProviderProfileModules()
 
@@ -2543,8 +2543,8 @@ describe('applyProviderProfileToProcessEnv', () => {
       }),
     )
 
-    expect(process.env.ANTHROPIC_MODEL).toBe('claude-sonnet-4-6')
-    expect(process.env.ANTHROPIC_BASE_URL).toBe('https://api.anthropic.com')
+    expect(process.env.TWIGPINE_MODEL).toBe('claude-sonnet-4-6')
+    expect(process.env.TWIGPINE_BASE_URL).toBe('https://api.anthropic.com')
   })
 
   test('gemini profile with semicolon-separated multi-model string sets only first model in GEMINI_MODEL', async () => {
@@ -2734,7 +2734,7 @@ describe('applyProviderProfileToProcessEnv', () => {
       }),
     )
 
-    expect(process.env.ANTHROPIC_MODEL).toBe('claude-sonnet-4-6')
+    expect(process.env.TWIGPINE_MODEL).toBe('claude-sonnet-4-6')
     expect(process.env.OPENCLAUDE_OPENAI_CONTEXT_WINDOWS).toBeUndefined()
   })
 
@@ -2774,7 +2774,7 @@ describe('applyProviderProfileToProcessEnv', () => {
     expect(process.env.OPENAI_API_FORMAT).toBe('responses')
     expect(process.env.OPENAI_AUTH_HEADER).toBe('X-Proxy-Key')
     expect(process.env.OPENAI_AUTH_HEADER_VALUE).toBe('proxy-auth-value')
-    expect(process.env.ANTHROPIC_CUSTOM_HEADERS).toBe(
+    expect(process.env.TWIGPINE_CUSTOM_HEADERS).toBe(
       'X-Proxy-Trace: enabled',
     )
     expect(process.env.OPENAI_API_KEY).toBeUndefined()
@@ -2812,7 +2812,7 @@ describe('applyProviderProfileToProcessEnv', () => {
     expect(process.env.OPENAI_AUTH_HEADER).toBe('X-Proxy-Key')
     expect(process.env.OPENAI_AUTH_SCHEME).toBe('raw')
     expect(process.env.OPENAI_AUTH_HEADER_VALUE).toBe('proxy-auth-value')
-    expect(process.env.ANTHROPIC_CUSTOM_HEADERS).toBe(
+    expect(process.env.TWIGPINE_CUSTOM_HEADERS).toBe(
       'X-Proxy-Trace: enabled',
     )
     expect(process.env.OPENAI_API_KEY).toBeUndefined()
@@ -3429,8 +3429,8 @@ describe('applyActiveProviderProfileFromConfig', () => {
     const { applyActiveProviderProfileFromConfig } =
       await importFreshProviderProfileModules()
     process.env.MINIMAX_API_KEY = 'minimax-live-key'
-    process.env.ANTHROPIC_BASE_URL = 'https://api.minimax.io/anthropic'
-    process.env.ANTHROPIC_MODEL = 'MiniMax-M2.7'
+    process.env.TWIGPINE_BASE_URL = 'https://api.minimax.io/anthropic'
+    process.env.TWIGPINE_MODEL = 'MiniMax-M2.7'
 
     const applied = applyActiveProviderProfileFromConfig({
       providerProfiles: [
@@ -3445,10 +3445,10 @@ describe('applyActiveProviderProfileFromConfig', () => {
 
     expect(applied).toBeUndefined()
     expect(process.env.MINIMAX_API_KEY).toBe('minimax-live-key')
-    expect(process.env.ANTHROPIC_BASE_URL).toBe(
+    expect(process.env.TWIGPINE_BASE_URL).toBe(
       'https://api.minimax.io/anthropic',
     )
-    expect(process.env.ANTHROPIC_MODEL).toBe('MiniMax-M2.7')
+    expect(process.env.TWIGPINE_MODEL).toBe('MiniMax-M2.7')
     expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
     expect(process.env.OPENAI_BASE_URL).toBeUndefined()
   })
@@ -4141,10 +4141,10 @@ describe('getProviderPresetDefaults', () => {
 
   test('custom Anthropic preserves direct endpoint settings but only hydrates a Bearer token', async () => {
     const { getProviderPresetDefaults } = await importFreshProviderProfileModules()
-    process.env.ANTHROPIC_BASE_URL = 'https://tenant.example/v1'
-    process.env.ANTHROPIC_MODEL = 'tenant-model'
-    process.env.ANTHROPIC_AUTH_TOKEN = 'bearer-token'
-    process.env.ANTHROPIC_API_KEY = 'native-api-key'
+    process.env.TWIGPINE_BASE_URL = 'https://tenant.example/v1'
+    process.env.TWIGPINE_MODEL = 'tenant-model'
+    process.env.TWIGPINE_AUTH_TOKEN = 'bearer-token'
+    process.env.TWIGPINE_API_KEY = 'native-api-key'
 
     const defaults = getProviderPresetDefaults('custom-anthropic')
 
@@ -5822,8 +5822,8 @@ describe('setActiveProviderProfile', () => {
       expect(existsSync(join(tempDir, '.openclaude-profile.json'))).toBe(false)
       expect(persisted.profile).toBe('bedrock')
       expect(persisted.env).toEqual({
-        ANTHROPIC_MODEL: 'claude-sonnet-4-6',
-        ANTHROPIC_BEDROCK_BASE_URL: 'https://bedrock-proxy.example',
+        TWIGPINE_MODEL: 'claude-sonnet-4-6',
+        TWIGPINE_BEDROCK_BASE_URL: 'https://bedrock-proxy.example',
       })
     } finally {
       process.chdir(originalCwd)
@@ -5866,9 +5866,9 @@ describe('setActiveProviderProfile', () => {
       expect(existsSync(join(tempDir, '.openclaude-profile.json'))).toBe(false)
       expect(persisted.profile).toBe('anthropic')
       expect(persisted.env).toEqual({
-        ANTHROPIC_BASE_URL: 'https://api.anthropic.com',
-        ANTHROPIC_MODEL: 'claude-sonnet-4-6',
-        ANTHROPIC_API_KEY: 'sk-ant-live',
+        TWIGPINE_BASE_URL: 'https://api.anthropic.com',
+        TWIGPINE_MODEL: 'claude-sonnet-4-6',
+        TWIGPINE_API_KEY: 'sk-ant-live',
       })
     } finally {
       process.chdir(originalCwd)
@@ -5899,14 +5899,14 @@ describe('setActiveProviderProfile', () => {
       const persisted = JSON.parse(readFileSync(join(configDir, '.openclaude-profile.json'), 'utf8'))
 
       expect(result?.id).toBe('custom_anthropic_prof')
-      expect(process.env.ANTHROPIC_BASE_URL).toBe('https://anthropic-proxy.example')
-      expect(process.env.ANTHROPIC_MODEL).toBe('claude-proxy-model')
-      expect(process.env.ANTHROPIC_AUTH_TOKEN).toBe('proxy-token')
-      expect(process.env.ANTHROPIC_API_KEY).toBeUndefined()
+      expect(process.env.TWIGPINE_BASE_URL).toBe('https://anthropic-proxy.example')
+      expect(process.env.TWIGPINE_MODEL).toBe('claude-proxy-model')
+      expect(process.env.TWIGPINE_AUTH_TOKEN).toBe('proxy-token')
+      expect(process.env.TWIGPINE_API_KEY).toBeUndefined()
       expect(persisted.env).toEqual({
-        ANTHROPIC_BASE_URL: 'https://anthropic-proxy.example',
-        ANTHROPIC_MODEL: 'claude-proxy-model',
-        ANTHROPIC_AUTH_TOKEN: 'proxy-token',
+        TWIGPINE_BASE_URL: 'https://anthropic-proxy.example',
+        TWIGPINE_MODEL: 'claude-proxy-model',
+        TWIGPINE_AUTH_TOKEN: 'proxy-token',
       })
     } finally {
       process.chdir(originalCwd)
@@ -5915,7 +5915,7 @@ describe('setActiveProviderProfile', () => {
     }
   })
 
-  test('sets ANTHROPIC_MODEL env var when switching to an anthropic-type provider', async () => {
+  test('sets TWIGPINE_MODEL env var when switching to an anthropic-type provider', async () => {
     const { setActiveProviderProfile } =
       await importFreshProviderProfileModules()
     const anthropicProfile = buildProfile({
@@ -5936,8 +5936,8 @@ describe('setActiveProviderProfile', () => {
     })
 
     expect(result?.id).toBe('anthro_prof')
-    expect(process.env.ANTHROPIC_MODEL).toBe('claude-sonnet-4-6')
-    expect(process.env.ANTHROPIC_BASE_URL).toBe('https://api.anthropic.com')
+    expect(process.env.TWIGPINE_MODEL).toBe('claude-sonnet-4-6')
+    expect(process.env.TWIGPINE_BASE_URL).toBe('https://api.anthropic.com')
     expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
     expect(process.env.OPENAI_MODEL).toBeUndefined()
     expect(process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID).toBe(
@@ -5983,8 +5983,8 @@ describe('setActiveProviderProfile', () => {
     })
 
     expect(result?.id).toBe('anthro_prof')
-    expect(process.env.ANTHROPIC_MODEL).toBe('claude-sonnet-4-6')
-    expect(process.env.ANTHROPIC_BASE_URL).toBe('https://api.anthropic.com')
+    expect(process.env.TWIGPINE_MODEL).toBe('claude-sonnet-4-6')
+    expect(process.env.TWIGPINE_BASE_URL).toBe('https://api.anthropic.com')
     expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
     expect(process.env.OPENAI_MODEL).toBeUndefined()
     expect(process.env.OPENAI_BASE_URL).toBeUndefined()
@@ -6023,8 +6023,8 @@ describe('setActiveProviderProfile', () => {
     setActiveProviderProfile('anthro_prof', {
       configDir: testConfigDir ?? undefined,
     })
-    expect(process.env.ANTHROPIC_MODEL).toBe('claude-sonnet-4-6')
-    expect(process.env.ANTHROPIC_BASE_URL).toBe('https://api.anthropic.com')
+    expect(process.env.TWIGPINE_MODEL).toBe('claude-sonnet-4-6')
+    expect(process.env.TWIGPINE_BASE_URL).toBe('https://api.anthropic.com')
 
     // Now switch to the openai profile
     const result = setActiveProviderProfile('openai_prof', {
@@ -6035,9 +6035,9 @@ describe('setActiveProviderProfile', () => {
     expect(String(process.env.OPENCLAUDE_USE_OPENAI)).toBe('1')
     expect(process.env.OPENAI_MODEL).toBe('gpt-4o')
     expect(process.env.OPENAI_BASE_URL).toBe('https://api.openai.com/v1')
-    expect(process.env.ANTHROPIC_MODEL).toBeUndefined()
-    expect(process.env.ANTHROPIC_BASE_URL).toBeUndefined()
-    expect(process.env.ANTHROPIC_API_KEY).toBeUndefined()
+    expect(process.env.TWIGPINE_MODEL).toBeUndefined()
+    expect(process.env.TWIGPINE_BASE_URL).toBeUndefined()
+    expect(process.env.TWIGPINE_API_KEY).toBeUndefined()
     expect(process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID).toBe(
       'openai_prof',
     )
@@ -6117,9 +6117,9 @@ describe('deleteProviderProfile', () => {
     expect(process.env.OPENAI_MODEL).toBeUndefined()
     expect(process.env.OPENAI_API_KEY).toBeUndefined()
 
-    expect(process.env.ANTHROPIC_BASE_URL).toBeUndefined()
-    expect(process.env.ANTHROPIC_MODEL).toBeUndefined()
-    expect(process.env.ANTHROPIC_API_KEY).toBeUndefined()
+    expect(process.env.TWIGPINE_BASE_URL).toBeUndefined()
+    expect(process.env.TWIGPINE_MODEL).toBeUndefined()
+    expect(process.env.TWIGPINE_API_KEY).toBeUndefined()
   })
 
   test('deleting the active custom Anthropic profile removes its startup mirror', async () => {
@@ -6176,9 +6176,9 @@ describe('deleteProviderProfile', () => {
     const persisted = JSON.parse(
       readFileSync(join(testConfigDir!, '.openclaude-profile.json'), 'utf8'),
     )
-    expect(persisted.env.ANTHROPIC_BASE_URL).toBe('https://new-proxy.example')
-    expect(persisted.env.ANTHROPIC_MODEL).toBe('new-proxy-model')
-    expect(persisted.env.ANTHROPIC_AUTH_TOKEN).toBe('new-token')
+    expect(persisted.env.TWIGPINE_BASE_URL).toBe('https://new-proxy.example')
+    expect(persisted.env.TWIGPINE_MODEL).toBe('new-proxy-model')
+    expect(persisted.env.TWIGPINE_AUTH_TOKEN).toBe('new-token')
   })
 
   test('deleting an active custom Anthropic profile persists its replacement', async () => {
@@ -6895,7 +6895,7 @@ test('a retargeted Runcrate launch never falls back to the persisted key', async
       OPENAI_MODEL: 'deepseek-ai/DeepSeek-V4.1-Flash',
       RUNCRATE_API_KEY: 'saved-runcrate-key',
       OPENAI_API_KEY: 'saved-runcrate-key',
-      ANTHROPIC_CUSTOM_HEADERS: 'X-Proxy-Auth: saved-secret',
+      TWIGPINE_CUSTOM_HEADERS: 'X-Proxy-Auth: saved-secret',
     },
     createdAt: new Date().toISOString(),
   }))
@@ -6903,14 +6903,14 @@ test('a retargeted Runcrate launch never falls back to the persisted key', async
     persisted,
     processEnv: {
       OPENAI_BASE_URL: 'https://api.runcrate.ai/v1',
-      ANTHROPIC_CUSTOM_HEADERS: 'X-Proxy-Auth: inherited-secret',
+      TWIGPINE_CUSTOM_HEADERS: 'X-Proxy-Auth: inherited-secret',
     },
   })
   expect(env.RUNCRATE_API_KEY).toBeUndefined()
   expect(env.OPENAI_API_KEY).toBeUndefined()
   // Custom headers are a credential channel too: neither the inherited nor the
   // profile's saved value may follow the retargeted endpoint.
-  expect(env.ANTHROPIC_CUSTOM_HEADERS).toBeUndefined()
+  expect(env.TWIGPINE_CUSTOM_HEADERS).toBeUndefined()
 })
 
 test('a retargeted Runcrate launch drops the saved custom-auth trio', async () => {

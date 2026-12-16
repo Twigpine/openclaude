@@ -1,9 +1,9 @@
 /**
- * Compatibility bridge for the CLAUDE_* -> OPENCLAUDE_* environment rename.
+ * Compatibility bridge for the OPENCLAUDE_* and TWIGPINE_* namespaces.
  *
  * OpenClaude used to share Claude Code's environment namespace, so setting a
  * variable for either program changed the behavior of the other. First-party
- * environment variables now use the OPENCLAUDE_* prefix. This module mirrors
+ * settings use OPENCLAUDE_* and Anthropic settings use TWIGPINE_*. We mirror
  * legacy names into their canonical equivalents so existing installations keep
  * working during the transition; the canonical name always wins.
  *
@@ -16,6 +16,7 @@ import { LEGACY_ENV_NAMES } from './legacyEnvNames.generated.js'
 
 const CLAUDE_CODE_PREFIX = 'CLAUDE_CODE_'
 const CLAUDE_PREFIX = 'CLAUDE_'
+const ANTHROPIC_PREFIX = 'ANTHROPIC_'
 const CANONICAL_PREFIX = 'OPENCLAUDE_'
 
 /**
@@ -39,9 +40,32 @@ const NOT_RENAMED = new Set([
   'CLAUDE_CODE_SETTINGS_SCHEMA_URL',
 ])
 
-/** Map a legacy env name to its canonical OPENCLAUDE_* name. */
+// Don't pair a credential with another program's endpoint, or let an
+// inherited bearer token override an explicit API key. Treat each route's
+// authentication and destination as a unit within the same env source.
+const ROUTE_KEYS = [
+  [
+    'TWIGPINE_API_KEY', 'TWIGPINE_AUTH_TOKEN', 'TWIGPINE_BASE_URL',
+    'TWIGPINE_CUSTOM_HEADERS', 'TWIGPINE_FIRST_PARTY_PROXY_HOSTS',
+    'TWIGPINE_UNIX_SOCKET',
+  ],
+  ['TWIGPINE_FOUNDRY_API_KEY', 'TWIGPINE_FOUNDRY_BASE_URL', 'TWIGPINE_FOUNDRY_RESOURCE'],
+]
+
+function blockConflictingAliases(seen: Set<string>): void {
+  for (const keys of ROUTE_KEYS) {
+    if (keys.some(key => seen.has(key))) {
+      for (const key of keys) seen.add(key)
+    }
+  }
+}
+
+/** Map a legacy env name to its canonical name. */
 export function toCanonicalEnvName(name: string): string | undefined {
   if (NOT_RENAMED.has(name) || !LEGACY_ENV_NAMES.has(name)) return undefined
+  if (name.startsWith(ANTHROPIC_PREFIX)) {
+    return `TWIGPINE_${name.slice(ANTHROPIC_PREFIX.length)}`
+  }
   if (name.startsWith(CLAUDE_CODE_PREFIX)) {
     return `${CANONICAL_PREFIX}${name.slice(CLAUDE_CODE_PREFIX.length)}`
   }
@@ -86,6 +110,7 @@ export function canonicalizeEnvEntries<T>(
       legacyGeneric.push([canonical, value])
     }
   }
+  blockConflictingAliases(seen)
   // CLAUDE_CODE_* is the more specific legacy prefix and wins over CLAUDE_*
   // when both map to the same canonical name, regardless of insertion order.
   for (const [name, value] of [...legacyCode, ...legacyGeneric]) {
@@ -104,29 +129,40 @@ export function canonicalizeEnvEntries<T>(
 export function canonicalizeEnvKeys(
   env: Record<string, string | undefined> | undefined,
 ): Record<string, string> {
-  const out: Record<string, string> = {}
-  const codeAliases: Array<[string, string]> = []
-  const claudeAliases: Array<[string, string]> = []
-  for (const [key, value] of Object.entries(env ?? {})) {
-    if (value === undefined) continue
-    // Settings env keys preserve user casing; match legacy prefixes
-    // case-insensitively, as other settings-env allowlists do.
-    const upper = key.toUpperCase()
-    const canonical = toCanonicalEnvName(upper)
-    if (canonical === undefined) {
-      out[key] = value
-    } else if (upper.startsWith(CLAUDE_CODE_PREFIX)) {
-      codeAliases.push([canonical, value])
-    } else {
-      claudeAliases.push([canonical, value])
+  const entries = Object.entries(env ?? {}).filter(
+    (entry): entry is [string, string] => entry[1] !== undefined,
+  )
+  return Object.fromEntries(canonicalizeEnvEntries(entries))
+}
+
+// Track names only. A legacy shell fallback must not become an explicit
+// OpenClaude setting when a provider file, settings or SDK turn supplies
+// its own route later. Leave values changed since bootstrap alone.
+const inheritedAliases = new Map<string, string>()
+
+export function shadowedProviderAliases(names: Iterable<string>): string[] {
+  if (!inheritedAliases.size) return []
+  const blocked = new Set(names)
+  blockConflictingAliases(blocked)
+  const shadowed: string[] = []
+  for (const [canonical, legacy] of inheritedAliases) {
+    if (blocked.has(canonical) && process.env[canonical] !== undefined &&
+        process.env[canonical] === process.env[legacy]) {
+      shadowed.push(canonical)
     }
   }
-  // CLAUDE_CODE_* is the more specific legacy prefix and wins a collision,
-  // matching applyLegacyEnvAliases and canonicalizeEnvEntries.
-  for (const [canonical, value] of [...codeAliases, ...claudeAliases]) {
-    if (out[canonical] === undefined) out[canonical] = value
+  return shadowed
+}
+
+// Run under the SDK env mutex when applying overrides. Explicit unsets
+// participate in the same snapshot/restore as the caller's own entries.
+export function sdkEnvEntries(entries: [string, string | undefined][]) {
+  const result = canonicalizeEnvEntries(entries)
+  const supplied = new Set(entries.map(([key]) => key))
+  for (const name of shadowedProviderAliases(supplied)) {
+    if (!supplied.has(name)) result.push([name, undefined])
   }
-  return out
+  return result
 }
 
 let warned = false
@@ -140,16 +176,21 @@ export function applyLegacyEnvAliases(
 ): void {
   const legacyNames: string[] = []
   const names = Object.keys(env)
+  const blocked = new Set(names.filter(name => env[name] !== undefined))
+  blockConflictingAliases(blocked)
 
   // Apply CLAUDE_CODE_* first: it is the more specific legacy prefix and wins
   // when both it and CLAUDE_* map to the same canonical name.
-  for (const prefix of [CLAUDE_CODE_PREFIX, CLAUDE_PREFIX]) {
+  for (const prefix of [CLAUDE_CODE_PREFIX, CLAUDE_PREFIX, ANTHROPIC_PREFIX]) {
     for (const name of names) {
       if (!name.startsWith(prefix)) continue
       const canonical = toCanonicalEnvName(name)
-      if (!canonical || env[canonical] !== undefined) continue
+      if (!canonical || blocked.has(canonical) || env[canonical] !== undefined) continue
       const value = env[name]
       if (value === undefined) continue
+      if (env === process.env && prefix === ANTHROPIC_PREFIX) {
+        inheritedAliases.set(canonical, name)
+      }
       env[canonical] = value
       legacyNames.push(name)
     }
@@ -159,9 +200,12 @@ export function applyLegacyEnvAliases(
   warned = true
   const preview = legacyNames.slice(0, 3).join(', ')
   const suffix = legacyNames.length > 3 ? ` and ${legacyNames.length - 3} more` : ''
+  const replacements = new Set(legacyNames.map(name =>
+    name.startsWith(ANTHROPIC_PREFIX) ? 'TWIGPINE_*' : 'OPENCLAUDE_*',
+  ))
   process.stderr.write(
     `OpenClaude: legacy environment variables (${preview}${suffix}) are deprecated; ` +
-      `use OPENCLAUDE_* names instead.\n`,
+      `use ${[...replacements].join(' and ')} names instead.\n`,
   )
 }
 

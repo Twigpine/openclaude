@@ -1,21 +1,21 @@
 import { readFileSync } from 'node:fs'
-import { canonicalizeEnvKeys } from './envRebrand.js'
+import { canonicalizeEnvKeys, shadowedProviderAliases } from './envRebrand.js'
 
 const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
 
 const ALLOWED_ENV_FILE_KEYS = new Set([
   'AIMLAPI_API_KEY',
-  'ANTHROPIC_API_KEY',
-  'ANTHROPIC_AUTH_TOKEN',
-  'ANTHROPIC_BASE_URL',
-  'ANTHROPIC_BEDROCK_BASE_URL',
-  'ANTHROPIC_CUSTOM_HEADERS',
-  'ANTHROPIC_FOUNDRY_API_KEY',
-  'ANTHROPIC_FOUNDRY_BASE_URL',
-  'ANTHROPIC_FOUNDRY_RESOURCE',
-  'ANTHROPIC_MODEL',
-  'ANTHROPIC_VERTEX_BASE_URL',
-  'ANTHROPIC_VERTEX_PROJECT_ID',
+  'TWIGPINE_API_KEY',
+  'TWIGPINE_AUTH_TOKEN',
+  'TWIGPINE_BASE_URL',
+  'TWIGPINE_BEDROCK_BASE_URL',
+  'TWIGPINE_CUSTOM_HEADERS',
+  'TWIGPINE_FOUNDRY_API_KEY',
+  'TWIGPINE_FOUNDRY_BASE_URL',
+  'TWIGPINE_FOUNDRY_RESOURCE',
+  'TWIGPINE_MODEL',
+  'TWIGPINE_VERTEX_BASE_URL',
+  'TWIGPINE_VERTEX_PROJECT_ID',
   'ATLAS_CLOUD_API_KEY',
   'APISMART_API_KEY',
   'APISMART_MODEL',
@@ -392,6 +392,10 @@ export function loadEnvFile(filePath: string): Record<string, string> {
       }
     }
 
+    // Only explicit shell values outrank a canonical provider file.
+    for (const key of shadowedProviderAliases(Object.keys(parsed))) {
+      delete process.env[key]
+    }
     const loaded: Record<string, string> = {}
     for (const [key, value] of Object.entries(canonicalized)) {
       if (process.env[key] === undefined) {

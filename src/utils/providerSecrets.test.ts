@@ -125,7 +125,9 @@ describe('getKnownProviderSecretEnvKeys', () => {
     const known = new Set(getKnownProviderSecretEnvKeys())
     const representative = [
       'OPENAI_API_KEY',
+      'TWIGPINE_API_KEY',
       'ANTHROPIC_API_KEY',
+      'ANTHROPIC_AUTH_TOKEN',
       'GEMINI_API_KEY',
       'OPENGATEWAY_API_KEY',
       'OPENROUTER_API_KEY',

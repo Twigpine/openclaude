@@ -5,7 +5,7 @@
  * 1. MCP tool result Unicode sanitization
  * 2. Sandbox settings source filtering (exclude projectSettings)
  * 3. Plugin git clone/pull hooks disabled
- * 4. ANTHROPIC_FOUNDRY_API_KEY removed from SAFE_ENV_VARS
+ * 4. TWIGPINE_FOUNDRY_API_KEY removed from SAFE_ENV_VARS
  * 5. WebFetch SSRF protection via ssrfGuardedLookup
  */
 
@@ -133,16 +133,16 @@ for (const scenario of ['normal', 'sparse', 'pull-default', 'pull-ref']) {
 }
 
 // ---------------------------------------------------------------------------
-// Fix 4: ANTHROPIC_FOUNDRY_API_KEY not in SAFE_ENV_VARS
+// Fix 4: TWIGPINE_FOUNDRY_API_KEY not in SAFE_ENV_VARS
 // ---------------------------------------------------------------------------
 describe('SAFE_ENV_VARS excludes credentials', () => {
-  test('ANTHROPIC_FOUNDRY_API_KEY is not in SAFE_ENV_VARS', async () => {
+  test('TWIGPINE_FOUNDRY_API_KEY is not in SAFE_ENV_VARS', async () => {
     const content = await file('utils/managedEnvConstants.ts').text()
     // Extract the SAFE_ENV_VARS set definition
     const safeStart = content.indexOf('export const SAFE_ENV_VARS')
     const safeEnd = content.indexOf('])', safeStart)
     const safeSection = content.slice(safeStart, safeEnd)
-    expect(safeSection).not.toContain('ANTHROPIC_FOUNDRY_API_KEY')
+    expect(safeSection).not.toContain('TWIGPINE_FOUNDRY_API_KEY')
   })
 
   test('Gemini Vertex routing env vars are managed; project ids and locations require trust', async () => {
@@ -177,7 +177,7 @@ describe('SAFE_ENV_VARS excludes credentials', () => {
     // Locations control the authenticated request origin. Project ids from
     // untrusted settings would switch Vertex traffic to an
     // attacker-controlled GCP project — same policy as
-    // ANTHROPIC_VERTEX_PROJECT_ID, which is managed but not safe.
+    // TWIGPINE_VERTEX_PROJECT_ID, which is managed but not safe.
     for (const envVar of [
       'GEMINI_VERTEX_LOCATION',
       'GEMINI_VERTEX_PROJECT',

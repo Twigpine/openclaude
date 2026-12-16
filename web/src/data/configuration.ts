@@ -65,9 +65,9 @@ export interface EnvVar {
 }
 
 export const envVars: EnvVar[] = [
-  { name: 'ANTHROPIC_API_KEY', description: 'Anthropic API key (also the strict auth path in --bare mode).' },
-  { name: 'ANTHROPIC_AUTH_TOKEN', description: 'Bearer token alternative to an Anthropic API key.' },
-  { name: 'ANTHROPIC_FIRST_PARTY_PROXY_HOSTS', description: 'Opt-in comma-separated list of loopback host:port entries that keep subscription (OAuth) auth when ANTHROPIC_BASE_URL points at a local transparent proxy.' },
+  { name: 'TWIGPINE_API_KEY', description: 'Anthropic API key (also the strict auth path in --bare mode).' },
+  { name: 'TWIGPINE_AUTH_TOKEN', description: 'Bearer token alternative to an Anthropic API key.' },
+  { name: 'TWIGPINE_FIRST_PARTY_PROXY_HOSTS', description: 'Opt-in comma-separated list of loopback host:port entries that keep subscription (OAuth) auth when TWIGPINE_BASE_URL points at a local transparent proxy.' },
   { name: 'OPENAI_API_KEY', description: 'Key for OpenAI-compatible providers and gateways (incl. Twigpine OpenGateway).' },
   { name: 'OPENAI_API_KEYS', description: 'Comma-separated key pool for OpenAI-compatible endpoints; rotates on failure and is checked before OPENAI_API_KEY.' },
   { name: 'OPENAI_BASE_URL', description: 'Base URL of an OpenAI-compatible /v1 endpoint (OpenRouter, LM Studio, LiteLLM, …).' },

@@ -77,7 +77,7 @@ function matchesLoopbackProxyAllowlist(
 }
 
 /**
- * Whether the configured `ANTHROPIC_BASE_URL` should be treated as first-party
+ * Whether the configured `TWIGPINE_BASE_URL` should be treated as first-party
  * Anthropic (subscription/OAuth) rather than a custom API-key provider.
  *
  * Returns true if unset (default API) or a canonical `https://api.anthropic.com`
@@ -86,8 +86,8 @@ function matchesLoopbackProxyAllowlist(
  * through a local transparent proxy (compression, inspection, caching) that
  * forwards auth headers to Anthropic unchanged:
  *
- *   ANTHROPIC_BASE_URL=http://127.0.0.1:47821
- *   ANTHROPIC_FIRST_PARTY_PROXY_HOSTS=127.0.0.1:47821
+ *   TWIGPINE_BASE_URL=http://127.0.0.1:47821
+ *   TWIGPINE_FIRST_PARTY_PROXY_HOSTS=127.0.0.1:47821
  *
  * Only loopback hosts are ever honored, so the token cannot leave the machine.
  * Without the allowlist the behavior is unchanged.
@@ -95,7 +95,7 @@ function matchesLoopbackProxyAllowlist(
 export function isFirstPartyAnthropicBaseUrlForEnv(
   processEnv: NodeJS.ProcessEnv,
 ): boolean {
-  const baseUrl = processEnv.ANTHROPIC_BASE_URL
+  const baseUrl = processEnv.TWIGPINE_BASE_URL
   if (!baseUrl) return true
 
   try {
@@ -121,7 +121,7 @@ export function isFirstPartyAnthropicBaseUrlForEnv(
 
     return matchesLoopbackProxyAllowlist(
       url,
-      processEnv.ANTHROPIC_FIRST_PARTY_PROXY_HOSTS,
+      processEnv.TWIGPINE_FIRST_PARTY_PROXY_HOSTS,
     )
   } catch {
     return false

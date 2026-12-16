@@ -130,13 +130,13 @@ const PROFILE_ENV_KEYS = [
   'OPENCLAUDE_USE_BEDROCK',
   'OPENCLAUDE_USE_VERTEX',
   'OPENCLAUDE_USE_FOUNDRY',
-  'ANTHROPIC_BASE_URL',
-  'ANTHROPIC_MODEL',
-  'ANTHROPIC_API_KEY',
-  'ANTHROPIC_AUTH_TOKEN',
-  'ANTHROPIC_CUSTOM_HEADERS',
-  'ANTHROPIC_BEDROCK_BASE_URL',
-  'ANTHROPIC_VERTEX_BASE_URL',
+  'TWIGPINE_BASE_URL',
+  'TWIGPINE_MODEL',
+  'TWIGPINE_API_KEY',
+  'TWIGPINE_AUTH_TOKEN',
+  'TWIGPINE_CUSTOM_HEADERS',
+  'TWIGPINE_BEDROCK_BASE_URL',
+  'TWIGPINE_VERTEX_BASE_URL',
   'OPENAI_BASE_URL',
   'OPENAI_API_BASE',
   'OPENAI_MODEL',
@@ -242,13 +242,13 @@ export type ProviderProfile =
 export type ProfileEnv = {
   OPENCLAUDE_PROVIDER_PROFILE_ORCAROUTER_KEY_SHA256?: string
   OPENCLAUDE_PROVIDER_PROFILE_RUNCRATE_KEY_SHA256?: string
-  ANTHROPIC_BASE_URL?: string
-  ANTHROPIC_MODEL?: string
-  ANTHROPIC_API_KEY?: string
-  ANTHROPIC_AUTH_TOKEN?: string
-  ANTHROPIC_CUSTOM_HEADERS?: string
-  ANTHROPIC_BEDROCK_BASE_URL?: string
-  ANTHROPIC_VERTEX_BASE_URL?: string
+  TWIGPINE_BASE_URL?: string
+  TWIGPINE_MODEL?: string
+  TWIGPINE_API_KEY?: string
+  TWIGPINE_AUTH_TOKEN?: string
+  TWIGPINE_CUSTOM_HEADERS?: string
+  TWIGPINE_BEDROCK_BASE_URL?: string
+  TWIGPINE_VERTEX_BASE_URL?: string
   OPENAI_BASE_URL?: string
   OPENAI_API_BASE?: string
   OPENAI_MODEL?: string
@@ -505,7 +505,7 @@ export function buildBedrockProfileEnv(options: {
   baseUrl?: string | null
 }): ProfileEnv {
   const env: ProfileEnv = {
-    ANTHROPIC_MODEL:
+    TWIGPINE_MODEL:
       normalizeProfileModel(
         sanitizeProviderConfigValue(options.model),
       ) || 'claude-sonnet-4-6',
@@ -513,7 +513,7 @@ export function buildBedrockProfileEnv(options: {
 
   const baseUrl = sanitizeProviderConfigValue(options.baseUrl)
   if (baseUrl) {
-    env.ANTHROPIC_BEDROCK_BASE_URL = baseUrl
+    env.TWIGPINE_BEDROCK_BASE_URL = baseUrl
   }
 
   return env
@@ -524,7 +524,7 @@ export function buildVertexProfileEnv(options: {
   baseUrl?: string | null
 }): ProfileEnv {
   const env: ProfileEnv = {
-    ANTHROPIC_MODEL:
+    TWIGPINE_MODEL:
       normalizeProfileModel(
         sanitizeProviderConfigValue(options.model),
       ) || 'claude-sonnet-4-6',
@@ -532,7 +532,7 @@ export function buildVertexProfileEnv(options: {
 
   const baseUrl = sanitizeProviderConfigValue(options.baseUrl)
   if (baseUrl) {
-    env.ANTHROPIC_VERTEX_BASE_URL = baseUrl
+    env.TWIGPINE_VERTEX_BASE_URL = baseUrl
   }
 
   return env
@@ -589,28 +589,28 @@ export function buildMiniMaxProfileEnv(options: {
     throw new Error('MiniMax route defaults are missing from integration metadata.')
   }
   const secretSource: SecretValueSource = {
-    ANTHROPIC_API_KEY: key,
+    TWIGPINE_API_KEY: key,
     MINIMAX_API_KEY: key,
     OPENAI_API_KEY: key,
   }
 
   return {
-    ANTHROPIC_BASE_URL:
+    TWIGPINE_BASE_URL:
       sanitizeProviderConfigValue(options.baseUrl, secretSource) ||
-      sanitizeProviderConfigValue(processEnv.ANTHROPIC_BASE_URL, secretSource) ||
+      sanitizeProviderConfigValue(processEnv.TWIGPINE_BASE_URL, secretSource) ||
       defaultBaseUrl,
-    ANTHROPIC_MODEL:
+    TWIGPINE_MODEL:
       normalizeProfileModel(
         sanitizeProviderConfigValue(options.model, secretSource),
       ) ||
       normalizeProfileModel(
         sanitizeProviderConfigValue(
-          processEnv.ANTHROPIC_MODEL ?? processEnv.OPENAI_MODEL,
+          processEnv.TWIGPINE_MODEL ?? processEnv.OPENAI_MODEL,
           secretSource,
         ),
       ) ||
       defaultModel,
-    ANTHROPIC_API_KEY: key,
+    TWIGPINE_API_KEY: key,
     MINIMAX_API_KEY: key,
     MINIMAX_BASE_URL: defaultBaseUrl,
     MINIMAX_MODEL: defaultModel,
@@ -1603,12 +1603,12 @@ function hasConcreteProviderSelection(
   // contract as explicit so fresh-install fallback cannot replace it with the
   // default OpenAI-compatible provider.
   if (
-    sanitizeProviderConfigValue(processEnv.ANTHROPIC_BASE_URL) !== undefined &&
+    sanitizeProviderConfigValue(processEnv.TWIGPINE_BASE_URL) !== undefined &&
     normalizeProfileModel(
-      sanitizeProviderConfigValue(processEnv.ANTHROPIC_MODEL),
+      sanitizeProviderConfigValue(processEnv.TWIGPINE_MODEL),
     ) !== undefined &&
-    (sanitizeApiKey(processEnv.ANTHROPIC_AUTH_TOKEN) !== undefined ||
-      sanitizeApiKey(processEnv.ANTHROPIC_API_KEY) !== undefined)
+    (sanitizeApiKey(processEnv.TWIGPINE_AUTH_TOKEN) !== undefined ||
+      sanitizeApiKey(processEnv.TWIGPINE_API_KEY) !== undefined)
   ) {
     return true
   }
@@ -1730,8 +1730,8 @@ export async function buildLaunchEnv(options: {
   const persistedOpenAIAuthHeaderValue = sanitizeApiKey(
     persistedEnv.OPENAI_AUTH_HEADER_VALUE,
   )
-  const persistedCustomHeaders = persistedEnv.ANTHROPIC_CUSTOM_HEADERS
-  const shellCustomHeaders = processEnv.ANTHROPIC_CUSTOM_HEADERS
+  const persistedCustomHeaders = persistedEnv.TWIGPINE_CUSTOM_HEADERS
+  const shellCustomHeaders = processEnv.TWIGPINE_CUSTOM_HEADERS
   const shellOpenAIModel = normalizeProfileModel(
     sanitizeProviderConfigValue(
       processEnv.OPENAI_MODEL,
@@ -1855,40 +1855,40 @@ export async function buildLaunchEnv(options: {
 
   if (selectedProfile === 'anthropic') {
     const anthropicBaseUrl =
-      sanitizeProviderConfigValue(processEnv.ANTHROPIC_BASE_URL) ||
-      sanitizeProviderConfigValue(persistedEnv.ANTHROPIC_BASE_URL)
+      sanitizeProviderConfigValue(processEnv.TWIGPINE_BASE_URL) ||
+      sanitizeProviderConfigValue(persistedEnv.TWIGPINE_BASE_URL)
     const anthropicAuthToken =
-      sanitizeApiKey(processEnv.ANTHROPIC_AUTH_TOKEN) ||
-      sanitizeApiKey(persistedEnv.ANTHROPIC_AUTH_TOKEN)
+      sanitizeApiKey(processEnv.TWIGPINE_AUTH_TOKEN) ||
+      sanitizeApiKey(persistedEnv.TWIGPINE_AUTH_TOKEN)
     const anthropicApiKey = anthropicAuthToken
       ? undefined
-      : sanitizeApiKey(processEnv.ANTHROPIC_API_KEY) ||
-        sanitizeApiKey(persistedEnv.ANTHROPIC_API_KEY)
+      : sanitizeApiKey(processEnv.TWIGPINE_API_KEY) ||
+        sanitizeApiKey(persistedEnv.TWIGPINE_API_KEY)
 
     return buildCompatibilityProcessEnv({
       processEnv,
       compatibilityMode: 'anthropic',
       profileEnv: {
         ...(anthropicBaseUrl
-          ? { ANTHROPIC_BASE_URL: anthropicBaseUrl }
+          ? { TWIGPINE_BASE_URL: anthropicBaseUrl }
           : {}),
-        ANTHROPIC_MODEL:
+        TWIGPINE_MODEL:
           normalizeProfileModel(
-            sanitizeProviderConfigValue(processEnv.ANTHROPIC_MODEL),
+            sanitizeProviderConfigValue(processEnv.TWIGPINE_MODEL),
           ) ||
           normalizeProfileModel(
-            sanitizeProviderConfigValue(persistedEnv.ANTHROPIC_MODEL),
+            sanitizeProviderConfigValue(persistedEnv.TWIGPINE_MODEL),
           ) ||
           'claude-sonnet-4-6',
         ...(anthropicApiKey
-          ? { ANTHROPIC_API_KEY: anthropicApiKey }
+          ? { TWIGPINE_API_KEY: anthropicApiKey }
           : {}),
         ...(anthropicAuthToken
-          ? { ANTHROPIC_AUTH_TOKEN: anthropicAuthToken }
+          ? { TWIGPINE_AUTH_TOKEN: anthropicAuthToken }
           : {}),
         ...(shellCustomHeaders || persistedCustomHeaders
           ? {
-              ANTHROPIC_CUSTOM_HEADERS:
+              TWIGPINE_CUSTOM_HEADERS:
                 shellCustomHeaders || persistedCustomHeaders,
             }
           : {}),
@@ -1898,8 +1898,8 @@ export async function buildLaunchEnv(options: {
 
   if (selectedProfile === 'bedrock') {
     const bedrockBaseUrl =
-      sanitizeProviderConfigValue(processEnv.ANTHROPIC_BEDROCK_BASE_URL) ||
-      sanitizeProviderConfigValue(persistedEnv.ANTHROPIC_BEDROCK_BASE_URL)
+      sanitizeProviderConfigValue(processEnv.TWIGPINE_BEDROCK_BASE_URL) ||
+      sanitizeProviderConfigValue(persistedEnv.TWIGPINE_BEDROCK_BASE_URL)
 
     return buildCompatibilityProcessEnv({
       processEnv,
@@ -1907,10 +1907,10 @@ export async function buildLaunchEnv(options: {
       profileEnv: buildBedrockProfileEnv({
         model:
           normalizeProfileModel(
-            sanitizeProviderConfigValue(processEnv.ANTHROPIC_MODEL),
+            sanitizeProviderConfigValue(processEnv.TWIGPINE_MODEL),
           ) ||
           normalizeProfileModel(
-            sanitizeProviderConfigValue(persistedEnv.ANTHROPIC_MODEL),
+            sanitizeProviderConfigValue(persistedEnv.TWIGPINE_MODEL),
           ) ||
           'claude-sonnet-4-6',
         baseUrl: bedrockBaseUrl,
@@ -1920,8 +1920,8 @@ export async function buildLaunchEnv(options: {
 
   if (selectedProfile === 'vertex') {
     const vertexBaseUrl =
-      sanitizeProviderConfigValue(processEnv.ANTHROPIC_VERTEX_BASE_URL) ||
-      sanitizeProviderConfigValue(persistedEnv.ANTHROPIC_VERTEX_BASE_URL)
+      sanitizeProviderConfigValue(processEnv.TWIGPINE_VERTEX_BASE_URL) ||
+      sanitizeProviderConfigValue(persistedEnv.TWIGPINE_VERTEX_BASE_URL)
 
     return buildCompatibilityProcessEnv({
       processEnv,
@@ -1929,10 +1929,10 @@ export async function buildLaunchEnv(options: {
       profileEnv: buildVertexProfileEnv({
         model:
           normalizeProfileModel(
-            sanitizeProviderConfigValue(processEnv.ANTHROPIC_MODEL),
+            sanitizeProviderConfigValue(processEnv.TWIGPINE_MODEL),
           ) ||
           normalizeProfileModel(
-            sanitizeProviderConfigValue(persistedEnv.ANTHROPIC_MODEL),
+            sanitizeProviderConfigValue(persistedEnv.TWIGPINE_MODEL),
           ) ||
           'claude-sonnet-4-6',
         baseUrl: vertexBaseUrl,
@@ -2059,7 +2059,7 @@ export async function buildLaunchEnv(options: {
     })
     const customHeaders = shellCustomHeaders || persistedCustomHeaders
     if (customHeaders) {
-      env.ANTHROPIC_CUSTOM_HEADERS = customHeaders
+      env.TWIGPINE_CUSTOM_HEADERS = customHeaders
     }
     // Preserve the OAuth credential-source marker so startup validation
     // accepts an xAI OAuth profile (no XAI_API_KEY needed; openaiShim
@@ -2770,7 +2770,7 @@ export async function buildLaunchEnv(options: {
       env.NVIDIA_NIM = nvidiaNimFlag
     }
   }
-  // ANTHROPIC_CUSTOM_HEADERS is a third credential channel: client.ts parses it
+  // TWIGPINE_CUSTOM_HEADERS is a third credential channel: client.ts parses it
   // and merges the result into the defaultHeaders it hands to the OpenAI shim
   // client, and its own filter only drops `authorization`, `x-api-key` and
   // `api-key` — a custom-named header such as `X-Proxy-Auth: <secret>` survives
@@ -2785,9 +2785,9 @@ export async function buildLaunchEnv(options: {
       ? persistedCustomHeaders
       : shellCustomHeaders || persistedCustomHeaders
   if (customHeaders) {
-    env.ANTHROPIC_CUSTOM_HEADERS = customHeaders
+    env.TWIGPINE_CUSTOM_HEADERS = customHeaders
   } else {
-    delete env.ANTHROPIC_CUSTOM_HEADERS
+    delete env.TWIGPINE_CUSTOM_HEADERS
   }
   const contextWindows =
     processEnv.OPENCLAUDE_OPENAI_CONTEXT_WINDOWS ||

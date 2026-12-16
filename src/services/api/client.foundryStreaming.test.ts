@@ -11,10 +11,10 @@ const envKeys = [
   'OPENCLAUDE_USE_BEDROCK', 'OPENCLAUDE_USE_FOUNDRY', 'OPENCLAUDE_USE_VERTEX',
   'OPENCLAUDE_USE_OPENAI', 'OPENCLAUDE_USE_GEMINI',
   'OPENCLAUDE_USE_GITHUB', 'OPENCLAUDE_USE_MISTRAL',
-  'OPENCLAUDE_SKIP_FOUNDRY_AUTH', 'ANTHROPIC_FOUNDRY_API_KEY',
-  'ANTHROPIC_FOUNDRY_BASE_URL', 'ANTHROPIC_FOUNDRY_RESOURCE',
-  'ANTHROPIC_BASE_URL', 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN',
-  'ANTHROPIC_CUSTOM_HEADERS',
+  'OPENCLAUDE_SKIP_FOUNDRY_AUTH', 'TWIGPINE_FOUNDRY_API_KEY',
+  'TWIGPINE_FOUNDRY_BASE_URL', 'TWIGPINE_FOUNDRY_RESOURCE',
+  'TWIGPINE_BASE_URL', 'TWIGPINE_API_KEY', 'TWIGPINE_AUTH_TOKEN',
+  'TWIGPINE_CUSTOM_HEADERS',
 ] as const
 let restoreEnv: () => void
 let originalMacro: PropertyDescriptor | undefined
@@ -25,7 +25,7 @@ beforeEach(async () => {
   originalMacro = Object.getOwnPropertyDescriptor(globalThis, 'MACRO')
   ;(globalThis as Record<string, unknown>).MACRO = { VERSION: 'test-version' }
   process.env.OPENCLAUDE_USE_FOUNDRY = '1'
-  process.env.ANTHROPIC_FOUNDRY_RESOURCE = 'test-resource'
+  process.env.TWIGPINE_FOUNDRY_RESOURCE = 'test-resource'
 })
 
 afterEach(() => {
@@ -40,10 +40,10 @@ afterEach(() => {
 
 for (const auth of ['api-key', 'entra'] as const) {
   test(`the real Foundry client constructs and decodes beta streams with ${auth} auth`, async () => {
-    if (auth === 'api-key') process.env.ANTHROPIC_FOUNDRY_API_KEY = 'foundry-test-key'
+    if (auth === 'api-key') process.env.TWIGPINE_FOUNDRY_API_KEY = 'foundry-test-key'
     else {
-      delete process.env.ANTHROPIC_FOUNDRY_RESOURCE
-      process.env.ANTHROPIC_FOUNDRY_BASE_URL = 'https://foundry.example.test/anthropic/'
+      delete process.env.TWIGPINE_FOUNDRY_RESOURCE
+      process.env.TWIGPINE_FOUNDRY_BASE_URL = 'https://foundry.example.test/anthropic/'
     }
     const message: BetaMessage = {
       id: 'msg_foundry', type: 'message', role: 'assistant',

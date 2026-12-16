@@ -161,7 +161,7 @@ export function resolveActiveProviderBaseUrl(
 
   switch (routeId) {
     case 'anthropic':
-      return readConfiguredBaseUrl(processEnv.ANTHROPIC_BASE_URL)
+      return readConfiguredBaseUrl(processEnv.TWIGPINE_BASE_URL)
     case 'gemini':
       return (
         readConfiguredBaseUrl(processEnv.GEMINI_BASE_URL) ??

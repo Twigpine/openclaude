@@ -9,7 +9,7 @@
  * picker flow should take over.
  *
  * Detection priority (first match wins):
- *   1. ANTHROPIC_API_KEY → first-party Claude (most capable default)
+ *   1. TWIGPINE_API_KEY → first-party Claude (most capable default)
  *   2. Codex: CODEX_API_KEY, CHATGPT_ACCOUNT_ID, or valid ~/.codex/auth.json
  *   3. GitHub Copilot: GITHUB_TOKEN or GH_TOKEN
  *   4. OPENAI_API_KEY / OPENAI_API_KEYS
@@ -58,7 +58,7 @@ export type DetectedProviderKind =
 
 export type DetectedProvider = {
   kind: DetectedProviderKind
-  /** One-line human-readable reason, e.g. "ANTHROPIC_API_KEY set". */
+  /** One-line human-readable reason, e.g. "TWIGPINE_API_KEY set". */
   source: string
   /** Present when the detection already resolved a usable base URL. */
   baseUrl?: string
@@ -149,8 +149,8 @@ export function detectProviderFromEnv(
     : { env: envOrOptions as EnvLike }
   const env = options.env ?? process.env
   const hasCodexAuth = options.hasCodexAuth ?? (() => defaultHasCodexAuthFile(env))
-  if (envHasNonEmpty(env, 'ANTHROPIC_API_KEY')) {
-    return { kind: 'anthropic', source: 'ANTHROPIC_API_KEY set' }
+  if (envHasNonEmpty(env, 'TWIGPINE_API_KEY')) {
+    return { kind: 'anthropic', source: 'TWIGPINE_API_KEY set' }
   }
 
   if (

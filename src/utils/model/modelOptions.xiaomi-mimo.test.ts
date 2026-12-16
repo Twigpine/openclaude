@@ -33,7 +33,7 @@ const originalEnv = {
   NVIDIA_NIM: process.env.NVIDIA_NIM,
   VENICE_API_KEY: process.env.VENICE_API_KEY,
   XAI_API_KEY: process.env.XAI_API_KEY,
-  ANTHROPIC_CUSTOM_MODEL_OPTION: process.env.ANTHROPIC_CUSTOM_MODEL_OPTION,
+  TWIGPINE_CUSTOM_MODEL_OPTION: process.env.TWIGPINE_CUSTOM_MODEL_OPTION,
 }
 
 function restoreEnvValue(key: keyof typeof originalEnv): void {

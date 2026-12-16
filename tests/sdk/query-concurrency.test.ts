@@ -12,7 +12,7 @@ import { drainQuery, UUID_REGEX } from './helpers/query-test-doubles.js'
 import { MockQueryEngine } from './helpers/mock-engine.js'
 
 // Drain tests trigger init(), which checks auth. Stub it for CI.
-const AUTH_KEY = 'ANTHROPIC_API_KEY'
+const AUTH_KEY = 'TWIGPINE_API_KEY'
 let savedApiKey: string | undefined
 
 async function drainInterruptedQuery(q: ReturnType<typeof query>): Promise<void> {

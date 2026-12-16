@@ -106,13 +106,13 @@ describe('preconnectAnthropicApi', () => {
     delete process.env.VENICE_API_KEY
     delete process.env.MIMO_API_KEY
     delete process.env.NVIDIA_NIM
-    delete process.env.ANTHROPIC_BASE_URL
-    delete process.env.ANTHROPIC_API_KEY
+    delete process.env.TWIGPINE_BASE_URL
+    delete process.env.TWIGPINE_API_KEY
     delete process.env.HTTPS_PROXY
     delete process.env.https_proxy
     delete process.env.HTTP_PROXY
     delete process.env.http_proxy
-    delete process.env.ANTHROPIC_UNIX_SOCKET
+    delete process.env.TWIGPINE_UNIX_SOCKET
     delete process.env.OPENCLAUDE_CLIENT_CERT
     delete process.env.OPENCLAUDE_CLIENT_KEY
 
@@ -126,7 +126,7 @@ describe('preconnectAnthropicApi', () => {
   })
 
   test('does not preconnect to a custom Anthropic endpoint', async () => {
-    process.env.ANTHROPIC_BASE_URL = 'https://tenant.example'
+    process.env.TWIGPINE_BASE_URL = 'https://tenant.example'
     const fetchMock = mock(() => Promise.resolve(new Response(null, { status: 200 })))
     globalThis.fetch = asMockFetch(fetchMock)
 

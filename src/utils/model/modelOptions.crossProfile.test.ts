@@ -1099,7 +1099,7 @@ test('getModelOptionsBase: excludes Codex models for Foundry with an unapplied s
     ...Object.keys(process.env).filter(key => key.startsWith('OPENCLAUDE_USE_')),
     'OPENCLAUDE_USE_FOUNDRY',
     'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED',
-    'ANTHROPIC_BASE_URL',
+    'TWIGPINE_BASE_URL',
     'OPENAI_BASE_URL',
     'OPENAI_API_BASE',
     'USER_TYPE',

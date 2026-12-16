@@ -44,11 +44,11 @@ const PROVIDER_ENV_KEYS = [
   // default anthropic provider.
   'FIREWORKS_API_KEY',
   'LONGCAT_API_KEY',
-  'ANTHROPIC_BASE_URL',
-  'ANTHROPIC_API_KEY',
-  'ANTHROPIC_AUTH_TOKEN',
-  'ANTHROPIC_MODEL',
-  'ANTHROPIC_BETAS',
+  'TWIGPINE_BASE_URL',
+  'TWIGPINE_API_KEY',
+  'TWIGPINE_AUTH_TOKEN',
+  'TWIGPINE_MODEL',
+  'TWIGPINE_BETAS',
   'OPENAI_BASE_URL',
   // OPENAI_API_BASE is the legacy alias for OPENAI_BASE_URL and is still
   // consulted by resolveActiveRouteIdFromEnv.
@@ -181,8 +181,8 @@ test('getMergedBetas returns a non-empty list in GitHub Native Anthropic mode', 
   // model is a Claude model the request uses Anthropic native format, so the
   // beta headers must still flow through.
   process.env.OPENCLAUDE_USE_GITHUB = '1'
-  process.env.ANTHROPIC_BASE_URL = 'https://api.githubcopilot.com'
-  process.env.ANTHROPIC_API_KEY = 'gh-token'
+  process.env.TWIGPINE_BASE_URL = 'https://api.githubcopilot.com'
+  process.env.TWIGPINE_API_KEY = 'gh-token'
   process.env.OPENAI_MODEL = MODEL
   const { getMergedBetas } = await importFreshBetas()
   expect(getMergedBetas(MODEL).length).toBeGreaterThan(0)
@@ -196,8 +196,8 @@ test('getMergedBetas returns [] for GitHub with a non-Claude model', async () =>
   // of isGithubNativeAnthropicMode() (e.g. matching on the wrong substring)
   // would silently re-introduce these for OpenAI-style models.
   process.env.OPENCLAUDE_USE_GITHUB = '1'
-  process.env.ANTHROPIC_BASE_URL = 'https://api.githubcopilot.com'
-  process.env.ANTHROPIC_API_KEY = 'gh-token'
+  process.env.TWIGPINE_BASE_URL = 'https://api.githubcopilot.com'
+  process.env.TWIGPINE_API_KEY = 'gh-token'
   process.env.OPENAI_MODEL = 'gpt-4o-mini'
   const { getMergedBetas } = await importFreshBetas()
   expect(getMergedBetas('gpt-4o-mini')).toEqual([])
@@ -211,10 +211,10 @@ test('isAnthropicProvider is true for firstParty', async () => {
 })
 
 test('custom Anthropic proxy endpoints do not receive first-party beta headers', async () => {
-  process.env.ANTHROPIC_BASE_URL = 'https://tenant.example'
-  process.env.ANTHROPIC_MODEL = 'tenant-model'
-  process.env.ANTHROPIC_AUTH_TOKEN = 'tenant-token'
-  process.env.ANTHROPIC_BETAS = 'tenant-beta-2026-01-01'
+  process.env.TWIGPINE_BASE_URL = 'https://tenant.example'
+  process.env.TWIGPINE_MODEL = 'tenant-model'
+  process.env.TWIGPINE_AUTH_TOKEN = 'tenant-token'
+  process.env.TWIGPINE_BETAS = 'tenant-beta-2026-01-01'
 
   const {
     getMergedBetas,
@@ -242,10 +242,10 @@ test('switching from first-party Anthropic to a custom proxy clears beta headers
   const { getModelBetas } = await importFreshBetas()
   expect(getModelBetas('claude-sonnet-4-6')).not.toEqual([])
 
-  process.env.ANTHROPIC_BASE_URL = 'https://tenant.example'
-  process.env.ANTHROPIC_MODEL = 'claude-sonnet-4-6'
-  process.env.ANTHROPIC_AUTH_TOKEN = 'tenant-token'
-  process.env.ANTHROPIC_BETAS = 'tenant-beta-2026-01-01'
+  process.env.TWIGPINE_BASE_URL = 'https://tenant.example'
+  process.env.TWIGPINE_MODEL = 'claude-sonnet-4-6'
+  process.env.TWIGPINE_AUTH_TOKEN = 'tenant-token'
+  process.env.TWIGPINE_BETAS = 'tenant-beta-2026-01-01'
 
   expect(getModelBetas('claude-sonnet-4-6')).toEqual([])
 })
@@ -310,7 +310,7 @@ test('isAnthropicProvider is false for the minimax provider', async () => {
 // --- Anthropic-only beta header handling (from origin/main) ---
 
 test('adds trimmed user-provided beta headers without empty entries', async () => {
-  process.env.ANTHROPIC_BETAS =
+  process.env.TWIGPINE_BETAS =
     ' custom-beta-2026-01-01, ,second-beta-2026-02-02 '
 
   const { getAllModelBetas } = await importFreshBetas()
@@ -324,7 +324,7 @@ test('adds trimmed user-provided beta headers without empty entries', async () =
 })
 
 test('does not duplicate an env-provided agentic beta for Haiku requests', async () => {
-  process.env.ANTHROPIC_BETAS = [
+  process.env.TWIGPINE_BETAS = [
     CLAUDE_CODE_20250219_BETA_HEADER,
     'custom-beta-2026-01-01',
   ].join(',')

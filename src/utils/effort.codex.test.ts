@@ -30,7 +30,7 @@ type MockedThirdPartyCapability = 'effort' | 'max_effort' | 'xhigh_effort'
 
 const originalEnv = { ...process.env }
 const routingEnvKeys = [
-  'ANTHROPIC_BASE_URL',
+  'TWIGPINE_BASE_URL',
   'OPENCLAUDE_ALWAYS_ENABLE_EFFORT',
   'OPENCLAUDE_EFFORT_LEVEL',
   'OPENCLAUDE_USE_BEDROCK',

@@ -11,16 +11,16 @@ export type ModelCapabilityOverride =
 
 const TIERS = [
   {
-    modelEnvVar: 'ANTHROPIC_DEFAULT_OPUS_MODEL',
-    capabilitiesEnvVar: 'ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES',
+    modelEnvVar: 'TWIGPINE_DEFAULT_OPUS_MODEL',
+    capabilitiesEnvVar: 'TWIGPINE_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES',
   },
   {
-    modelEnvVar: 'ANTHROPIC_DEFAULT_SONNET_MODEL',
-    capabilitiesEnvVar: 'ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES',
+    modelEnvVar: 'TWIGPINE_DEFAULT_SONNET_MODEL',
+    capabilitiesEnvVar: 'TWIGPINE_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES',
   },
   {
-    modelEnvVar: 'ANTHROPIC_DEFAULT_HAIKU_MODEL',
-    capabilitiesEnvVar: 'ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES',
+    modelEnvVar: 'TWIGPINE_DEFAULT_HAIKU_MODEL',
+    capabilitiesEnvVar: 'TWIGPINE_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES',
   },
 ] as const
 
@@ -39,7 +39,7 @@ function buildCapabilityOverrideCacheKey(
     model.toLowerCase(),
     capability,
     resolvedApiProvider,
-    process.env.ANTHROPIC_BASE_URL ?? '',
+    process.env.TWIGPINE_BASE_URL ?? '',
     process.env.USER_TYPE ?? '',
     ...envParts,
   ].join('\0')
@@ -47,7 +47,7 @@ function buildCapabilityOverrideCacheKey(
 
 /**
  * Check whether a 3p model capability override is set for a model that matches one of
- * the pinned ANTHROPIC_DEFAULT_*_MODEL env vars.
+ * the pinned TWIGPINE_DEFAULT_*_MODEL env vars.
  */
 export const get3PModelCapabilityOverride = memoize(
   (

@@ -30,14 +30,14 @@ const ENV_KEYS = [
   'OPENCLAUDE_PROVIDER_ROUTE_ID',
   'OPENCLAUDE_DEFAULT_STARTUP_PROVIDER',
   'OPENCLAUDE_SIMPLE',
-  'ANTHROPIC_BASE_URL',
-  'ANTHROPIC_MODEL',
-  'ANTHROPIC_API_KEY',
-  'ANTHROPIC_CUSTOM_HEADERS',
-  'ANTHROPIC_BEDROCK_BASE_URL',
-  'ANTHROPIC_VERTEX_BASE_URL',
-  'ANTHROPIC_DEFAULT_OPUS_MODEL',
-  'ANTHROPIC_DEFAULT_SONNET_MODEL',
+  'TWIGPINE_BASE_URL',
+  'TWIGPINE_MODEL',
+  'TWIGPINE_API_KEY',
+  'TWIGPINE_CUSTOM_HEADERS',
+  'TWIGPINE_BEDROCK_BASE_URL',
+  'TWIGPINE_VERTEX_BASE_URL',
+  'TWIGPINE_DEFAULT_OPUS_MODEL',
+  'TWIGPINE_DEFAULT_SONNET_MODEL',
   'GEMINI_API_KEY',
   'GOOGLE_API_KEY',
   'GEMINI_MODEL',
@@ -402,7 +402,7 @@ describe('system-check WebSearch diagnostics', () => {
 
   test('fails auto mode for unsupported Vertex native model instead of claiming DuckDuckGo fallback', () => {
     process.env.OPENCLAUDE_USE_VERTEX = '1'
-    process.env.ANTHROPIC_DEFAULT_SONNET_MODEL = 'claude-3-7-sonnet@20250219'
+    process.env.TWIGPINE_DEFAULT_SONNET_MODEL = 'claude-3-7-sonnet@20250219'
 
     expectWebSearchBackend(
       false,
@@ -413,7 +413,7 @@ describe('system-check WebSearch diagnostics', () => {
 
   test('fails auto mode for unsupported Vertex native model even when adapter keys are configured', () => {
     process.env.OPENCLAUDE_USE_VERTEX = '1'
-    process.env.ANTHROPIC_DEFAULT_SONNET_MODEL = 'claude-3-7-sonnet@20250219'
+    process.env.TWIGPINE_DEFAULT_SONNET_MODEL = 'claude-3-7-sonnet@20250219'
     process.env.BRAVE_API_KEY = 'brave-secret-value-123'
 
     expectWebSearchBackend(

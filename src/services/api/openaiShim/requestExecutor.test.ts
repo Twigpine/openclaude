@@ -47,7 +47,7 @@ const originalEnv = {
   GEMINI_BASE_URL: process.env.GEMINI_BASE_URL,
   GEMINI_MODEL: process.env.GEMINI_MODEL,
   GOOGLE_CLOUD_PROJECT: process.env.GOOGLE_CLOUD_PROJECT,
-  ANTHROPIC_CUSTOM_HEADERS: process.env.ANTHROPIC_CUSTOM_HEADERS,
+  TWIGPINE_CUSTOM_HEADERS: process.env.TWIGPINE_CUSTOM_HEADERS,
   NVIDIA_API_KEY: process.env.NVIDIA_API_KEY,
   NVIDIA_NIM: process.env.NVIDIA_NIM,
   MINIMAX_API_KEY: process.env.MINIMAX_API_KEY,
@@ -209,7 +209,7 @@ beforeEach(async () => {
   delete process.env.GEMINI_BASE_URL
   delete process.env.GEMINI_MODEL
   delete process.env.GOOGLE_CLOUD_PROJECT
-  delete process.env.ANTHROPIC_CUSTOM_HEADERS
+  delete process.env.TWIGPINE_CUSTOM_HEADERS
   delete process.env.NVIDIA_API_KEY
   delete process.env.NVIDIA_NIM
   delete process.env.MINIMAX_API_KEY
@@ -263,7 +263,7 @@ afterEach(() => {
     restoreEnv('GEMINI_BASE_URL', originalEnv.GEMINI_BASE_URL)
     restoreEnv('GEMINI_MODEL', originalEnv.GEMINI_MODEL)
     restoreEnv('GOOGLE_CLOUD_PROJECT', originalEnv.GOOGLE_CLOUD_PROJECT)
-    restoreEnv('ANTHROPIC_CUSTOM_HEADERS', originalEnv.ANTHROPIC_CUSTOM_HEADERS)
+    restoreEnv('TWIGPINE_CUSTOM_HEADERS', originalEnv.TWIGPINE_CUSTOM_HEADERS)
     restoreEnv('NVIDIA_API_KEY', originalEnv.NVIDIA_API_KEY)
     restoreEnv('NVIDIA_NIM', originalEnv.NVIDIA_NIM)
     restoreEnv('MINIMAX_API_KEY', originalEnv.MINIMAX_API_KEY)
@@ -491,7 +491,7 @@ test('raw-env LLMTR ignores unsupported custom auth and custom headers', async (
   process.env.OPENAI_AUTH_HEADER = 'X-Proxy-Key'
   process.env.OPENAI_AUTH_SCHEME = 'raw'
   process.env.OPENAI_AUTH_HEADER_VALUE = 'proxy-secret'
-  process.env.ANTHROPIC_CUSTOM_HEADERS = 'X-Tenant-Secret: tenant-secret'
+  process.env.TWIGPINE_CUSTOM_HEADERS = 'X-Tenant-Secret: tenant-secret'
   delete process.env.OPENAI_API_KEYS
   delete process.env.OPENAI_API_KEY
 
@@ -514,7 +514,7 @@ test('custom endpoints preserve configured auth and custom headers', async () =>
   process.env.OPENAI_AUTH_HEADER = 'X-Proxy-Key'
   process.env.OPENAI_AUTH_SCHEME = 'raw'
   process.env.OPENAI_AUTH_HEADER_VALUE = 'proxy-secret'
-  process.env.ANTHROPIC_CUSTOM_HEADERS = 'X-Tenant-Secret: tenant-secret'
+  process.env.TWIGPINE_CUSTOM_HEADERS = 'X-Tenant-Secret: tenant-secret'
   delete process.env.OPENAI_API_KEYS
   delete process.env.OPENAI_API_KEY
 

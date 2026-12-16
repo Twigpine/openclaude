@@ -271,7 +271,7 @@ test('buildAPIProviderProperties redacts token-bearing direct provider base URLs
   const cases = [
     {
       provider: 'firstParty' as const,
-      env: 'ANTHROPIC_BASE_URL',
+      env: 'TWIGPINE_BASE_URL',
       label: 'Anthropic base URL',
     },
     {
@@ -286,7 +286,7 @@ test('buildAPIProviderProperties redacts token-bearing direct provider base URLs
     },
     {
       provider: 'foundry' as const,
-      env: 'ANTHROPIC_FOUNDRY_BASE_URL',
+      env: 'TWIGPINE_FOUNDRY_BASE_URL',
       label: 'Microsoft Foundry base URL',
     },
     {

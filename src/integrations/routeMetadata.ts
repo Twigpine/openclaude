@@ -958,7 +958,7 @@ export function getLongcatBaseUrlOverride(
 export function getMiniMaxBaseUrlOverride(
   processEnv: NodeJS.ProcessEnv = process.env,
 ): string | undefined {
-  const anthropicBaseUrl = processEnv.ANTHROPIC_BASE_URL?.trim()
+  const anthropicBaseUrl = processEnv.TWIGPINE_BASE_URL?.trim()
   if (isMiniMaxBaseUrl(anthropicBaseUrl)) {
     return anthropicBaseUrl
   }
@@ -988,7 +988,7 @@ function hasMiniMaxRouteIntent(processEnv: NodeJS.ProcessEnv): boolean {
   return (
     getMiniMaxBaseUrlOverride(processEnv) !== undefined ||
     isMiniMaxModelName(processEnv.OPENAI_MODEL) ||
-    isMiniMaxModelName(processEnv.ANTHROPIC_MODEL)
+    isMiniMaxModelName(processEnv.TWIGPINE_MODEL)
   )
 }
 
@@ -1107,12 +1107,12 @@ export function hasMiniMaxEnvOnlyProviderIntent(
   const hasExplicitMiniMaxIntent = hasMiniMaxRouteIntent(processEnv)
   const hasMiniMaxCredential =
     hasNonEmptyEnvValue(processEnv.MINIMAX_API_KEY) ||
-    (isMiniMaxBaseUrl(processEnv.ANTHROPIC_BASE_URL) &&
-      hasNonEmptyEnvValue(processEnv.ANTHROPIC_API_KEY))
+    (isMiniMaxBaseUrl(processEnv.TWIGPINE_BASE_URL) &&
+      hasNonEmptyEnvValue(processEnv.TWIGPINE_API_KEY))
 
   return (
     hasMiniMaxCredential &&
-    ((isMiniMaxBaseUrl(processEnv.ANTHROPIC_BASE_URL) &&
+    ((isMiniMaxBaseUrl(processEnv.TWIGPINE_BASE_URL) &&
       hasNoExplicitNonOpenAICompatibleProvider(processEnv)) ||
       !hasConflictingOpenAIBaseUrlForRoute(processEnv, isMiniMaxBaseUrl)) &&
     (hasExplicitMiniMaxIntent ||
@@ -1738,18 +1738,18 @@ export function resolveActiveRouteIdFromEnv(
   // A Bearer token explicitly selects the custom Anthropic proxy contract,
   // even if the host also belongs to a known OpenAI-compatible route. Keep
   // native x-api-key configurations on those known routes for compatibility.
-  const anthropicBaseUrl = hasNonEmptyEnvValue(processEnv.ANTHROPIC_BASE_URL)
-    ? processEnv.ANTHROPIC_BASE_URL
+  const anthropicBaseUrl = hasNonEmptyEnvValue(processEnv.TWIGPINE_BASE_URL)
+    ? processEnv.TWIGPINE_BASE_URL
     : undefined
   const knownAnthropicRoute = resolveRouteIdFromBaseUrl(anthropicBaseUrl)
   if (
     !isEnvTruthy(processEnv.OPENCLAUDE_USE_OPENAI) &&
     anthropicBaseUrl &&
-    hasNonEmptyEnvValue(processEnv.ANTHROPIC_MODEL) &&
-    (hasNonEmptyEnvValue(processEnv.ANTHROPIC_AUTH_TOKEN) ||
-      hasNonEmptyEnvValue(processEnv.ANTHROPIC_API_KEY)) &&
+    hasNonEmptyEnvValue(processEnv.TWIGPINE_MODEL) &&
+    (hasNonEmptyEnvValue(processEnv.TWIGPINE_AUTH_TOKEN) ||
+      hasNonEmptyEnvValue(processEnv.TWIGPINE_API_KEY)) &&
     !isFirstPartyAnthropicBaseUrlForEnv(processEnv) &&
-    (hasNonEmptyEnvValue(processEnv.ANTHROPIC_AUTH_TOKEN) ||
+    (hasNonEmptyEnvValue(processEnv.TWIGPINE_AUTH_TOKEN) ||
       knownAnthropicRoute === 'custom-anthropic' ||
       !knownAnthropicRoute)
   ) {

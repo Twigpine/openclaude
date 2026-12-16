@@ -45,11 +45,11 @@ async function importFreshModelModule() {
   }
   mock.module('./providers.js', () => ({
     getAPIProvider,
-    isFirstPartyAnthropicBaseUrl: () => !process.env.ANTHROPIC_BASE_URL,
+    isFirstPartyAnthropicBaseUrl: () => !process.env.TWIGPINE_BASE_URL,
     isFirstPartyAnthropicProvider: () =>
-      getAPIProvider() === 'firstParty' && !process.env.ANTHROPIC_BASE_URL,
+      getAPIProvider() === 'firstParty' && !process.env.TWIGPINE_BASE_URL,
     isCustomAnthropicProvider: () =>
-      getAPIProvider() === 'firstParty' && !!process.env.ANTHROPIC_BASE_URL,
+      getAPIProvider() === 'firstParty' && !!process.env.TWIGPINE_BASE_URL,
   }))
   mock.module('./modelAllowlist.js', () => ({
     isModelAllowed: (model: string) => allowedModels?.has(model) ?? true,
@@ -80,9 +80,9 @@ const SAVED_ENV = {
   OPENCLAUDE_USE_FOUNDRY: process.env.OPENCLAUDE_USE_FOUNDRY,
   NVIDIA_NIM: process.env.NVIDIA_NIM,
   MINIMAX_API_KEY: process.env.MINIMAX_API_KEY,
-  ANTHROPIC_SMALL_FAST_MODEL: process.env.ANTHROPIC_SMALL_FAST_MODEL,
-  ANTHROPIC_MODEL: process.env.ANTHROPIC_MODEL,
-  ANTHROPIC_BASE_URL: process.env.ANTHROPIC_BASE_URL,
+  TWIGPINE_SMALL_FAST_MODEL: process.env.TWIGPINE_SMALL_FAST_MODEL,
+  TWIGPINE_MODEL: process.env.TWIGPINE_MODEL,
+  TWIGPINE_BASE_URL: process.env.TWIGPINE_BASE_URL,
   MIMO_API_KEY: process.env.MIMO_API_KEY,
   CONCENTRATE_API_KEY: process.env.CONCENTRATE_API_KEY,
   CONCENTRATE_BASE_URL: process.env.CONCENTRATE_BASE_URL,
@@ -93,27 +93,27 @@ const SAVED_ENV = {
   OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
   CODEX_API_KEY: process.env.CODEX_API_KEY,
   CHATGPT_ACCOUNT_ID: process.env.CHATGPT_ACCOUNT_ID,
-  ANTHROPIC_DEFAULT_OPUS_MODEL: process.env.ANTHROPIC_DEFAULT_OPUS_MODEL,
-  ANTHROPIC_DEFAULT_OPUS_MODEL_NAME:
-    process.env.ANTHROPIC_DEFAULT_OPUS_MODEL_NAME,
-  ANTHROPIC_DEFAULT_OPUS_MODEL_DESCRIPTION:
-    process.env.ANTHROPIC_DEFAULT_OPUS_MODEL_DESCRIPTION,
-  ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES:
-    process.env.ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES,
-  ANTHROPIC_DEFAULT_SONNET_MODEL: process.env.ANTHROPIC_DEFAULT_SONNET_MODEL,
-  ANTHROPIC_DEFAULT_SONNET_MODEL_NAME:
-    process.env.ANTHROPIC_DEFAULT_SONNET_MODEL_NAME,
-  ANTHROPIC_DEFAULT_SONNET_MODEL_DESCRIPTION:
-    process.env.ANTHROPIC_DEFAULT_SONNET_MODEL_DESCRIPTION,
-  ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES:
-    process.env.ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES,
-  ANTHROPIC_DEFAULT_HAIKU_MODEL: process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL,
-  ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME:
-    process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME,
-  ANTHROPIC_DEFAULT_HAIKU_MODEL_DESCRIPTION:
-    process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL_DESCRIPTION,
-  ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES:
-    process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES,
+  TWIGPINE_DEFAULT_OPUS_MODEL: process.env.TWIGPINE_DEFAULT_OPUS_MODEL,
+  TWIGPINE_DEFAULT_OPUS_MODEL_NAME:
+    process.env.TWIGPINE_DEFAULT_OPUS_MODEL_NAME,
+  TWIGPINE_DEFAULT_OPUS_MODEL_DESCRIPTION:
+    process.env.TWIGPINE_DEFAULT_OPUS_MODEL_DESCRIPTION,
+  TWIGPINE_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES:
+    process.env.TWIGPINE_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES,
+  TWIGPINE_DEFAULT_SONNET_MODEL: process.env.TWIGPINE_DEFAULT_SONNET_MODEL,
+  TWIGPINE_DEFAULT_SONNET_MODEL_NAME:
+    process.env.TWIGPINE_DEFAULT_SONNET_MODEL_NAME,
+  TWIGPINE_DEFAULT_SONNET_MODEL_DESCRIPTION:
+    process.env.TWIGPINE_DEFAULT_SONNET_MODEL_DESCRIPTION,
+  TWIGPINE_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES:
+    process.env.TWIGPINE_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES,
+  TWIGPINE_DEFAULT_HAIKU_MODEL: process.env.TWIGPINE_DEFAULT_HAIKU_MODEL,
+  TWIGPINE_DEFAULT_HAIKU_MODEL_NAME:
+    process.env.TWIGPINE_DEFAULT_HAIKU_MODEL_NAME,
+  TWIGPINE_DEFAULT_HAIKU_MODEL_DESCRIPTION:
+    process.env.TWIGPINE_DEFAULT_HAIKU_MODEL_DESCRIPTION,
+  TWIGPINE_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES:
+    process.env.TWIGPINE_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES,
 }
 // `model` is a legacy loose key not declared on GlobalConfig.
 const savedModel = (getGlobalConfig() as GlobalConfig & Record<string, unknown>).model
@@ -147,7 +147,7 @@ beforeEach(async () => {
   delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.NVIDIA_NIM
   delete process.env.MINIMAX_API_KEY
-  delete process.env.ANTHROPIC_MODEL
+  delete process.env.TWIGPINE_MODEL
   delete process.env.MIMO_API_KEY
   delete process.env.CONCENTRATE_API_KEY
   delete process.env.CONCENTRATE_BASE_URL
@@ -158,18 +158,18 @@ beforeEach(async () => {
   delete process.env.OPENAI_BASE_URL
   delete process.env.CODEX_API_KEY
   delete process.env.CHATGPT_ACCOUNT_ID
-  delete process.env.ANTHROPIC_DEFAULT_OPUS_MODEL
-  delete process.env.ANTHROPIC_DEFAULT_OPUS_MODEL_NAME
-  delete process.env.ANTHROPIC_DEFAULT_OPUS_MODEL_DESCRIPTION
-  delete process.env.ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES
-  delete process.env.ANTHROPIC_DEFAULT_SONNET_MODEL
-  delete process.env.ANTHROPIC_DEFAULT_SONNET_MODEL_NAME
-  delete process.env.ANTHROPIC_DEFAULT_SONNET_MODEL_DESCRIPTION
-  delete process.env.ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES
-  delete process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL
-  delete process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME
-  delete process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL_DESCRIPTION
-  delete process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES
+  delete process.env.TWIGPINE_DEFAULT_OPUS_MODEL
+  delete process.env.TWIGPINE_DEFAULT_OPUS_MODEL_NAME
+  delete process.env.TWIGPINE_DEFAULT_OPUS_MODEL_DESCRIPTION
+  delete process.env.TWIGPINE_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES
+  delete process.env.TWIGPINE_DEFAULT_SONNET_MODEL
+  delete process.env.TWIGPINE_DEFAULT_SONNET_MODEL_NAME
+  delete process.env.TWIGPINE_DEFAULT_SONNET_MODEL_DESCRIPTION
+  delete process.env.TWIGPINE_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES
+  delete process.env.TWIGPINE_DEFAULT_HAIKU_MODEL
+  delete process.env.TWIGPINE_DEFAULT_HAIKU_MODEL_NAME
+  delete process.env.TWIGPINE_DEFAULT_HAIKU_MODEL_DESCRIPTION
+  delete process.env.TWIGPINE_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES
   saveGlobalConfig(current => ({
     ...current,
     model: undefined,
@@ -280,7 +280,7 @@ test('xiaomi mimo provider reads OPENAI_MODEL, not stale settings.model', async 
 
 test('direct OpenAI defaults every tier to Luna and respects explicit models and gateways', async () => {
   process.env.OPENCLAUDE_USE_OPENAI = '1'
-  delete process.env.ANTHROPIC_SMALL_FAST_MODEL
+  delete process.env.TWIGPINE_SMALL_FAST_MODEL
   process.env.OPENAI_BASE_URL = 'https://eu.api.openai.com/v1'
   const models = await importFreshModelModule()
   const getters = [
@@ -368,7 +368,7 @@ test('getSmallFastModel returns OPENAI_MODEL for Xiaomi MiMo', async () => {
 test('Gemini small-fast and haiku defaults use a model that is still served', async () => {
   process.env.OPENCLAUDE_USE_GEMINI = '1'
   delete process.env.GEMINI_MODEL
-  delete process.env.ANTHROPIC_SMALL_FAST_MODEL
+  delete process.env.TWIGPINE_SMALL_FAST_MODEL
 
   const { getSmallFastModel, getDefaultHaikuModel } =
     await importFreshModelModule()
@@ -384,7 +384,7 @@ test('Gemini small-fast and haiku defaults use a model that is still served', as
 test('Gemini opus default uses a model that is still served', async () => {
   process.env.OPENCLAUDE_USE_GEMINI = '1'
   delete process.env.GEMINI_MODEL
-  delete process.env.ANTHROPIC_DEFAULT_OPUS_MODEL
+  delete process.env.TWIGPINE_DEFAULT_OPUS_MODEL
 
   const { getDefaultOpusModel } = await importFreshModelModule()
   expect(getDefaultOpusModel()).toBe('gemini-3.8-flash')
@@ -617,24 +617,24 @@ test('getDefaultHaikuModel returns OPENAI_MODEL for MiniMax', async () => {
 })
 
 test('getDefaultMainLoopModelSetting keeps the configured custom Anthropic model', async () => {
-  process.env.ANTHROPIC_BASE_URL = 'https://tenant.example'
-  process.env.ANTHROPIC_MODEL = 'tenant-model'
+  process.env.TWIGPINE_BASE_URL = 'https://tenant.example'
+  process.env.TWIGPINE_MODEL = 'tenant-model'
 
   const { getDefaultMainLoopModelSetting } = await importFreshModelModule()
   expect(getDefaultMainLoopModelSetting()).toBe('tenant-model')
 })
 
 test('modelDisplayString uses the configured custom Anthropic default', async () => {
-  process.env.ANTHROPIC_BASE_URL = 'https://tenant.example'
-  process.env.ANTHROPIC_MODEL = 'tenant-model'
+  process.env.TWIGPINE_BASE_URL = 'https://tenant.example'
+  process.env.TWIGPINE_MODEL = 'tenant-model'
 
   const { modelDisplayString } = await importFreshModelModule()
   expect(modelDisplayString(null)).toBe('Default (tenant-model)')
 })
 
 test('custom Anthropic endpoints retain their configured model and conservative defaults', async () => {
-  process.env.ANTHROPIC_BASE_URL = 'https://tenant.example'
-  process.env.ANTHROPIC_MODEL = 'tenant-model'
+  process.env.TWIGPINE_BASE_URL = 'https://tenant.example'
+  process.env.TWIGPINE_MODEL = 'tenant-model'
 
   const { getDefaultOpusModel, getDefaultSonnetModel, getSmallFastModel } =
     await importFreshModelModule()
@@ -717,7 +717,7 @@ test('Vertex sonnet, haiku and small-fast defaults use the current flash model',
 test('Vertex opus default and the provider default model are not retired', async () => {
   process.env.OPENCLAUDE_USE_GEMINI_VERTEX = '1'
   delete process.env.GEMINI_VERTEX_MODEL
-  delete process.env.ANTHROPIC_DEFAULT_OPUS_MODEL
+  delete process.env.TWIGPINE_DEFAULT_OPUS_MODEL
   const { getDefaultOpusModel } = await importFreshModelModule()
   const { default: vendor } = await import('../../integrations/vendors/gemini-vertex.js')
   expect(getDefaultOpusModel()).toBe('gemini-3.8-flash')

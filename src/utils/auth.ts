@@ -93,7 +93,7 @@ export function isManagedOAuthContext(): boolean {
   return (
     isEnvTruthy(process.env.OPENCLAUDE_REMOTE) ||
     process.env.OPENCLAUDE_ENTRYPOINT === 'claude-desktop' ||
-    (!!process.env.ANTHROPIC_UNIX_SOCKET &&
+    (!!process.env.TWIGPINE_UNIX_SOCKET &&
       !!process.env.OPENCLAUDE_OAUTH_TOKEN)
   )
 }
@@ -104,14 +104,14 @@ export function isAnthropicAuthEnabled(): boolean {
   // --bare: API-key-only, never OAuth.
   if (isBareMode()) return false
 
-  // `claude ssh` remote: ANTHROPIC_UNIX_SOCKET tunnels API calls through a
+  // `claude ssh` remote: TWIGPINE_UNIX_SOCKET tunnels API calls through a
   // local auth-injecting proxy. The launcher sets OPENCLAUDE_OAUTH_TOKEN as a
   // placeholder iff the local side is a subscriber (so the remote includes the
   // oauth-2025 beta header to match what the proxy will inject). The remote's
-  // ~/.claude settings (apiKeyHelper, settings.env.ANTHROPIC_API_KEY) MUST NOT
+  // ~/.claude settings (apiKeyHelper, settings.env.TWIGPINE_API_KEY) MUST NOT
   // flip this — they'd cause a header mismatch with the proxy and a bogus
   // "invalid x-api-key" from the API. See src/ssh/sshAuthProxy.ts.
-  if (process.env.ANTHROPIC_UNIX_SOCKET) {
+  if (process.env.TWIGPINE_UNIX_SOCKET) {
     return !!process.env.OPENCLAUDE_OAUTH_TOKEN
   }
 
@@ -122,7 +122,7 @@ export function isAnthropicAuthEnabled(): boolean {
   const settings = getSettings_DEPRECATED() || {}
   const apiKeyHelper = settings.apiKeyHelper
   const hasExternalAuthToken =
-    process.env.ANTHROPIC_AUTH_TOKEN ||
+    process.env.TWIGPINE_AUTH_TOKEN ||
     apiKeyHelper ||
     process.env.OPENCLAUDE_API_KEY_FILE_DESCRIPTOR
 
@@ -139,7 +139,7 @@ export function isAnthropicAuthEnabled(): boolean {
     apiKeySource = 'none'
   }
   const hasExternalApiKey =
-    apiKeySource === 'ANTHROPIC_API_KEY' || apiKeySource === 'apiKeyHelper'
+    apiKeySource === 'TWIGPINE_API_KEY' || apiKeySource === 'apiKeyHelper'
 
   // Disable Anthropic auth if:
   // 1. Using 3rd party services (Bedrock/Vertex/Foundry)
@@ -169,8 +169,8 @@ export function getAuthTokenSource() {
     return { source: 'none' as const, hasToken: false }
   }
 
-  if (process.env.ANTHROPIC_AUTH_TOKEN && !isManagedOAuthContext()) {
-    return { source: 'ANTHROPIC_AUTH_TOKEN' as const, hasToken: true }
+  if (process.env.TWIGPINE_AUTH_TOKEN && !isManagedOAuthContext()) {
+    return { source: 'TWIGPINE_AUTH_TOKEN' as const, hasToken: true }
   }
 
   if (process.env.OPENCLAUDE_OAUTH_TOKEN) {
@@ -214,7 +214,7 @@ export function getAuthTokenSource() {
 }
 
 export type ApiKeySource =
-  | 'ANTHROPIC_API_KEY'
+  | 'TWIGPINE_API_KEY'
   | 'apiKeyHelper'
   | '/login managed key'
   | 'none'
@@ -244,12 +244,12 @@ export function getAnthropicApiKeyWithSource(
   key: null | string
   source: ApiKeySource
 } {
-  // --bare: hermetic auth. Only ANTHROPIC_API_KEY env or apiKeyHelper from
+  // --bare: hermetic auth. Only TWIGPINE_API_KEY env or apiKeyHelper from
   // the --settings flag. Never touches keychain, config file, or approval
   // lists. 3P (Bedrock/Vertex/Foundry) uses provider creds, not this path.
   if (isBareMode()) {
-    if (process.env.ANTHROPIC_API_KEY) {
-      return { key: process.env.ANTHROPIC_API_KEY, source: 'ANTHROPIC_API_KEY' }
+    if (process.env.TWIGPINE_API_KEY) {
+      return { key: process.env.TWIGPINE_API_KEY, source: 'TWIGPINE_API_KEY' }
     }
     if (getConfiguredApiKeyHelper()) {
       return {
@@ -262,18 +262,18 @@ export function getAnthropicApiKeyWithSource(
     return { key: null, source: 'none' }
   }
 
-  // On homespace, don't use ANTHROPIC_API_KEY (use Console key instead)
+  // On homespace, don't use TWIGPINE_API_KEY (use Console key instead)
   // https://anthropic.slack.com/archives/C08428WSLKV/p1747331773214779
   const apiKeyEnv = isRunningOnHomespace()
     ? undefined
-    : process.env.ANTHROPIC_API_KEY
+    : process.env.TWIGPINE_API_KEY
 
   // Always check for direct environment variable when the user ran claude --print.
   // This is useful for CI, etc.
   if (preferThirdPartyAuthentication() && apiKeyEnv) {
     return {
       key: apiKeyEnv,
-      source: 'ANTHROPIC_API_KEY',
+      source: 'TWIGPINE_API_KEY',
     }
   }
 
@@ -283,7 +283,7 @@ export function getAnthropicApiKeyWithSource(
     if (apiKeyFromFd) {
       return {
         key: apiKeyFromFd,
-        source: 'ANTHROPIC_API_KEY',
+        source: 'TWIGPINE_API_KEY',
       }
     }
 
@@ -294,25 +294,25 @@ export function getAnthropicApiKeyWithSource(
       !process.env.OPENCLAUDE_OAUTH_TOKEN_FILE_DESCRIPTOR
     ) {
       throw new Error(
-        'ANTHROPIC_API_KEY or OPENCLAUDE_OAUTH_TOKEN env var is required',
+        'TWIGPINE_API_KEY or OPENCLAUDE_OAUTH_TOKEN env var is required',
       )
     }
 
     if (apiKeyEnv && !isUsing3PServices()) {
       return {
         key: apiKeyEnv,
-        source: 'ANTHROPIC_API_KEY',
+        source: 'TWIGPINE_API_KEY',
       }
     }
 
     // OAuth token is present but this function returns API keys only
-    // Also reached when 3P provider is active — ANTHROPIC_API_KEY is ignored
+    // Also reached when 3P provider is active — TWIGPINE_API_KEY is ignored
     return {
       key: null,
       source: 'none',
     }
   }
-  // Check for ANTHROPIC_API_KEY before checking the apiKeyHelper or /login-managed key
+  // Check for TWIGPINE_API_KEY before checking the apiKeyHelper or /login-managed key
   if (
     apiKeyEnv &&
     getGlobalConfig().customApiKeyResponses?.approved?.includes(
@@ -321,7 +321,7 @@ export function getAnthropicApiKeyWithSource(
   ) {
     return {
       key: apiKeyEnv,
-      source: 'ANTHROPIC_API_KEY',
+      source: 'TWIGPINE_API_KEY',
     }
   }
 
@@ -330,7 +330,7 @@ export function getAnthropicApiKeyWithSource(
   if (apiKeyFromFd) {
     return {
       key: apiKeyFromFd,
-      source: 'ANTHROPIC_API_KEY',
+      source: 'TWIGPINE_API_KEY',
     }
   }
 
@@ -1967,7 +1967,7 @@ export async function validateForceLoginOrg(): Promise<OrgValidationResult> {
   // `claude ssh` remote: real auth lives on the local machine and is injected
   // by the proxy. The placeholder token can't be validated against the profile
   // endpoint. The local side already ran this check before establishing the session.
-  if (process.env.ANTHROPIC_UNIX_SOCKET) {
+  if (process.env.TWIGPINE_UNIX_SOCKET) {
     return { valid: true }
   }
 

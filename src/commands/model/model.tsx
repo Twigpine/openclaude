@@ -395,7 +395,7 @@ async function getOpenAIDiscoveryRequestOptions(
       }),
     ),
     baseUrl: request.baseUrl,
-    headers: parseCustomHeadersEnv(process.env.ANTHROPIC_CUSTOM_HEADERS),
+    headers: parseCustomHeadersEnv(process.env.TWIGPINE_CUSTOM_HEADERS),
   }, options)
 }
 

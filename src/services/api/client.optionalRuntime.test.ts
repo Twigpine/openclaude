@@ -38,9 +38,9 @@ beforeEach(async () => {
   delete process.env.OPENCLAUDE_SKIP_FOUNDRY_AUTH
   delete process.env.OPENCLAUDE_USE_VERTEX
   delete process.env.OPENCLAUDE_SKIP_VERTEX_AUTH
-  delete process.env.ANTHROPIC_API_KEY
-  delete process.env.ANTHROPIC_AUTH_TOKEN
-  delete process.env.ANTHROPIC_FOUNDRY_API_KEY
+  delete process.env.TWIGPINE_API_KEY
+  delete process.env.TWIGPINE_AUTH_TOKEN
+  delete process.env.TWIGPINE_FOUNDRY_API_KEY
 })
 
 afterEach(() => {

@@ -24,10 +24,10 @@ if (needsChild) {
   )
 
   const routeEnvKeys = [
-    'ANTHROPIC_API_KEY',
-    'ANTHROPIC_AUTH_TOKEN',
-    'ANTHROPIC_BASE_URL',
-    'ANTHROPIC_MODEL',
+    'TWIGPINE_API_KEY',
+    'TWIGPINE_AUTH_TOKEN',
+    'TWIGPINE_BASE_URL',
+    'TWIGPINE_MODEL',
     'OPENCLAUDE_ENTRYPOINT',
     'OPENCLAUDE_OAUTH_TOKEN',
     'OPENCLAUDE_REMOTE',
@@ -47,7 +47,7 @@ if (needsChild) {
   beforeEach(async () => {
     await acquireSharedMutationLock('authRouting.attribution.test.ts')
     for (const key of routeEnvKeys) delete process.env[key]
-    process.env.ANTHROPIC_API_KEY = 'sk-test-attribution-routing'
+    process.env.TWIGPINE_API_KEY = 'sk-test-attribution-routing'
   })
 
   afterEach(() => {
@@ -66,7 +66,7 @@ if (needsChild) {
 
   describe('current Anthropic attribution route resolution', () => {
     for (const apiKeySource of [
-      'ANTHROPIC_API_KEY',
+      'TWIGPINE_API_KEY',
       'apiKeyHelper',
     ] as const) {
       test(`ignores ${apiKeySource} when managed OAuth is effective`, () => {
@@ -83,7 +83,7 @@ if (needsChild) {
     }
 
     for (const [apiKeySource, authTokenSource] of [
-      ['ANTHROPIC_API_KEY', 'none'],
+      ['TWIGPINE_API_KEY', 'none'],
       ['apiKeyHelper', 'apiKeyHelper'],
     ] as const) {
       test(`preserves bare-mode ${apiKeySource} in a managed context`, () => {
@@ -189,8 +189,8 @@ if (needsChild) {
     })
 
     test('treats a custom Anthropic Messages route as non-official', () => {
-      process.env.ANTHROPIC_BASE_URL = 'https://messages.example/v1'
-      process.env.ANTHROPIC_MODEL = 'claude-compatible'
+      process.env.TWIGPINE_BASE_URL = 'https://messages.example/v1'
+      process.env.TWIGPINE_MODEL = 'claude-compatible'
 
       expect(
         resolveCurrentAnthropicAttributionPolicy({

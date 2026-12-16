@@ -406,7 +406,7 @@ test('opencode profile does not leak credentials to other profiles', async () =>
   })
 
   // Should not contain credentials from other providers
-  assert.equal(env.ANTHROPIC_API_KEY, undefined)
+  assert.equal(env.TWIGPINE_API_KEY, undefined)
   assert.equal(env.GEMINI_API_KEY, undefined)
   assert.equal(env.MISTRAL_API_KEY, undefined)
 })

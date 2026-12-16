@@ -1225,10 +1225,10 @@ test('startup provider validation stays strict for non-interactive launches', ()
   ).toBe(true)
 })
 
-for (const baseEnv of ['ANTHROPIC_BASE_URL', 'OPENAI_BASE_URL', 'OPENAI_API_BASE']) {
+for (const baseEnv of ['TWIGPINE_BASE_URL', 'OPENAI_BASE_URL', 'OPENAI_API_BASE']) {
   test(`MiniMax HTTP ${baseEnv} reports a structured transport error`, async () => {
     const env = {
-      ...(baseEnv === 'ANTHROPIC_BASE_URL' ? {} : { OPENCLAUDE_USE_OPENAI: '1' }),
+      ...(baseEnv === 'TWIGPINE_BASE_URL' ? {} : { OPENCLAUDE_USE_OPENAI: '1' }),
       [baseEnv]: 'http://api.minimaxi.com/anthropic', MINIMAX_API_KEY: 'mini-test-key',
     }
     await expect(getProviderValidationError(env)).resolves.toBe('MiniMax base URL must use HTTPS')

@@ -68,7 +68,7 @@ test('uses mapped models when live discovery returns entries', () => {
 
 test('local OpenAI bootstrap falls back when route discovery has only static models', async () => {
   const envKeys = [
-    'ANTHROPIC_CUSTOM_HEADERS',
+    'TWIGPINE_CUSTOM_HEADERS',
     'OPENCLAUDE_USE_OPENAI',
     'HICAP_API_KEY',
     'OPENAI_API_KEY',
@@ -87,7 +87,7 @@ test('local OpenAI bootstrap falls back when route discovery has only static mod
     process.env.HICAP_API_KEY = 'sk-hicap-test'
     delete process.env.OPENAI_API_KEY
     delete process.env.OPENAI_API_KEYS
-    delete process.env.ANTHROPIC_CUSTOM_HEADERS
+    delete process.env.TWIGPINE_CUSTOM_HEADERS
 
     const discovered: RouteDiscoveryResult = {
       routeId: 'hicap',
@@ -159,7 +159,7 @@ test('local OpenAI bootstrap falls back when route discovery has only static mod
 
 test('AIMLAPI discovery passes credentials and headers on the bootstrap route', async () => {
   const envKeys = [
-    'ANTHROPIC_CUSTOM_HEADERS',
+    'TWIGPINE_CUSTOM_HEADERS',
     'OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC',
     'OPENCLAUDE_USE_OPENAI',
     'AIMLAPI_API_KEY',
@@ -178,7 +178,7 @@ test('AIMLAPI discovery passes credentials and headers on the bootstrap route', 
     process.env.OPENAI_BASE_URL = 'https://api.aimlapi.com/v1'
     process.env.OPENAI_MODEL = 'gpt-4o'
     process.env.AIMLAPI_API_KEY = 'sk-aimlapi-test'
-    process.env.ANTHROPIC_CUSTOM_HEADERS =
+    process.env.TWIGPINE_CUSTOM_HEADERS =
       'Authorization: Bearer leaked; X-API-Key: leaked-key'
     delete process.env.OPENAI_API_KEY
     delete process.env.OPENAI_API_KEYS
@@ -244,7 +244,7 @@ test('AIMLAPI discovery passes credentials and headers on the bootstrap route', 
 
 test('OpenGateway discovery filters expired models from bootstrap additionalModelOptions', async () => {
   const envKeys = [
-    'ANTHROPIC_CUSTOM_HEADERS',
+    'TWIGPINE_CUSTOM_HEADERS',
     'OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC',
     'OPENCLAUDE_USE_OPENAI',
     'OPENAI_API_KEY',
@@ -305,7 +305,7 @@ test('OpenGateway discovery filters expired models from bootstrap additionalMode
 
 test('keyless rapid-mlx bootstrap discovery snapshots env and does not leak a later profile key', async () => {
   const envKeys = [
-    'ANTHROPIC_CUSTOM_HEADERS',
+    'TWIGPINE_CUSTOM_HEADERS',
     'OPENCLAUDE_CONFIG_DIR',
     'OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC',
     'OPENCLAUDE_USE_OPENAI',
@@ -324,7 +324,7 @@ test('keyless rapid-mlx bootstrap discovery snapshots env and does not leak a la
   try {
     process.env.OPENCLAUDE_CONFIG_DIR = tempConfigDir
     delete process.env.OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC
-    delete process.env.ANTHROPIC_CUSTOM_HEADERS
+    delete process.env.TWIGPINE_CUSTOM_HEADERS
     delete process.env.OPENAI_API_KEY
     delete process.env.OPENAI_API_KEYS
     process.env.OPENCLAUDE_USE_OPENAI = '1'

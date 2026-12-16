@@ -325,7 +325,7 @@ export function getRouteDiscoveryHeaders(
   // caller headers for this route; discovery must enforce the same boundary so
   // stale proxy/tenant secrets are not sent to its public model catalog.
   const callerHeaders = routeId === 'commandcode' ? {} : options?.headers ?? {}
-  // Caller headers first, then managed AIMLAPI attribution, so ANTHROPIC_CUSTOM_HEADERS
+  // Caller headers first, then managed AIMLAPI attribution, so TWIGPINE_CUSTOM_HEADERS
   // cannot replace partner/source/integration identity. resolveAimlapiAttributionHeaders
   // also strips those names on a non-canonical proxy, including caller-supplied copies.
   const headers =
@@ -714,7 +714,7 @@ export async function refreshStartupDiscoveryForActiveRoute(
     baseUrl,
     headers:
       options?.headers ??
-      parseCustomHeadersEnv(processEnv.ANTHROPIC_CUSTOM_HEADERS),
+      parseCustomHeadersEnv(processEnv.TWIGPINE_CUSTOM_HEADERS),
     apiKey: hasInvalidCredentialPlaceholder(options?.apiKey)
       ? undefined
       : firstUsableCredential(options?.apiKey) ??

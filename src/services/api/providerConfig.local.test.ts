@@ -19,7 +19,7 @@ const originalEnv = {
   OPENAI_AUTH_HEADER: process.env.OPENAI_AUTH_HEADER,
   OPENAI_AUTH_SCHEME: process.env.OPENAI_AUTH_SCHEME,
   OPENAI_AUTH_HEADER_VALUE: process.env.OPENAI_AUTH_HEADER_VALUE,
-  ANTHROPIC_CUSTOM_HEADERS: process.env.ANTHROPIC_CUSTOM_HEADERS,
+  TWIGPINE_CUSTOM_HEADERS: process.env.TWIGPINE_CUSTOM_HEADERS,
   OPENAI_MODEL: process.env.OPENAI_MODEL,
   OPENAI_API_FORMAT: process.env.OPENAI_API_FORMAT,
   OPENAI_AZURE_STYLE: process.env.OPENAI_AZURE_STYLE,
@@ -46,7 +46,7 @@ afterEach(() => {
     restoreEnv('OPENAI_AUTH_HEADER', originalEnv.OPENAI_AUTH_HEADER)
     restoreEnv('OPENAI_AUTH_SCHEME', originalEnv.OPENAI_AUTH_SCHEME)
     restoreEnv('OPENAI_AUTH_HEADER_VALUE', originalEnv.OPENAI_AUTH_HEADER_VALUE)
-    restoreEnv('ANTHROPIC_CUSTOM_HEADERS', originalEnv.ANTHROPIC_CUSTOM_HEADERS)
+    restoreEnv('TWIGPINE_CUSTOM_HEADERS', originalEnv.TWIGPINE_CUSTOM_HEADERS)
     restoreEnv('OPENAI_MODEL', originalEnv.OPENAI_MODEL)
     restoreEnv('OPENAI_API_FORMAT', originalEnv.OPENAI_API_FORMAT)
     restoreEnv('OPENAI_AZURE_STYLE', originalEnv.OPENAI_AZURE_STYLE)
@@ -147,7 +147,7 @@ test('partitions local openai-compatible model cache scope by credentials and he
   process.env.OPENAI_BASE_URL = 'http://localhost:1234/v1'
   process.env.OPENAI_MODEL = 'llama-3.2-3b-instruct'
   process.env.OPENAI_API_KEY = 'first-key'
-  process.env.ANTHROPIC_CUSTOM_HEADERS = 'X-Route: first'
+  process.env.TWIGPINE_CUSTOM_HEADERS = 'X-Route: first'
 
   const firstScope = getAdditionalModelOptionsCacheScope()
   expect(getAdditionalModelOptionsCacheScope()).toBe(firstScope)
@@ -157,13 +157,13 @@ test('partitions local openai-compatible model cache scope by credentials and he
   const secondScope = getAdditionalModelOptionsCacheScope()
 
   process.env.OPENAI_API_KEY = 'first-key'
-  process.env.ANTHROPIC_CUSTOM_HEADERS = 'X-Route: second'
+  process.env.TWIGPINE_CUSTOM_HEADERS = 'X-Route: second'
   const thirdScope = getAdditionalModelOptionsCacheScope()
-  process.env.ANTHROPIC_CUSTOM_HEADERS = 'X-Route: first'
+  process.env.TWIGPINE_CUSTOM_HEADERS = 'X-Route: first'
   expect(getAdditionalModelOptionsCacheScope()).toBe(firstScope)
 
   delete process.env.OPENAI_API_KEY
-  process.env.ANTHROPIC_CUSTOM_HEADERS = 'X-Route: first'
+  process.env.TWIGPINE_CUSTOM_HEADERS = 'X-Route: first'
   process.env.OPENAI_API_KEYS = 'first-a,first-b'
   const pooledScope = getAdditionalModelOptionsCacheScope()
 

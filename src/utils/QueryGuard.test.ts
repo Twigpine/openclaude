@@ -860,7 +860,7 @@ describe('QueryLifecycleOperationTracker', () => {
       querySource: 'repl_main_thread',
       startedAt: 1,
       prompt: 'tool output',
-      apiKey: 'ANTHROPIC_API_KEY=secret',
+      apiKey: 'TWIGPINE_API_KEY=secret',
     } as Parameters<QueryLifecycleOperationTracker['startApiCall']>[0])
     tracker.updateApiCall(apiKey, {
       requestId: 'server-request-1',
@@ -902,7 +902,7 @@ describe('QueryLifecycleOperationTracker', () => {
       'timeoutMs',
     ])
     expect(JSON.stringify(snapshot)).not.toContain('/home/')
-    expect(JSON.stringify(snapshot)).not.toContain('ANTHROPIC_API_KEY')
+    expect(JSON.stringify(snapshot)).not.toContain('TWIGPINE_API_KEY')
     expect(JSON.stringify(snapshot)).not.toContain('tool output')
   })
 })
