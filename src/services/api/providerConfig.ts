@@ -31,6 +31,7 @@ import {
   getRouteDefaultModel,
   isApismartBaseUrl,
   isClinePassBaseUrl,
+  resolveEnvOnlyProviderRouteId,
 } from '../../integrations/routeMetadata.js'
 import { hasUsableOpenAICredential } from './credentialPool.js'
 import {
@@ -540,11 +541,16 @@ export function isCodexEligibleGpt5Model(model: string): boolean {
   return GPT5_FAMILY_RE.test(base) && !GPT5_MINI_NANO_RE.test(base)
 }
 
-export function getConfiguredOpenAIModel(gatewayModel?: string): string {
-  return process.env.OPENAI_MODEL || getOpenAIFallbackModel(
-    asEnvUrl(process.env.OPENAI_BASE_URL) ?? asEnvUrl(process.env.OPENAI_API_BASE),
-    gatewayModel,
-  )
+export function getConfiguredOpenAIModel(gatewayModel = 'gpt-4o'): string {
+  if (process.env.OPENAI_MODEL) return process.env.OPENAI_MODEL
+
+  const baseUrl = asEnvUrl(process.env.OPENAI_BASE_URL) ?? asEnvUrl(process.env.OPENAI_API_BASE)
+  // resolveProviderRequest also accepts ClinePass credentials with OPENCLAUDE_USE_OPENAI set,
+  // whereas env-only route detection treats that flag as an explicit provider choice.
+  if (!baseUrl && (process.env.CLINE_API_KEY?.trim() || resolveEnvOnlyProviderRouteId())) {
+    return gatewayModel
+  }
+  return getOpenAIFallbackModel(baseUrl, gatewayModel)
 }
 
 export { isAzureStyleBaseUrl }

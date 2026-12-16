@@ -46,6 +46,8 @@ const ENV_KEYS = [
   'OPENCLAUDE_USE_MISTRAL',
   'OPENAI_BASE_URL',
   'OPENAI_API_BASE',
+  'CLINE_API_KEY',
+  'APISMART_API_KEY',
   'OPENAI_API_KEY',
   'OPENAI_MODEL',
   'OPENCLAUDE_PROVIDER_ROUTE_ID',
@@ -311,6 +313,18 @@ describe('detectProvider — direct vendor endpoints', () => {
 
   test('shows the direct OpenAI fallback when no model is configured', () => {
     process.env.OPENCLAUDE_USE_OPENAI = '1'
+    expect(detectProvider().model).toBe('gpt-6-luna')
+  })
+
+  test('keeps the gateway fallback when only a ClinePass key supplies the endpoint', () => {
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
+    process.env.CLINE_API_KEY = 'cp-test'
+    expect(detectProvider()).toMatchObject({
+      baseUrl: 'https://api.cline.bot/api/v1',
+      model: 'gpt-4o',
+    })
+
+    process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
     expect(detectProvider().model).toBe('gpt-6-luna')
   })
 
