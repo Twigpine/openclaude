@@ -124,8 +124,10 @@ export async function listSessionsTouchedSince(
 }
 
 /**
- * Stamp from manual /dream. Optimistic — fires at prompt-build time,
- * no post-skill completion hook. Best-effort.
+ * Stamp from manual /dream. Called from the command's one-shot Stop hook,
+ * so it only fires once the turn finished without being aborted; when
+ * session hooks cannot run it is called at prompt-build time instead.
+ * Best-effort.
  */
 export async function recordConsolidation(): Promise<void> {
   try {
