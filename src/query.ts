@@ -131,6 +131,7 @@ import { resolveNextFallbackProviderFromState } from './utils/providerFallback.j
 import { setActiveProviderProfile, getActiveProviderProfile } from './utils/providerProfiles.js'
 import { getPrimaryModel } from './utils/providerModels.js'
 import { recordContentReplacement } from './utils/sessionStorage.js'
+import { createChildAbortController } from './utils/abortController.js'
 import { takeManualDream } from './commands/dream/dream.js'
 import {
   recordConsolidation,
@@ -865,11 +866,16 @@ async function* queryLoop(
   while (true) {
     if (dreamAt === undefined && isMainThreadCacheParamSource(querySource)) {
       dreamAt = takeManualDream(state.messages)
-      if (dreamAt !== undefined && !dreamLocks.use(await tryAcquireDreamGuard())) {
-        yield createAssistantMessage({
-          content: 'Could not lock the memory directory for /dream. Try again after any active consolidation finishes.',
-        })
-        return { reason: 'completed' }
+      if (dreamAt !== undefined) {
+        // Cancel this run on lock loss without aborting the SDK session.
+        const abortController = createChildAbortController(state.toolUseContext.abortController)
+        if (!dreamLocks.use(await tryAcquireDreamGuard(abortController))) {
+          yield createAssistantMessage({
+            content: 'Could not lock the memory directory for /dream. Try again after any active consolidation finishes.',
+          })
+          return { reason: 'completed' }
+        }
+        state.toolUseContext = { ...state.toolUseContext, abortController }
       }
     }
 

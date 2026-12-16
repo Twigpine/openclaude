@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 import { mkdtemp, rm } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { z } from 'zod/v4'
 import { createToolFixture } from '../../test/toolFixtures.js'
+import * as lockfile from '../../utils/lockfile.js'
 import { getAutoMemPath } from '../../memdir/paths.js'
 import { query, type QueryParams } from '../../query.js'
 import {
@@ -123,7 +124,7 @@ async function dreamQuery(outcome: 'success' | 'error' | 'abort' | 'skill') {
       },
     },
   })
-  return { events, stamps }
+  return { events, stamps, parentSignal: context.abortController.signal }
 }
 
 test('simple mode records a successful dream at session selection, without hooks', async () => {
@@ -155,11 +156,28 @@ test('a dream expanded by a tool during the query still records completion', asy
   expect(await readLastConsolidatedAt()).toBeGreaterThan(0)
 })
 
+test('losing a reservation cancels only the dream and leaves the clock alone', async () => {
+  const lock = spyOn(lockfile, 'lock').mockResolvedValue(async () => {})
+  try {
+    const { events, stamps, parentSignal } = await dreamQuery('success')
+    for await (const event of events) {
+      if (event.type === 'assistant') {
+        lock.mock.calls[0]![1]!.onCompromised(new Error('lost reservation'))
+      }
+    }
+    expect(stamps).toEqual([0])
+    expect(await readLastConsolidatedAt()).toBe(0)
+    expect(parentSignal.aborted).toBe(false)
+  } finally {
+    lock.mockRestore()
+  }
+})
+
 test('an active manual dream excludes another run until the query closes', async () => {
   const { events } = await dreamQuery('success')
   try {
     expect((await events.next()).done).toBe(false)
-    expect(await tryAcquireDreamGuard()).toBeNull()
+    expect(await tryAcquireDreamGuard(new AbortController())).toBeNull()
     const other = await dreamQuery('success')
     for await (const _event of other.events) { /* drain */ }
     expect(other.stamps).toEqual([])
@@ -167,6 +185,6 @@ test('an active manual dream excludes another run until the query closes', async
     await events.return({ reason: 'aborted_streaming' })
   }
   expect(await readLastConsolidatedAt()).toBe(0)
-  await using guard = await tryAcquireDreamGuard()
+  await using guard = await tryAcquireDreamGuard(new AbortController())
   expect(guard).not.toBeNull()
 })

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test'
 import { mkdtemp, rm } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -6,6 +6,7 @@ import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
 } from '../../test/sharedMutationLock.js'
+import * as lockfile from '../../utils/lockfile.js'
 import * as bootstrapStateNs from '../../bootstrap/state.js'
 import * as pathsNs from '../../memdir/paths.js'
 import * as governanceNs from '../../utils/governancePolicy.js'
@@ -150,10 +151,31 @@ describe('autoDream turn cap', () => {
       debugLog: mock((_message: string) => {}),
     })
     const { executeAutoDream } = await loadAutoDream()
-    await using guard = await realConsolidationLock.tryAcquireDreamGuard()
+    await using guard = await realConsolidationLock.tryAcquireDreamGuard(new AbortController())
     expect(guard).not.toBeNull()
     await executeAutoDream(createHarness().context)
     expect(runForkedAgent).not.toHaveBeenCalled()
+  })
+
+  test('loss of the guard cancels the fork without rewinding a new owner’s clock', async () => {
+    const lock = spyOn(lockfile, 'lock').mockResolvedValue(async () => {})
+    const rollbackConsolidationLock = mock(async () => {})
+    const runForkedAgent = mock(async (_params: ForkParams) => {
+      lock.mock.calls[0]![1]!.onCompromised(new Error('lost reservation'))
+      // The query can return normally after an abort.
+      return forkResult([])
+    })
+    registerAutoDreamStubs({
+      runForkedAgent,
+      rollbackConsolidationLock,
+      debugLog: mock((_message: string) => {}),
+    })
+    const { executeAutoDream } = await loadAutoDream()
+    const harness = createHarness()
+    await executeAutoDream(harness.context)
+    expect(runForkedAgent.mock.calls[0]?.[0].overrides?.abortController?.signal.aborted).toBe(true)
+    expect(harness.taskStatuses()).toEqual(['failed'])
+    expect(rollbackConsolidationLock).not.toHaveBeenCalled()
   })
 
   test('caps the background fork at AUTO_DREAM_MAX_TURNS', async () => {

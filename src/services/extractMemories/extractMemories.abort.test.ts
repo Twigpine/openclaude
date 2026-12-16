@@ -121,15 +121,41 @@ describe('extractMemories cancellation', () => {
     }
   })
 
+  test('back-to-back requests coalesce before async prompt preparation', async () => {
+    const events: string[] = []
+    const runForkedAgent = mock(async () => ({
+      messages: [],
+      totalUsage: {
+        input_tokens: 0, output_tokens: 0,
+        cache_creation_input_tokens: 0, cache_read_input_tokens: 0,
+      },
+    }))
+    registerExtractMemoriesStubs({
+      runForkedAgent, debugLog: mock((_message: string) => {}), events,
+    })
+    const { executeExtractMemories, initExtractMemories } = await import(
+      `./extractMemories.js?ts=${Date.now()}-${Math.random()}`
+    )
+    initExtractMemories()
+    await Promise.all([
+      executeExtractMemories(createContext('m1')),
+      executeExtractMemories(createContext(['m1', 'm2'])),
+    ])
+    expect(events).toContain('tengu_extract_memories_coalesced')
+    expect(runForkedAgent).toHaveBeenCalledTimes(1)
+  })
+
   test('superseding an active extraction aborts the stale fork with an expected reason', async () => {
     const debugLog = mock((_message: string) => {})
     const events: string[] = []
+    const started = Promise.withResolvers<void>()
     const forkCalls: ForkCall[] = []
     const runForkedAgent = mock(({ overrides }: Parameters<typeof realForkedAgent.runForkedAgent>[0]) => {
       const abortController = overrides?.abortController as
         | AbortController
         | undefined
       forkCalls.push({ abortController })
+      started.resolve()
 
       if (forkCalls.length > 1) {
         return Promise.resolve({
@@ -160,8 +186,7 @@ describe('extractMemories cancellation', () => {
     initExtractMemories()
 
     const firstExtraction = executeExtractMemories(createContext('m1'))
-    await Promise.resolve()
-    await Promise.resolve()
+    await started.promise
 
     await executeExtractMemories(createContext('m2'))
 
@@ -186,12 +211,14 @@ describe('extractMemories cancellation', () => {
   test('superseded extraction still reports non-abort failures', async () => {
     const debugLog = mock((_message: string) => {})
     const events: string[] = []
+    const started = Promise.withResolvers<void>()
     const forkCalls: ForkCall[] = []
     const runForkedAgent = mock(({ overrides }: Parameters<typeof realForkedAgent.runForkedAgent>[0]) => {
       const abortController = overrides?.abortController as
         | AbortController
         | undefined
       forkCalls.push({ abortController })
+      started.resolve()
 
       if (forkCalls.length > 1) {
         return Promise.resolve({
@@ -222,8 +249,7 @@ describe('extractMemories cancellation', () => {
     initExtractMemories()
 
     const firstExtraction = executeExtractMemories(createContext('m1'))
-    await Promise.resolve()
-    await Promise.resolve()
+    await started.promise
 
     await executeExtractMemories(createContext('m2'))
     await firstExtraction
@@ -243,6 +269,7 @@ describe('extractMemories cancellation', () => {
     const debugLog = mock((_message: string) => {})
     const events: string[] = []
     const forkPrompts: string[] = []
+    const started = Promise.withResolvers<void>()
     const forkCalls: ForkCall[] = []
     const emptyResult = {
       messages: [],
@@ -258,6 +285,7 @@ describe('extractMemories cancellation', () => {
         | AbortController
         | undefined
       forkCalls.push({ abortController })
+      started.resolve()
       forkPrompts.push(String(promptMessages[0]?.message.content ?? ''))
 
       if (forkCalls.length > 1) {
@@ -281,8 +309,7 @@ describe('extractMemories cancellation', () => {
     initExtractMemories()
 
     const firstExtraction = executeExtractMemories(createContext(['m1', 'm2']))
-    await Promise.resolve()
-    await Promise.resolve()
+    await started.promise
 
     await executeExtractMemories(createContext(['m1', 'm2', 'm3']))
     await firstExtraction

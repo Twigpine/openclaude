@@ -15,6 +15,7 @@ import { listCandidates } from '../../utils/listSessionsImpl.js'
 import { getProjectDir } from '../../utils/sessionStorage.js'
 
 const LOCK_FILE = '.consolidate-lock'
+export const DREAM_GUARD_LOST = 'dream-guard-lost'
 
 // Stale past this even if the PID is live (PID reuse guard).
 const HOLDER_STALE_MS = 60 * 60 * 1000
@@ -25,13 +26,18 @@ function lockPath(): string {
 
 // A renewable, cross-process reservation separate from the cooldown mtime.
 // Hold it for the whole query/fork, including Stop hook continuations.
-export async function tryAcquireDreamGuard(): Promise<AsyncDisposable | null> {
+export async function tryAcquireDreamGuard(
+  controller: AbortController,
+): Promise<AsyncDisposable | null> {
   try {
     await mkdir(getAutoMemPath(), { recursive: true })
     const release = await lock(lockPath(), {
       realpath: false, // No successful consolidation yet on the first run.
       stale: 60_000,
-      onCompromised: error => logForDebugging(`[dream] lost guard: ${error.message}`),
+      onCompromised: error => {
+        controller.abort(DREAM_GUARD_LOST)
+        logForDebugging(`[dream] lost guard: ${error.message}`)
+      },
     })
     return {
       [Symbol.asyncDispose]: () => release().catch(error => {

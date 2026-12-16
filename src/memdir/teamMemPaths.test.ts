@@ -132,6 +132,14 @@ test('team memory never counts as synced when auto memory is disabled', async ()
   expect(availabilityChecks).toBe(0)
 })
 
+test('a failed repository lookup keeps team memory local for the session', async () => {
+  syncAvailable = true
+  const repo = spyOn(git, 'getGithubRepo').mockRejectedValue(new Error('git failed'))
+  expect(await isTeamMemorySyncEnabledForSession()).toBe(false)
+  expect(await isTeamMemorySyncEnabledForSession()).toBe(false)
+  expect(repo).toHaveBeenCalledTimes(1)
+})
+
 test.skipIf(!teamMemBuild)(
   'OAuth without a GitHub.com remote keeps the prompt and team index local',
   async () => {
