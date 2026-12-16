@@ -355,6 +355,15 @@ function stripHtmlCommentSpans(raw: string): string {
 }
 
 /**
+ * The text that parseMemoryFileContent caps for a MEMORY.md entrypoint
+ * (AutoMem/TeamMem): frontmatter and block-level HTML comments removed, before
+ * truncateEntrypointContent. Used to measure an index the way it will load.
+ */
+export function getLoadedMemoryEntrypointText(rawContent: string): string {
+  return stripHtmlComments(parseFrontmatterPaths(rawContent).content).content
+}
+
+/**
  * Parses raw memory file content into a MemoryFileInfo. Pure function — no I/O.
  *
  * When includeBasePath is given, @include paths are resolved in the same lex

@@ -17,6 +17,7 @@ import {
 import { getAgentMemoryEntrypoint } from '../tools/AgentTool/agentMemory.js'
 import { FileEditTool } from '../tools/FileEditTool/FileEditTool.js'
 import { FileWriteTool } from '../tools/FileWriteTool/FileWriteTool.js'
+import { processMemoryFile } from './claudemd.js'
 import {
   getClaudeConfigHomeDirOverrideForTesting,
   setClaudeConfigHomeDirForTesting,
@@ -185,6 +186,39 @@ describe('getMemoryIndexSizeFeedback line endings', () => {
     )
     expect(feedback).toStartWith('WARNING: MEMORY.md is now')
     expect(feedback).toContain('24.6KB (cap: 24.4KB, over by 198 bytes)')
+  })
+})
+
+describe('getMemoryIndexSizeFeedback measures what the loader caps', () => {
+  // 190 entries under a 20-line block comment: 211 lines as written, but the
+  // auto/team loader strips the comment and loads every entry.
+  const entries = Array.from({ length: 190 }, (_, i) => `- [Topic ${i}](topic-${i}.md) — hook`)
+  const comment = ['<!--', ...Array.from({ length: 18 }, (_, i) => `note ${i}`), '-->']
+  const commented = [...comment, '', ...entries].join('\n')
+
+  test('an auto index is not warned about lines the loader strips', async () => {
+    const feedback = getMemoryIndexSizeFeedback(getAutoMemEntrypoint(), commented)
+    expect(feedback).toStartWith('Reminder: MEMORY.md is now')
+
+    // The loader really does keep every entry of this file.
+    const index = getAutoMemEntrypoint()
+    fs.mkdirSync(dirname(index), { recursive: true })
+    fs.writeFileSync(index, commented)
+    const [loaded] = await processMemoryFile(index, 'AutoMem', new Set(), false)
+    expect(loaded?.content).not.toContain('note 0')
+    expect(loaded?.content).toContain(entries.at(-1)!)
+  })
+
+  test('frontmatter on an auto index is not counted either', () => {
+    const withFrontmatter = ['---', 'description: index', '---', ...entries.slice(0, 159)].join('\n')
+    expect(getMemoryIndexSizeFeedback(getAutoMemEntrypoint(), withFrontmatter)).toBeNull()
+  })
+
+  test('an agent index is measured as written, comments included', () => {
+    const entrypoint = getAgentMemoryEntrypoint('reviewer', 'project')
+    expect(getMemoryIndexSizeFeedback(entrypoint, commented)).toStartWith(
+      'WARNING: MEMORY.md is now',
+    )
   })
 })
 

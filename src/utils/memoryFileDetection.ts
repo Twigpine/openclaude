@@ -16,6 +16,7 @@ import {
   getAgentMemoryEntrypoint,
   isAgentMemoryPath,
 } from '../tools/AgentTool/agentMemory.js'
+import { getLoadedMemoryEntrypointText } from './claudemd.js'
 import { getClaudeConfigHomeDir } from './envUtils.js'
 import { applyLineEndings } from './file.js'
 import type { LineEndingType } from './fileRead.js'
@@ -177,34 +178,45 @@ const AGENT_MEMORY_SCOPES: readonly AgentMemoryScope[] = [
  * prefix match is deliberately exact for permission checks.
  */
 export function isMemoryEntrypointFile(filePath: string): boolean {
+  return getMemoryEntrypointKind(filePath) !== null
+}
+
+/**
+ * Which index a path is: 'auto' and 'team' load through claudemd.ts, 'agent'
+ * through buildMemoryPrompt. null for any other file.
+ */
+function getMemoryEntrypointKind(
+  filePath: string,
+): 'auto' | 'team' | 'agent' | null {
   // Cheap reject first — this runs on every file write/edit.
   if (toComparable(basename(filePath)) !== toComparable(ENTRYPOINT_NAME)) {
-    return false
+    return null
   }
   // Every index loader (auto, team, agent) is gated on auto memory.
   if (!isAutoMemoryEnabled()) {
-    return false
+    return null
   }
   const normalizedPath = normalize(filePath)
   const normalizedCmp = toComparable(normalizedPath)
   if (normalizedCmp === toComparable(getAutoMemEntrypoint())) {
-    return true
+    return 'auto'
   }
   if (
     feature('TEAMMEM') &&
     teamMemPaths!.isTeamMemoryEnabled() &&
     normalizedCmp === toComparable(teamMemPaths!.getTeamMemEntrypoint())
   ) {
-    return true
+    return 'team'
   }
   // <agent dir>/MEMORY.md: take the agent dir name from the path as written
   // and compare against the entrypoint each scope would generate for it.
   const agentDirName = basename(dirname(normalizedPath))
-  return AGENT_MEMORY_SCOPES.some(
+  const isAgentIndex = AGENT_MEMORY_SCOPES.some(
     scope =>
       normalizedCmp ===
       toComparable(getAgentMemoryEntrypoint(agentDirName, scope)),
   )
+  return isAgentIndex ? 'agent' : null
 }
 
 /**
@@ -219,10 +231,17 @@ export function getMemoryIndexSizeFeedback(
   content: string,
   endings: LineEndingType = 'LF',
 ): string | null {
-  if (!isMemoryEntrypointFile(filePath)) {
+  const kind = getMemoryEntrypointKind(filePath)
+  if (kind === null) {
     return null
   }
-  return getEntrypointSizeFeedback(applyLineEndings(content, endings))
+  const written = applyLineEndings(content, endings)
+  // Measure what the loader caps. The auto and team indexes load through
+  // claudemd.ts, which drops frontmatter and block HTML comments first;
+  // agent indexes are capped as written by buildMemoryPrompt.
+  return getEntrypointSizeFeedback(
+    kind === 'agent' ? written : getLoadedMemoryEntrypointText(written),
+  )
 }
 
 // Check if a directory path is a memory-related directory.
