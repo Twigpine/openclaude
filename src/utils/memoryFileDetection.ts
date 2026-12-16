@@ -1,12 +1,20 @@
 import { feature } from 'bun:bundle'
-import { normalize, posix, win32 } from 'path'
+import { basename, dirname, normalize, posix, win32 } from 'path'
 import {
+  ENTRYPOINT_NAME,
+  getEntrypointSizeFeedback,
+} from '../memdir/memdir.js'
+import {
+  getAutoMemEntrypoint,
   getAutoMemPath,
   getMemoryBaseDir,
   isAutoMemoryEnabled,
   isAutoMemPath,
 } from '../memdir/paths.js'
-import { isAgentMemoryPath } from '../tools/AgentTool/agentMemory.js'
+import {
+  getAgentMemoryRoot,
+  isAgentMemoryPath,
+} from '../tools/AgentTool/agentMemory.js'
 import { getClaudeConfigHomeDir } from './envUtils.js'
 import {
   posixPathToWindowsPath,
@@ -144,6 +152,57 @@ export function isAutoManagedMemoryFile(filePath: string): boolean {
     return true
   }
   return false
+}
+
+/**
+ * Check if a file path is one of the MEMORY.md indexes that session start
+ * loads through truncateEntrypointContent: the private auto-memory index, the
+ * team memory index, or an agent memory index (<agent-memory root>/<agent>/).
+ * A MEMORY.md anywhere else (including deeper inside a memory dir) is not
+ * loaded as an index, so it does not match.
+ */
+export function isMemoryEntrypointFile(filePath: string): boolean {
+  // Cheap reject first — this runs on every file write/edit.
+  if (basename(filePath) !== ENTRYPOINT_NAME) {
+    return false
+  }
+  // Every index loader (auto, team, agent) is gated on auto memory.
+  if (!isAutoMemoryEnabled()) {
+    return false
+  }
+  const normalizedPath = normalize(filePath)
+  const normalizedCmp = toComparable(normalizedPath)
+  if (normalizedCmp === toComparable(getAutoMemEntrypoint())) {
+    return true
+  }
+  if (
+    feature('TEAMMEM') &&
+    teamMemPaths!.isTeamMemoryEnabled() &&
+    normalizedCmp === toComparable(teamMemPaths!.getTeamMemEntrypoint())
+  ) {
+    return true
+  }
+  const agentMemoryRoot = getAgentMemoryRoot(normalizedPath)
+  return (
+    agentMemoryRoot !== undefined &&
+    toComparable(dirname(dirname(normalizedPath))) ===
+      toComparable(agentMemoryRoot)
+  )
+}
+
+/**
+ * Size feedback to append to a file write/edit tool result when the written
+ * file is a memory index nearing or exceeding the load-time caps. Returns null
+ * for every other file (no I/O — `content` is what the tool just wrote).
+ */
+export function getMemoryIndexSizeFeedback(
+  filePath: string,
+  content: string,
+): string | null {
+  if (!isMemoryEntrypointFile(filePath)) {
+    return null
+  }
+  return getEntrypointSizeFeedback(content)
 }
 
 // Check if a directory path is a memory-related directory.

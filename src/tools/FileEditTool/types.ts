@@ -76,6 +76,12 @@ const outputSchema = lazySchema(() =>
       .describe('Whether the user modified the proposed changes'),
     replaceAll: z.boolean().describe('Whether all occurrences were replaced'),
     gitDiff: gitDiffSchema().optional(),
+    memoryIndexFeedback: z
+      .string()
+      .optional()
+      .describe(
+        'Size feedback when the edited file is a memory index near or over its load cap',
+      ),
   }),
 )
 type OutputSchema = ReturnType<typeof outputSchema>
