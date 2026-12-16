@@ -580,6 +580,42 @@ afterEach(() => {
 })
 // openaiShim test extraction seam 003 end
 
+test.each([
+  ['direct with tools', undefined, true, 'none'],
+  ['direct without tools', undefined, false, undefined],
+  ['gateway with tools', 'https://gateway.example/v1', true, undefined],
+] as const)('Luna Chat Completions reasoning effort: %s', async (_, baseUrl, withTools, effort) => {
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
+  delete process.env.OPENAI_BASE_URL
+  const { getDefaultMainLoopModel } = await import('../../utils/model/model.js')
+  const model = getDefaultMainLoopModel()
+  expect(model).toBe('gpt-6-luna')
+  if (baseUrl) process.env.OPENAI_BASE_URL = baseUrl
+  let url = ''
+  let body: Record<string, unknown> | undefined
+  globalThis.fetch = (async (input, init) => {
+    url = String(input)
+    body = JSON.parse(String(init?.body))
+    return makeChatCompletionResponse(model)
+  }) as unknown as FetchType
+
+  const client = createOpenAIShimClient({}) as OpenAIShimClient
+  await client.beta.messages.create({
+    model,
+    messages: [{ role: 'user', content: 'hello' }],
+    tools: withTools
+      ? [{ name: 'get_weather', input_schema: { type: 'object', properties: {} } }]
+      : undefined,
+    max_tokens: 64,
+    stream: false,
+  })
+
+  expect(url).toBe(`${baseUrl ?? 'https://api.openai.com/v1'}/chat/completions`)
+  expect(body?.model).toBe(model)
+  expect(body?.reasoning_effort).toBe(effort)
+  if (withTools) expect(body?.tools).toHaveLength(1)
+})
+
 test('auto-routes gpt-5.6 to /responses on api.openai.com with tools and nested reasoning', async () => {
   // No OPENAI_API_FORMAT set: the model+base predicate must pick responses.
   process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'

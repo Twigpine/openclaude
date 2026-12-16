@@ -43,6 +43,7 @@ import {
   openAIShimSupportsApiFormatForModel,
   resolveOpenAIShimRuntimeContext,
 } from '../../integrations/runtimeMetadata.js'
+import { getOpenAIFallbackModel, isDefaultOrDirectOpenAIBaseUrl } from '../../utils/model/openaiDefaults.js'
 import { isClaude5ModelId } from '../../utils/model/modelIdMatch.js'
 
 export const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1'
@@ -539,24 +540,21 @@ export function isCodexEligibleGpt5Model(model: string): boolean {
   return GPT5_FAMILY_RE.test(base) && !GPT5_MINI_NANO_RE.test(base)
 }
 
+export function getConfiguredOpenAIModel(gatewayModel?: string): string {
+  return process.env.OPENAI_MODEL || getOpenAIFallbackModel(
+    asEnvUrl(process.env.OPENAI_BASE_URL) ?? asEnvUrl(process.env.OPENAI_API_BASE),
+    gatewayModel,
+  )
+}
+
+export { isAzureStyleBaseUrl }
+
 // The responses auto-route only fires for the OpenAI first-party surface
 // (the default base, api.openai.com, and its OpenAI-controlled subdomains
 // like the eu./us. regional endpoints) and Azure OpenAI hosts, where
 // /v1/responses is known to exist. Arbitrary OpenAI-compatible gateways
 // (OpenRouter-style proxies) often lack it, so those keep chat/completions
 // unless the user opts in via OPENAI_API_FORMAT / apiFormat.
-function isDefaultOrDirectOpenAIBaseUrl(baseUrl: string | undefined): boolean {
-  if (!baseUrl || baseUrl === DEFAULT_OPENAI_BASE_URL) return true
-  try {
-    const hostname = new URL(baseUrl).hostname.toLowerCase()
-    return hostname === 'api.openai.com' || hostname.endsWith('.api.openai.com')
-  } catch {
-    return false
-  }
-}
-
-export { isAzureStyleBaseUrl }
-
 export function baseUrlSupportsResponsesAutoRoute(
   baseUrl: string | undefined,
   processEnv: NodeJS.ProcessEnv,

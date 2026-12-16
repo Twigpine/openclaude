@@ -45,6 +45,7 @@ const ENV_KEYS = [
   'OPENCLAUDE_USE_VERTEX',
   'OPENCLAUDE_USE_MISTRAL',
   'OPENAI_BASE_URL',
+  'OPENAI_API_BASE',
   'OPENAI_API_KEY',
   'OPENAI_MODEL',
   'OPENCLAUDE_PROVIDER_ROUTE_ID',
@@ -306,6 +307,11 @@ describe('detectProvider — direct vendor endpoints', () => {
   test('api.z.ai labels from descriptor route metadata', () => {
     setupOpenAIMode('https://api.z.ai/api/coding/paas/v4', 'GLM-5.1')
     expect(detectProvider().name).toBe('Z.AI')
+  })
+
+  test('shows the direct OpenAI fallback when no model is configured', () => {
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
+    expect(detectProvider().model).toBe('gpt-6-luna')
   })
 
   test('default OpenAI URL + gpt-4o labels as OpenAI', () => {

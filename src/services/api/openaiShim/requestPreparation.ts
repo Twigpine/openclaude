@@ -23,6 +23,10 @@ import {
   modelRequiresResponsesApi,
   resolveProviderRequest,
 } from '../providerConfig.js'
+import {
+  isDefaultOrDirectOpenAIBaseUrl,
+  GPT_6_LUNA_MODEL,
+} from '../../../utils/model/openaiDefaults.js'
 import { stableStringifyJson } from '../../../utils/stableStringify.js'
 import {
   hasCerebrasApiHost,
@@ -391,6 +395,12 @@ export function prepareOpenAIRequest({
     }>, { skipStrict: fastPath.skipStrictTools })
     if (converted.length > 0) {
       body.tools = converted
+      // GPT-6 Luna only supports Chat Completions function calling without reasoning.
+      if (
+        effectiveTransport === 'chat_completions' &&
+        request.resolvedModel === GPT_6_LUNA_MODEL &&
+        isDefaultOrDirectOpenAIBaseUrl(request.baseUrl)
+      ) body.reasoning_effort = 'none'
       if (
         effectiveTransport === 'chat_completions' &&
         params.stream &&

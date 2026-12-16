@@ -188,7 +188,8 @@ test('coding goal recognizes codestral and devstral families', () => {
 })
 
 test('goal defaults choose sensible openai models', () => {
-  assert.equal(getGoalDefaultOpenAIModel('latency'), 'gpt-4o-mini')
+  assert.equal(getGoalDefaultOpenAIModel('latency'), 'gpt-6-luna')
+  assert.equal(getGoalDefaultOpenAIModel('latency', 'https://gateway.example/v1'), 'gpt-4o-mini')
   assert.equal(getGoalDefaultOpenAIModel('balanced'), 'gpt-5.5')
   assert.equal(getGoalDefaultOpenAIModel('coding'), 'gpt-5.5')
 })
