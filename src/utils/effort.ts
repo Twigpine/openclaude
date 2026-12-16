@@ -359,15 +359,9 @@ function resolveCatalogReasoningMetadata(
     routeId === 'custom' &&
     baseUrlSupportsResponsesAutoRoute(fallbackBaseUrl, context?.processEnv ?? process.env)
   ) {
-    // Azure and regional/first-party OpenAI surfaces resolve to route 'custom'
-    // (their host is not a registered route; see resolveActiveRouteIdFromEnv),
-    // whose catalog is empty. Consult the openai vendor catalog by model name so
-    // reasoning models (gpt-5.6) carry their advertised metadata (default 'high',
-    // xhigh). Gate on baseUrlSupportsResponsesAutoRoute so this only fires on the
-    // same verified OpenAI/Azure surfaces the Responses auto-route uses, NOT
-    // arbitrary OpenAI-compatible gateways that also resolve to route 'custom' —
-    // those keep their pre-PR chat_completions behavior with no injected
-    // reasoning_effort default.
+    // Azure endpoints can resolve to 'custom', whose catalog is empty.
+    // Use the OpenAI effort metadata only on verified auto-route hosts.
+    // Regional OpenAI endpoints already match the vendor catalog above.
     entry = getCatalogEntriesForRoute('openai').find(matchesModel)
   }
 

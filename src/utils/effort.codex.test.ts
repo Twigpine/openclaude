@@ -229,7 +229,7 @@ test('gpt-5.4 on the OpenAI provider still supports effort selection', async () 
 })
 
 test('gpt-5.6 on an Azure custom-route base carries its default high effort from metadata', async () => {
-  // Azure (and regional *.api.openai.com) bases resolve to route 'custom',
+  // Azure bases can resolve to route 'custom',
   // whose catalog is empty; the openai-catalog fallback must supply gpt-5.6's
   // advertised default 'high' instead of the legacy undefined. FAILS pre-fix
   // (getDefaultEffortForModel returns undefined on route 'custom').
@@ -267,8 +267,7 @@ test('gpt-5.6 on an Azure custom-route base carries its default high effort from
 })
 
 test('gpt-5.6 on a regional OpenAI base carries its default high effort from metadata', async () => {
-  // eu.api.openai.com is an OpenAI-controlled surface (endsWith '.api.openai.com')
-  // that still resolves to route 'custom'; the gated fallback must fire.
+  // Regional API hosts use the direct OpenAI catalog.
   const snapshot = {
     OPENCLAUDE_USE_OPENAI: process.env.OPENCLAUDE_USE_OPENAI,
     OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,

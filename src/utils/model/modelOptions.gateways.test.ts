@@ -116,9 +116,12 @@ afterEach(() => {
   }
 })
 
-test('direct OpenAI lists GPT-6 models once alongside the older API models', async () => {
+test.each([
+  'https://api.openai.com/v1',
+  'https://eu.api.openai.com/v1',
+])('OpenAI lists GPT-6 models once alongside older API models on %s', async baseUrl => {
   process.env.OPENCLAUDE_USE_OPENAI = '1'
-  process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
+  process.env.OPENAI_BASE_URL = baseUrl
   process.env.OPENAI_MODEL = 'gpt-6.2-sol'
   const options = await getOpenAIModelOptions()
   for (const [id, label] of [

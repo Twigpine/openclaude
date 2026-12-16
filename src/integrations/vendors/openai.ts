@@ -78,6 +78,8 @@ export default defineVendor({
     kind: 'credential-env',
     routing: {
       matchDefaultBaseUrl: true,
+      // Regional endpoints use the same model catalog and transport rules.
+      matchBaseUrlHosts: ['*.api.openai.com'],
       fallbackWhenUseOpenAI: true,
     },
     credentialEnvVars: ['OPENAI_API_KEYS', 'OPENAI_API_KEY'],

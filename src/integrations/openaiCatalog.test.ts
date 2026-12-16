@@ -44,7 +44,37 @@ test.each(gpt6)('%s stays on the direct API and does not change gateway behavior
   expect(resolveModelRuntimeLimitsWithSource(gateway).contextWindow).toBeUndefined()
 })
 
-test('OpenAI exposes only streaming Pro models and requires Responses for them', () => {
+test('regional OpenAI uses the same catalog without rewriting the base URL', () => {
+  const regional = 'https://eu.api.openai.com/v1'
+  const options = {
+    model: 'gpt-6.2-sol',
+    processEnv: { ...processEnv, OPENAI_API_BASE: regional },
+  }
+  expect(resolveProviderRequest({ ...options, reasoningEffortOverride: 'max' })).toMatchObject({
+    baseUrl: regional,
+    transport: 'responses',
+    reasoning: { effort: 'max' },
+  })
+  expect(resolveModelRuntimeLimitsWithSource(options)).toMatchObject({
+    contextWindow: 1_050_000,
+    contextWindowSource: 'route-catalog',
+    maxOutputTokens: 128_000,
+  })
+  expect(resolveProviderRequest({ ...options, apiFormat: 'chat_completions' }).transport)
+    .toBe('chat_completions')
+})
+
+test.each([
+  'https://eu.api.openai.com.example/v1',
+  'https://gateway.example/eu.api.openai.com/v1',
+  'https://notapi.openai.com/v1',
+])('keeps %s outside the direct OpenAI catalog', baseUrl => {
+  const options = { baseUrl, processEnv, model: 'gpt-5.2-pro' }
+  expect(resolveProviderRequest(options).transport).toBe('chat_completions')
+  expect(resolveModelRuntimeLimitsWithSource(options).contextWindow).toBeUndefined()
+})
+
+test.each([baseUrl, 'https://us.api.openai.com/v1'])('requires Responses for streaming Pro models on %s', baseUrl => {
   expect(getCatalogEntriesForRoute('openai').map(entry => entry.id)).not.toContain('gpt-5.5-pro')
   for (const model of ['gpt-5.4-pro', 'gpt-5.2-pro']) {
     const request = resolveProviderRequest({
