@@ -131,6 +131,12 @@ import { resolveNextFallbackProviderFromState } from './utils/providerFallback.j
 import { setActiveProviderProfile, getActiveProviderProfile } from './utils/providerProfiles.js'
 import { getPrimaryModel } from './utils/providerModels.js'
 import { recordContentReplacement } from './utils/sessionStorage.js'
+import { createChildAbortController } from './utils/abortController.js'
+import { takeManualDream } from './commands/dream/dream.js'
+import {
+  recordConsolidation,
+  tryAcquireDreamGuard,
+} from './services/autoDream/consolidationLock.js'
 import { handleStopHooks } from './query/stopHooks.js'
 import {
   createToolFailureLoopGuardState,
@@ -851,8 +857,28 @@ async function* queryLoop(
     })
   }
 
+  // SkillTool can expand /dream mid-query, including in subagents. Reserve
+  // the directory before processing its prompt and through continuations.
+  let dreamAt: number | undefined
+  await using dreamLocks = new AsyncDisposableStack()
+
   // eslint-disable-next-line no-constant-condition
   while (true) {
+    if (dreamAt === undefined) {
+      dreamAt = takeManualDream(state.messages)
+      if (dreamAt !== undefined) {
+        // Cancel this run on lock loss without aborting the SDK session.
+        const abortController = createChildAbortController(state.toolUseContext.abortController)
+        if (!dreamLocks.use(await tryAcquireDreamGuard(abortController))) {
+          yield createAssistantMessage({
+            content: 'Could not lock the memory directory for /dream. Try again after any active consolidation finishes.',
+          })
+          return { reason: 'completed' }
+        }
+        state.toolUseContext = { ...state.toolUseContext, abortController }
+      }
+    }
+
     // Destructure state at the top of each iteration. toolUseContext alone
     // is reassigned within an iteration (queryTracking, messages updates);
     // the rest are read-only between continue sites.
@@ -2795,6 +2821,11 @@ async function* queryLoop(
         }
       }
 
+      // Only this exit has passed Stop hooks and all continuation checks.
+      // API errors also return "completed" above, without reaching here.
+      if (dreamAt !== undefined && !toolUseContext.abortController.signal.aborted) {
+        await recordConsolidation(dreamAt)
+      }
       recordPostAutocompactTurn()
       return { reason: 'completed' }
     }

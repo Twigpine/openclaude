@@ -1,8 +1,12 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test'
+import { mkdtemp, rm } from 'fs/promises'
+import { tmpdir } from 'os'
+import { join } from 'path'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
 } from '../../test/sharedMutationLock.js'
+import * as lockfile from '../../utils/lockfile.js'
 import * as bootstrapStateNs from '../../bootstrap/state.js'
 import * as pathsNs from '../../memdir/paths.js'
 import * as governanceNs from '../../utils/governancePolicy.js'
@@ -23,6 +27,8 @@ type ForkParams = Parameters<typeof realForkedAgent.runForkedAgent>[0]
 type ForkResult = Awaited<ReturnType<typeof realForkedAgent.runForkedAgent>>
 type HookContext = Parameters<typeof realForkedAgent.createCacheSafeParams>[0]
 type TaskRecord = { status?: string }
+
+let memoryDir: string
 
 const PRIOR_MTIME = 1_700_000_000_000
 
@@ -73,7 +79,7 @@ function registerAutoDreamStubs({
   }))
   mock.module('../../memdir/paths.js', () => ({
     ...realPaths,
-    getAutoMemPath: () => '/tmp/auto-dream-test/memory',
+    getAutoMemPath: () => memoryDir,
     isAutoMemoryEnabled: () => true,
   }))
   mock.module('../../utils/governancePolicy.js', () => ({
@@ -118,9 +124,10 @@ async function loadAutoDream() {
 describe('autoDream turn cap', () => {
   beforeEach(async () => {
     await acquireSharedMutationLock('autoDream.test.ts')
+    memoryDir = await mkdtemp(join(tmpdir(), 'auto-dream-'))
   })
 
-  afterEach(() => {
+  afterEach(async () => {
     try {
       mock.restore()
       mock.module('../../bootstrap/state.js', () => realBootstrapState)
@@ -130,9 +137,45 @@ describe('autoDream turn cap', () => {
       mock.module('../../utils/forkedAgent.js', () => realForkedAgent)
       mock.module('./config.js', () => realConfig)
       mock.module('./consolidationLock.js', () => realConsolidationLock)
+      await rm(memoryDir, { recursive: true, force: true })
     } finally {
       releaseSharedMutationLock()
     }
+  })
+
+  test('skips the fork while a manual dream holds the memory directory', async () => {
+    const runForkedAgent = mock(async () => forkResult([]))
+    registerAutoDreamStubs({
+      runForkedAgent,
+      rollbackConsolidationLock: mock(async () => {}),
+      debugLog: mock((_message: string) => {}),
+    })
+    const { executeAutoDream } = await loadAutoDream()
+    await using guard = await realConsolidationLock.tryAcquireDreamGuard(new AbortController())
+    expect(guard).not.toBeNull()
+    await executeAutoDream(createHarness().context)
+    expect(runForkedAgent).not.toHaveBeenCalled()
+  })
+
+  test('loss of the guard cancels the fork without rewinding a new owner’s clock', async () => {
+    const lock = spyOn(lockfile, 'lock').mockResolvedValue(async () => {})
+    const rollbackConsolidationLock = mock(async () => {})
+    const runForkedAgent = mock(async (_params: ForkParams) => {
+      lock.mock.calls[0]![1]!.onCompromised(new Error('lost reservation'))
+      // The query can return normally after an abort.
+      return forkResult([])
+    })
+    registerAutoDreamStubs({
+      runForkedAgent,
+      rollbackConsolidationLock,
+      debugLog: mock((_message: string) => {}),
+    })
+    const { executeAutoDream } = await loadAutoDream()
+    const harness = createHarness()
+    await executeAutoDream(harness.context)
+    expect(runForkedAgent.mock.calls[0]?.[0].overrides?.abortController?.signal.aborted).toBe(true)
+    expect(harness.taskStatuses()).toEqual(['failed'])
+    expect(rollbackConsolidationLock).not.toHaveBeenCalled()
   })
 
   test('caps the background fork at AUTO_DREAM_MAX_TURNS', async () => {

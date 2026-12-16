@@ -1189,10 +1189,10 @@ export function filterInjectedMemoryFiles(
   return files.filter(f => f.type !== 'AutoMem' && f.type !== 'TeamMem')
 }
 
-export const getClaudeMds = (
+export const getClaudeMds = async (
   memoryFiles: MemoryFileInfo[],
   filter?: (type: MemoryType) => boolean,
-): string => {
+): Promise<string> => {
   const memories: string[] = []
   const skipProjectLevel = getFeatureValue_CACHED_MAY_BE_STALE(
     'tengu_paper_halyard',
@@ -1201,7 +1201,7 @@ export const getClaudeMds = (
   // Only describe team memory as shared when sync can run in this session;
   // otherwise the team directory is a local folder that nobody else sees.
   const teamMemSynced = feature('TEAMMEM')
-    ? teamMemPaths!.isTeamMemorySyncEnabledForSession()
+    ? await teamMemPaths!.isTeamMemorySyncEnabledForSession()
     : false
 
   for (const file of memoryFiles) {
