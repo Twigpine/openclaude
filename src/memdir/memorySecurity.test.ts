@@ -13,10 +13,12 @@ import {
 } from './memorySecurity.js'
 
 const ENV_KEY = 'MEMORY_SECURITY_TEST_API_KEY'
-let restoreEnv: () => void
+let holdsSharedLock = false
+let restoreEnv: (() => void) | undefined
 
 beforeEach(async () => {
   await acquireSharedMutationLock('memorySecurity.test.ts')
+  holdsSharedLock = true
   // Both whole-value and substring redaction read registered provider keys
   // and custom credentials. Include the test key even when initially absent.
   const knownKeys = getKnownProviderSecretEnvKeys()
@@ -28,9 +30,13 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
+  // Bun also runs teardown when setup fails to acquire the lock.
+  if (!holdsSharedLock) return
   try {
-    restoreEnv()
+    restoreEnv?.()
   } finally {
+    restoreEnv = undefined
+    holdsSharedLock = false
     releaseSharedMutationLock()
   }
 })
