@@ -2,7 +2,9 @@ import { afterEach, beforeEach, expect, mock, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { resetRoutingTally } from '../services/api/smartRouting/index.js'
 import type { AutoCompactTrackingState } from '../services/compact/autoCompact.js'
+import { snapshotEnv } from '../test/envSnapshot.js'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
@@ -699,6 +701,66 @@ test('active-message hard cap blocks when forced compaction fails', async () => 
   const text = apiError!.message.content[0].text
   expect(text).toContain('active-message safety limit')
   expect(text).toContain('stopped before sending another oversized request')
+})
+
+test.each(['stable', 'updated'])('SDK hard cap uses the pre-routing window with %s provider limits', async limits => {
+  const restoreEnv = snapshotEnv([
+    'OPENCLAUDE_USE_OPENAI',
+    'OPENCLAUDE_OPENAI_CONTEXT_WINDOWS',
+    'OPENCLAUDE_SMART_ROUTING',
+    'OPENCLAUDE_SMART_ROUTING_STRONG',
+    'OPENCLAUDE_SMART_ROUTING_SIMPLE',
+  ])
+  try {
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
+    delete process.env.OPENCLAUDE_OPENAI_CONTEXT_WINDOWS
+    process.env.OPENCLAUDE_SMART_ROUTING = '1'
+    process.env.OPENCLAUDE_SMART_ROUTING_STRONG = 'gpt-4o'
+    process.env.OPENCLAUDE_SMART_ROUTING_SIMPLE = 'gpt-4o'
+    const context = unknownModelToolUseContext() as AutocompactArgs[1]
+    const { query } = await loadQuery()
+    const { deps, callModel } = successfulQueryDeps()
+    const { yielded, terminal } = await drain(
+      query({
+        messages: manySmallMessages(1001),
+        systemPrompt: asSystemPrompt([]),
+        userContext: {},
+        systemContext: {},
+        canUseTool,
+        toolUseContext: context,
+        querySource: 'sdk',
+        deps: {
+          ...deps,
+          autocompact: async (...args) => {
+            const result = await autoCompactIfNeeded(...args)
+            if (limits === 'updated') {
+              // Simulate a provider switch that supplies the missing window.
+              process.env.OPENCLAUDE_OPENAI_CONTEXT_WINDOWS = JSON.stringify({
+                [context.options.mainLoopModel]: 200_000,
+              })
+            }
+            return result
+          },
+        },
+      }),
+    )
+
+    expect(context.options.mainLoopModel).toBe('gpt-4o')
+    expect(terminal.reason).toBe('blocking_limit')
+    expect(callModel).not.toHaveBeenCalled()
+    const error = yielded.find(
+      (message): message is Message =>
+        (message as { isApiErrorMessage?: boolean }).isApiErrorMessage === true,
+    )
+    const text = error?.message.content[0].text
+    expect(text).toContain(
+      'Automatic compaction is unavailable because the context window for this model is unknown',
+    )
+    expect(text).toContain('modelLimits or OPENCLAUDE_OPENAI_CONTEXT_WINDOWS')
+  } finally {
+    resetRoutingTally()
+    restoreEnv()
+  }
 })
 
 test('deferred low-usage message-count compaction does not block at its threshold', async () => {

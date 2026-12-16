@@ -1116,6 +1116,10 @@ async function* queryLoop(
       }
     }
 
+    // Provider limits and the routed model can change before we report the stop.
+    const unknownWindowAtHardCap =
+      tracking?.hardCapForced === true &&
+      hasUnknownContextWindow(toolUseContext.options.mainLoopModel)
     queryCheckpoint('query_autocompact_start')
     const {
       compactionResult,
@@ -1546,9 +1550,12 @@ async function* queryLoop(
         activeMessageLimit,
       )
     ) {
+      const content =
+        !compactionResult && unknownWindowAtHardCap
+          ? 'The conversation is over the active-message safety limit. Automatic compaction is unavailable because the context window for this model is unknown. OpenClaude stopped before sending the next provider request. Set the actual context window in modelLimits or OPENCLAUDE_OPENAI_CONTEXT_WINDOWS and retry, or run /compact manually.'
+          : 'The conversation is over the active-message safety limit, but automatic compaction could not reduce it before the next provider request. OpenClaude stopped before sending another oversized request. Run /compact, undo recent large tool output, or start a new session with /new.'
       yield createAssistantAPIErrorMessage({
-        content:
-          'The conversation is over the active-message safety limit, but automatic compaction could not reduce it before the next provider request. OpenClaude stopped before sending another oversized request. Run /compact, undo recent large tool output, or start a new session with /new.',
+        content,
         error: 'invalid_request',
       })
       return { reason: 'blocking_limit' }

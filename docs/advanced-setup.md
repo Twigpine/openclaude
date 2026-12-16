@@ -1241,7 +1241,13 @@ tool-heavy session with hundreds of tiny messages and low context usage is not
 summarized by it. The 1000-message hard cap is exempt from that requirement and
 still compacts token-light histories when the model's context window is known;
 for an unknown window, proactive compaction is skipped and the session stops
-after it exceeds the hard cap. After any automatic compaction, at least two
+after it exceeds the hard cap. This also applies to resumed print-mode sessions
+(`-p --resume`). If OpenClaude reports an unknown window, it stopped before
+sending the next request. Set the model's actual context window in
+`modelLimits` or `OPENCLAUDE_OPENAI_CONTEXT_WINDOWS` and retry, or run
+`/compact` manually.
+
+After any automatic compaction, at least two
 query-loop iterations must pass before another one can run. Tool execution can
 advance that count before a user request finishes; provider-confirmed
 context-overflow recovery is exempt.
