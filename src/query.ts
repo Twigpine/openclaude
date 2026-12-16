@@ -1116,6 +1116,8 @@ async function* queryLoop(
       }
     }
 
+    // Smart routing can change mainLoopModel before we report a blocked request.
+    const autoCompactModel = toolUseContext.options.mainLoopModel
     queryCheckpoint('query_autocompact_start')
     const {
       compactionResult,
@@ -1547,8 +1549,7 @@ async function* queryLoop(
       )
     ) {
       const content =
-        !compactionResult &&
-        hasUnknownContextWindow(toolUseContext.options.mainLoopModel)
+        !compactionResult && hasUnknownContextWindow(autoCompactModel)
           ? 'The conversation is over the active-message safety limit. Automatic compaction is unavailable because the context window for this model is unknown. OpenClaude stopped before sending the next provider request. Set the context window in modelLimits or run /compact manually.'
           : 'The conversation is over the active-message safety limit, but automatic compaction could not reduce it before the next provider request. OpenClaude stopped before sending another oversized request. Run /compact, undo recent large tool output, or start a new session with /new.'
       yield createAssistantAPIErrorMessage({

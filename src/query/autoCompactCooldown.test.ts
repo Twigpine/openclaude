@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, mock, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { resetRoutingTally } from '../services/api/smartRouting/index.js'
 import type { AutoCompactTrackingState } from '../services/compact/autoCompact.js'
 import { snapshotEnv } from '../test/envSnapshot.js'
 import {
@@ -702,10 +703,19 @@ test('active-message hard cap blocks when forced compaction fails', async () => 
   expect(text).toContain('stopped before sending another oversized request')
 })
 
-test('SDK hard cap explains unavailable compaction for an unknown window', async () => {
-  const restoreEnv = snapshotEnv(['OPENCLAUDE_USE_OPENAI'])
+test('SDK hard cap explains an unknown window even after routing to a known model', async () => {
+  const restoreEnv = snapshotEnv([
+    'OPENCLAUDE_USE_OPENAI',
+    'OPENCLAUDE_SMART_ROUTING',
+    'OPENCLAUDE_SMART_ROUTING_STRONG',
+    'OPENCLAUDE_SMART_ROUTING_SIMPLE',
+  ])
   try {
     process.env.OPENCLAUDE_USE_OPENAI = '1'
+    process.env.OPENCLAUDE_SMART_ROUTING = '1'
+    process.env.OPENCLAUDE_SMART_ROUTING_STRONG = 'gpt-4o'
+    process.env.OPENCLAUDE_SMART_ROUTING_SIMPLE = 'gpt-4o'
+    const context = unknownModelToolUseContext() as AutocompactArgs[1]
     const { query } = await loadQuery()
     const { deps, callModel } = successfulQueryDeps()
     const { yielded, terminal } = await drain(
@@ -715,12 +725,13 @@ test('SDK hard cap explains unavailable compaction for an unknown window', async
         userContext: {},
         systemContext: {},
         canUseTool,
-        toolUseContext: unknownModelToolUseContext(),
+        toolUseContext: context,
         querySource: 'sdk',
         deps: { ...deps, autocompact: autoCompactIfNeeded },
       }),
     )
 
+    expect(context.options.mainLoopModel).toBe('gpt-4o')
     expect(terminal.reason).toBe('blocking_limit')
     expect(callModel).not.toHaveBeenCalled()
     const error = yielded.find(
@@ -731,6 +742,7 @@ test('SDK hard cap explains unavailable compaction for an unknown window', async
       'Automatic compaction is unavailable because the context window for this model is unknown',
     )
   } finally {
+    resetRoutingTally()
     restoreEnv()
   }
 })
