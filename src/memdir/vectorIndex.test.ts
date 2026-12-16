@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach } from 'bun:test'
-import { mkdtempSync, writeFileSync, rmSync, existsSync, symlinkSync } from 'fs'
+import { mkdtempSync, readFileSync, writeFileSync, rmSync, existsSync, symlinkSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import {
@@ -8,7 +8,10 @@ import {
   rebuildIndex,
   clearAllIndices,
   getIndexPath,
+  getIndexMetaPath,
+  INDEX_FORMAT_VERSION,
 } from './vectorIndex.js'
+import { setGovernancePolicySettingsForSourceForTesting } from '../utils/governancePolicy.js'
 
 describe('memdir vectorIndex', () => {
   let memDir: string
@@ -43,6 +46,72 @@ ${body}`
     const results = await searchMemdirIndex('database', memDir)
     expect(results.length).toBeGreaterThan(0)
     expect(results.some(r => r.title.includes('PostgreSQL'))).toBe(true)
+  })
+
+  it('uses the name frontmatter field written by memory files as the title', async () => {
+    writeFileSync(
+      join(memDir, 'feedback_testing.md'),
+      '---\nname: Integration tests hit a real database\ndescription: Testing policy\ntype: feedback\n---\n\nDo not mock the database in integration tests',
+      'utf-8',
+    )
+
+    const results = await searchMemdirIndex('database', memDir)
+    expect(results.map(r => r.title)).toEqual(['Integration tests hit a real database'])
+  })
+
+  it('prefers name over title and falls back to the filename', async () => {
+    writeFileSync(
+      join(memDir, 'both.md'),
+      '---\nname: Canonical Name\ntitle: Legacy Title\ntype: reference\ndescription: Both fields\n---\n\nzebracontent',
+      'utf-8',
+    )
+    writeFileSync(
+      join(memDir, 'blank-name.md'),
+      '---\nname: "  "\ntype: reference\ndescription: Blank name\n---\n\nquaggacontent',
+      'utf-8',
+    )
+
+    const both = await searchMemdirIndex('zebracontent', memDir)
+    expect(both.map(r => r.title)).toEqual(['Canonical Name'])
+
+    const blank = await searchMemdirIndex('quaggacontent', memDir)
+    expect(blank.map(r => r.title)).toEqual(['blank-name'])
+  })
+
+  it('stamps the index format version and rebuilds metadata that lacks it', async () => {
+    // Persistence only runs with auto memory on and write approval off.
+    const previousDisable = process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY
+    process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY = '0'
+    setGovernancePolicySettingsForSourceForTesting(() => ({
+      memory: { requireApprovalBeforeWrite: false },
+    }))
+    try {
+      writeMem('versioned.md', 'Versioned', 'reference', 'Format version', 'okapicontent')
+      await initMemdirIndex(memDir)
+
+      const metaPath = getIndexMetaPath(memDir)
+      expect(existsSync(getIndexPath(memDir))).toBe(true)
+      const meta = JSON.parse(readFileSync(metaPath, 'utf-8'))
+      expect(meta.formatVersion).toBe(INDEX_FORMAT_VERSION)
+
+      // Metadata persisted before the format version existed.
+      const { formatVersion: _dropped, ...legacyMeta } = meta
+      writeFileSync(metaPath, JSON.stringify(legacyMeta), 'utf-8')
+      clearAllIndices()
+
+      const results = await searchMemdirIndex('okapicontent', memDir)
+      expect(results.map(r => r.title)).toEqual(['Versioned'])
+      expect(JSON.parse(readFileSync(metaPath, 'utf-8')).formatVersion).toBe(
+        INDEX_FORMAT_VERSION,
+      )
+    } finally {
+      setGovernancePolicySettingsForSourceForTesting(null)
+      if (previousDisable === undefined) {
+        delete process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY
+      } else {
+        process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY = previousDisable
+      }
+    }
   })
 
   it('finds nothing on empty memory dir', async () => {
