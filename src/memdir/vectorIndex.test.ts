@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach } from 'bun:test'
-import { mkdtempSync, readFileSync, writeFileSync, rmSync, existsSync, symlinkSync } from 'fs'
+import { mkdtempSync, readFileSync, writeFileSync, rmSync, existsSync, symlinkSync, statSync, utimesSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import {
@@ -104,6 +104,49 @@ ${body}`
       expect(JSON.parse(readFileSync(metaPath, 'utf-8')).formatVersion).toBe(
         INDEX_FORMAT_VERSION,
       )
+    } finally {
+      setGovernancePolicySettingsForSourceForTesting(null)
+      if (previousDisable === undefined) {
+        delete process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY
+      } else {
+        process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY = previousDisable
+      }
+    }
+  })
+
+  it('reuses a valid persisted index instead of rebuilding it', async () => {
+    // Persistence only runs with auto memory on and write approval off.
+    const previousDisable = process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY
+    process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY = '0'
+    setGovernancePolicySettingsForSourceForTesting(() => ({
+      memory: { requireApprovalBeforeWrite: false },
+    }))
+    try {
+      writeMem('restore.md', 'Restore Doc', 'reference', 'Persisted index', 'capybaracontent lives here')
+      await initMemdirIndex(memDir)
+
+      const indexPath = getIndexPath(memDir)
+      const metaPath = getIndexMetaPath(memDir)
+      // A rebuild rewrites both files, which would reset these pinned
+      // timestamps (kept newer than the memory file so the index is fresh).
+      const pinned = new Date(Date.now() + 60_000)
+      utimesSync(indexPath, pinned, pinned)
+      utimesSync(metaPath, pinned, pinned)
+      const indexMtime = statSync(indexPath).mtimeMs
+      const metaMtime = statSync(metaPath).mtimeMs
+      clearAllIndices()
+
+      const results = await searchMemdirIndex('capybaracontent', memDir)
+      expect(results.map(r => r.title)).toEqual(['Restore Doc'])
+      expect(results[0]?.path).toBe('restore.md')
+      expect(results[0]?.content).toContain('capybaracontent lives here')
+      expect(statSync(indexPath).mtimeMs).toBe(indexMtime)
+      expect(statSync(metaPath).mtimeMs).toBe(metaMtime)
+
+      // The restored index must still notice later corpus changes.
+      writeMem('added.md', 'Added Doc', 'reference', 'New file', 'wombatcontent')
+      const afterAdd = await searchMemdirIndex('wombatcontent', memDir)
+      expect(afterAdd.map(r => r.title)).toEqual(['Added Doc'])
     } finally {
       setGovernancePolicySettingsForSourceForTesting(null)
       if (previousDisable === undefined) {
