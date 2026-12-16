@@ -56,6 +56,11 @@ import { FILE_WRITE_TOOL_NAME } from '../../tools/FileWriteTool/prompt.js'
 // mtime doesn't advance, so the time-gate keeps passing every turn.
 const SESSION_SCAN_INTERVAL_MS = 10 * 60 * 1000
 
+// Hard cap on API round-trips for the background dream. A consolidation pass
+// (orient, gather, consolidate, prune) fits well inside this; the cap stops a
+// fork that keeps exploring from running unattended without bound.
+export const AUTO_DREAM_MAX_TURNS = 30
+
 type AutoDreamConfig = {
   minHours: number
   minSessions: number
@@ -230,9 +235,24 @@ ${sessionIds.map(id => `- ${id}`).join('\n')}`
         querySource: 'auto_dream',
         forkLabel: 'auto_dream',
         skipTranscript: true,
+        maxTurns: AUTO_DREAM_MAX_TURNS,
         overrides: { abortController },
         onMessage: makeDreamProgressWatcher(taskId, setAppState),
       })
+
+      // Hitting the cap is not an error: runForkedAgent returns normally with
+      // a max_turns_reached attachment. Treat it as a completed run and keep
+      // the lock stamp. Rolling back would reopen the time gate, so every
+      // scan interval would fire another capped fork over the same sessions.
+      const hitTurnCap = result.messages.some(
+        m =>
+          m.type === 'attachment' && m.attachment.type === 'max_turns_reached',
+      )
+      if (hitTurnCap) {
+        logForDebugging(
+          `[autoDream] stopped at the ${AUTO_DREAM_MAX_TURNS}-turn cap — keeping partial consolidation`,
+        )
+      }
 
       completeDreamTask(taskId, setAppState)
       // Inline completion summary in the main transcript (same surface as
@@ -256,6 +276,7 @@ ${sessionIds.map(id => `- ${id}`).join('\n')}`
         cache_created: result.totalUsage.cache_creation_input_tokens,
         output: result.totalUsage.output_tokens,
         sessions_reviewed: sessionIds.length,
+        hit_turn_cap: hitTurnCap,
       })
     } catch (e: unknown) {
       // If the user killed from the bg-tasks dialog, DreamTask.kill already
