@@ -137,7 +137,7 @@ import {
   recordConsolidation,
   tryAcquireDreamGuard,
 } from './services/autoDream/consolidationLock.js'
-import { handleStopHooks, isMainThreadCacheParamSource } from './query/stopHooks.js'
+import { handleStopHooks } from './query/stopHooks.js'
 import {
   createToolFailureLoopGuardState,
   updateToolFailureLoopGuard,
@@ -857,14 +857,14 @@ async function* queryLoop(
     })
   }
 
-  // SkillTool can expand /dream after the first model call. Reserve the
-  // directory before processing its prompt and hold it through continuations.
+  // SkillTool can expand /dream mid-query, including in subagents. Reserve
+  // the directory before processing its prompt and through continuations.
   let dreamAt: number | undefined
   await using dreamLocks = new AsyncDisposableStack()
 
   // eslint-disable-next-line no-constant-condition
   while (true) {
-    if (dreamAt === undefined && isMainThreadCacheParamSource(querySource)) {
+    if (dreamAt === undefined) {
       dreamAt = takeManualDream(state.messages)
       if (dreamAt !== undefined) {
         // Cancel this run on lock loss without aborting the SDK session.

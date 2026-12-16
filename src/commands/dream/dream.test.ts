@@ -17,6 +17,7 @@ import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
 } from '../../test/sharedMutationLock.js'
+import { asAgentId } from '../../types/ids.js'
 import { createFileStateCacheWithSizeLimit } from '../../utils/fileStateCache.js'
 import {
   createAssistantAPIErrorMessage,
@@ -52,7 +53,10 @@ afterEach(async () => {
   }
 })
 
-async function dreamQuery(outcome: 'success' | 'error' | 'abort' | 'skill') {
+async function dreamQuery(
+  outcome: 'success' | 'error' | 'abort' | 'skill',
+  querySource = 'sdk',
+) {
   let state = getDefaultAppState()
   const context: QueryParams['toolUseContext'] = {
     options: {
@@ -92,8 +96,11 @@ async function dreamQuery(outcome: 'success' | 'error' | 'abort' | 'skill') {
     userContext: {},
     systemContext: {},
     canUseTool: async () => ({ behavior: 'allow' }),
-    toolUseContext: { ...context },
-    querySource: 'sdk',
+    toolUseContext: {
+      ...context,
+      agentId: querySource === 'sdk' ? undefined : asAgentId('dream-test'),
+    },
+    querySource,
     deps: {
       uuid: () => crypto.randomUUID(),
       microcompact: async messages => ({ messages }),
@@ -153,6 +160,23 @@ test('a dream expanded by a tool during the query still records completion', asy
   const { events, stamps } = await dreamQuery('skill')
   for await (const _event of events) { /* drain */ }
   expect(stamps).toEqual([0, 0])
+  expect(await readLastConsolidatedAt()).toBeGreaterThan(0)
+})
+
+test('a subagent can process a dream prompt only after reserving the directory', async () => {
+  const source = 'agent:builtin:general-purpose'
+  {
+    await using guard = await tryAcquireDreamGuard(new AbortController())
+    expect(guard).not.toBeNull()
+    const blocked = await dreamQuery('skill', source)
+    for await (const _event of blocked.events) { /* drain */ }
+    expect(blocked.stamps).toEqual([0])
+    expect(await readLastConsolidatedAt()).toBe(0)
+  }
+
+  const retry = await dreamQuery('skill', source)
+  for await (const _event of retry.events) { /* drain */ }
+  expect(retry.stamps).toEqual([0, 0])
   expect(await readLastConsolidatedAt()).toBeGreaterThan(0)
 })
 
