@@ -351,19 +351,16 @@ function resolveCatalogReasoningMetadata(
     )
 
   const entries = context?.catalogEntries ?? getCatalogEntriesForRoute(routeId)
-  let entry = entries.find(matchesModel)
+  const routeEntry = entries.find(matchesModel)
   const fallbackBaseUrl =
     context?.baseUrl ?? processEnv.OPENAI_BASE_URL ?? processEnv.OPENAI_API_BASE
-  if (
-    !entry &&
+  const useOpenAIFallback =
+    !routeEntry &&
     routeId === 'custom' &&
-    baseUrlSupportsResponsesAutoRoute(fallbackBaseUrl, context?.processEnv ?? process.env)
-  ) {
-    // Azure endpoints can resolve to 'custom', whose catalog is empty.
-    // Use the OpenAI effort metadata only on verified auto-route hosts.
-    // Regional OpenAI endpoints already match the vendor catalog above.
-    entry = getCatalogEntriesForRoute('openai').find(matchesModel)
-  }
+    baseUrlSupportsResponsesAutoRoute(fallbackBaseUrl, processEnv)
+  const entry = useOpenAIFallback
+    ? getCatalogEntriesForRoute('openai').find(matchesModel)
+    : routeEntry
 
   if (!entry) {
     return undefined
@@ -372,10 +369,15 @@ function resolveCatalogReasoningMetadata(
   const descriptor = entry.modelDescriptorId
     ? context?.modelDescriptors?.[entry.modelDescriptorId] ?? getModel(entry.modelDescriptorId)
     : undefined
+  const reasoning = entry.reasoning ?? descriptor?.reasoning
 
   return {
     capabilities: entry.capabilities ?? descriptor?.capabilities,
-    reasoning: entry.reasoning ?? descriptor?.reasoning,
+    // Azure can borrow OpenAI metadata on the custom route, but its shim
+    // maps max to xhigh. Only advertise levels it can send distinctly.
+    reasoning: useOpenAIFallback && reasoning?.levels?.includes('max')
+      ? { ...reasoning, levels: reasoning.levels.filter(level => level !== 'max') }
+      : reasoning,
   }
 }
 

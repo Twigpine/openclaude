@@ -228,11 +228,7 @@ test('gpt-5.4 on the OpenAI provider still supports effort selection', async () 
   ])
 })
 
-test('gpt-5.6 on an Azure custom-route base carries its default high effort from metadata', async () => {
-  // Azure bases can resolve to route 'custom',
-  // whose catalog is empty; the openai-catalog fallback must supply gpt-5.6's
-  // advertised default 'high' instead of the legacy undefined. FAILS pre-fix
-  // (getDefaultEffortForModel returns undefined on route 'custom').
+test('Azure borrows GPT effort defaults without offering max alongside xhigh', async () => {
   const snapshot = {
     OPENCLAUDE_USE_OPENAI: process.env.OPENCLAUDE_USE_OPENAI,
     OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
@@ -254,7 +250,9 @@ test('gpt-5.6 on an Azure custom-route base carries its default high effort from
       })
 
     expect(getDefaultEffortForModel('gpt-5.6-sol')).toBe('high')
-    expect(getAvailableEffortLevels('gpt-5.6-sol')).toContain('xhigh')
+    for (const model of ['gpt-5.6-sol', 'gpt-6.2-sol']) {
+      expect(getAvailableEffortLevels(model)).toEqual(['low', 'medium', 'high', 'xhigh'])
+    }
   } finally {
     for (const [key, value] of Object.entries(snapshot)) {
       if (value === undefined) {
@@ -266,7 +264,7 @@ test('gpt-5.6 on an Azure custom-route base carries its default high effort from
   }
 })
 
-test('gpt-5.6 on a regional OpenAI base carries its default high effort from metadata', async () => {
+test('regional OpenAI keeps max and xhigh distinct for GPT-5.6 and GPT-6', async () => {
   // Regional API hosts use the direct OpenAI catalog.
   const snapshot = {
     OPENCLAUDE_USE_OPENAI: process.env.OPENCLAUDE_USE_OPENAI,
@@ -282,12 +280,15 @@ test('gpt-5.6 on a regional OpenAI base carries its default high effort from met
   process.env.OPENAI_API_KEY = 'test-key'
 
   try {
-    const { getDefaultEffortForModel } = await importFreshEffortModule({
+    const { getDefaultEffortForModel, getAvailableEffortLevels } = await importFreshEffortModule({
       provider: 'openai',
       supportsCodexReasoningEffort: true,
     })
 
     expect(getDefaultEffortForModel('gpt-5.6-sol')).toBe('high')
+    for (const model of ['gpt-5.6-sol', 'gpt-6.2-sol']) {
+      expect(getAvailableEffortLevels(model)).toEqual(['low', 'medium', 'high', 'xhigh', 'max'])
+    }
   } finally {
     for (const [key, value] of Object.entries(snapshot)) {
       if (value === undefined) {
