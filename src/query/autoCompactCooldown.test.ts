@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AutoCompactTrackingState } from '../services/compact/autoCompact.js'
+import { snapshotEnv } from '../test/envSnapshot.js'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
@@ -699,6 +700,39 @@ test('active-message hard cap blocks when forced compaction fails', async () => 
   const text = apiError!.message.content[0].text
   expect(text).toContain('active-message safety limit')
   expect(text).toContain('stopped before sending another oversized request')
+})
+
+test('SDK hard cap explains unavailable compaction for an unknown window', async () => {
+  const restoreEnv = snapshotEnv(['OPENCLAUDE_USE_OPENAI'])
+  try {
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
+    const { query } = await loadQuery()
+    const { deps, callModel } = successfulQueryDeps()
+    const { yielded, terminal } = await drain(
+      query({
+        messages: manySmallMessages(1001),
+        systemPrompt: asSystemPrompt([]),
+        userContext: {},
+        systemContext: {},
+        canUseTool,
+        toolUseContext: unknownModelToolUseContext(),
+        querySource: 'sdk',
+        deps: { ...deps, autocompact: autoCompactIfNeeded },
+      }),
+    )
+
+    expect(terminal.reason).toBe('blocking_limit')
+    expect(callModel).not.toHaveBeenCalled()
+    const error = yielded.find(
+      (message): message is Message =>
+        (message as { isApiErrorMessage?: boolean }).isApiErrorMessage === true,
+    )
+    expect(error?.message.content[0].text).toContain(
+      'Automatic compaction is unavailable because the context window for this model is unknown',
+    )
+  } finally {
+    restoreEnv()
+  }
 })
 
 test('deferred low-usage message-count compaction does not block at its threshold', async () => {
