@@ -1,10 +1,39 @@
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { snapshotEnv } from '../test/envSnapshot.js'
+import {
+  acquireSharedMutationLock,
+  releaseSharedMutationLock,
+} from '../test/sharedMutationLock.js'
+import { getKnownProviderSecretEnvKeys } from '../utils/providerSecrets.js'
 import {
   containsMemoryRedaction,
   looksLikeMemorySecretValue,
   sanitizeMemoryIdentifier,
   sanitizeMemoryText,
 } from './memorySecurity.js'
+
+const ENV_KEY = 'MEMORY_SECURITY_TEST_API_KEY'
+let restoreEnv: () => void
+
+beforeEach(async () => {
+  await acquireSharedMutationLock('memorySecurity.test.ts')
+  // Both whole-value and substring redaction read registered provider keys
+  // and custom credentials. Include the test key even when initially absent.
+  const knownKeys = getKnownProviderSecretEnvKeys()
+  const credentialKeys = Object.keys(process.env).filter(key =>
+    knownKeys.includes(key) ||
+    /(?:_API_KEY|_AUTH_HEADER_VALUE|_PASSWORD|_SECRET(?:_ACCESS)?_KEY|_SECRET|_TOKEN)$/.test(key),
+  )
+  restoreEnv = snapshotEnv([ENV_KEY, ...credentialKeys], { clear: true })
+})
+
+afterEach(() => {
+  try {
+    restoreEnv()
+  } finally {
+    releaseSharedMutationLock()
+  }
+})
 
 // Every credential-shaped value is assembled at runtime so that no literal
 // resembling a real token exists in this file (secret scanning, PR intent scan).
@@ -269,14 +298,6 @@ describe('sanitizeMemoryText', () => {
   })
 
   describe('values configured in the environment', () => {
-    const ENV_KEY = 'MEMORY_SECURITY_TEST_API_KEY'
-    const original = process.env[ENV_KEY]
-
-    afterEach(() => {
-      if (original === undefined) delete process.env[ENV_KEY]
-      else process.env[ENV_KEY] = original
-    })
-
     it('treats text equal to a configured credential as a whole secret', () => {
       // Deliberately not token-shaped: only the environment makes it a secret.
       const configured = join('plain', 'value', 'xyz')
