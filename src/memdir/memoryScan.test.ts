@@ -223,11 +223,11 @@ test('scanMemoryFiles does not follow symlinked directories', async () => {
   expect(openedDirs).toEqual([root])
 })
 
-test('scanMemoryFiles keeps symlinked markdown file candidates', async () => {
+test('scanMemoryFiles skips symlinked markdown files', async () => {
   const root = '/memory'
-  const { deps, openedDirs } = createFakeDeps({
+  const { deps, openedDirs, readPaths } = createFakeDeps({
     tree: {
-      [root]: [symlink('linked.md')],
+      [root]: [symlink('linked.md'), file('root.md')],
     },
     files: {
       [join(root, 'linked.md')]: { mtimeMs: 1 },
@@ -240,8 +240,49 @@ test('scanMemoryFiles keeps symlinked markdown file candidates', async () => {
     deps,
   )
 
-  expect(result.map(r => r.filename)).toEqual(['linked.md'])
+  expect(result.map(r => r.filename)).toEqual(['root.md'])
   expect(openedDirs).toEqual([root])
+  expect(readPaths).toEqual([join(root, 'root.md')])
+})
+
+test('scanMemoryFiles skips dot-directories except .facts', async () => {
+  const root = '/memory'
+  const facts = join(root, '.facts')
+  const hidden = join(root, '.hidden')
+  const { deps, openedDirs } = createFakeDeps({
+    tree: {
+      [root]: [dir('.facts'), dir('.hidden')],
+      [facts]: [file('fact-user.md')],
+      [hidden]: [file('hidden.md')],
+    },
+  })
+
+  const result = await __test.scanMemoryFilesWithDependencies(
+    root,
+    new AbortController().signal,
+    deps,
+  )
+
+  expect(result.map(r => r.filename)).toEqual([join('.facts', 'fact-user.md')])
+  expect(openedDirs).toEqual([root, facts])
+})
+
+test('scanMemoryFiles skips dot-prefixed markdown files', async () => {
+  const root = '/memory'
+  const { deps, readPaths } = createFakeDeps({
+    tree: {
+      [root]: [file('.draft.md'), file('root.md')],
+    },
+  })
+
+  const result = await __test.scanMemoryFilesWithDependencies(
+    root,
+    new AbortController().signal,
+    deps,
+  )
+
+  expect(result.map(r => r.filename)).toEqual(['root.md'])
+  expect(readPaths).toEqual([join(root, 'root.md')])
 })
 
 test('scanMemoryFiles returns the newest 200 markdown files', async () => {
