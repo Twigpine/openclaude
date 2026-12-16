@@ -7,7 +7,11 @@ import { getAPIProvider } from './model/providers.js'
 import { isClaude5ModelId } from './model/modelIdMatch.js'
 import { get3PModelCapabilityOverride } from './model/modelSupportOverrides.js'
 import { getAntModelOverrideConfig, resolveAntModel } from './model/antModels.js'
-import { baseUrlSupportsResponsesAutoRoute, supportsCodexReasoningEffort } from '../services/api/providerConfig.js'
+import {
+  baseUrlSupportsResponsesAutoRoute,
+  parseOpenAICompatibleApiFormat,
+  supportsCodexReasoningEffort,
+} from '../services/api/providerConfig.js'
 import {
   ensureIntegrationsLoaded,
   getCatalogEntriesForRoute,
@@ -351,25 +355,16 @@ function resolveCatalogReasoningMetadata(
     )
 
   const entries = context?.catalogEntries ?? getCatalogEntriesForRoute(routeId)
-  let entry = entries.find(matchesModel)
+  const routeEntry = entries.find(matchesModel)
   const fallbackBaseUrl =
     context?.baseUrl ?? processEnv.OPENAI_BASE_URL ?? processEnv.OPENAI_API_BASE
-  if (
-    !entry &&
+  const useOpenAIFallback =
+    !routeEntry &&
     routeId === 'custom' &&
-    baseUrlSupportsResponsesAutoRoute(fallbackBaseUrl, context?.processEnv ?? process.env)
-  ) {
-    // Azure and regional/first-party OpenAI surfaces resolve to route 'custom'
-    // (their host is not a registered route; see resolveActiveRouteIdFromEnv),
-    // whose catalog is empty. Consult the openai vendor catalog by model name so
-    // reasoning models (gpt-5.6) carry their advertised metadata (default 'high',
-    // xhigh). Gate on baseUrlSupportsResponsesAutoRoute so this only fires on the
-    // same verified OpenAI/Azure surfaces the Responses auto-route uses, NOT
-    // arbitrary OpenAI-compatible gateways that also resolve to route 'custom' —
-    // those keep their pre-PR chat_completions behavior with no injected
-    // reasoning_effort default.
-    entry = getCatalogEntriesForRoute('openai').find(matchesModel)
-  }
+    baseUrlSupportsResponsesAutoRoute(fallbackBaseUrl, processEnv)
+  const entry = useOpenAIFallback
+    ? getCatalogEntriesForRoute('openai').find(matchesModel)
+    : routeEntry
 
   if (!entry) {
     return undefined
@@ -378,10 +373,23 @@ function resolveCatalogReasoningMetadata(
   const descriptor = entry.modelDescriptorId
     ? context?.modelDescriptors?.[entry.modelDescriptorId] ?? getModel(entry.modelDescriptorId)
     : undefined
+  let reasoning = entry.reasoning ?? descriptor?.reasoning
+  // The agent normally supplies tools. Leave the default unset on Chat
+  // Completions, while preserving explicit choices for tool-free requests.
+  const shim = entry.transportOverrides?.openaiShim
+  if (reasoning && shim?.suppressReasoningWithChatTools) {
+    const format = parseOpenAICompatibleApiFormat(processEnv.OPENAI_API_FORMAT) ??
+      shim.defaultApiFormat ?? 'chat_completions'
+    if (format === 'chat_completions') reasoning = { ...reasoning, defaultLevel: undefined }
+  }
 
   return {
     capabilities: entry.capabilities ?? descriptor?.capabilities,
-    reasoning: entry.reasoning ?? descriptor?.reasoning,
+    // Azure can borrow OpenAI metadata on the custom route, but its shim
+    // maps max to xhigh. Only advertise levels it can send distinctly.
+    reasoning: useOpenAIFallback && reasoning?.levels?.includes('max')
+      ? { ...reasoning, levels: reasoning.levels.filter(level => level !== 'max') }
+      : reasoning,
   }
 }
 

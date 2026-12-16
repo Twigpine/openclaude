@@ -116,6 +116,27 @@ afterEach(() => {
   }
 })
 
+test.each([
+  'https://api.openai.com/v1',
+  'https://eu.api.openai.com/v1',
+])('OpenAI lists GPT-6 models once alongside older API models on %s', async baseUrl => {
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
+  process.env.OPENAI_BASE_URL = baseUrl
+  process.env.OPENAI_MODEL = 'gpt-6.2-sol'
+  const options = await getOpenAIModelOptions()
+  for (const [id, label] of [
+    ['gpt-6.3-astra', 'GPT-6.3 Astra'],
+    ['gpt-6.2-sol', 'GPT-6.2 Sol'],
+    ['gpt-6.1-terra', 'GPT-6.1 Terra'],
+    ['gpt-6-luna', 'GPT-6 Luna'],
+    ['gpt-5.6-luna', 'GPT-5.6 Luna'],
+  ]) {
+    expect(options.filter(option => option.value === id)).toEqual([
+      expect.objectContaining({ label }),
+    ])
+  }
+})
+
 test('OpenRouter keeps static catalog entries and the active custom model', async () => {
   process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://openrouter.ai/api/v1'
@@ -124,6 +145,7 @@ test('OpenRouter keeps static catalog entries and the active custom model', asyn
 
   const values = (await getOpenAIModelOptions()).map(option => option.value)
 
+  expect(values).not.toContain('gpt-6.3-astra')
   expect(values).toContain('openai/gpt-5-mini')
   expect(values).toContain('deepseek/deepseek-chat')
 })

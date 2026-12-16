@@ -19,6 +19,7 @@ import {
 } from './registry.js'
 import {
   getRouteDescriptor,
+  isAzureStyleBaseUrl,
   isCanonicalXaiInferenceBaseUrl,
   resolveRouteCredentialValue,
   resolveActiveRouteIdFromEnv,
@@ -317,10 +318,9 @@ export function resolveOpenAIShimRuntimeContext(options?: {
       : null
   const effectiveBaseUrl =
     options?.baseUrl ?? runtimeEnv.OPENAI_BASE_URL ?? runtimeEnv.OPENAI_API_BASE
-  const staticEntry =
-    descriptor && routeId
-      ? getCatalogEntryForModel(routeId, options?.model)
-      : null
+  const staticEntry = findCatalogEntryForApiName(
+    routeId, options?.model, runtimeEnv, options?.baseUrl,
+  )
   // Hybrid routes may only learn a model's transport contract through
   // discovery (e.g. OpenCode Go's `/messages` models). Fall back to the cached
   // discovered entry so those overrides reach request planning too, not just
@@ -460,12 +460,32 @@ function findModelDescriptorForApiName(
 function findCatalogEntryForApiName(
   routeId: string | null,
   modelApiName: string | undefined,
+  runtimeEnv: NodeJS.ProcessEnv,
+  explicitBaseUrl?: string,
 ): ModelCatalogEntry | null {
-  if (!routeId || routeId === 'anthropic') {
-    return null
-  }
+  const entry = routeId && routeId !== 'anthropic'
+    ? getCatalogEntryForModel(routeId, modelApiName)
+    : null
+  if (entry || !modelApiName) return entry
 
-  return getCatalogEntryForModel(routeId, modelApiName)
+  // Explicit requests can inherit a native parent. Only consult its override
+  // URL in that case, never ambient OpenAI settings from another profile.
+  const nativeOverride = routeId === 'anthropic' && !!explicitBaseUrl
+  const baseUrl = explicitBaseUrl ?? (runtimeEnv.OPENAI_BASE_URL?.trim() || runtimeEnv.OPENAI_API_BASE)
+  // Azure deployments named after an API model can borrow its catalog
+  // contract without changing route identity, endpoint or credentials.
+  if (
+    (routeId === 'custom' || routeId === 'azure-openai' || routeId === null || nativeOverride) &&
+    baseUrl &&
+    (isAzureStyleBaseUrl(baseUrl, runtimeEnv) ||
+      (nativeOverride && resolveRouteIdFromBaseUrl(baseUrl) === 'openai'))
+  ) {
+    const openAIEntry = getCatalogEntryForModel('openai', modelApiName)
+    if (getModelDescriptorForCatalogEntry(openAIEntry)?.runtimeMetadataScope === 'catalog') {
+      return openAIEntry
+    }
+  }
+  return null
 }
 
 function findCachedCatalogEntryForApiName(
@@ -559,7 +579,9 @@ export function resolveModelRuntimeLimitsWithSource(options: {
       activeProfileBaseUrl: options?.baseUrl,
     })
   const modelApiName = getBaseModelApiName(options.model) ?? options.model
-  const catalogEntry = findCatalogEntryForApiName(routeId, modelApiName)
+  const catalogEntry = findCatalogEntryForApiName(
+    routeId, modelApiName, runtimeEnv, options.baseUrl,
+  )
   const cachedCatalogEntry = findCachedCatalogEntryForApiName(
     routeId,
     modelApiName,

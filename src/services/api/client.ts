@@ -603,6 +603,9 @@ export async function getAnthropicClient({
     reasoningControl.levels.includes('low') &&
     reasoningControl.levels.includes('high') &&
     reasoningControl.levels.includes('max')
+  // The direct API distinguishes max from xhigh on models that list both.
+  const openAIAllowsMax = effortRuntimeContext?.routeId === 'openai' &&
+    reasoningControl?.levels.includes('max')
   const appliedEffort = effortModel && effortValue !== undefined
     ? resolveAppliedEffort(
       effortModel,
@@ -618,7 +621,7 @@ export async function getAnthropicClient({
       ? (reasoningControl?.source === 'metadata' &&
           reasoningControl.wireFormat === 'reasoning_effort' &&
           appliedEffortLevel === 'max' &&
-          k3ReasoningControl
+          (k3ReasoningControl || openAIAllowsMax)
             ? 'max'
           : shimWireEffort(effortModel ?? '', appliedEffortLevel))
       : undefined

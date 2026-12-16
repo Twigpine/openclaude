@@ -2605,18 +2605,29 @@ test('providerOverride OpenAI gpt effort does not fall back to ambient provider'
   expect(requestBody).not.toHaveProperty('reasoning_effort')
 })
 
-test('normal OpenAI gpt effort uses catalog metadata', async () => {
+test.each([
+  ['gpt-5.6-sol', 'xhigh'],
+  ['gpt-5.6-terra', 'max'],
+  ['gpt-6.3-astra', 'max'],
+  ['gpt-6.2-sol', 'xhigh'],
+  ['gpt-6.1-terra', 'medium'],
+  ['gpt-6-luna', 'high'],
+  ['gpt-5.2-pro', 'high'],
+] as const)('direct OpenAI %s sends %s effort with Responses tools', async (model, effortValue) => {
+  let requestUrl = ''
   let requestBody: Record<string, unknown> | undefined
   delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
   process.env.OPENAI_API_KEY = 'test-key'
+  if (model === 'gpt-6-luna') process.env.OPENAI_API_FORMAT = 'responses'
 
-  globalThis.fetch = (async (_input, init) => {
+  globalThis.fetch = (async (input, init) => {
+    requestUrl = String(input)
     requestBody = JSON.parse(String(init?.body))
     return new Response(JSON.stringify({
-      id: 'resp-normal-openai', model: 'gpt-5.6-sol',
+      id: 'resp-normal-openai', model,
       output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'ok' }] }],
       usage: { input_tokens: 8, output_tokens: 3, total_tokens: 11 },
     }), { headers: { 'Content-Type': 'application/json' } })
@@ -2624,24 +2635,74 @@ test('normal OpenAI gpt effort uses catalog metadata', async () => {
 
   const client = (await getAnthropicClient({
     maxRetries: 0,
-    model: 'gpt-5.6-sol',
-    effortValue: 'xhigh',
+    model,
+    effortValue,
   })) as unknown as ShimClient
 
-  await client.beta.messages.create({ model: 'gpt-5.6-sol', messages: [{ role: 'user', content: 'hello' }], max_tokens: 64, stream: false })
+  await client.beta.messages.create({
+    model,
+    messages: [{ role: 'user', content: 'hello' }],
+    tools: [{ name: 'get_weather', input_schema: { type: 'object', properties: {} } }],
+    max_tokens: 64,
+    stream: false,
+  })
 
-  expect(requestBody?.reasoning).toEqual({ effort: 'xhigh', summary: 'auto' })
+  expect(requestUrl).toBe('https://api.openai.com/v1/responses')
+  expect(requestBody?.model).toBe(model)
+  expect(requestBody?.tools).toHaveLength(1)
+  expect(requestBody?.reasoning).toEqual({ effort: effortValue, summary: 'auto' })
+  expect(requestBody).not.toHaveProperty('reasoning_effort')
 })
 
-test('auto-routed Azure gpt-5.4 and gpt-5.5 requests preserve selected effort', async () => {
+test.each([
+  ['default', undefined, undefined],
+  ['explicit override', 'chat_completions', 'high'],
+] as const)('Luna Chat Completions tools suppress active reasoning: %s', async (_, format, effortValue) => {
+  const model = 'gpt-6-luna'
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.GEMINI_API_KEY
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
+  process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
+  process.env.OPENAI_API_KEY = 'test-key'
+  if (format) process.env.OPENAI_API_FORMAT = format
+  else delete process.env.OPENAI_API_FORMAT
+  let url = ''
+  let body: Record<string, unknown> | undefined
+  globalThis.fetch = (async (input, init) => {
+    url = String(input)
+    body = JSON.parse(String(init?.body))
+    return new Response(JSON.stringify({
+      id: 'chatcmpl-luna', model,
+      choices: [{ message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 8, completion_tokens: 3, total_tokens: 11 },
+    }), { headers: { 'Content-Type': 'application/json' } })
+  }) as FetchType
+  const client = await getAnthropicClient({ maxRetries: 0, model, effortValue }) as unknown as ShimClient
+  await client.beta.messages.create({
+    model,
+    messages: [{ role: 'user', content: 'hello' }],
+    tools: [{ name: 'get_weather', input_schema: { type: 'object', properties: {} } }],
+    max_tokens: 64, stream: false,
+  })
+  expect(url).toBe('https://api.openai.com/v1/chat/completions')
+  expect(body?.tools).toHaveLength(1)
+  expect(body).not.toHaveProperty('reasoning')
+  expect(body).not.toHaveProperty('thinking')
+  // An explicit disable is also valid when the Luna defaults change lands.
+  if (body?.reasoning_effort !== undefined) expect(body.reasoning_effort).toBe('none')
+})
+
+test('Azure Responses requests preserve tools and selected effort', async () => {
   const requestBodies: Record<string, unknown>[] = []
+  const urls: string[] = []
   delete process.env.OPENCLAUDE_USE_GEMINI
   delete process.env.GEMINI_API_KEY
   process.env.OPENCLAUDE_USE_OPENAI = '1'
   process.env.OPENAI_BASE_URL = 'https://myres.openai.azure.com/openai/v1'
   process.env.OPENAI_API_KEY = 'test-key'
 
-  globalThis.fetch = (async (_input, init) => {
+  globalThis.fetch = (async (input, init) => {
+    urls.push(String(input))
     requestBodies.push(JSON.parse(String(init?.body)))
     return new Response(JSON.stringify({
       id: 'resp-azure-openai',
@@ -2650,19 +2711,26 @@ test('auto-routed Azure gpt-5.4 and gpt-5.5 requests preserve selected effort', 
     }), { headers: { 'Content-Type': 'application/json' } })
   }) as FetchType
 
-  for (const model of ['gpt-5.4', 'gpt-5.5']) {
+  const models = ['gpt-5.4', 'gpt-5.5', 'gpt-6.2-sol', 'gpt-5.2-pro']
+  for (const model of models) {
     const client = (await getAnthropicClient({
       maxRetries: 0,
       model,
       effortValue: 'xhigh',
     })) as unknown as ShimClient
-    await client.beta.messages.create({ model, messages: [{ role: 'user', content: 'hello' }], max_tokens: 64, stream: false })
+    await client.beta.messages.create({
+      model,
+      messages: [{ role: 'user', content: 'hello' }],
+      tools: [{ name: 'get_weather', input_schema: { type: 'object', properties: {} } }],
+      max_tokens: 64, stream: false,
+    })
   }
 
-  expect(requestBodies).toEqual([
-    expect.objectContaining({ reasoning: { effort: 'xhigh', summary: 'auto' } }),
-    expect.objectContaining({ reasoning: { effort: 'xhigh', summary: 'auto' } }),
-  ])
+  expect(urls).toEqual(models.map(() => 'https://myres.openai.azure.com/openai/v1/responses'))
+  expect(requestBodies).toMatchObject(models.map(model => ({
+    model, reasoning: { effort: 'xhigh', summary: 'auto' },
+    tools: [expect.objectContaining({ name: 'get_weather' })],
+  })))
 })
 
 test('OPENAI_API_BASE gateway omits the GPT-5.6 default but preserves explicit effort', async () => {
