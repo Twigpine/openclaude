@@ -516,7 +516,7 @@ test('a rerender with a new onAuthenticated callback does not restart the flow a
   }
 
   const { useCodexOAuthFlow } = await import(
-    `./useCodexOAuthFlow.js?rerender-${Date.now()}-${Math.random()}`
+    `../useCodexOAuthFlow.js?rerender-${Date.now()}-${Math.random()}`
   )
 
   // Each render callback captures a distinct label, so the assertions can tell

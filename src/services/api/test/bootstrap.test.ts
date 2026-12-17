@@ -346,7 +346,7 @@ test('keyless rapid-mlx bootstrap discovery snapshots env and does not leak a la
       resolveProviderRequest: () =>
         ({
           baseUrl: 'http://rapid-mlx-bootstrap.local:8000/v1',
-        }) as ReturnType<typeof import('./providerConfig.js').resolveProviderRequest>,
+        }) as ReturnType<typeof import('../providerConfig.js').resolveProviderRequest>,
       listOpenAICompatibleModels: async () => [],
     })
     // Activate a keyed profile while cache I/O is pending.

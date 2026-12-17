@@ -3,7 +3,7 @@ import { afterEach, expect, test } from 'bun:test'
 import {
   isValidMaxMessagesCompactionThreshold,
   normalizeMaxMessagesCompactionThreshold,
-} from './config.js'
+} from '../config.js'
 import {
   getMaxActiveMessagesHardCap,
   getMaxMessagesCompactionThresholdPicker,

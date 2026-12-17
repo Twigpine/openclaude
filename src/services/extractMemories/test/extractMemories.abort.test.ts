@@ -134,7 +134,7 @@ describe('extractMemories cancellation', () => {
       runForkedAgent, debugLog: mock((_message: string) => {}), events,
     })
     const { executeExtractMemories, initExtractMemories } = await import(
-      `./extractMemories.js?ts=${Date.now()}-${Math.random()}`
+      `../extractMemories.js?ts=${Date.now()}-${Math.random()}`
     )
     initExtractMemories()
     await Promise.all([

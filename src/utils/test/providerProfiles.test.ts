@@ -472,7 +472,7 @@ describe('applyProviderProfileToProcessEnv', () => {
       OPENAI_MODEL: 'preview',
     })
     const { buildStartupEnvFromProfile } = await import(
-      `./providerProfile.js?ts=${Date.now()}-${Math.random()}`
+      `../providerProfile.js?ts=${Date.now()}-${Math.random()}`
     )
     const env = await buildStartupEnvFromProfile({ persisted, processEnv: {} })
     expect(env.OPENCLAUDE_PROVIDER_ROUTE_ID).toBe('chatgpt-plan')
@@ -511,7 +511,7 @@ describe('applyProviderProfileToProcessEnv', () => {
     })
 
     const { buildStartupEnvFromProfile } = await import(
-      `./providerProfile.js?ts=${Date.now()}-${Math.random()}`
+      `../providerProfile.js?ts=${Date.now()}-${Math.random()}`
     )
     const startupEnv = await buildStartupEnvFromProfile({
       persisted,
@@ -525,7 +525,7 @@ describe('applyProviderProfileToProcessEnv', () => {
     const { applyActiveProviderProfileFromConfig } =
       await importFreshProviderProfileModules()
     const { resolveActiveRouteIdFromEnv } = await import(
-      '../integrations/routeMetadata.js'
+      '../../integrations/routeMetadata.js'
     )
 
     const rapidMlxProfile = buildProfile({
