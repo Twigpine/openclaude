@@ -390,6 +390,9 @@ export function getGitDiff(baseRef: string, headRef = 'HEAD'): string {
   const diff = captureSync(
     'git',
     ['diff', '--unified=0', '--no-ext-diff', `${base}...${headRef}`],
+    // Large refactors (e.g. whole-tree test moves) easily exceed the 1 MB
+    // default and would otherwise fail with ENOBUFS.
+    { maxBuffer: 64 * 1024 * 1024 },
   )
 
   if (diff.status !== 0) {
