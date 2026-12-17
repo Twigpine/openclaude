@@ -360,7 +360,7 @@ export const DeniedMcpServerEntrySchema = lazySchema(() =>
  * - Renaming fields without keeping the old name
  *
  * TO ENSURE BACKWARD COMPATIBILITY:
- * 1. Run: npm run test:file -- test/utils/settings/backward-compatibility.test.ts
+ * 1. Run: npm run test:file -- src/utils/settings/test/backward-compatibility.test.ts
  * 2. If tests fail, you've introduced a breaking change
  * 3. When adding new fields, add a test to BACKWARD_COMPATIBILITY_CONFIGS
  *
