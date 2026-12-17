@@ -587,7 +587,7 @@ test.each([
 ] as const)('Luna Chat Completions reasoning effort: %s', async (_, baseUrl, withTools, effort) => {
   process.env.OPENCLAUDE_USE_OPENAI = '1'
   delete process.env.OPENAI_BASE_URL
-  const { getDefaultMainLoopModel } = await import('../../utils/model/model.js')
+  const { getDefaultMainLoopModel } = await import('../../../utils/model/model.js')
   const model = getDefaultMainLoopModel()
   expect(model).toBe('gpt-6-luna')
   if (baseUrl) process.env.OPENAI_BASE_URL = baseUrl

@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { testReportStatus } from '../test/testReport.js'
+import { testReportStatus } from '../../test/testReport.js'
 
 import { resolveRipgrepConfig, wrapRipgrepUnavailableError } from '../ripgrep.js'
 
