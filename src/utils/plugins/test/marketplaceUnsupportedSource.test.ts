@@ -18,13 +18,13 @@ import {
 import { tmpdir } from 'os'
 import { join } from 'path'
 
-import { snapshotEnv } from '../../test/envSnapshot.js'
+import { snapshotEnv } from '../../../test/envSnapshot.js'
 
-import { detectDelistedPlugins } from './pluginBlocklist.js'
-import { PluginMarketplaceSchema } from './schemas.js'
+import { detectDelistedPlugins } from '.././pluginBlocklist.js'
+import { PluginMarketplaceSchema } from '.././schemas.js'
 
 // @ts-expect-error -- query-string cache-buster (see marketplaceManager.test.ts)
-import { _test } from './marketplaceManager.js?bust=marketplace-unsupported-source'
+import { _test } from '.././marketplaceManager.js?bust=marketplace-unsupported-source'
 
 const { loadAndCacheMarketplace } = _test
 
@@ -182,7 +182,7 @@ describe('PluginMarketplaceSchema — unsupported plugin source types', () => {
   })
 
   test('reports each dropped entry with its name and source kind', async () => {
-    const { findUnsupportedSourcePlugins } = await import('./schemas.js')
+    const { findUnsupportedSourcePlugins } = await import('.././schemas.js')
     expect(
       findUnsupportedSourcePlugins([
         GITHUB_ENTRY,
@@ -299,7 +299,7 @@ describe('loadAndCacheMarketplace — unsupported plugin source types', () => {
   })
 
   test('authoring validation rejects the runtime-only unsupported list', async () => {
-    const { validateMarketplaceManifest } = await import('./validatePlugin.js')
+    const { validateMarketplaceManifest } = await import('.././validatePlugin.js')
     const file = join(tempDir, 'src', '.claude-plugin', 'marketplace.json')
     writeFileSync(file, JSON.stringify(marketplaceJson([GITHUB_ENTRY])))
     expect((await validateMarketplaceManifest(file)).success).toBe(true)
@@ -332,7 +332,7 @@ describe('loadAndCacheMarketplace — unsupported plugin source types', () => {
 // marketplaceManager.test.ts.
 describe('loadAndCacheMarketplace (url source) — unsupported plugin source types', () => {
   let loadAndCacheWithMockedAxios:
-    | typeof import('./marketplaceManager.js')._test.loadAndCacheMarketplace
+    | typeof import('.././marketplaceManager.js')._test.loadAndCacheMarketplace
     | undefined
   let tempDir: string
   let restoreEnv: (() => void) | undefined
@@ -348,8 +348,8 @@ describe('loadAndCacheMarketplace (url source) — unsupported plugin source typ
       },
       isAxiosError: () => false,
     }))
-    const mod = (await import(`./marketplaceManager.js?bust=unsupported-source-url-${urlNonce}`
-    )) as typeof import('./marketplaceManager.js')
+    const mod = (await import(`.././marketplaceManager.js?bust=unsupported-source-url-${urlNonce}`
+    )) as typeof import('.././marketplaceManager.js')
     loadAndCacheWithMockedAxios = mod._test.loadAndCacheMarketplace
   })
 

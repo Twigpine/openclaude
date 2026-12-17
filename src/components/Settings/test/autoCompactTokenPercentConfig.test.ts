@@ -3,18 +3,18 @@ import { stripVTControlCharacters as stripAnsi } from 'node:util'
 
 import { afterAll, describe, expect, test } from 'bun:test'
 import React from 'react'
-import type { LocalJSXCommandContext } from '../../commands.js'
-import { createRoot } from '../../ink.js'
-import { KeybindingSetup } from '../../keybindings/KeybindingProviderSetup.js'
-import { AppStateProvider } from '../../state/AppState.js'
+import type { LocalJSXCommandContext } from '../../../commands.js'
+import { createRoot } from '../../../ink.js'
+import { KeybindingSetup } from '../../../keybindings/KeybindingProviderSetup.js'
+import { AppStateProvider } from '../../../state/AppState.js'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
-} from '../../test/sharedMutationLock.js'
+} from '../../../test/sharedMutationLock.js'
 import {
   normalizeAutoCompactTokenPercent,
   resolveAutoCompactTokenPercent,
-} from '../../utils/autoCompactTokenPercent.js'
+} from '../../../utils/autoCompactTokenPercent.js'
 import {
   DEFAULT_GLOBAL_CONFIG,
   GLOBAL_CONFIG_KEYS,
@@ -22,10 +22,10 @@ import {
   isGlobalConfigKey,
   saveGlobalConfig,
   type GlobalConfig,
-} from '../../utils/config.js'
-import { ThemeProvider } from '../design-system/ThemeProvider.js'
-import { createAutoCompactTokenPercentSetting } from './autoCompactTokenPercentSetting.js'
-import { Config } from './Config.js'
+} from '../../../utils/config.js'
+import { ThemeProvider } from '../../design-system/ThemeProvider.js'
+import { createAutoCompactTokenPercentSetting } from '.././autoCompactTokenPercentSetting.js'
+import { Config } from '.././Config.js'
 
 await acquireSharedMutationLock(
   'components/Settings/autoCompactTokenPercentConfig.test.ts',

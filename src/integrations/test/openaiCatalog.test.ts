@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
-import { resolveProviderRequest } from '../services/api/providerConfig.js'
-import { getBrand, getCatalogEntriesForRoute, getModel } from './index.js'
-import { resolveModelRuntimeLimitsWithSource } from './runtimeMetadata.js'
+import { resolveProviderRequest } from '../../services/api/providerConfig.js'
+import { getBrand, getCatalogEntriesForRoute, getModel } from '.././index.js'
+import { resolveModelRuntimeLimitsWithSource } from '.././runtimeMetadata.js'
 
 const baseUrl = 'https://api.openai.com/v1'
 const processEnv = { OPENCLAUDE_USE_OPENAI: '1' }

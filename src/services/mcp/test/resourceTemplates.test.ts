@@ -7,22 +7,22 @@ import {
   ListResourcesRequestSchema,
   ListResourceTemplatesRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js'
-import { connectSdkMcpServers } from '../../entrypoints/sdk/permissions.js'
-import { ListMcpResourceTemplatesTool as list } from '../../tools/ListMcpResourceTemplatesTool/ListMcpResourceTemplatesTool.js'
-import { ListMcpResourcesTool } from '../../tools/ListMcpResourcesTool/ListMcpResourcesTool.js'
-import { ReadMcpResourceTool } from '../../tools/ReadMcpResourceTool/ReadMcpResourceTool.js'
-import { getCurrentProjectConfig, saveCurrentProjectConfig } from '../../utils/config.js'
-import { isAutoModeAllowlistedTool } from '../../utils/permissions/classifierDecision.js'
-import { listAllMcpResourceTemplates } from './pagination.js'
-import type { Tool, ToolUseContext } from '../../Tool.js'
+import { connectSdkMcpServers } from '../../../entrypoints/sdk/permissions.js'
+import { ListMcpResourceTemplatesTool as list } from '../../../tools/ListMcpResourceTemplatesTool/ListMcpResourceTemplatesTool.js'
+import { ListMcpResourcesTool } from '../../../tools/ListMcpResourcesTool/ListMcpResourcesTool.js'
+import { ReadMcpResourceTool } from '../../../tools/ReadMcpResourceTool/ReadMcpResourceTool.js'
+import { getCurrentProjectConfig, saveCurrentProjectConfig } from '../../../utils/config.js'
+import { isAutoModeAllowlistedTool } from '../../../utils/permissions/classifierDecision.js'
+import { listAllMcpResourceTemplates } from '.././pagination.js'
+import type { Tool, ToolUseContext } from '../../../Tool.js'
 import {
   clearServerCache,
   connectToServer,
   getMcpResourceTools,
   getMcpToolsCommandsAndResources,
   getServerCacheKey,
-} from './client.js'
-import type { ConnectedMCPServer, MCPServerConnection } from './types.js'
+} from '.././client.js'
+import type { ConnectedMCPServer, MCPServerConnection } from '.././types.js'
 
 const template = { name: 'Document', uriTemplate: 'file:///{path}' }
 

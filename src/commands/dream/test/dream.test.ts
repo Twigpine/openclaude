@@ -3,29 +3,29 @@ import { mkdtemp, rm } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { z } from 'zod/v4'
-import { createToolFixture } from '../../test/toolFixtures.js'
-import * as lockfile from '../../utils/lockfile.js'
-import { getAutoMemPath } from '../../memdir/paths.js'
-import { query, type QueryParams } from '../../query.js'
+import { createToolFixture } from '../../../test/toolFixtures.js'
+import * as lockfile from '../../../utils/lockfile.js'
+import { getAutoMemPath } from '../../../memdir/paths.js'
+import { query, type QueryParams } from '../../../query.js'
 import {
   readLastConsolidatedAt,
   tryAcquireDreamGuard,
-} from '../../services/autoDream/consolidationLock.js'
-import { getDefaultAppState } from '../../state/AppStateStore.js'
-import { snapshotEnv } from '../../test/envSnapshot.js'
+} from '../../../services/autoDream/consolidationLock.js'
+import { getDefaultAppState } from '../../../state/AppStateStore.js'
+import { snapshotEnv } from '../../../test/envSnapshot.js'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
-} from '../../test/sharedMutationLock.js'
-import { asAgentId } from '../../types/ids.js'
-import { createFileStateCacheWithSizeLimit } from '../../utils/fileStateCache.js'
+} from '../../../test/sharedMutationLock.js'
+import { asAgentId } from '../../../types/ids.js'
+import { createFileStateCacheWithSizeLimit } from '../../../utils/fileStateCache.js'
 import {
   createAssistantAPIErrorMessage,
   createAssistantMessage,
   createUserMessage,
-} from '../../utils/messages.js'
-import { asSystemPrompt } from '../../utils/systemPromptType.js'
-import dream from './dream.js'
+} from '../../../utils/messages.js'
+import { asSystemPrompt } from '../../../utils/systemPromptType.js'
+import dream from '.././dream.js'
 
 let memoryDir: string
 let restoreEnv: () => void

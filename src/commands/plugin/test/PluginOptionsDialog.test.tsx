@@ -3,10 +3,10 @@ import { PassThrough } from 'node:stream'
 import { stripVTControlCharacters } from 'node:util'
 import React from 'react'
 
-import { createRoot } from '../../ink.js'
-import { KeybindingSetup } from '../../keybindings/KeybindingProviderSetup.js'
-import { AppStateProvider } from '../../state/AppState.js'
-import { buildFinalValues, PluginOptionsDialog } from './PluginOptionsDialog.js'
+import { createRoot } from '../../../ink.js'
+import { KeybindingSetup } from '../../../keybindings/KeybindingProviderSetup.js'
+import { AppStateProvider } from '../../../state/AppState.js'
+import { buildFinalValues, PluginOptionsDialog } from '.././PluginOptionsDialog.js'
 
 test('Enter accepts the displayed plugin option default', async () => {
   const stdin = Object.assign(new PassThrough(), {

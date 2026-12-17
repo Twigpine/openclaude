@@ -5,16 +5,16 @@ import {
   REAL_PROVIDER_TEST_CHILD_ENV,
   REAL_PROVIDER_TEST_TIMEOUT_MS,
   runTestFileWithRealProviders,
-} from '../../test/providerModuleIsolation.js'
+} from '../../../test/providerModuleIsolation.js'
 
 const bashClassifierFeatureEnabled = feature('BASH_CLASSIFIER') ? true : false
 
 async function sideQueryIsMocked(): Promise<boolean> {
   if (process.env[REAL_PROVIDER_TEST_CHILD_ENV] === '1') return false
   try {
-    const loaded = await import('../sideQuery.js')
+    const loaded = await import('../../sideQuery.js')
     const real = await import(
-      `../sideQuery.js?claude5ReqReal=${Date.now()}-${Math.random()}`
+      `../../sideQuery.js?claude5ReqReal=${Date.now()}-${Math.random()}`
     )
     return (
       Function.prototype.toString.call(loaded.sideQuery) !==
@@ -48,31 +48,31 @@ if (needsChild) {
     setAllowedSettingSources,
     setFlagSettingsInline,
     setFlagSettingsPath,
-  } = await import('../../bootstrap/state.js')
+  } = await import('../../../bootstrap/state.js')
   const { resetGrowthBook } = await import(
-    '../../services/analytics/growthbook.js'
+    '../../../services/analytics/growthbook.js'
   )
   const { resetUsageLedgerForTesting } = await import(
-    '../../services/usage/ledger.js'
+    '../../../services/usage/ledger.js'
   )
-  const { snapshotEnv } = await import('../../test/envSnapshot.js')
+  const { snapshotEnv } = await import('../../../test/envSnapshot.js')
   const {
     acquireSharedMutationLock,
     releaseSharedMutationLock,
-  } = await import('../../test/sharedMutationLock.js')
-  const { getEmptyToolPermissionContext } = await import('../../Tool.js')
-  const { SETTING_SOURCES } = await import('../settings/constants.js')
-  const { resetSettingsCache } = await import('../settings/settingsCache.js')
+  } = await import('../../../test/sharedMutationLock.js')
+  const { getEmptyToolPermissionContext } = await import('../../../Tool.js')
+  const { SETTING_SOURCES } = await import('../../settings/constants.js')
+  const { resetSettingsCache } = await import('../../settings/settingsCache.js')
   const { classifyBashCommand } = await import(
-    '../permissions/bashClassifier.js'
+    '../../permissions/bashClassifier.js'
   )
   const { generatePermissionExplanation } = await import(
-    '../permissions/permissionExplainer.js'
+    '../../permissions/permissionExplainer.js'
   )
   const { classifyYoloAction } = await import(
-    '../permissions/yoloClassifier.js'
+    '../../permissions/yoloClassifier.js'
   )
-  const { sideQuery } = await import('../sideQuery.js')
+  const { sideQuery } = await import('../../sideQuery.js')
 
   const ENV_KEYS = [
     'ANTHROPIC_API_KEY',
@@ -162,14 +162,14 @@ if (needsChild) {
     return { bodies }
   }
 
-  const tools: import('../../Tool.js').Tools = [
+  const tools: import('../../../Tool.js').Tools = [
     {
       name: 'Bash',
       aliases: [],
       toAutoClassifierInput(input: Record<string, unknown>) {
         return String(input.command ?? '')
       },
-    } as unknown as import('../../Tool.js').Tool,
+    } as unknown as import('../../../Tool.js').Tool,
   ]
 
   beforeEach(async () => {

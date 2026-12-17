@@ -3,7 +3,7 @@ import {
   getSecretLabel,
   redactSecrets,
   scanForSecrets,
-} from './secretScanner.js'
+} from '.././secretScanner.js'
 
 // Every sample token is assembled at runtime from short pieces and generated
 // filler, so no literal resembling a real credential exists in this file

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import type { SettingsJson } from '../../utils/settings/types.js'
-import { extractDangerousSettings } from './utils.js'
+import type { SettingsJson } from '../../../utils/settings/types.js'
+import { extractDangerousSettings } from '.././utils.js'
 
 function settingsWithEnv(env: Record<string, string>): SettingsJson {
   return { env } as SettingsJson

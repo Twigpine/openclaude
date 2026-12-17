@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test'
-import type { TaskState } from '../tasks/types.js'
+import type { TaskState } from '../../tasks/types.js'
 import {
   DEFAULT_PRINT_BACKGROUND_SHELL_WAIT_MS,
   getPrintBackgroundShellWaitMs,
   onlyShellTasks,
   ShellOnlyWaitTracker,
-} from './printBackgroundShells.js'
+} from '.././printBackgroundShells.js'
 
 const task = (type: string) => ({ id: type, type, status: 'running' }) as unknown as TaskState
 

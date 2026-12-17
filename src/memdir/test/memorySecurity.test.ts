@@ -1,16 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { snapshotEnv } from '../test/envSnapshot.js'
+import { snapshotEnv } from '../../test/envSnapshot.js'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
-} from '../test/sharedMutationLock.js'
-import { getKnownProviderSecretEnvKeys } from '../utils/providerSecrets.js'
+} from '../../test/sharedMutationLock.js'
+import { getKnownProviderSecretEnvKeys } from '../../utils/providerSecrets.js'
 import {
   containsMemoryRedaction,
   looksLikeMemorySecretValue,
   sanitizeMemoryIdentifier,
   sanitizeMemoryText,
-} from './memorySecurity.js'
+} from '.././memorySecurity.js'
 
 const ENV_KEY = 'MEMORY_SECURITY_TEST_API_KEY'
 let holdsSharedLock = false

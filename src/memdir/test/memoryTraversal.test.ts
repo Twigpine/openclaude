@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { scanMemoryFiles } from './memoryScan.js'
-import { classifyMemoryEntry, type MemoryDirEntry } from './memoryTraversal.js'
-import { clearAllIndices, initMemdirIndex, searchMemdirIndex } from './vectorIndex.js'
+import { scanMemoryFiles } from '.././memoryScan.js'
+import { classifyMemoryEntry, type MemoryDirEntry } from '.././memoryTraversal.js'
+import { clearAllIndices, initMemdirIndex, searchMemdirIndex } from '.././vectorIndex.js'
 
 describe('classifyMemoryEntry', () => {
   function entry(name: string, kind: 'file' | 'directory' | 'symlink' | 'other'): MemoryDirEntry {

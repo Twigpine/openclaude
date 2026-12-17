@@ -5,15 +5,15 @@ import { join } from 'path'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
-} from '../../test/sharedMutationLock.js'
-import * as lockfile from '../../utils/lockfile.js'
-import * as bootstrapStateNs from '../../bootstrap/state.js'
-import * as pathsNs from '../../memdir/paths.js'
-import * as governanceNs from '../../utils/governancePolicy.js'
-import * as debugNs from '../../utils/debug.js'
-import * as forkedAgentNs from '../../utils/forkedAgent.js'
-import * as configNs from './config.js'
-import * as consolidationLockNs from './consolidationLock.js'
+} from '../../../test/sharedMutationLock.js'
+import * as lockfile from '../../../utils/lockfile.js'
+import * as bootstrapStateNs from '../../../bootstrap/state.js'
+import * as pathsNs from '../../../memdir/paths.js'
+import * as governanceNs from '../../../utils/governancePolicy.js'
+import * as debugNs from '../../../utils/debug.js'
+import * as forkedAgentNs from '../../../utils/forkedAgent.js'
+import * as configNs from '.././config.js'
+import * as consolidationLockNs from '.././consolidationLock.js'
 
 const realBootstrapState = { ...bootstrapStateNs }
 const realPaths = { ...pathsNs }
@@ -72,25 +72,25 @@ function registerAutoDreamStubs({
   rollbackConsolidationLock: ReturnType<typeof mock>
   debugLog: ReturnType<typeof mock<(message: string) => void>>
 }) {
-  mock.module('../../bootstrap/state.js', () => ({
+  mock.module('../../../bootstrap/state.js', () => ({
     ...realBootstrapState,
     getIsRemoteMode: () => false,
     getKairosActive: () => false,
   }))
-  mock.module('../../memdir/paths.js', () => ({
+  mock.module('../../../memdir/paths.js', () => ({
     ...realPaths,
     getAutoMemPath: () => memoryDir,
     isAutoMemoryEnabled: () => true,
   }))
-  mock.module('../../utils/governancePolicy.js', () => ({
+  mock.module('../../../utils/governancePolicy.js', () => ({
     ...realGovernance,
     isMemoryWriteApprovalRequired: () => false,
   }))
-  mock.module('../../utils/debug.js', () => ({
+  mock.module('../../../utils/debug.js', () => ({
     ...realDebug,
     logForDebugging: debugLog,
   }))
-  mock.module('../../utils/forkedAgent.js', () => ({
+  mock.module('../../../utils/forkedAgent.js', () => ({
     ...realForkedAgent,
     createCacheSafeParams: (context: HookContext) => ({
       systemPrompt: context.systemPrompt,
@@ -101,11 +101,11 @@ function registerAutoDreamStubs({
     }),
     runForkedAgent,
   }))
-  mock.module('./config.js', () => ({
+  mock.module('.././config.js', () => ({
     ...realConfig,
     isAutoDreamEnabled: () => true,
   }))
-  mock.module('./consolidationLock.js', () => ({
+  mock.module('.././consolidationLock.js', () => ({
     ...realConsolidationLock,
     readLastConsolidatedAt: async () => 0,
     listSessionsTouchedSince: async () => ['s1', 's2', 's3', 's4', 's5'],
@@ -116,7 +116,7 @@ function registerAutoDreamStubs({
 
 async function loadAutoDream() {
   const { AUTO_DREAM_MAX_TURNS, executeAutoDream, initAutoDream } =
-    await import(`./autoDream.js?ts=${Date.now()}-${Math.random()}`)
+    await import(`.././autoDream.js?ts=${Date.now()}-${Math.random()}`)
   initAutoDream()
   return { AUTO_DREAM_MAX_TURNS, executeAutoDream }
 }
@@ -130,13 +130,13 @@ describe('autoDream turn cap', () => {
   afterEach(async () => {
     try {
       mock.restore()
-      mock.module('../../bootstrap/state.js', () => realBootstrapState)
-      mock.module('../../memdir/paths.js', () => realPaths)
-      mock.module('../../utils/governancePolicy.js', () => realGovernance)
-      mock.module('../../utils/debug.js', () => realDebug)
-      mock.module('../../utils/forkedAgent.js', () => realForkedAgent)
-      mock.module('./config.js', () => realConfig)
-      mock.module('./consolidationLock.js', () => realConsolidationLock)
+      mock.module('../../../bootstrap/state.js', () => realBootstrapState)
+      mock.module('../../../memdir/paths.js', () => realPaths)
+      mock.module('../../../utils/governancePolicy.js', () => realGovernance)
+      mock.module('../../../utils/debug.js', () => realDebug)
+      mock.module('../../../utils/forkedAgent.js', () => realForkedAgent)
+      mock.module('.././config.js', () => realConfig)
+      mock.module('.././consolidationLock.js', () => realConsolidationLock)
       await rm(memoryDir, { recursive: true, force: true })
     } finally {
       releaseSharedMutationLock()

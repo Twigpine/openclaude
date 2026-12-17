@@ -8,7 +8,7 @@ import {
   canonicalizeEnvEntryKey,
   canonicalizeEnvKeys,
   toCanonicalEnvName,
-} from './envRebrand.js'
+} from '.././envRebrand.js'
 
 let writes: string[]
 let write: ReturnType<typeof spyOn>
@@ -51,7 +51,7 @@ describe('first-party env namespace', () => {
   ])
 
   test('runtime code does not read first-party CLAUDE_* env names', () => {
-    const srcRoot = join(import.meta.dir, '..')
+    const srcRoot = join(import.meta.dir, '..', '..')
     const testsRoot = join(srcRoot, '..', 'tests')
     const glob = new Bun.Glob('**/*.{ts,tsx}')
     const found = new Set<string>()
@@ -76,7 +76,7 @@ describe('first-party env namespace', () => {
       'main.tsx',
       'entrypoints/sdk/index.ts',
     ]) {
-      const content = readFileSync(join(import.meta.dir, '..', relPath), 'utf8')
+      const content = readFileSync(join(import.meta.dir, '..', '..', relPath), 'utf8')
       const bootstrap = content.indexOf('envRebrandBootstrap')
       const firstEnvRead = content.search(/process\.env\.[A-Z]/)
       expect(bootstrap, relPath).toBeGreaterThanOrEqual(0)
