@@ -404,10 +404,12 @@ describe('convertToSandboxRuntimeConfig', () => {
     const read = policy.getFsReadConfig
     const write = policy.getFsWriteConfig
     expect(read.denyOnly).toContain('/private')
-    expect(read.denyOnly).toContain(join(configDir, 'secrets'))
-    expect(read.allowWithinDeny).toContain(join(configDir, 'secrets/public'))
+    // Relative sandbox rules resolve against the settings file's parent,
+    // which is the config directory's parent here.
+    expect(read.denyOnly).toContain(resolve(configDir, '..', 'secrets'))
+    expect(read.allowWithinDeny).toContain(resolve(configDir, '..', 'secrets/public'))
     expect(write.allowOnly).toContain(join(configDir, 'editable'))
-    expect(write.allowOnly).toContain(join(configDir, 'build'))
+    expect(write.allowOnly).toContain(resolve(configDir, '..', 'build'))
     expect(write.denyWithinAllow).toContain(resolve(configDir))
     expect(write.denyWithinAllow).toContain(join(configDir, 'locked'))
     expect(write.denyWithinAllow).toContain(join(tempRoot, 'protected'))

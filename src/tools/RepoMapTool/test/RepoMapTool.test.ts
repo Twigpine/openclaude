@@ -13,7 +13,7 @@ import type { SessionId } from '../../../types/ids.js'
 import { RepoMapTool } from '../RepoMapTool.js'
 import { getToolUseSummary } from '../UI.js'
 
-const FIXTURE_ROOT = join(import.meta.dir, "../../../context/repoMap/__fixtures__/mini-repo")
+const FIXTURE_ROOT = join(import.meta.dir, "../../../context/repoMap/test/__fixtures__/mini-repo")
 const FIXTURE_FILES = [
   'fileA.ts',
   'fileB.ts',

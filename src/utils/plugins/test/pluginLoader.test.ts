@@ -363,7 +363,7 @@ describe('resolvePluginComponentPath', () => {
         join(pluginRoot, '.claude-plugin', 'plugin.json'),
         JSON.stringify({
           name: 'test-plugin',
-          hooks: '.././../outside-hooks.json',
+          hooks: './../outside-hooks.json',
         }),
       )
       await writeFile(
@@ -414,7 +414,7 @@ describe('resolvePluginComponentPath', () => {
         join(pluginRoot, '.claude-plugin', 'plugin.json'),
         JSON.stringify({
           name: 'test-plugin',
-          hooks: '.././linked-hooks.json',
+          hooks: './linked-hooks.json',
         }),
       )
       await writeFile(

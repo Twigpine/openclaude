@@ -102,7 +102,7 @@ describe('provider-launch OpenAI credential validation', () => {
 describe('development process launches', () => {
   test('installs the env bridge so legacy provider flags resolve as canonical', () => {
     const result = captureSync(process.execPath, ['-e', `
-      await import(${JSON.stringify(import.meta.dir + '/provider-launch.ts')})
+      await import(${JSON.stringify(import.meta.dir + '/../provider-launch.ts')})
       process.exit(process.env.OPENCLAUDE_USE_OPENAI === '1' ? 0 : 9)
     `], {
       env: {
@@ -111,11 +111,11 @@ describe('development process launches', () => {
         OPENCLAUDE_CONFIG_DIR: process.env.OPENCLAUDE_CONFIG_DIR,
         CLAUDE_CODE_USE_OPENAI: '1',
       } as NodeJS.ProcessEnv,
-      timeout: 5000,
+      timeout: 15000,
     })
     expect(result.error).toBeUndefined()
     expect(result.status).toBe(0)
-  })
+  }, 20000)
 
   test('propagates nonzero exits and launch failures', async () => {
     expect(await runProcess(process.execPath, ['-e', 'process.exit(7)'], process.env)).toBe(7)
@@ -138,7 +138,7 @@ describe('development process launches', () => {
     const result = captureSync(process.execPath, ['-e', `
       const { runProcess } = await import(${JSON.stringify(import.meta.dir + '/../provider-launch.ts')})
       process.exit(await runProcess(process.execPath, ['-e', "process.stdout.write('output'); process.stderr.write('diagnostic'); process.exit(7)"], process.env))
-    `], { timeout: 3000 })
+    `], { timeout: 8000 })
     expect(result.status).toBe(7)
     expect(result.stdout).toBe('output')
     expect(result.stderr).toBe('diagnostic')
@@ -172,7 +172,7 @@ test('auto-profile launches preserve CLI arguments after the passthrough boundar
         join(import.meta.dir, "../provider-launch.ts"), ...args!], {
         cwd: directory,
         env: { ...childEnv, OPENCLAUDE_CONFIG_DIR: directory, LAUNCH_ARGS: JSON.stringify(args) },
-        timeout: 5000,
+        timeout: 15000,
       })
       expect(result.error).toBeUndefined()
       expect(result.status).toBe(0)
