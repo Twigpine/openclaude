@@ -46,7 +46,7 @@ const originalEnv = {
   OPENCLAUDE_USE_FOUNDRY: process.env.OPENCLAUDE_USE_FOUNDRY,
   OPENAI_MODEL: process.env.OPENAI_MODEL,
   OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
-  ANTHROPIC_CUSTOM_MODEL_OPTION: process.env.ANTHROPIC_CUSTOM_MODEL_OPTION,
+  TWIGPINE_CUSTOM_MODEL_OPTION: process.env.TWIGPINE_CUSTOM_MODEL_OPTION,
 }
 const initialConfig = getGlobalConfig()
 const originalConfig = {
@@ -88,7 +88,7 @@ beforeEach(async () => {
   delete process.env.OPENCLAUDE_USE_FOUNDRY
   delete process.env.OPENAI_MODEL
   delete process.env.OPENAI_BASE_URL
-  delete process.env.ANTHROPIC_CUSTOM_MODEL_OPTION
+  delete process.env.TWIGPINE_CUSTOM_MODEL_OPTION
   resetModelStringsForTestingOnly()
 })
 
@@ -104,7 +104,7 @@ afterEach(() => {
     restoreEnvValue('OPENCLAUDE_USE_FOUNDRY')
     restoreEnvValue('OPENAI_MODEL')
     restoreEnvValue('OPENAI_BASE_URL')
-    restoreEnvValue('ANTHROPIC_CUSTOM_MODEL_OPTION')
+    restoreEnvValue('TWIGPINE_CUSTOM_MODEL_OPTION')
     saveGlobalConfig(current => ({
       ...current,
       additionalModelOptionsCache: originalConfig.additionalModelOptionsCache,
@@ -130,7 +130,7 @@ test('GitHub provider exposes default + all Copilot models in /model options', a
   delete process.env.OPENCLAUDE_USE_FOUNDRY
 
   process.env.OPENAI_MODEL = 'gpt-4o'
-  delete process.env.ANTHROPIC_CUSTOM_MODEL_OPTION
+  delete process.env.TWIGPINE_CUSTOM_MODEL_OPTION
 
   const { getModelOptions } = await importFreshModelOptionsModule()
   const options = getModelOptions(false)

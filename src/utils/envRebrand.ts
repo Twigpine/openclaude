@@ -1,5 +1,5 @@
 /**
- * Compatibility bridge for the CLAUDE_* -> OPENCLAUDE_* environment rename.
+ * Compatibility bridge for first-party settings and the custom model option.
  *
  * OpenClaude used to share Claude Code's environment namespace, so setting a
  * variable for either program changed the behavior of the other. First-party
@@ -16,6 +16,7 @@ import { LEGACY_ENV_NAMES } from './legacyEnvNames.generated.js'
 
 const CLAUDE_CODE_PREFIX = 'CLAUDE_CODE_'
 const CLAUDE_PREFIX = 'CLAUDE_'
+const ANTHROPIC_PREFIX = 'ANTHROPIC_'
 const CANONICAL_PREFIX = 'OPENCLAUDE_'
 
 /**
@@ -39,9 +40,13 @@ const NOT_RENAMED = new Set([
   'CLAUDE_CODE_SETTINGS_SCHEMA_URL',
 ])
 
-/** Map a legacy env name to its canonical OPENCLAUDE_* name. */
+/** Map a legacy env name to its canonical name. */
 export function toCanonicalEnvName(name: string): string | undefined {
   if (NOT_RENAMED.has(name) || !LEGACY_ENV_NAMES.has(name)) return undefined
+  // Only the three custom picker settings are listed for this prefix.
+  if (name.startsWith(ANTHROPIC_PREFIX)) {
+    return `TWIGPINE_${name.slice(ANTHROPIC_PREFIX.length)}`
+  }
   if (name.startsWith(CLAUDE_CODE_PREFIX)) {
     return `${CANONICAL_PREFIX}${name.slice(CLAUDE_CODE_PREFIX.length)}`
   }
@@ -143,7 +148,7 @@ export function applyLegacyEnvAliases(
 
   // Apply CLAUDE_CODE_* first: it is the more specific legacy prefix and wins
   // when both it and CLAUDE_* map to the same canonical name.
-  for (const prefix of [CLAUDE_CODE_PREFIX, CLAUDE_PREFIX]) {
+  for (const prefix of [CLAUDE_CODE_PREFIX, CLAUDE_PREFIX, ANTHROPIC_PREFIX]) {
     for (const name of names) {
       if (!name.startsWith(prefix)) continue
       const canonical = toCanonicalEnvName(name)
@@ -159,9 +164,14 @@ export function applyLegacyEnvAliases(
   warned = true
   const preview = legacyNames.slice(0, 3).join(', ')
   const suffix = legacyNames.length > 3 ? ` and ${legacyNames.length - 3} more` : ''
+  const replacements = new Set(
+    legacyNames.map(name =>
+      name.startsWith(ANTHROPIC_PREFIX) ? 'TWIGPINE_CUSTOM_MODEL_OPTION*' : 'OPENCLAUDE_*',
+    ),
+  )
   process.stderr.write(
     `OpenClaude: legacy environment variables (${preview}${suffix}) are deprecated; ` +
-      `use OPENCLAUDE_* names instead.\n`,
+      `use ${[...replacements].join(' and ')} names instead.\n`,
   )
 }
 

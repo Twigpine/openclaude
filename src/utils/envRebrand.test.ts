@@ -211,6 +211,34 @@ describe('canonicalizeEnvKeys', () => {
 })
 
 describe('applyLegacyEnvAliases', () => {
+  test('uses legacy picker values only for missing custom option fields', () => {
+    const original = {
+      ANTHROPIC_CUSTOM_MODEL_OPTION: 'my-model',
+      ANTHROPIC_CUSTOM_MODEL_OPTION_NAME: 'Legacy label',
+      TWIGPINE_CUSTOM_MODEL_OPTION_NAME: 'My label',
+      ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION: 'My description',
+      ANTHROPIC_MODEL: 'main',
+    }
+    const env: NodeJS.ProcessEnv = { ...original }
+    applyLegacyEnvAliases(env)
+
+    expect(env).toEqual({
+      ...original,
+      TWIGPINE_CUSTOM_MODEL_OPTION: 'my-model',
+      TWIGPINE_CUSTOM_MODEL_OPTION_DESCRIPTION: 'My description',
+    })
+    expect(writes).toHaveLength(1)
+    expect(writes[0]).toContain('TWIGPINE_CUSTOM_MODEL_OPTION')
+    expect(writes[0]).not.toContain('my-model')
+  })
+
+  test('respects an explicit SDK unset of the custom option', () => {
+    expect(canonicalizeEnvEntries([
+      ['TWIGPINE_CUSTOM_MODEL_OPTION', undefined],
+      ['ANTHROPIC_CUSTOM_MODEL_OPTION', 'legacy'],
+    ])).toEqual([['TWIGPINE_CUSTOM_MODEL_OPTION', undefined]])
+  })
+
   test('prefers the canonical name over a legacy value', () => {
     const env = {
       CLAUDE_CODE_SIMPLE: '1',

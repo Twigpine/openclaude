@@ -137,9 +137,9 @@ const originalEnv = {
   OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
   OPENAI_MODEL: process.env.OPENAI_MODEL,
   OPENAI_API_KEY: process.env.OPENAI_API_KEY,
-  ANTHROPIC_CUSTOM_MODEL_OPTION: process.env.ANTHROPIC_CUSTOM_MODEL_OPTION,
-  ANTHROPIC_CUSTOM_MODEL_OPTION_NAME: process.env.ANTHROPIC_CUSTOM_MODEL_OPTION_NAME,
-  ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION: process.env.ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION,
+  TWIGPINE_CUSTOM_MODEL_OPTION: process.env.TWIGPINE_CUSTOM_MODEL_OPTION,
+  TWIGPINE_CUSTOM_MODEL_OPTION_NAME: process.env.TWIGPINE_CUSTOM_MODEL_OPTION_NAME,
+  TWIGPINE_CUSTOM_MODEL_OPTION_DESCRIPTION: process.env.TWIGPINE_CUSTOM_MODEL_OPTION_DESCRIPTION,
 }
 
 function restoreEnvValue(key: keyof typeof originalEnv): void {
@@ -262,9 +262,9 @@ test('custom model matching a catalog alias resolves to the canonical entry with
 })
 
 test('env custom model outside the catalog is appended with its env label', async () => {
-  process.env.ANTHROPIC_CUSTOM_MODEL_OPTION = 'my-custom'
-  process.env.ANTHROPIC_CUSTOM_MODEL_OPTION_NAME = 'My Custom'
-  process.env.ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION = 'A custom endpoint'
+  process.env.TWIGPINE_CUSTOM_MODEL_OPTION = 'my-custom'
+  process.env.TWIGPINE_CUSTOM_MODEL_OPTION_NAME = 'My Custom'
+  process.env.TWIGPINE_CUSTOM_MODEL_OPTION_DESCRIPTION = 'A custom endpoint'
 
   const options = await getRouteCatalogModelOptions(
     [{ id: 'a', apiName: 'real/name' }],
@@ -278,7 +278,7 @@ test('env custom model outside the catalog is appended with its env label', asyn
 })
 
 test('env custom model matching a catalog alias is not duplicated', async () => {
-  process.env.ANTHROPIC_CUSTOM_MODEL_OPTION = 'alias-name'
+  process.env.TWIGPINE_CUSTOM_MODEL_OPTION = 'alias-name'
 
   const options = await getRouteCatalogModelOptions(
     [{ id: 'a', apiName: 'real/name', aliases: ['alias-name'] }],

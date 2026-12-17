@@ -1208,17 +1208,17 @@ export function getModelOptions(fastMode = false): ModelOption[] {
     return routeCatalogContext
   }
 
-  // Add the custom model from the ANTHROPIC_CUSTOM_MODEL_OPTION env var
-  const envCustomModel = process.env.ANTHROPIC_CUSTOM_MODEL_OPTION
+  // Add the custom model from the TWIGPINE_CUSTOM_MODEL_OPTION env var
+  const envCustomModel = process.env.TWIGPINE_CUSTOM_MODEL_OPTION
   if (
     envCustomModel &&
     !hasOptionValue(options, envCustomModel, getSharedRouteCatalogContext)
   ) {
     options.push({
       value: envCustomModel,
-      label: process.env.ANTHROPIC_CUSTOM_MODEL_OPTION_NAME ?? envCustomModel,
+      label: process.env.TWIGPINE_CUSTOM_MODEL_OPTION_NAME ?? envCustomModel,
       description:
-        process.env.ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION ??
+        process.env.TWIGPINE_CUSTOM_MODEL_OPTION_DESCRIPTION ??
         `Custom model (${envCustomModel})`,
     })
   }

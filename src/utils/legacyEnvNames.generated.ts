@@ -1,9 +1,12 @@
 /**
- * Legacy CLAUDE_* / CLAUDE_CODE_* names that were renamed to OPENCLAUDE_*.
+ * Legacy names for first-party settings and the custom model option.
  * Generated from the migration diff; only names in this set are aliased back
  * to their canonical spelling at runtime.
  */
 export const LEGACY_ENV_NAMES: ReadonlySet<string> = new Set([
+  'ANTHROPIC_CUSTOM_MODEL_OPTION',
+  'ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION',
+  'ANTHROPIC_CUSTOM_MODEL_OPTION_NAME',
   'CLAUDE_AFTER_LAST_COMPACT',
   'CLAUDE_AUTOCOMPACT_PCT_OVERRIDE',
   'CLAUDE_AUTO_BACKGROUND_TASKS',

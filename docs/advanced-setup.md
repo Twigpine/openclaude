@@ -36,6 +36,17 @@ bun install
 bun run dev
 ```
 
+## Custom model picker option
+
+Set `TWIGPINE_CUSTOM_MODEL_OPTION` to the model ID to add to OpenClaude's
+model picker. Use `TWIGPINE_CUSTOM_MODEL_OPTION_NAME` for its label and
+`TWIGPINE_CUSTOM_MODEL_OPTION_DESCRIPTION` for its description. The picker
+skips duplicates and the GitHub provider uses its own list.
+
+Each of these three settings falls back to its `ANTHROPIC_` spelling if
+the corresponding `TWIGPINE_` name is absent in the same source. Using a
+legacy shell setting triggers one deprecation notice per process.
+
 ## Provider Examples
 
 An explicit `--provider` selection is reapplied after settings environment
