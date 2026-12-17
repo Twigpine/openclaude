@@ -11,18 +11,10 @@ const bashClassifierFeatureEnabled = feature('BASH_CLASSIFIER') ? true : false
 
 async function sideQueryIsMocked(): Promise<boolean> {
   if (process.env[REAL_PROVIDER_TEST_CHILD_ENV] === '1') return false
-  try {
-    const loaded = await import('../../sideQuery.js')
-    const real = await import(
-      `../../sideQuery.js?claude5ReqReal=${Date.now()}-${Math.random()}`
-    )
-    return (
-      Function.prototype.toString.call(loaded.sideQuery) !==
-      Function.prototype.toString.call(real.sideQuery)
-    )
-  } catch {
-    return true
-  }
+  // A full-suite shard can replace sideQuery through a global module mock from
+  // another test file. Run these request-level assertions in a clean child so
+  // opaque modelOverride routing is observed against the real module.
+  return true
 }
 
 const needsChild =
@@ -484,6 +476,9 @@ if (needsChild) {
         },
       })
       resetSettingsCache()
+      // Clear model strings cached before the override was installed; a full
+      // shard run can otherwise reuse the pre-override rules.
+      resetModelStringsForTestingOnly()
 
       // sideQuery preserves the opaque ARN while omitting unsupported temperature & disabled thinking.
       const sideCapture = installFetchCapture()
