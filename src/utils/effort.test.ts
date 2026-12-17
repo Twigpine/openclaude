@@ -27,12 +27,12 @@ const realModelSupportOverrides = {
 const originalEnv = { ...process.env }
 const routingEnvKeys = [
   'ANTHROPIC_BASE_URL',
-  'TWIGPINE_DEFAULT_HAIKU_MODEL',
-  'TWIGPINE_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES',
-  'TWIGPINE_DEFAULT_OPUS_MODEL',
-  'TWIGPINE_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES',
-  'TWIGPINE_DEFAULT_SONNET_MODEL',
-  'TWIGPINE_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES',
+  'ANTHROPIC_DEFAULT_HAIKU_MODEL',
+  'ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES',
+  'ANTHROPIC_DEFAULT_OPUS_MODEL',
+  'ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES',
+  'ANTHROPIC_DEFAULT_SONNET_MODEL',
+  'ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES',
   'OPENCLAUDE_ALWAYS_ENABLE_EFFORT',
   'OPENCLAUDE_EFFORT_LEVEL',
   'OPENCLAUDE_USE_BEDROCK',
@@ -359,8 +359,8 @@ describe('configured third-party effort precedence', () => {
       levels: [],
     })
 
-    process.env.TWIGPINE_DEFAULT_SONNET_MODEL = 'LongCat-2.0'
-    process.env.TWIGPINE_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES =
+    process.env.ANTHROPIC_DEFAULT_SONNET_MODEL = 'LongCat-2.0'
+    process.env.ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES =
       'effort,max_effort,xhigh_effort'
 
     expect(resolveModelReasoningControl('LongCat-2.0', context)).toMatchObject({
@@ -418,8 +418,8 @@ describe('configured third-party effort precedence', () => {
   })
 
   test('preserves the legacy default for a configured override', async () => {
-    process.env.TWIGPINE_DEFAULT_OPUS_MODEL = 'claude-opus-4-6'
-    process.env.TWIGPINE_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES = 'effort'
+    process.env.ANTHROPIC_DEFAULT_OPUS_MODEL = 'claude-opus-4-6'
+    process.env.ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES = 'effort'
     mock.module('./auth.js', () => ({
       ...realAuth,
       isProSubscriber: () => true,

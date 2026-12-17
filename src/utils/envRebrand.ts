@@ -1,5 +1,5 @@
 /**
- * Compatibility bridge for first-party settings and model overrides.
+ * Compatibility bridge for first-party settings and the custom model option.
  *
  * OpenClaude used to share Claude Code's environment namespace, so setting a
  * variable for either program changed the behavior of the other. First-party
@@ -43,7 +43,7 @@ const NOT_RENAMED = new Set([
 /** Map a legacy env name to its canonical name. */
 export function toCanonicalEnvName(name: string): string | undefined {
   if (NOT_RENAMED.has(name) || !LEGACY_ENV_NAMES.has(name)) return undefined
-  // Only the model overrides listed in LEGACY_ENV_NAMES use TWIGPINE_*.
+  // Only the three custom picker settings are listed for this prefix.
   if (name.startsWith(ANTHROPIC_PREFIX)) {
     return `TWIGPINE_${name.slice(ANTHROPIC_PREFIX.length)}`
   }
@@ -166,7 +166,7 @@ export function applyLegacyEnvAliases(
   const suffix = legacyNames.length > 3 ? ` and ${legacyNames.length - 3} more` : ''
   const replacements = new Set(
     legacyNames.map(name =>
-      name.startsWith(ANTHROPIC_PREFIX) ? 'TWIGPINE_*' : 'OPENCLAUDE_*',
+      name.startsWith(ANTHROPIC_PREFIX) ? 'TWIGPINE_CUSTOM_MODEL_OPTION*' : 'OPENCLAUDE_*',
     ),
   )
   process.stderr.write(

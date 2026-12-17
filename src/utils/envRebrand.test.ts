@@ -211,35 +211,28 @@ describe('canonicalizeEnvKeys', () => {
 })
 
 describe('applyLegacyEnvAliases', () => {
-  test('falls back per model setting without remapping credentials or the main model', () => {
+  test('uses legacy picker values only for missing custom option fields', () => {
     const original = {
-      ANTHROPIC_DEFAULT_OPUS_MODEL: 'legacy-opus',
-      TWIGPINE_DEFAULT_OPUS_MODEL: 'my-opus',
-      ANTHROPIC_CUSTOM_MODEL_OPTION: 'my-custom-model',
+      ANTHROPIC_CUSTOM_MODEL_OPTION: 'my-model',
+      ANTHROPIC_CUSTOM_MODEL_OPTION_NAME: 'Legacy label',
+      TWIGPINE_CUSTOM_MODEL_OPTION_NAME: 'My label',
+      ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION: 'My description',
       ANTHROPIC_MODEL: 'main',
-      ANTHROPIC_API_KEY: 'unrelated',
     }
     const env: NodeJS.ProcessEnv = { ...original }
     applyLegacyEnvAliases(env)
 
     expect(env).toEqual({
       ...original,
-      TWIGPINE_CUSTOM_MODEL_OPTION: 'my-custom-model',
+      TWIGPINE_CUSTOM_MODEL_OPTION: 'my-model',
+      TWIGPINE_CUSTOM_MODEL_OPTION_DESCRIPTION: 'My description',
     })
     expect(writes).toHaveLength(1)
-    expect(writes[0]).toContain('TWIGPINE_*')
-    expect(writes[0]).not.toContain('my-custom-model')
+    expect(writes[0]).toContain('TWIGPINE_CUSTOM_MODEL_OPTION')
+    expect(writes[0]).not.toContain('my-model')
   })
 
-  test('keeps model settings precedence and explicit SDK unsets', () => {
-    expect(canonicalizeEnvKeys({
-      ANTHROPIC_DEFAULT_SONNET_MODEL: 'old',
-      TWIGPINE_DEFAULT_SONNET_MODEL: 'new',
-      ANTHROPIC_DEFAULT_SONNET_MODEL_NAME: 'Custom Sonnet',
-    })).toEqual({
-      TWIGPINE_DEFAULT_SONNET_MODEL: 'new',
-      TWIGPINE_DEFAULT_SONNET_MODEL_NAME: 'Custom Sonnet',
-    })
+  test('respects an explicit SDK unset of the custom option', () => {
     expect(canonicalizeEnvEntries([
       ['TWIGPINE_CUSTOM_MODEL_OPTION', undefined],
       ['ANTHROPIC_CUSTOM_MODEL_OPTION', 'legacy'],

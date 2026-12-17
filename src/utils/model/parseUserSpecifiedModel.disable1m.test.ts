@@ -101,21 +101,21 @@ describe('parseUserSpecifiedModel — [1m] tag when 1M context is enabled', () =
   })
 })
 
-// Custom default-model env overrides (TWIGPINE_DEFAULT_SONNET_MODEL etc.) can
+// Custom default-model env overrides (ANTHROPIC_DEFAULT_SONNET_MODEL etc.) can
 // bake a [1m] suffix into the resolved alias target. The disabled-1M path must
 // strip that too, and the enabled path must honor it without duplicating it.
 describe('parseUserSpecifiedModel — [1m] on custom default env overrides', () => {
   const KEYS = [
     'OPENCLAUDE_DISABLE_1M_CONTEXT',
-    'TWIGPINE_DEFAULT_SONNET_MODEL',
-    'TWIGPINE_DEFAULT_OPUS_MODEL',
+    'ANTHROPIC_DEFAULT_SONNET_MODEL',
+    'ANTHROPIC_DEFAULT_OPUS_MODEL',
   ] as const
   const saved: Record<string, string | undefined> = {}
 
   beforeEach(() => {
     for (const k of KEYS) saved[k] = process.env[k]
-    process.env.TWIGPINE_DEFAULT_SONNET_MODEL = 'MySonnetDeploy[1m]'
-    process.env.TWIGPINE_DEFAULT_OPUS_MODEL = 'MyOpusDeploy[1M]'
+    process.env.ANTHROPIC_DEFAULT_SONNET_MODEL = 'MySonnetDeploy[1m]'
+    process.env.ANTHROPIC_DEFAULT_OPUS_MODEL = 'MyOpusDeploy[1M]'
   })
   afterEach(() => {
     for (const k of KEYS) {

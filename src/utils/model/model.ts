@@ -244,8 +244,8 @@ export function getBestModel(): ModelName {
 
 // @[MODEL LAUNCH]: Update the default Opus model (3P providers may lag so keep defaults unchanged).
 export function getDefaultOpusModel(): ModelName {
-  if (process.env.TWIGPINE_DEFAULT_OPUS_MODEL) {
-    return process.env.TWIGPINE_DEFAULT_OPUS_MODEL
+  if (process.env.ANTHROPIC_DEFAULT_OPUS_MODEL) {
+    return process.env.ANTHROPIC_DEFAULT_OPUS_MODEL
   }
   // Gemini provider
   if (getAPIProvider() === 'gemini') {
@@ -298,8 +298,8 @@ export function getDefaultOpusModel(): ModelName {
 
 // @[MODEL LAUNCH]: Update the default Sonnet model (3P providers may lag so keep defaults unchanged).
 export function getDefaultSonnetModel(): ModelName {
-  if (process.env.TWIGPINE_DEFAULT_SONNET_MODEL) {
-    return process.env.TWIGPINE_DEFAULT_SONNET_MODEL
+  if (process.env.ANTHROPIC_DEFAULT_SONNET_MODEL) {
+    return process.env.ANTHROPIC_DEFAULT_SONNET_MODEL
   }
   // Gemini provider
   if (getAPIProvider() === 'gemini') {
@@ -350,8 +350,8 @@ export function getDefaultSonnetModel(): ModelName {
 
 // @[MODEL LAUNCH]: Update the default Haiku model (3P providers may lag so keep defaults unchanged).
 export function getDefaultHaikuModel(): ModelName {
-  if (process.env.TWIGPINE_DEFAULT_HAIKU_MODEL) {
-    return process.env.TWIGPINE_DEFAULT_HAIKU_MODEL
+  if (process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL) {
+    return process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL
   }
   // Mistral provider
   if (getAPIProvider() === 'mistral') {
@@ -939,7 +939,7 @@ export function parseUserSpecifiedModel(
 
   // Re-apply the [1m] tag policy to a resolved model. The resolved value may
   // itself carry a [1m] suffix — e.g. a custom default override like
-  // TWIGPINE_DEFAULT_SONNET_MODEL=Deploy[1m] baked into getDefaultSonnetModel().
+  // ANTHROPIC_DEFAULT_SONNET_MODEL=Deploy[1m] baked into getDefaultSonnetModel().
   // Strip whatever tag is present, then re-attach [1m] only when a tag was
   // requested (on the user input OR the resolved default) AND 1M context is
   // enabled. This guarantees OPENCLAUDE_DISABLE_1M_CONTEXT drops the tag no

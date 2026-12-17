@@ -36,28 +36,16 @@ bun install
 bun run dev
 ```
 
-## Model defaults and custom options
+## Custom model picker option
 
-To give OpenClaude its own model defaults in a shell shared with Claude Code,
-set `TWIGPINE_DEFAULT_HAIKU_MODEL`, `TWIGPINE_DEFAULT_SONNET_MODEL`, or
-`TWIGPINE_DEFAULT_OPUS_MODEL`. For example, `TWIGPINE_DEFAULT_SONNET_MODEL`
-sets the model ID for the `sonnet` alias. These model IDs take precedence over
-provider defaults, including when you use the Anthropic API directly.
+Set `TWIGPINE_CUSTOM_MODEL_OPTION` to the model ID to add to OpenClaude's
+model picker. Use `TWIGPINE_CUSTOM_MODEL_OPTION_NAME` for its label and
+`TWIGPINE_CUSTOM_MODEL_OPTION_DESCRIPTION` for its description. The picker
+skips duplicates and the GitHub provider uses its own list.
 
-On providers such as Amazon Bedrock, append `_NAME` or `_DESCRIPTION` to a
-tier setting to change its label or description in the model picker. Append
-`_SUPPORTED_CAPABILITIES` to specify which capabilities the model supports.
-When you use the Anthropic API directly, the picker keeps its built-in tier
-labels and descriptions, and OpenClaude ignores `_SUPPORTED_CAPABILITIES`.
-
-Use `TWIGPINE_CUSTOM_MODEL_OPTION` to add a model to the picker. Set
-`TWIGPINE_CUSTOM_MODEL_OPTION_NAME` and `TWIGPINE_CUSTOM_MODEL_OPTION_DESCRIPTION`
-to customize its label and description.
-
-Each setting falls back to its `ANTHROPIC_` spelling when the corresponding
-`TWIGPINE_` name is absent in the same source. Legacy shell settings trigger
-one deprecation notice per process. Keep using `ANTHROPIC_MODEL` for the
-main model override and the existing names for credentials and endpoints.
+Each of these three settings falls back to its `ANTHROPIC_` spelling if
+the corresponding `TWIGPINE_` name is absent in the same source. Using a
+legacy shell setting triggers one deprecation notice per process.
 
 ## Provider Examples
 
@@ -149,7 +137,7 @@ export GEMINI_API_KEY=...
 export GEMINI_MODEL=gemini-3-flash-preview
 ```
 
-Without `TWIGPINE_DEFAULT_OPUS_MODEL` or `GEMINI_MODEL` set to a
+Without `ANTHROPIC_DEFAULT_OPUS_MODEL` or `GEMINI_MODEL` set to a
 non-empty value, the `opus` and `best` model aliases resolve to
 `gemini-3.8-flash`, the replacement for the retired `gemini-2.5-pro`.
 

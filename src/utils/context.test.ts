@@ -37,7 +37,7 @@ const contextEnvKeys = [
   'OPENCLAUDE_MAX_TURNS',
   'CLAUDE_CODE_MAX_TURNS',
   'GEMINI_MODEL',
-  'TWIGPINE_DEFAULT_OPUS_MODEL',
+  'ANTHROPIC_DEFAULT_OPUS_MODEL',
   'OPENCLAUDE_USE_FOUNDRY',
   'NVIDIA_NIM',
   'NVIDIA_API_KEY',
@@ -126,7 +126,7 @@ test('Gemini API opus preserves overrides and leaves explicitly named models alo
   process.env.GEMINI_MODEL = 'gemini-3.5-flash'
   expect(parseUserSpecifiedModel('opus')).toBe('gemini-3.5-flash')
 
-  process.env.TWIGPINE_DEFAULT_OPUS_MODEL = 'gemini-3.1-pro'
+  process.env.ANTHROPIC_DEFAULT_OPUS_MODEL = 'gemini-3.1-pro'
   expect(parseUserSpecifiedModel('opus')).toBe('gemini-3.1-pro')
   expect(parseUserSpecifiedModel('gemini-2.5-pro')).toBe('gemini-2.5-pro')
 })
