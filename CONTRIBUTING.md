@@ -161,6 +161,7 @@ Dependency changes need a clear project benefit — fixing a bug, addressing a s
 - Avoid mixing unrelated cleanup into the same change.
 - Preserve existing repo patterns unless the change is intentionally refactoring them.
 - Add or update tests when the change affects behavior.
+- Put tests in a `test/` directory beside the code they cover, never colocated with production files. A module at `src/utils/foo.ts` is tested by `src/utils/test/foo.test.ts`, not `src/utils/foo.test.ts`. Keep test support files (fixtures, snapshots, `__fixtures__/`) in the same `test/` directory as the tests that use them.
 - For vendor/integration catalog tests, cover each vendor with one table-driven test of its registry contract (route resolution, default base URL and model, credential env vars, catalog-to-descriptor linkage, and capability/limit values the runtime uses), plus a small number of behavioral tests such as model-discovery keep/drop parsing or availability windows. Do not copy full curated model lists or cache/refresh settings from vendor definitions into tests.
 - Test files share a process within each run or shard; restore `mock.module` registrations, environment variables, globals, and process state in `afterEach`/`afterAll`.
 - Git discovery honors `GIT_CEILING_DIRECTORIES` in both filesystem lookups and Git subprocesses. Use an explicit ceiling for temporary fixtures that must exclude enclosing repositories; a ceiling prevents ascent into that directory without excluding the starting working directory. Separate multiple absolute ceiling directories with the platform's path-list delimiter.
@@ -272,7 +273,7 @@ Keep `wrap-ansi` pinned to `9.0.2`. Version 10 expands tabs into spaces, and
 text to keep the original characters; with v10, a tab in a text input throws
 and exits the session. Only the Node runtime loads the npm package: under Bun,
 `src/ink/wrapAnsi.ts` uses `Bun.wrapAnsi`, so tests never exercise it.
-`src/ink/wrapAnsi.test.ts` asserts the npm package keeps tabs. Adapt the tab
+`src/ink/test/wrapAnsi.test.ts` asserts the npm package keeps tabs. Adapt the tab
 handling before upgrading past 9.x.
 
 Keep all direct dependencies and devDependencies pinned to exact versions in the
@@ -325,7 +326,7 @@ Keep `@sentry/node` pinned exactly to `11.9.0` and regenerate `bun.lock` with
 after trust is established. Keep default integrations and tracing disabled,
 set `attachStacktrace: false`, and explicitly disable `dataCollection` categories
 so only vetted messages are reported. Do not add automatic instrumentation or
-an OpenTelemetry provider to this path. Run `bun test src/utils/sentry.test.ts`
+an OpenTelemetry provider to this path. Run `bun test src/utils/test/sentry.test.ts`
 when updating the SDK or initialization. Its Node.js minimum is covered by the
 supported runtime; self-hosted Sentry requires 26.4.2 or later.
 
@@ -403,7 +404,7 @@ and global agents; effective bypass-list changes do the same. Proxy-agent
 constructor options configure the connection to the proxy. Supply target TLS
 options on the HTTPS request, using `getWebSocketTLSOptions()` where applicable;
 do not assume constructor `ca` options also trust the target inside a CONNECT
-tunnel. Run `bun test src/utils/proxy.connect.test.ts src/utils/proxy.test.ts`
+tunnel. Run `bun test src/utils/test/proxy.connect.test.ts src/utils/test/proxy.test.ts`
 when changing these paths to verify HTTPS CONNECT routing and `NO_PROXY`
 bypass with certificate validation enabled.
 
