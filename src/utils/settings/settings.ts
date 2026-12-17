@@ -12,6 +12,7 @@ import { getRemoteManagedSettingsSyncFromCache } from '../../services/remoteMana
 import { uniq } from '../array.js'
 import { logForDebugging } from '../debug.js'
 import { logForDiagnosticsNoPII } from '../diagLogs.js'
+import { toCanonicalEnvName } from '../envRebrand.js'
 import { getClaudeConfigHomeDir, isEnvTruthy } from '../envUtils.js'
 import { getErrnoCode, isENOENT } from '../errors.js'
 import { writeFileSyncAndFlush_DEPRECATED } from '../file.js'
@@ -88,7 +89,7 @@ export function loadManagedFileSettings(): {
   )
   errors.push(...baseErrors)
   if (settings && Object.keys(settings).length > 0) {
-    merged = mergeWith(merged, settings, settingsMergeCustomizer)
+    merged = mergeSettings(merged, settings)
     found = true
   }
 
@@ -110,7 +111,7 @@ export function loadManagedFileSettings(): {
       )
       errors.push(...fileErrors)
       if (settings && Object.keys(settings).length > 0) {
-        merged = mergeWith(merged, settings, settingsMergeCustomizer)
+        merged = mergeSettings(merged, settings)
         found = true
       }
     }
@@ -388,11 +389,7 @@ function getSettingsForSourceUncached(
     if (inlineSettings) {
       const parsed = SettingsSchema().safeParse(inlineSettings)
       if (parsed.success) {
-        return mergeWith(
-          fileSettings || {},
-          parsed.data,
-          settingsMergeCustomizer,
-        ) as SettingsJson
+        return mergeSettings(fileSettings || {}, parsed.data)
       }
     }
   }
@@ -565,6 +562,24 @@ export function updateSettingsForSource(
   }
 
   return { error: null }
+}
+
+// Resolve picker aliases while the source is still distinct. Otherwise a
+// lower-priority TWIGPINE_ key can mask a later ANTHROPIC_ override.
+function mergeSettings(target: SettingsJson, source: SettingsJson): SettingsJson {
+  let env: Record<string, string> | undefined
+  for (const [name, value] of Object.entries(source.env ?? {})) {
+    const canonical = toCanonicalEnvName(name.toUpperCase())
+    if (!canonical?.startsWith('TWIGPINE_CUSTOM_MODEL_OPTION')) continue
+    env ??= { ...source.env }
+    env[canonical] ??= value
+    delete env[name]
+  }
+  return mergeWith(
+    target,
+    env ? { ...source, env } : source,
+    settingsMergeCustomizer,
+  )
 }
 
 /**
@@ -753,11 +768,7 @@ function loadSettingsFromDisk(
     const pluginSettings = getPluginSettingsBase()
     let mergedSettings: SettingsJson = {}
     if (pluginSettings) {
-      mergedSettings = mergeWith(
-        mergedSettings,
-        pluginSettings,
-        settingsMergeCustomizer,
-      )
+      mergedSettings = mergeSettings(mergedSettings, pluginSettings)
     }
     const allErrors: ValidationError[] = []
     const seenErrors = new Set<string>()
@@ -814,11 +825,7 @@ function loadSettingsFromDisk(
 
         // Merge the winning policy source into the settings chain
         if (policySettings) {
-          mergedSettings = mergeWith(
-            mergedSettings,
-            policySettings,
-            settingsMergeCustomizer,
-          )
+          mergedSettings = mergeSettings(mergedSettings, policySettings)
         }
         for (const error of policyErrors) {
           const errorKey = `${error.file}:${error.path}:${error.message}`
@@ -855,11 +862,7 @@ function loadSettingsFromDisk(
               (source === 'projectSettings' || source === 'localSettings')
               ? filterWorkspaceSettings(settings, source)
               : settings
-            mergedSettings = mergeWith(
-              mergedSettings,
-              sourceSettings,
-              settingsMergeCustomizer,
-            )
+            mergedSettings = mergeSettings(mergedSettings, sourceSettings)
           }
         }
       }
@@ -870,11 +873,7 @@ function loadSettingsFromDisk(
         if (inlineSettings) {
           const parsed = SettingsSchema().safeParse(inlineSettings)
           if (parsed.success) {
-            mergedSettings = mergeWith(
-              mergedSettings,
-              parsed.data,
-              settingsMergeCustomizer,
-            )
+            mergedSettings = mergeSettings(mergedSettings, parsed.data)
           }
         }
       }

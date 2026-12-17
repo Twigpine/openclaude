@@ -188,6 +188,43 @@ describe('Code Mode settings env boundary', () => {
     }
   })
 
+  it('applies picker aliases by source priority before and after trust', () => {
+    const id = 'TWIGPINE_CUSTOM_MODEL_OPTION'
+    const name = id + '_NAME'
+    const description = id + '_DESCRIPTION'
+    const restoreEnv = snapshotEnv([id, name, description])
+    const { restore } = writeSettingsFiles({
+      user: {
+        env: { [id]: 'user', [name]: 'User', [description]: 'User details' },
+      },
+      project: {
+        env: {
+          ANTHROPIC_CUSTOM_MODEL_OPTION: 'project',
+          [name]: 'Project',
+          ANTHROPIC_CUSTOM_MODEL_OPTION_NAME: 'Legacy label',
+          ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION: 'Project details',
+        },
+      },
+      local: { env: { ANTHROPIC_CUSTOM_MODEL_OPTION_NAME: 'Local' } },
+    })
+    try {
+      for (const apply of [
+        applySafeConfigEnvironmentVariables,
+        applyConfigEnvironmentVariables,
+      ]) {
+        delete process.env[id]
+        delete process.env[name]
+        delete process.env[description]
+        apply()
+        expect([process.env[id], process.env[name], process.env[description]])
+          .toEqual(['project', 'Local', 'Project details'])
+      }
+    } finally {
+      restore()
+      restoreEnv()
+    }
+  })
+
   it('canonicalizes legacy provider flags from settings env', () => {
     const key = 'OPENCLAUDE_USE_OPENAI'
     const { restore } = writeSettingsFiles({
