@@ -35,7 +35,7 @@ import { renderMap } from '../renderer.js'
 import { countTokens } from '../tokenize.js'
 import type { CacheData, FileTags } from '../types.js'
 
-const FIXTURE_ROOT = join(import.meta.dir, "../__fixtures__/mini-repo")
+const FIXTURE_ROOT = join(import.meta.dir, "./__fixtures__/mini-repo")
 const FIXTURE_FILES = ['fileA.ts', 'fileB.ts', 'fileC.ts', 'fileD.ts', 'fileE.ts']
 const REPO_ROOT = fileURLToPath(new URL('../../../..', import.meta.url))
 

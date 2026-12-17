@@ -2,20 +2,20 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { getIsInteractive, setIsInteractive } from '../../bootstrap/state.js'
+import { getIsInteractive, setIsInteractive } from '../../../bootstrap/state.js'
 import {
   MAX_ENTRYPOINT_BYTES,
   MAX_ENTRYPOINT_LINES,
-} from '../../memdir/memdir.js'
-import { getAutoMemPath } from '../../memdir/paths.js'
-import { runWithCwdOverride } from '../../utils/cwd.js'
+} from '../../../memdir/memdir.js'
+import { getAutoMemPath } from '../../../memdir/paths.js'
+import { runWithCwdOverride } from '../../../utils/cwd.js'
 import {
   getClaudeConfigHomeDirOverrideForTesting,
   setClaudeConfigHomeDirForTesting,
-} from '../../utils/envUtils.js'
-import { resetSettingsCache } from '../../utils/settings/settingsCache.js'
-import { FileEditTool } from '../FileEditTool/FileEditTool.js'
-import { FileWriteTool } from './FileWriteTool.js'
+} from '../../../utils/envUtils.js'
+import { resetSettingsCache } from '../../../utils/settings/settingsCache.js'
+import { FileEditTool } from '../../FileEditTool/FileEditTool.js'
+import { FileWriteTool } from '.././FileWriteTool.js'
 
 // End-to-end through call() + mapToolResultToToolResultBlockParam: a write or
 // edit that leaves a memory index over the load cap still succeeds, and the

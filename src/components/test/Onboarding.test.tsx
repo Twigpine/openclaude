@@ -4,14 +4,14 @@ import { afterAll, expect, mock, test } from 'bun:test'
 import React from 'react'
 import { stripVTControlCharacters as stripAnsi } from 'node:util'
 
-import { createRoot, Text } from '../ink.js'
-import { KeybindingSetup } from '../keybindings/KeybindingProviderSetup.js'
-import { AppStateProvider } from '../state/AppState.js'
+import { createRoot, Text } from '../../ink.js'
+import { KeybindingSetup } from '../../keybindings/KeybindingProviderSetup.js'
+import { AppStateProvider } from '../../state/AppState.js'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
-} from '../test/sharedMutationLock.js'
-import { ThemeProvider } from './design-system/ThemeProvider.js'
+} from '../../test/sharedMutationLock.js'
+import { ThemeProvider } from '.././design-system/ThemeProvider.js'
 
 const SYNC_START = '\x1B[?2026h'
 const SYNC_END = '\x1B[?2026l'
@@ -25,30 +25,30 @@ const SYNC_END = '\x1B[?2026l'
 
 const actualNonce = `${Date.now()}-${Math.random()}`
 const actualGracefulShutdown = {
-  ...(await import(`../utils/gracefulShutdown.js?onboarding-actual=${actualNonce}`)),
-} as typeof import('../utils/gracefulShutdown.js')
+  ...(await import(`../../utils/gracefulShutdown.js?onboarding-actual=${actualNonce}`)),
+} as typeof import('../../utils/gracefulShutdown.js')
 const actualAuth = {
-  ...(await import(`../utils/auth.js?onboarding-actual=${actualNonce}`)),
-} as typeof import('../utils/auth.js')
+  ...(await import(`../../utils/auth.js?onboarding-actual=${actualNonce}`)),
+} as typeof import('../../utils/auth.js')
 const actualPreflight = {
-  ...(await import(`../utils/preflightChecks.js?onboarding-actual=${actualNonce}`)),
-} as typeof import('../utils/preflightChecks.js')
+  ...(await import(`../../utils/preflightChecks.js?onboarding-actual=${actualNonce}`)),
+} as typeof import('../../utils/preflightChecks.js')
 const actualTerminalSetup = {
-  ...(await import(`../commands/terminalSetup/terminalSetup.js?onboarding-actual=${actualNonce}`)),
-} as typeof import('../commands/terminalSetup/terminalSetup.js')
+  ...(await import(`../../commands/terminalSetup/terminalSetup.js?onboarding-actual=${actualNonce}`)),
+} as typeof import('../../commands/terminalSetup/terminalSetup.js')
 
 const gracefulShutdownSync = mock((_code?: number) => {})
 let anthropicAuthEnabled = true
 
-mock.module('../utils/gracefulShutdown.js', () => ({
+mock.module('../../utils/gracefulShutdown.js', () => ({
   ...actualGracefulShutdown,
   gracefulShutdownSync,
 }))
-mock.module('../utils/auth.js', () => ({
+mock.module('../../utils/auth.js', () => ({
   ...actualAuth,
   isAnthropicAuthEnabled: () => anthropicAuthEnabled,
 }))
-mock.module('../utils/preflightChecks.js', () => ({
+mock.module('../../utils/preflightChecks.js', () => ({
   ...actualPreflight,
   PreflightStep: function PreflightStep(props: {
     onSuccess: () => void
@@ -57,7 +57,7 @@ mock.module('../utils/preflightChecks.js', () => ({
     return <Text>Checking endpoints…</Text>
   },
 }))
-mock.module('../commands/terminalSetup/terminalSetup.js', () => ({
+mock.module('../../commands/terminalSetup/terminalSetup.js', () => ({
   ...actualTerminalSetup,
   shouldOfferTerminalSetup: () => false,
 }))
@@ -138,7 +138,7 @@ async function mountOnboarding(onDone = () => {}): Promise<{
   dispose: () => Promise<void>
 }> {
   const { Onboarding } = await import(
-    `./Onboarding.js?onboarding-${Date.now()}-${Math.random()}`
+    `.././Onboarding.js?onboarding-${Date.now()}-${Math.random()}`
   )
   const { stdout, stdin, getOutput } = createTestStreams()
   const root = await createRoot({

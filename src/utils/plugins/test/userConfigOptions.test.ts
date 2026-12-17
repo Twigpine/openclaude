@@ -3,15 +3,15 @@ import { describe, expect, test } from 'bun:test'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
-} from '../../test/sharedMutationLock.js'
+} from '../../../test/sharedMutationLock.js'
 import {
   getSessionSettingsCache,
   resetSettingsCache,
   setSessionSettingsCache,
-} from '../settings/settingsCache.js'
-import { getPluginMcpServers, getUnconfiguredChannels } from './mcpPluginIntegration.js'
-import { loadPluginOptions, substituteUserConfigInContent } from './pluginOptionsStorage.js'
-import { PluginManifestSchema } from './schemas.js'
+} from '../../settings/settingsCache.js'
+import { getPluginMcpServers, getUnconfiguredChannels } from '.././mcpPluginIntegration.js'
+import { loadPluginOptions, substituteUserConfigInContent } from '.././pluginOptionsStorage.js'
+import { PluginManifestSchema } from '.././schemas.js'
 
 function parse(userConfig: Record<string, unknown>) {
   return PluginManifestSchema().safeParse({ name: 'demo', userConfig })

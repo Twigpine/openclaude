@@ -11,24 +11,24 @@ import {
 } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join, sep } from 'path'
-import { getProjectRoot, setProjectRoot } from '../../bootstrap/state.js'
-import { getAutoMemPath } from '../../memdir/paths.js'
+import { getProjectRoot, setProjectRoot } from '../../../bootstrap/state.js'
+import { getAutoMemPath } from '../../../memdir/paths.js'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
-} from '../../test/sharedMutationLock.js'
+} from '../../../test/sharedMutationLock.js'
 import {
   getClaudeConfigHomeDirOverrideForTesting,
   setClaudeConfigHomeDirForTesting,
-} from '../../utils/envUtils.js'
-import { getProjectDir } from '../../utils/sessionStorage.js'
+} from '../../../utils/envUtils.js'
+import { getProjectDir } from '../../../utils/sessionStorage.js'
 import {
   listSessionsTouchedSince,
   readLastConsolidatedAt,
   recordConsolidation,
   rollbackConsolidationLock,
   tryAcquireConsolidationLock,
-} from './consolidationLock.js'
+} from '.././consolidationLock.js'
 
 const MEMORY_OVERRIDE_ENV = 'OPENCLAUDE_COWORK_MEMORY_PATH_OVERRIDE'
 const LOCK_FILE = '.consolidate-lock'

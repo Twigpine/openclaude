@@ -2,15 +2,15 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtemp, readFile, rm, stat } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { getAutoMemPath } from '../../memdir/paths.js'
+import { getAutoMemPath } from '../../../memdir/paths.js'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
-} from '../../test/sharedMutationLock.js'
+} from '../../../test/sharedMutationLock.js'
 import {
   readLastConsolidatedAt,
   recordConsolidation,
-} from './consolidationLock.js'
+} from '.././consolidationLock.js'
 
 const MEMORY_OVERRIDE_ENV = 'OPENCLAUDE_COWORK_MEMORY_PATH_OVERRIDE'
 // File timestamps round-trip through seconds-as-float; allow a little slack.

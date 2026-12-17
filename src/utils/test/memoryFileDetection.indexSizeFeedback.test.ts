@@ -3,30 +3,30 @@ import * as fs from 'fs'
 import { mkdtempSync, realpathSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { dirname, join } from 'path'
-import { getIsInteractive, setIsInteractive } from '../bootstrap/state.js'
+import { getIsInteractive, setIsInteractive } from '../../bootstrap/state.js'
 import {
   getEntrypointSizeFeedback,
   MAX_ENTRYPOINT_BYTES,
   MAX_ENTRYPOINT_LINES,
-} from '../memdir/memdir.js'
+} from '../../memdir/memdir.js'
 import {
   getAutoMemEntrypoint,
   getAutoMemPath,
   isAutoMemoryEnabled,
-} from '../memdir/paths.js'
-import { getAgentMemoryEntrypoint } from '../tools/AgentTool/agentMemory.js'
-import { FileEditTool } from '../tools/FileEditTool/FileEditTool.js'
-import { FileWriteTool } from '../tools/FileWriteTool/FileWriteTool.js'
-import { processMemoryFile } from './claudemd.js'
+} from '../../memdir/paths.js'
+import { getAgentMemoryEntrypoint } from '../../tools/AgentTool/agentMemory.js'
+import { FileEditTool } from '../../tools/FileEditTool/FileEditTool.js'
+import { FileWriteTool } from '../../tools/FileWriteTool/FileWriteTool.js'
+import { processMemoryFile } from '.././claudemd.js'
 import {
   getClaudeConfigHomeDirOverrideForTesting,
   setClaudeConfigHomeDirForTesting,
-} from './envUtils.js'
+} from '.././envUtils.js'
 import {
   getMemoryIndexSizeFeedback,
   isMemoryEntrypointFile,
-} from './memoryFileDetection.js'
-import { resetSettingsCache } from './settings/settingsCache.js'
+} from '.././memoryFileDetection.js'
+import { resetSettingsCache } from '.././settings/settingsCache.js'
 
 const OVER_CAP = Array.from(
   { length: MAX_ENTRYPOINT_LINES + 5 },
@@ -250,12 +250,12 @@ describe('isMemoryEntrypointFile path spelling', () => {
       process,
       'platform',
     )!
-    let onWindows: typeof import('./memoryFileDetection.js')
+    let onWindows: typeof import('.././memoryFileDetection.js')
     Object.defineProperty(process, 'platform', { value: 'win32' })
     try {
       onWindows = (await import(
-        `./memoryFileDetection.js?win32=${Date.now()}-${Math.random()}`
-      )) as typeof import('./memoryFileDetection.js')
+        `.././memoryFileDetection.js?win32=${Date.now()}-${Math.random()}`
+      )) as typeof import('.././memoryFileDetection.js')
     } finally {
       Object.defineProperty(process, 'platform', originalPlatform)
     }

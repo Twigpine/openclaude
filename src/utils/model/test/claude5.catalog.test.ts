@@ -1,20 +1,20 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { resetModelStringsForTestingOnly } from '../../bootstrap/state.js'
-import { CONTEXT_1M_BETA_HEADER } from '../../constants/betas.js'
-import { getBrand, getModel } from '../../integrations/index.js'
-import { isValidAdvisorModel, modelSupportsAdvisor } from '../advisor.js'
-import { getAllModelBetas, modelSupportsStructuredOutputs } from '../betas.js'
-import { sanitizeModelName } from '../commitAttribution.js'
+import { resetModelStringsForTestingOnly } from '../../../bootstrap/state.js'
+import { CONTEXT_1M_BETA_HEADER } from '../../../constants/betas.js'
+import { getBrand, getModel } from '../../../integrations/index.js'
+import { isValidAdvisorModel, modelSupportsAdvisor } from '../../advisor.js'
+import { getAllModelBetas, modelSupportsStructuredOutputs } from '../../betas.js'
+import { sanitizeModelName } from '../../commitAttribution.js'
 import {
   getContextWindowForModel,
   getModelMaxOutputTokens,
   modelSupports1M,
-} from '../context.js'
+} from '../../context.js'
 import {
   getAvailableEffortLevels,
   modelSupportsEffort,
-} from '../effort.js'
-import { isFastModeSupportedByModel, modelPricedForFastModeToggle } from '../fastMode.js'
+} from '../../effort.js'
+import { isFastModeSupportedByModel, modelPricedForFastModeToggle } from '../../fastMode.js'
 import {
   COST_FABLE_52,
   COST_FABLE_52_FAST,
@@ -28,28 +28,28 @@ import {
   COST_SONNET_55,
   COST_TIER_5_25,
   getModelCosts,
-} from '../modelCost.js'
-import { modelSupportsAdaptiveThinking } from '../thinking.js'
-import { snapshotEnv } from '../../test/envSnapshot.js'
+} from '../../modelCost.js'
+import { modelSupportsAdaptiveThinking } from '../../thinking.js'
+import { snapshotEnv } from '../../../test/envSnapshot.js'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
-} from '../../test/sharedMutationLock.js'
-import { findFirstMatch } from './bedrock.js'
+} from '../../../test/sharedMutationLock.js'
+import { findFirstMatch } from '.././bedrock.js'
 import {
   canonicalClaude5ModelId,
   matchesModelIdAtBoundary,
   modelRejectsForcedToolChoice,
   modelRejectsSamplingParameters,
-} from './modelIdMatch.js'
+} from '.././modelIdMatch.js'
 import {
   firstPartyNameToCanonical,
   getDefaultHaikuModel,
   getDefaultOpusModel,
   getDefaultSonnetModel,
   getMarketingNameForModel,
-} from './model.js'
-import { getModelOptions } from './modelOptions.js'
+} from '.././model.js'
+import { getModelOptions } from '.././modelOptions.js'
 
 const ENV_KEYS = [
   'ANTHROPIC_BASE_URL',

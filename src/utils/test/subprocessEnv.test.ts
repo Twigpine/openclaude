@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { snapshotEnv } from '../test/envSnapshot.js'
-import { subprocessEnv } from './subprocessEnv.js'
+import { snapshotEnv } from '../../test/envSnapshot.js'
+import { subprocessEnv } from '.././subprocessEnv.js'
 
 describe('subprocessEnv', () => {
   test('scrubs canonical and legacy OAuth tokens in GHA hardening mode', () => {
