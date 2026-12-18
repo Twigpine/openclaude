@@ -847,6 +847,35 @@ describe('plan mode mechanical read-only policy', () => {
     },
   )
 
+  test('denies the built-in exemption when a custom agent shadows the built-in by case', async () => {
+    // When built-in Explore precedes custom explore in activeAgents, a
+    // request for 'explore' must resolve to the custom agent (exact-first,
+    // matching AgentTool.call), not the built-in. The built-in exemption
+    // must not be granted because the resolved definition is custom.
+    const customExplore = {
+      agentType: 'explore',
+      whenToUse: 'Custom explore agent',
+      source: 'userSettings' as const,
+      getSystemPrompt: () => 'custom explore prompt',
+    }
+    const context = contextFor('plan')
+    context.options.agentDefinitions = {
+      activeAgents: [EXPLORE_AGENT, customExplore],
+      allAgents: [EXPLORE_AGENT, customExplore],
+    } as NonNullable<ToolUseContext['options']['agentDefinitions']>
+
+    const result = await hasPermissionsToUseTool(
+      AgentTool,
+      { description: 'Inspect code', prompt: 'Read only', subagent_type: 'explore' },
+      context,
+      assistantMessage,
+      'tool-use-id',
+    )
+    // The resolved agent is the custom 'explore' (source: userSettings),
+    // not the built-in, so the plan-mode exemption must not apply.
+    expect(result.behavior).toBe('deny')
+  })
+
   test('fails closed when active agent definitions are unavailable', async () => {
     const context = contextFor('plan')
     context.options.agentDefinitions = {} as NonNullable<
