@@ -417,7 +417,7 @@ function isMissingFileError(content: string): boolean {
   // contains "no such file" or "ENOENT", the echoed content would trigger
   // a false missing-file diagnosis. Strip the echoed portion before checking.
   const withoutEchoedString = normalized.replace(/String: .*$/is, '')
-  return /\bENOENT\b/i.test(withoutEchoedString) || /no such file/i.test(withoutEchoedString)
+  return /\bENOENT\b/i.test(withoutEchoedString) || /no such file/i.test(withoutEchoedString) || /file does not exist/i.test(withoutEchoedString)
 }
 
 function normalizeErrorCategory(content: string): string {
@@ -438,7 +438,7 @@ function normalizeErrorCategory(content: string): string {
   if (/permission denied/i.test(normalized)) {
     return 'PermissionError'
   }
-  if (/\bENOENT\b/i.test(normalized) || /not found/i.test(normalized)) {
+  if (/\bENOENT\b/i.test(normalized) || /not found/i.test(normalized) || /file does not exist/i.test(normalized)) {
     return 'NotFound'
   }
   if (/Error writing file/i.test(normalized)) {

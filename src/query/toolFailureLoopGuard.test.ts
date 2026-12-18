@@ -1817,3 +1817,26 @@ test('path trip with genuine ENOENT error advises Glob even when Edit tool is in
   expect(decision.message).toContain('Diagnosis: not found.')
   expect(decision.message).toContain('Use Glob to locate the file')
 })
+
+test('path trip with "File does not exist" message advises Glob', () => {
+  const state = createToolFailureLoopGuardState()
+
+  // FileReadTool and FileEditTool emit "File does not exist." for missing files.
+  // This message should trigger the Glob advice just like ENOENT does.
+  const missingFileError = 'File does not exist. Please verify the path and try again.'
+  const results = [
+    toolResult('a', missingFileError),
+    toolResult('b', missingFileError),
+    toolResult('c', missingFileError),
+  ]
+  update(state, [toolUse('a', 'Read', { file_path: 'src/missing.ts' })], [results[0]])
+  update(state, [toolUse('b', 'Edit', { file_path: 'src/missing.ts' })], [results[1]])
+  const decision = update(state, [toolUse('c', 'Write', { file_path: 'src/missing.ts' })], [results[2]])
+
+  if (!decision.tripped) {
+    throw new Error('Expected repeated missing-file errors on one path to trip')
+  }
+  expect(decision.kind).toBe('path')
+  expect(decision.message).toContain('Diagnosis: not found.')
+  expect(decision.message).toContain('Use Glob to locate the file')
+})
