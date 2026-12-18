@@ -352,11 +352,12 @@ export async function getTask(
       )
       return null
     }
-    // Existing records may carry subjects with embedded newlines; repair them
-    // on read so the spinner/task list stays single-line.
-    if (parsed.data.subject.includes('\n') || /\s\s/.test(parsed.data.subject)) {
-      parsed.data.subject = normalizeTaskSubject(parsed.data.subject)
-    }
+    // Existing records may carry subjects with embedded newlines, leading or
+    // trailing whitespace, or isolated whitespace runs (a single tab between
+    // single spaces passes a consecutive-whitespace check); repair them on
+    // read so the spinner/task list stays single-line. The stored JSON is
+    // only rewritten by a later mutation, not by this read.
+    parsed.data.subject = normalizeTaskSubject(parsed.data.subject)
     return parsed.data
   } catch (e) {
     const code = getErrnoCode(e)
