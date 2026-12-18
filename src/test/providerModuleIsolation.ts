@@ -95,14 +95,13 @@ export async function attributionModulesNeedIsolation(): Promise<boolean> {
 
 export async function runTestFileWithRealProviders(
   testFile: string,
+  featureArgs: string[] = [],
 ): Promise<void> {
   const reportDir = await mkdtemp(join(tmpdir(), 'openclaude-test-report-'))
   const reportPath = join(reportDir, 'results.xml')
-  // Preserve feature flags from the parent test invocation so gated paths
-  // (e.g. feature('CACHED_MICROCOMPACT')) behave identically in the child.
-  const featureArgs = process.argv
-    .slice(1)
-    .filter(arg => arg.startsWith('--feature='))
+  // Bun consumes `--feature=` arguments under `bun test`, so they are absent
+  // from process.argv. Callers that exercise feature-gated paths must pass
+  // the flags explicitly so the isolated child runs with identical state.
   try {
     const child = Bun.spawn({
       cmd: [

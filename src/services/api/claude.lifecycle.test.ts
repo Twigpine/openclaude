@@ -571,7 +571,9 @@ afterAll(() => {
 
 if (runInProviderIsolatedChild) {
   test('runs Claude lifecycle cases with the real provider module', async () => {
-    await runTestFileWithRealProviders(import.meta.path)
+    await runTestFileWithRealProviders(import.meta.path, [
+      '--feature=CACHED_MICROCOMPACT',
+    ])
   }, { timeout: REAL_PROVIDER_TEST_TIMEOUT_MS + 5_000 })
 }
 
