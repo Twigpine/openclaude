@@ -73,10 +73,18 @@ export const TaskStatusSchema = lazySchema(() =>
 )
 export type TaskStatus = z.infer<ReturnType<typeof TaskStatusSchema>>
 
+// Subjects render in the spinner/task list, so they must stay on a single
+// line. Newlines or runs of whitespace in a subject are collapsed to single
+// spaces (the model sometimes emits leading/trailing newlines around the
+// subject, which renders as multi-line spinner rows).
+export const TaskSubjectSchema = lazySchema(() =>
+  z.string().transform(subject => subject.trim().replace(/\s+/g, ' ')),
+)
+
 export const TaskSchema = lazySchema(() =>
   z.object({
     id: z.string(),
-    subject: z.string(),
+    subject: TaskSubjectSchema(),
     description: z.string(),
     activeForm: z.string().optional(), // present continuous form for spinner (e.g., "Running tests")
     owner: z.string().optional(), // agent ID

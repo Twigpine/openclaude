@@ -17,6 +17,7 @@ import {
   listTasks,
   type TaskStatus,
   TaskStatusSchema,
+  TaskSubjectSchema,
   updateTask,
 } from '../../utils/tasks.js'
 import {
@@ -36,7 +37,7 @@ const inputSchema = lazySchema(() => {
 
   return z.strictObject({
     taskId: z.string().describe('The ID of the task to update'),
-    subject: z.string().optional().describe('New subject for the task'),
+    subject: TaskSubjectSchema().optional().describe('New subject for the task'),
     description: z.string().optional().describe('New description for the task'),
     activeForm: z
       .string()
