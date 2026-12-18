@@ -962,6 +962,60 @@ describeLifecycle('Claude API lifecycle tracking', () => {
     expect(permissionContextReads).toBe(0)
   })
 
+  test('rejected dispatch restores consumed pending cache edits', async () => {
+    setClientTestEnv()
+    process.env.OPENCLAUDE_MAX_RETRIES = '0'
+    process.env.OPENCLAUDE_CACHED_MICROCOMPACT = '1'
+    const queryLifecycle = new QueryLifecycleOperationTracker()
+    const {
+      _test: microCompactTest,
+    } = await import('../compact/microCompact.js')
+
+    await microCompactTest.init()
+    microCompactTest.setPendingEdits({
+      type: 'cache_edits',
+      edits: [{ type: 'delete', cache_reference: 'tool-cancelled' }],
+    })
+    expect(microCompactTest.getPendingEdits()).not.toBeNull()
+
+    const generator = queryModelWithStreaming({
+      messages: [
+        {
+          type: 'user',
+          uuid: '00000000-0000-0000-0000-000000000002',
+          timestamp: '2026-06-17T00:00:00.000Z',
+          message: { role: 'user', content: 'hello' },
+        } as Message,
+      ],
+      systemPrompt: asSystemPrompt([]),
+      thinkingConfig: { type: 'disabled' },
+      tools: [],
+      signal: new AbortController().signal,
+      options: {
+        ...makeOptions(queryLifecycle),
+        model: 'claude-opus-5',
+        querySource: 'repl_main_thread',
+        fetchOverride: async () => {
+          throw new Error('dispatch was rejected; fetch must not be called')
+        },
+        onProviderRequestStart: () => false,
+      },
+    })
+
+    // The query exits (generator done) without dispatching.
+    expect(await drainGenerator(generator)).toBeUndefined()
+
+    // The consumed edits must be restored so a later request can consume
+    // them — deletedRefs already excludes them from re-selection, so
+    // without the restore the reclamation would be lost until the next reset.
+    expect(microCompactTest.getPendingEdits()).not.toBeNull()
+
+    // Restore clean state for subsequent tests.
+    microCompactTest.setPendingEdits(null)
+    const { resetMicrocompactState } = await import('../compact/microCompact.js')
+    resetMicrocompactState()
+  })
+
   test('ends a failed streaming dispatch before retry backoff is reported', async () => {
     setClientTestEnv()
     process.env.OPENCLAUDE_MAX_RETRIES = '1'

@@ -94,6 +94,22 @@ export function consumePendingCacheEdits():
 }
 
 /**
+ * Restore cache edits that were consumed but never dispatched (e.g.
+ * onProviderRequestStart rejected the request before it went out). Restoring
+ * lets a later request consume them — without this, deletedRefs would
+ * prevent re-selection and the reclamation would be lost until the next
+ * reset. Only restores when no newer edits are queued, so a restore never
+ * clobbers edits selected by a later compaction cycle.
+ */
+export function restorePendingCacheEdits(
+  block: import('./cachedMicrocompact.js').CacheEditsBlock | null,
+): void {
+  if (block && !pendingCacheEdits) {
+    pendingCacheEdits = block
+  }
+}
+
+/**
  * Get all previously-pinned cache edits that must be re-sent at their
  * original positions for cache hits.
  */
@@ -563,8 +579,15 @@ export function maybeTimeBasedMicrocompact(
   // We just content-cleared some of those tools AND invalidated the server
   // cache by changing prompt content. If cached-MC runs next turn with the
   // stale state, it would try to cache_edit tools whose server-side entries
-  // no longer exist. Reset it.
-  resetMicrocompactState()
+  // no longer exist. Reset it — but only when this call runs on the
+  // foreground main thread. Background sessions (agent contexts, including
+  // LocalMainSessionTask's 'main-session' subagent) share this module-level
+  // state; a background time-based compact must not erase the foreground's
+  // registered tools, pending edits, or pinned edits. Same guard as
+  // postCompactCleanup's reset and the cached-MC gate above.
+  if (!getAgentContext()) {
+    resetMicrocompactState()
+  }
   // We just changed the prompt content — the next response's cache read will
   // be low, but that's us, not a break. Tell the detector to expect a drop.
   // notifyCacheDeletion (not notifyCompaction) because it's already imported

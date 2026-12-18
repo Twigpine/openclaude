@@ -234,3 +234,89 @@ describe('estimateMessageTokens coverage', () => {
     expect(total).toBeGreaterThan(oldReducerEstimate * 2)
   })
 })
+
+describe('cached-MC shared-state guards', () => {
+  test('time-based reset is guarded when an agent context is present', async () => {
+    // Background sessions (agent contexts, including LocalMainSessionTask's
+    // 'main-session' subagent) share module-level cached-MC state with the
+    // foreground main thread. A background time-based compact must not erase
+    // the foreground's registered tools, pending edits, or pinned edits —
+    // but it must still content-clear its own conversation's messages.
+    const {
+      maybeTimeBasedMicrocompact,
+      TIME_BASED_MC_CLEARED_MESSAGE,
+    } = await import('./microCompact.js')
+    const { runWithAgentContext } = await import('../../utils/agentContext.js')
+    const {
+      getPinnedCacheEdits,
+      _test: microCompactTest,
+    } = await import('./microCompact.js')
+
+    await microCompactTest.init()
+    microCompactTest.seedPinnedEdits(0, {
+      type: 'cache_edits',
+      edits: [{ type: 'delete', cache_reference: 'tool-guard' }],
+    })
+    microCompactTest.setPendingEdits({
+      type: 'cache_edits',
+      edits: [{ type: 'delete', cache_reference: 'tool-pending' }],
+    })
+    const pinnedBefore = getPinnedCacheEdits().length
+    expect(pinnedBefore).toBeGreaterThan(0)
+
+    const oldAssistant = {
+      ...assistantWithToolUse('Read', 'tool-bg-old'),
+      timestamp: new Date(Date.now() - 120 * 60_000).toISOString(),
+    }
+    const oldResult = createUserMessage({
+      content: [
+        {
+          type: 'tool_result' as const,
+          tool_use_id: 'tool-bg-old',
+          content: 'background old file content',
+        },
+      ],
+      toolUseResult: { content: 'background old file content' },
+    })
+    const recentAssistant = {
+      ...assistantWithToolUse('Read', 'tool-bg-recent'),
+      timestamp: new Date(Date.now() - 120 * 60_000).toISOString(),
+    }
+    const recentResult = createUserMessage({
+      content: [
+        {
+          type: 'tool_result' as const,
+          tool_use_id: 'tool-bg-recent',
+          content: 'background recent file content',
+        },
+      ],
+      toolUseResult: { content: 'background recent file content' },
+    })
+
+    const result = runWithAgentContext(
+      {
+        agentId: 'bg-task-1',
+        agentType: 'subagent',
+        subagentName: 'main-session',
+        isBuiltIn: true,
+      },
+      () =>
+        maybeTimeBasedMicrocompact(
+          [oldAssistant, oldResult, recentAssistant, recentResult],
+          'repl_main_thread',
+          { enabled: true, gapThresholdMinutes: 60, keepRecent: 1 },
+        ),
+    )
+
+    // The background conversation still content-clears its own messages.
+    expect(result).not.toBeNull()
+    const compactedOld = result!.messages[1]!
+    expect(
+      (compactedOld.message.content as Array<{ content: string }>)[0]!.content,
+    ).toBe(TIME_BASED_MC_CLEARED_MESSAGE)
+
+    // Shared foreground state must be preserved.
+    expect(getPinnedCacheEdits().length).toBe(pinnedBefore)
+    expect(microCompactTest.getPendingEdits()).not.toBeNull()
+  })
+})

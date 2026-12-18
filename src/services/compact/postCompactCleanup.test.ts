@@ -14,6 +14,7 @@ import {
   _test as microCompactTest,
 } from './microCompact.js'
 import { getSystemPromptSectionCache } from '../../bootstrap/state.js'
+import { runWithAgentContext } from '../../utils/agentContext.js'
 import { snapshotEnv } from '../../test/envSnapshot.js'
 
 // runPostCompactCleanup resets module-level cached-microcompact state.
@@ -94,6 +95,35 @@ describe('runPostCompactCleanup cached-microcompact reset', () => {
     const savedCache = snapshotSystemPromptCache()
     runPostCompactCleanup('agent:Explore')
     // State must be preserved — subagent compacts share module state.
+    expect(getPinnedCacheEdits().length).toBe(beforeCleanup)
+    expect(getPinnedCacheEdits().length).toBeGreaterThan(0)
+    restoreSystemPromptCache(savedCache)
+  })
+
+  test('main-thread source inside agent context does not reset cached MC state', async () => {
+    // A background main-session query (LocalMainSessionTask) retains the
+    // repl_main_thread querySource but runs inside an agent context. Its
+    // compaction must not reset the shared cached-MC state, even though the
+    // source string looks main-thread — ownership is determined by agent
+    // context, not the source alone.
+    await microCompactTest.init()
+    microCompactTest.seedPinnedEdits(0, {
+      type: 'cache_edits',
+      edits: [{ type: 'delete', cache_reference: 'tool-foreground' }],
+    })
+    const beforeCleanup = getPinnedCacheEdits().length
+    expect(beforeCleanup).toBeGreaterThan(0)
+
+    const savedCache = snapshotSystemPromptCache()
+    runWithAgentContext(
+      {
+        agentId: 'bg-task-1',
+        agentType: 'subagent',
+        subagentName: 'main-session',
+        isBuiltIn: true,
+      },
+      () => runPostCompactCleanup('repl_main_thread'),
+    )
     expect(getPinnedCacheEdits().length).toBe(beforeCleanup)
     expect(getPinnedCacheEdits().length).toBeGreaterThan(0)
     restoreSystemPromptCache(savedCache)
