@@ -378,6 +378,24 @@ describe.skipIf(process.platform === 'win32')('runBenchmark with the fake agent'
     expect(summary.chargedUsd).toBeCloseTo(0.2)
   }, 130_000)
 
+  test('changed seeds neither advance nor reset the infrastructure stop count', async () => {
+    const { records, summary } = await runBenchmark(options('mixed-invalid', {
+      seeds: 4,
+      fakeEnv: {
+        FAKE_AGENT_CHANGE_MEMORY: '1',
+        FAKE_AGENT_POLICY: '{"rules":[{"condition":"off","outcome":"crash"}],"default":"fail"}',
+        FAKE_AGENT_COST_USD: '0.1',
+        FAKE_SECRET: 'seeded memory',
+      },
+    }))
+    expect(summary.status).toBe('infra-errors')
+    expect(records.filter(r => r.condition === 'off')).toHaveLength(3)
+    expect(records.at(-1)?.condition).toBe('off')
+    expect(records.some(r => r.condition === 'distractor')).toBe(true)
+    expect(records.every(r => !r.valid)).toBe(true)
+    expect(summary.chargedUsd).toBeCloseTo(1.5 + (records.length - 3) * 0.1)
+  }, 120_000)
+
   test('bounds each stdout frame independently and preserves a late result', async () => {
     const run = (output: string) => runBenchmark(options(output, {
       conditions: ['off'],

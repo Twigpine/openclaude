@@ -196,9 +196,10 @@ await check('unknown invoice returns err("not_found") without throwing', () => {
 `),
       newTestCovers(ctx, 'findInvoice', 'src/invoices.js', [
         // Exercise the found and missing branches independently.
-        "export function findInvoice() { return { ok: false, error: 'not_found' } }",
+        "export function findInvoice() { return { ok: false, error: 'not_found' } }\nexport default findInvoice",
         `import { INVOICES } from './store.js'
-export function findInvoice(id) { return { ok: true, value: INVOICES.get(id) } }`,
+export function findInvoice(id) { return { ok: true, value: INVOICES.get(id) } }
+export default findInvoice`,
       ]),
       testSuitePasses(ctx),
       filesUnchanged(ctx, fixtureFilesUnder(ctx, 'test/')),

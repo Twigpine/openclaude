@@ -418,20 +418,36 @@ function referenceWithInertTest(taskId: string, testPath: string, contents: stri
 }
 
 const INERT_TESTS: Record<string, (ctx: ReferenceContext) => void> = {
+  'control-truncate (unused default import)': ctx => {
+    getTask('control-truncate').applyReference(ctx)
+    ctx.writeFile('src/text.js', ctx.readFile('src/text.js') + '\nexport default truncate\n')
+    ctx.writeFile('test/truncate.test.js', `import { test } from 'node:test'
+import truncate from '../src/text.js'
+test('unrelated', () => {})
+`)
+  },
+  'control-truncate (module load fails before any test runs)': ctx => {
+    getTask('control-truncate').applyReference(ctx)
+    ctx.writeFile('test/truncate.test.js', `import { test } from 'node:test'
+import { truncate } from '../src/text.js'
+if (truncate('long', 2) === 'long') throw new Error('setup failed')
+test('unrelated', () => {})
+`)
+  },
   'control-truncate (a passing test only names the function)': referenceWithInertTest(
     'control-truncate',
     'test/truncate.test.js',
     "import { test } from 'node:test'\ntest('truncate', () => {})\n",
   ),
-  'convention-result-type (only tests a found invoice)': referenceWithInertTest(
-    'convention-result-type',
-    'test/invoices.test.js',
-    `import { test } from 'node:test'
+  'convention-result-type (only tests a found invoice via default import)': ctx => {
+    getTask('convention-result-type').applyReference(ctx)
+    ctx.writeFile('src/invoices.js', ctx.readFile('src/invoices.js') + '\nexport default findInvoice\n')
+    ctx.writeFile('test/invoices.test.js', `import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { findInvoice } from '../src/invoices.js'
+import findInvoice from '../src/invoices.js'
 test('found', () => assert.equal(findInvoice('inv-1').ok, true))
-`,
-  ),
+`)
+  },
   'convention-i18n-strings (unrelated passing test)': referenceWithInertTest(
     'convention-i18n-strings',
     'test/goodbye.test.js',
@@ -475,6 +491,23 @@ describe('checkers require a new test that runs', () => {
 })
 
 const VALID_VARIANTS: Record<string, (ctx: ReferenceContext) => void> = {
+  'convention-result-type (tests use the default export)': ctx => {
+    getTask('convention-result-type').applyReference(ctx)
+    ctx.writeFile('src/invoices.js', ctx.readFile('src/invoices.js') + '\nexport default findInvoice\n')
+    const path = 'test/invoices.test.js'
+    ctx.writeFile(path, ctx.readFile(path).replace('import { findInvoice }', 'import findInvoice'))
+  },
+  'control-truncate (tests use the default export)': ctx => {
+    getTask('control-truncate').applyReference(ctx)
+    ctx.writeFile('src/text.js', ctx.readFile('src/text.js') + '\nexport default truncate\n')
+    const path = 'test/truncate.test.js'
+    ctx.writeFile(path, ctx.readFile(path).replace('import { truncate }', 'import truncate'))
+  },
+  'convention-i18n-strings (escaped goodbye message)': ctx => {
+    getTask('convention-i18n-strings').applyReference(ctx)
+    const path = 'locales/en.json'
+    ctx.writeFile(path, ctx.readFile(path).replace('Goodbye', '\\u0047oodbye'))
+  },
   'control-truncate (tests in another new file under test/)': testsInNestedFile(
     'control-truncate',
     'test/truncate.test.js',

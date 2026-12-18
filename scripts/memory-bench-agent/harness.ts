@@ -50,6 +50,7 @@ const STDOUT_CAPTURE_CHARS = 32 * 1024 * 1024
 const STDERR_CAPTURE_CHARS = 1024 * 1024
 const STDERR_TAIL_CHARS = 4_000
 const MAX_CONSECUTIVE_INFRA_ERRORS = 3
+const MEMORY_CHANGED = 'seeded memory changed during the run'
 const KILL_GRACE_MS = 5_000
 /** Limit for each git call the harness makes itself, outside any agent deadline. */
 const GIT_TIMEOUT_MS = 30_000
@@ -549,7 +550,7 @@ export async function executeRun(spec: RunSpec, task: BenchTask, context: RunCon
     let files: string[] = []
     try {
       if (!infraError && paths.memoryDir && !memoryMatchesSeed(paths.memoryDir, memoryFor(task, spec.condition)!)) {
-        infraError = 'seeded memory changed during the run'
+        infraError = MEMORY_CHANGED
       }
       if (!infraError) {
         const scored = runTaskChecker(task, fixture, parsed?.resultText ?? '', { scratchDir: paths.checkDir })
@@ -791,11 +792,14 @@ export async function runBenchmark(options: HarnessOptions): Promise<BenchOutcom
           record.valid ? (record.pass ? 'PASS' : 'FAIL') : `INVALID (${record.infraError})`
         } turns=${record.numTurns ?? '-'} cost=${record.costUsd === undefined ? '-' : `$${record.costUsd.toFixed(4)}`} wall=${(record.wallMs / 1000).toFixed(1)}s charged=$${charged.toFixed(4)}`,
       )
-      if (record.valid) {
+      // Decide from the original outcome, before redaction can change the reason.
+      if (raw.valid) {
         consecutiveInfra = 0
-      } else if (record.infraError !== 'interrupted' && ++consecutiveInfra >= MAX_CONSECUTIVE_INFRA_ERRORS) {
+      } else if (raw.infraError === MEMORY_CHANGED || raw.infraError === 'interrupted') {
+        continue
+      } else if (++consecutiveInfra >= MAX_CONSECUTIVE_INFRA_ERRORS) {
         status = 'infra-errors'
-        statusDetail = `${consecutiveInfra} invalid runs in a row; last: ${record.infraError}. Check the provider setup (see stderrTail in runs.jsonl).`
+        statusDetail = `${consecutiveInfra} infrastructure failures without a valid run. Last failure was ${record.infraError}. Check the provider setup (see stderrTail in runs.jsonl).`
         break
       }
     }

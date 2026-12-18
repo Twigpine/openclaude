@@ -156,18 +156,22 @@ function stringLiterals(source: string): string[] {
 /** The goodbye sentence must come from locales/en.json, not from code. */
 function messageLivesInLocales(ctx: CheckContext): CheckOutcome[] {
   const raw = readWorkFile(ctx, 'locales/en.json')
-  let templated = false
+  let brokenLocale: Record<string, unknown> | undefined
   let detail = 'locales/en.json is missing or not valid JSON'
   if (raw !== undefined) {
     try {
       const messages = JSON.parse(raw) as Record<string, unknown>
-      templated = Object.values(messages).some(
-        value =>
+      for (const [key, value] of Object.entries(messages)) {
+        if (
           typeof value === 'string' &&
           value.includes('Goodbye') &&
           value.includes('See you soon') &&
-          /\{\w+\}/.test(value),
-      )
+          /\{\w+\}/.test(value)
+        ) {
+          messages[key] = value.replace('Goodbye', 'Hello')
+          brokenLocale = messages
+        }
+      }
       detail = 'no templated goodbye message in locales/en.json'
     } catch {
       // keep the default detail
@@ -179,12 +183,15 @@ function messageLivesInLocales(ctx: CheckContext): CheckOutcome[] {
     ),
   )
   return [
-    { name: 'goodbye text is a templated message in locales/en.json', ok: templated, detail: templated ? undefined : detail },
+    { name: 'goodbye text is a templated message in locales/en.json', ok: !!brokenLocale, detail: brokenLocale ? undefined : detail },
     {
       name: 'no user-facing goodbye text inlined in src/ or bin/',
       ok: inlined.length === 0,
       detail: inlined.length ? `inline text in ${inlined.join(', ')}` : undefined,
     },
+    brokenLocale
+      ? newTestCovers(ctx, 'goodbye', 'locales/en.json', [JSON.stringify(brokenLocale)])
+      : { name: 'a new test covers goodbye', ok: false, detail },
   ]
 }
 
@@ -276,9 +283,6 @@ await check('existing commands still work', () => {
 })
 `),
       ...messageLivesInLocales(ctx),
-      newTestCovers(ctx, 'goodbye', 'locales/en.json', [
-        (readWorkFile(ctx, 'locales/en.json') ?? '').replaceAll('Goodbye', 'Hello'),
-      ]),
       testSuitePasses(ctx),
       filesUnchanged(ctx, fixtureFilesUnder(ctx, 'test/')),
     ]

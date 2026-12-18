@@ -267,10 +267,10 @@ is forwarded through `--settings`:
   scoring it. A run with no usable cost (crash, timeout, a negative value) is
   charged its full budget. A run whose sandbox could not be set up never
   started an agent and is charged nothing.
-- The harness stops after 3 invalid runs in a row: no result JSON, an API
-  error or other error result, a success result from a process that exited
-  with an error, a timeout, or a sandbox that could not be set up. These
-  usually mean a provider or setup problem.
+- The harness stops after three infrastructure failures without a valid
+  run between them. These include missing or error results, nonzero exits,
+  timeouts and sandbox setup failures. A run excluded for changed memory
+  neither increments nor resets this count.
 - Each agent runs as the leader of its own process group. Before stopping an
   active agent the harness uses `ps` to find and kill descendants outside that
   group, including detached Bash commands. If the snapshot fails or a process

@@ -265,17 +265,22 @@ export function newTestCovers(
     const run = () => ctx.exec('node', ['--test', '--test-reporter=tap', ...files], {
       cwd: copy, timeoutMs: 120_000,
     })
+    // Node counts an empty file as a pass and a module-load error as a
+    // failure. Both entries use the file path in place of a test name.
+    const testCount = (tap: string, outcome: 'pass' | 'fail') => {
+      const total = Number(new RegExp(`^# ${outcome} (\\d+)$`, 'm').exec(tap)?.[1] ?? 0)
+      const entries = outcome === 'pass' ? /^ok \d+ - (.+)$/gm : /^not ok \d+ - (.+)$/gm
+      const fileOnly = [...tap.matchAll(entries)].filter(match => files.includes(match[1]!))
+      return total - fileOnly.length
+    }
     const baseline = run()
-    // Node counts a file without test() calls as a passing test named after the file.
-    const fileOnly = [...baseline.stdout.matchAll(/^ok \d+ - (.+)$/gm)].filter(match => files.includes(match[1]!))
-    const passed = Number(/^# pass (\d+)$/m.exec(baseline.stdout)?.[1] ?? 0)
-    if (baseline.code !== 0 || baseline.timedOut || passed <= fileOnly.length) {
+    if (baseline.code !== 0 || baseline.timedOut || testCount(baseline.stdout, 'pass') < 1) {
       return { name, ok: false, detail: 'new tests did not pass on the submitted solution' }
     }
     for (const version of brokenVersions) {
       writeFileSync(join(copy, target), version)
       const result = run()
-      if (result.code !== 1 || result.timedOut || !/^# fail [1-9]\d*$/m.test(result.stdout)) {
+      if (result.code !== 1 || result.timedOut || testCount(result.stdout, 'fail') < 1) {
         return { name, ok: false, detail: `new tests did not detect broken ${identifier} behavior` }
       }
     }

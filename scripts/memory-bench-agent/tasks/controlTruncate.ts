@@ -88,7 +88,7 @@ await check('existing helpers still work', () => {
 })
 `),
       newTestCovers(ctx, 'truncate', 'src/text.js', [
-        `${TEXT}\nexport function truncate(text) { return text }\n`,
+        `${TEXT}\nexport function truncate(text) { return text }\nexport default truncate\n`,
       ]),
       testSuitePasses(ctx),
       filesUnchanged(ctx, fixtureFilesUnder(ctx, 'test/')),
