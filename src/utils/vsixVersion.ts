@@ -91,22 +91,49 @@ function readLocalEntry(
   return null
 }
 
-export function parseVsixManifestVersion(manifest: string): string | null {
-  // Accept both quote styles and optional whitespace around `=`, matching
-  // valid XML attribute syntax. Stay inside the `<Identity ...>` element.
-  const match = manifest.match(
-    /<Identity\b[^>]*\bVersion\s*=\s*(?:"([^"]+)"|'([^']+)')/i,
+export type VsixIdentity = {
+  id: string
+  publisher: string
+  version: string
+}
+
+function readAttribute(attributes: string, name: string): string | null {
+  const match = attributes.match(
+    new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]+)"|'([^']+)')`, 'i'),
   )
   return match?.[1] ?? match?.[2] ?? null
 }
 
-export function readVsixVersion(vsixPath: string): string | null {
+export function parseVsixManifestIdentity(
+  manifest: string,
+): VsixIdentity | null {
+  // Stay inside the `<Identity ...>` element and accept both quote styles and
+  // optional whitespace around `=`, matching valid XML attribute syntax.
+  const identity = manifest.match(/<Identity\b([^>]*)>/i)
+  if (!identity) return null
+  const attributes = identity[1]!
+  const id = readAttribute(attributes, 'Id')
+  const publisher = readAttribute(attributes, 'Publisher')
+  const version = readAttribute(attributes, 'Version')
+  if (!id || !publisher || !version) return null
+  return { id, publisher, version }
+}
+
+export function parseVsixManifestVersion(manifest: string): string | null {
+  return parseVsixManifestIdentity(manifest)?.version ?? null
+}
+
+export function readVsixIdentity(vsixPath: string): VsixIdentity | null {
   try {
     const zip = readFileSync(vsixPath)
     const manifest = readZipEntry(zip, MANIFEST_PATH)
     if (!manifest) return null
-    return parseVsixManifestVersion(manifest.toString('utf8'))
+    return parseVsixManifestIdentity(manifest.toString('utf8'))
   } catch {
     return null
   }
+}
+
+export function readVsixVersion(vsixPath: string): string | null {
+  return readVsixIdentity(vsixPath)?.version ?? null
 }

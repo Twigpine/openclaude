@@ -15,7 +15,13 @@ let originalVsixEnv: string | undefined
 let listSpy: ReturnType<typeof spyOn<typeof executor, 'execFileNoThrow'>>
 let installSpy: ReturnType<typeof spyOn<typeof executor, 'execFileNoThrowWithCwd'>>
 let configSpy: ReturnType<typeof spyOn<typeof config, 'getGlobalConfig'>>
-let versionSpy: ReturnType<typeof spyOn<typeof vsixVersion, 'readVsixVersion'>>
+let identitySpy: ReturnType<typeof spyOn<typeof vsixVersion, 'readVsixIdentity'>>
+
+const OPENCLAUDE_VSIX_IDENTITY = {
+  id: 'openclaude-vscode',
+  publisher: 'devnull-bootloader',
+  version: '0.2.0',
+}
 
 const MACRO_VALUES = {
   VERSION: '99.0.0',
@@ -42,14 +48,16 @@ beforeEach(async () => {
     stdout: '',
     stderr: '',
   })
-  versionSpy = spyOn(vsixVersion, 'readVsixVersion').mockReturnValue('0.2.0')
+  identitySpy = spyOn(vsixVersion, 'readVsixIdentity').mockReturnValue(
+    OPENCLAUDE_VSIX_IDENTITY,
+  )
 })
 
 afterEach(() => {
   listSpy.mockRestore()
   installSpy.mockRestore()
   configSpy.mockRestore()
-  versionSpy.mockRestore()
+  identitySpy.mockRestore()
   if (originalVsixEnv === undefined) {
     delete process.env.OPENCLAUDE_VSCODE_EXTENSION_VSIX
   } else {
@@ -120,7 +128,10 @@ test('leaves a current OpenClaude extension alone', async () => {
 })
 
 test('uses the selected override VSIX version for updates and results', async () => {
-  versionSpy.mockReturnValue('0.3.0')
+  identitySpy.mockReturnValue({
+    ...OPENCLAUDE_VSIX_IDENTITY,
+    version: '0.3.0',
+  })
   installedVersions(`${OPENCLAUDE_VSCODE_EXTENSION_ID}@0.2.0\n`)
   installedVersions(`${OPENCLAUDE_VSCODE_EXTENSION_ID}@0.3.0\n`)
 
@@ -139,7 +150,10 @@ test('uses the selected override VSIX version for updates and results', async ()
 })
 
 test('does not reinstall when the override matches the installed version', async () => {
-  versionSpy.mockReturnValue('0.3.0')
+  identitySpy.mockReturnValue({
+    ...OPENCLAUDE_VSIX_IDENTITY,
+    version: '0.3.0',
+  })
   installedVersions(`${OPENCLAUDE_VSCODE_EXTENSION_ID}@0.3.0\n`)
 
   const result = await install()
@@ -152,7 +166,7 @@ test('does not reinstall when the override matches the installed version', async
 })
 
 test('keeps an installed extension when the archive version is unknown', async () => {
-  versionSpy.mockReturnValue(null)
+  identitySpy.mockReturnValue(null)
   installedVersions(`${OPENCLAUDE_VSCODE_EXTENSION_ID}@0.2.0\n`)
 
   const result = await install({
@@ -167,7 +181,7 @@ test('keeps an installed extension when the archive version is unknown', async (
 })
 
 test('does not reinstall an older install when the override version is unreadable', async () => {
-  versionSpy.mockReturnValue(null)
+  identitySpy.mockReturnValue(null)
   installedVersions(`${OPENCLAUDE_VSCODE_EXTENSION_ID}@0.1.0\n`)
 
   const result = await install()
@@ -180,7 +194,37 @@ test('does not reinstall an older install when the override version is unreadabl
 })
 
 test('does not install an unreadable override', async () => {
-  versionSpy.mockReturnValue(null)
+  identitySpy.mockReturnValue(null)
+
+  const result = await install()
+
+  expect(result).toBeNull()
+  expect(installSpy).not.toHaveBeenCalled()
+})
+
+test('skips an override archive for a different extension', async () => {
+  identitySpy.mockReturnValue({
+    id: 'claude-code',
+    publisher: 'anthropic',
+    version: '9.9.9',
+  })
+  installedVersions(`${OPENCLAUDE_VSCODE_EXTENSION_ID}@0.2.0\n`)
+
+  const result = await install()
+
+  expect(result).toMatchObject({
+    installed: true,
+    installedVersion: '0.2.0',
+  })
+  expect(installSpy).not.toHaveBeenCalled()
+})
+
+test('does not install an override archive for a different extension', async () => {
+  identitySpy.mockReturnValue({
+    id: 'claude-code',
+    publisher: 'anthropic',
+    version: '9.9.9',
+  })
 
   const result = await install()
 

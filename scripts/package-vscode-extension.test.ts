@@ -4,7 +4,12 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { inflateRawSync } from 'node:zlib'
 import { packageVscodeExtension } from './package-vscode-extension.js'
-import { readVsixVersion, parseVsixManifestVersion } from '../src/utils/vsixVersion.js'
+import {
+  parseVsixManifestIdentity,
+  parseVsixManifestVersion,
+  readVsixIdentity,
+  readVsixVersion,
+} from '../src/utils/vsixVersion.js'
 
 let scratch: string
 let extensionDir: string
@@ -148,6 +153,11 @@ test('packages the declared files, manifest, and content types into a VSIX', () 
   expect(contentTypes).toContain('Extension=".vsixmanifest"')
 
   expect(readVsixVersion(outFile)).toBe('0.2.0')
+  expect(readVsixIdentity(outFile)).toEqual({
+    id: 'openclaude-vscode',
+    publisher: 'devnull-bootloader',
+    version: '0.2.0',
+  })
 })
 
 test('reads no version from a missing or invalid VSIX', () => {
@@ -158,17 +168,27 @@ test('reads no version from a missing or invalid VSIX', () => {
 
 test('accepts valid XML quoting and whitespace in the manifest identity', () => {
   expect(
-    parseVsixManifestVersion(
+    parseVsixManifestIdentity(
       '<Identity Language="en-US" Id="openclaude-vscode" Version="0.3.0" Publisher="devnull-bootloader" />',
     ),
-  ).toBe('0.3.0')
+  ).toEqual({
+    id: 'openclaude-vscode',
+    publisher: 'devnull-bootloader',
+    version: '0.3.0',
+  })
+  expect(
+    parseVsixManifestIdentity(
+      "<Identity Version = '0.3.1' Publisher='devnull-bootloader' Id='openclaude-vscode' />",
+    ),
+  ).toEqual({
+    id: 'openclaude-vscode',
+    publisher: 'devnull-bootloader',
+    version: '0.3.1',
+  })
   expect(
     parseVsixManifestVersion(
-      "<Identity Version = '0.3.1' Publisher='devnull-bootloader' />",
+      '<Metadata><DisplayName>Version="9.9.9"</DisplayName></Metadata>',
     ),
-  ).toBe('0.3.1')
-  expect(
-    parseVsixManifestVersion('<Metadata><DisplayName>Version="9.9.9"</DisplayName></Metadata>'),
   ).toBeNull()
 })
 

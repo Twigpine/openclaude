@@ -44,7 +44,7 @@ import {
 } from './idePathConversion.js'
 import { sleep } from './sleep.js'
 import { jsonParse } from './slowOperations.js'
-import { readVsixVersion } from './vsixVersion.js'
+import { readVsixIdentity } from './vsixVersion.js'
 
 function isProcessRunning(pid: number): boolean {
   try {
@@ -930,13 +930,25 @@ function getVSCodeExtensionVsixSource(): VSCodeExtensionVsixSource | null {
   })
 
   for (const candidate of candidates) {
+    let isFile = false
     try {
-      if (fs.statSync(candidate.path).isFile()) {
-        return { ...candidate, version: readVsixVersion(candidate.path) }
-      }
+      isFile = fs.statSync(candidate.path).isFile()
     } catch {
       // Missing candidate; keep looking.
     }
+    if (!isFile) continue
+
+    const identity = readVsixIdentity(candidate.path)
+    if (identity) {
+      const archiveId = `${identity.publisher}.${identity.id}`.toLowerCase()
+      if (archiveId !== OPENCLAUDE_VSCODE_EXTENSION_ID) {
+        logForDebugging(
+          `Skipping ${OPENCLAUDE_VSCODE_EXTENSION_ID} install: ${candidate.path} contains ${archiveId}`,
+        )
+        return null
+      }
+    }
+    return { ...candidate, version: identity?.version ?? null }
   }
   return null
 }
@@ -977,7 +989,7 @@ async function installIDEExtension(ideType: IdeType): Promise<string | null> {
 
       if (!source) {
         logForDebugging(
-          `Skipping ${OPENCLAUDE_VSCODE_EXTENSION_ID} install: ${BUNDLED_VSCODE_EXTENSION_VSIX} was not bundled with this CLI`,
+          `Skipping ${OPENCLAUDE_VSCODE_EXTENSION_ID} install: no compatible VSIX archive was found`,
         )
         return installedVersion
       }
