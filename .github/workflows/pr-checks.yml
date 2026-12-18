@@ -150,7 +150,7 @@ jobs:
         run: bun run build
 
       - name: Unit test shard
-        run: bun run scripts/run-tests.ts --shards=8 --shard-index=${{ matrix.shard }} --feature=UNATTENDED_RETRY --max-concurrency=1
+        run: bun run scripts/run-tests.ts --shards=8 --shard-index=${{ matrix.shard }} --feature=UNATTENDED_RETRY --feature=CACHED_MICROCOMPACT --max-concurrency=1
 
   dedicated-tests:
     needs: changes

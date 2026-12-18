@@ -2,12 +2,6 @@ import { afterEach, describe, expect, test } from 'bun:test'
 
 import { runPostCompactCleanup } from './postCompactCleanup.js'
 import {
-  createCachedMCState,
-  markToolsSentToAPI,
-  registerToolMessage,
-  resetCachedMCState,
-} from './cachedMicrocompact.js'
-import {
   getPinnedCacheEdits,
   pinCacheEdits,
   resetMicrocompactState,
@@ -15,7 +9,6 @@ import {
 } from './microCompact.js'
 import { getSystemPromptSectionCache } from '../../bootstrap/state.js'
 import { runWithAgentContext } from '../../utils/agentContext.js'
-import { snapshotEnv } from '../../test/envSnapshot.js'
 
 // runPostCompactCleanup resets module-level cached-microcompact state.
 // Subagent compacts share that state with the main thread, so only
@@ -23,8 +16,6 @@ import { snapshotEnv } from '../../test/envSnapshot.js'
 //
 // Tests seed the actual microcompact module state (via _test.init + seedPinnedEdits)
 // and observe it through the exported accessors (getPinnedCacheEdits).
-
-const SYSTEM_PROMPT_CACHE_KEY = 'OPENCLAUDE_CACHED_MICROCOMPACT'
 
 function snapshotSystemPromptCache(): Map<string, string | null> {
   return new Map(getSystemPromptSectionCache())

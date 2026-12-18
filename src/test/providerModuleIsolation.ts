@@ -98,9 +98,21 @@ export async function runTestFileWithRealProviders(
 ): Promise<void> {
   const reportDir = await mkdtemp(join(tmpdir(), 'openclaude-test-report-'))
   const reportPath = join(reportDir, 'results.xml')
+  // Preserve feature flags from the parent test invocation so gated paths
+  // (e.g. feature('CACHED_MICROCOMPACT')) behave identically in the child.
+  const featureArgs = process.argv
+    .slice(1)
+    .filter(arg => arg.startsWith('--feature='))
   try {
     const child = Bun.spawn({
-      cmd: [process.execPath, 'test', testFile, '--reporter=junit', `--reporter-outfile=${reportPath}`],
+      cmd: [
+        process.execPath,
+        'test',
+        testFile,
+        ...featureArgs,
+        '--reporter=junit',
+        `--reporter-outfile=${reportPath}`,
+      ],
       cwd: process.cwd(),
       env: {
         ...process.env,

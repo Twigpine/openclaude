@@ -103,6 +103,10 @@ const envKeys = [
   'OPENCLAUDE_INTERRUPT_TRACE',
   'OPENCLAUDE_MAX_RETRIES',
   'OPENCLAUDE_CACHED_MICROCOMPACT',
+  'DISABLE_PROMPT_CACHING',
+  'DISABLE_PROMPT_CACHING_HAIKU',
+  'DISABLE_PROMPT_CACHING_SONNET',
+  'DISABLE_PROMPT_CACHING_OPUS',
   'VCR_RECORD',
 ] as const
 const originalEnv = { ...process.env }
@@ -461,6 +465,15 @@ function setTestMacro(): void {
     PACKAGE_URL: 'test',
     NATIVE_PACKAGE_URL: undefined,
   }
+}
+
+async function cachedMCState(): Promise<{
+  isCachedMicrocompactEnabled: () => boolean
+  isModelSupportedForCacheEditing: (model: string) => boolean
+  isCacheEditingTransportEnabled: () => boolean
+  isPromptCachingActive: (model: string) => boolean
+}> {
+  return await import('../compact/cachedMicrocompact.js')
 }
 
 function setClientTestEnv(): void {
@@ -980,6 +993,14 @@ describeLifecycle('Claude API lifecycle tracking', () => {
     setClientTestEnv()
     process.env.OPENCLAUDE_MAX_RETRIES = '0'
     process.env.OPENCLAUDE_CACHED_MICROCOMPACT = '1'
+    // Prompt caching must be active for the consume/restore path to run
+    // (cachedMCEnabled folds in isPromptCachingActive). A disabled cache in
+    // the ambient environment would skip consumption and leave both the
+    // consumption and restore assertions passing vacuously.
+    delete process.env.DISABLE_PROMPT_CACHING
+    delete process.env.DISABLE_PROMPT_CACHING_HAIKU
+    delete process.env.DISABLE_PROMPT_CACHING_SONNET
+    delete process.env.DISABLE_PROMPT_CACHING_OPUS
     const queryLifecycle = new QueryLifecycleOperationTracker()
     const {
       _test: microCompactTest,
@@ -993,7 +1014,20 @@ describeLifecycle('Claude API lifecycle tracking', () => {
     })
     expect(microCompactTest.getPendingEdits()).not.toBeNull()
 
+    // Gate predicates must all hold, otherwise consumption never runs and
+    // the restore assertions below would pass without consuming anything.
+    const cachedMC = await cachedMCState()
+    expect(cachedMC.isCachedMicrocompactEnabled()).toBe(true)
+    expect(cachedMC.isModelSupportedForCacheEditing('claude-opus-5')).toBe(true)
+    expect(cachedMC.isCacheEditingTransportEnabled()).toBe(true)
+    expect(cachedMC.isPromptCachingActive('claude-opus-5')).toBe(true)
+
     let fetchCalls = 0
+    // The pending queue must be empty at dispatch time: consumption happens
+    // before onProviderRequestStart. This distinguishes a real restore from
+    // "nothing was ever consumed" — if consumption were skipped, this
+    // assertion fails even though the final queue still holds the seed.
+    let queueAtDispatch: unknown = null
 
     try {
       const generator = queryModelWithStreaming({
@@ -1017,7 +1051,10 @@ describeLifecycle('Claude API lifecycle tracking', () => {
             fetchCalls++
             throw new Error('dispatch was rejected; fetch must not be called')
           },
-          onProviderRequestStart: () => false,
+          onProviderRequestStart: () => {
+            queueAtDispatch = microCompactTest.getPendingEdits()
+            return false
+          },
         },
       })
 
@@ -1026,6 +1063,9 @@ describeLifecycle('Claude API lifecycle tracking', () => {
       // Dispatch was rejected at the ownership check, so fetch must never
       // run — independent of whether the thrown error is handled.
       expect(fetchCalls).toBe(0)
+      // Consumption happened before the ownership check rejected dispatch:
+      // the queue was emptied at dispatch time.
+      expect(queueAtDispatch).toBeNull()
 
       // The consumed edits must be restored so a later request can consume
       // them — deletedRefs already excludes them from re-selection, so

@@ -14,16 +14,26 @@ import {
   resetCachedMCState,
 } from './cachedMicrocompact.js'
 import { snapshotEnv } from '../../test/envSnapshot.js'
+import {
+  acquireSharedMutationLock,
+  releaseSharedMutationLock,
+} from '../../test/sharedMutationLock.js'
 
 const ENV_KEY = 'OPENCLAUDE_CACHED_MICROCOMPACT'
 
-function withEnvOptIn<T>(run: () => T): T {
+// Mutates OPENCLAUDE_CACHED_MICROCOMPACT, which other suites (e.g. the
+// claude.lifecycle suite) also touch under the shared mutation lock. Hold the
+// lock across baseline capture, mutation, and restoration so concurrent suites
+// cannot observe or restore each other's value.
+async function withEnvOptIn<T>(run: () => T): Promise<T> {
+  await acquireSharedMutationLock('cachedMicrocompact.test.ts')
   const restore = snapshotEnv([ENV_KEY], { clear: false })
   process.env[ENV_KEY] = '1'
   try {
     return run()
   } finally {
     restore()
+    releaseSharedMutationLock()
   }
 }
 
@@ -175,8 +185,8 @@ describe('cachedMicrocompact', () => {
   // so these set OPENCLAUDE_CACHED_MICROCOMPACT for the scenario and restore
   // it afterward — each scenario starts from a known env state.
 
-  test('env opt-in enables the feature and returns config', () => {
-    withEnvOptIn(() => {
+  test('env opt-in enables the feature and returns config', async () => {
+    await withEnvOptIn(() => {
       expect(isCachedMicrocompactEnabled()).toBe(true)
       const config = getCachedMCConfig()
       expect(config).not.toBeNull()
@@ -187,8 +197,8 @@ describe('cachedMicrocompact', () => {
     expect(isCachedMicrocompactEnabled()).toBe(false)
   })
 
-  test('enabled: supports Claude 5 model ids', () => {
-    withEnvOptIn(() => {
+  test('enabled: supports Claude 5 model ids', async () => {
+    await withEnvOptIn(() => {
       expect(isModelSupportedForCacheEditing('claude-opus-5')).toBe(true)
       expect(isModelSupportedForCacheEditing('claude-opus-5-5')).toBe(true)
       expect(isModelSupportedForCacheEditing('claude-sonnet-5')).toBe(true)
@@ -198,8 +208,8 @@ describe('cachedMicrocompact', () => {
     })
   })
 
-  test('enabled: rejects non-Claude-5 and Claude 4.x models', () => {
-    withEnvOptIn(() => {
+  test('enabled: rejects non-Claude-5 and Claude 4.x models', async () => {
+    await withEnvOptIn(() => {
       expect(isModelSupportedForCacheEditing('gpt-4')).toBe(false)
       expect(isModelSupportedForCacheEditing('gemini-3.8-pro')).toBe(false)
       expect(isModelSupportedForCacheEditing('claude-opus-4-8')).toBe(false)
@@ -223,13 +233,13 @@ describe('cachedMicrocompact', () => {
     expect(getToolResultsToDelete(belowThreshold, config)).toEqual([])
   })
 
-  test('enabled: gate isolation — disabling stops selection without restart', () => {
+  test('enabled: gate isolation — disabling stops selection without restart', async () => {
     const state = createCachedMCState()
     const ids = Array.from({ length: 15 }, (_, i) => `tool-${i}`)
     registerToolMessage(state, ids)
     markToolsSentToAPI(state)
 
-    withEnvOptIn(() => {
+    await withEnvOptIn(() => {
       expect(getToolResultsToDelete(state)).toEqual(ids.slice(0, 11))
     })
     // Opt-in off again (env restored): selection stops, state untouched.
