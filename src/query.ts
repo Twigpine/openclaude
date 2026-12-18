@@ -1,4 +1,5 @@
 import { feature } from 'bun:bundle'
+import { getAgentContext } from './utils/agentContext.js'
 // biome-ignore-all assist/source/organizeImports: internal-only import markers must not be reordered
 import type {
   ToolResultBlockParam,
@@ -1048,7 +1049,11 @@ async function* queryLoop(
         // callers (/clear, /compact) which own cachedMCState.
         const isMainThreadCompact =
           !querySource || querySource.startsWith('repl_main_thread')
-        if (feature('CACHED_MICROCOMPACT') && isMainThreadCompact) {
+        if (
+          feature('CACHED_MICROCOMPACT') &&
+          isMainThreadCompact &&
+          !getAgentContext()
+        ) {
           const mcMod = await import('./services/compact/microCompact.js')
           mcMod.resetMicrocompactState()
         }

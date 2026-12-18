@@ -1385,12 +1385,24 @@ async function* queryModel(
     // steal the main thread's pending deletions and mark unsent tool results
     // as sent.
     const transportEnabled = isCacheEditingTransportEnabled()
-    const promptCachingActive = isPromptCachingActive(options.model)
+    const promptCachingActive =
+      isPromptCachingActive(options.model) && options.enablePromptCaching !== false
     cachedMCEnabled =
       featureEnabled &&
       modelSupported &&
       transportEnabled &&
-      promptCachingActive
+      promptCachingActive &&
+      // Only the main conversation owns cachedMCState. A subagent/side-question/
+      // forked query must not consume or advance the main thread's pending
+      // deletions — consuming them here would mark their refs deleted while the
+      // send/pin gates below refuse to actually send them, permanently losing
+      // those deletions. Background sessions (Ctrl+B) share the
+      // repl_main_thread querySource but run inside an agent context; they are
+      // independent conversation chains and must not consume/advance the
+      // foreground shared state either (same exclusion as the request-ID
+      // tracking below).
+      isMainThreadQuerySource(options.querySource) &&
+      !getAgentContext()
     const config = getCachedMCConfig()
     logForDebugging(
       `Cached MC gate: enabled=${featureEnabled} modelSupported=${modelSupported} model=${options.model} supportedModels=${jsonStringify((config as Record<string, unknown> | null)?.supportedModels)}`,

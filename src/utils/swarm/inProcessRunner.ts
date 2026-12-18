@@ -32,7 +32,6 @@ import {
   compactConversation,
   ERROR_MESSAGE_USER_ABORT,
 } from '../../services/compact/compact.js'
-import { resetMicrocompactState } from '../../services/compact/microCompact.js'
 import type { AppState } from '../../state/AppState.js'
 import type { Tool, ToolUseContext } from '../../Tool.js'
 import { appendTeammateMessage } from '../../tasks/InProcessTeammateTask/InProcessTeammateTask.js'
@@ -1270,9 +1269,12 @@ export async function runInProcessTeammate(
           true, // isAutoCompact
         )
         contextMessages = buildPostCompactMessages(compactedSummary)
-        // Reset microcompact state since full compact replaces all
-        // messages — old tool IDs are no longer relevant
-        resetMicrocompactState()
+        // Do NOT reset microcompact state here: cachedMCState lives at module
+        // scope and is shared with the main conversation. An in-process
+        // teammate compaction must not erase the main thread's pending/pinned
+        // cache edits — the main thread's next request would then resend
+        // tool results without the edits that removed them, changing the
+        // cached prefix. The teammate's compacted history is self-contained.
         // Reset content replacement state — compact replaces all messages
         // so old tool_use_ids are gone. Stale Map entries are harmless
         // (UUID keys never match) but accumulate memory over long runs.
@@ -1391,7 +1393,8 @@ export async function runInProcessTeammate(
               message.subtype === 'compact_boundary'
             ) {
               allMessages.length = 0
-              resetMicrocompactState()
+              // No cached-MC state reset: shared module state must survive a
+              // teammate's compact_boundary (see note at the compact site).
               if (teammateReplacementState) {
                 teammateReplacementState = createContentReplacementState()
               }

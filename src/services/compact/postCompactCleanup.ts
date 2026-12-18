@@ -3,6 +3,7 @@ import type { QuerySource } from '../../constants/querySource.js'
 import { clearSystemPromptSections } from '../../constants/systemPromptSections.js'
 import { getUserContext } from '../../context.js'
 import { clearSpeculativeChecks } from '../../tools/BashTool/bashPermissions.js'
+import { getAgentContext } from '../../utils/agentContext.js'
 import { clearClassifierApprovals } from '../../utils/classifierApprovals.js'
 import { resetGetMemoryFilesCache } from '../../utils/claudemd.js'
 import { clearSessionMessagesCache } from '../../utils/sessionStorage.js'
@@ -33,9 +34,10 @@ export function runPostCompactCleanup(querySource?: QuerySource): void {
   // (context-collapse, memory file cache) for main-thread compacts.
   // Same startsWith pattern as isMainThread (index.ts:188).
   const isMainThreadCompact =
-    querySource === undefined ||
-    querySource.startsWith('repl_main_thread') ||
-    querySource === 'sdk'
+    (querySource === undefined ||
+      querySource.startsWith('repl_main_thread') ||
+      querySource === 'sdk') &&
+    !getAgentContext()
 
   if (isMainThreadCompact) {
     // cachedMCState (registered tools, toolOrder, sentCursor, pinnedEdits)

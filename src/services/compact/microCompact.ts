@@ -3,6 +3,7 @@ import type { ToolResultBlockParam } from '@anthropic-ai/sdk/resources/index.mjs
 import type { QuerySource } from '../../constants/querySource.js'
 import type { ToolUseContext } from '../../Tool.js'
 import type { Message } from '../../types/message.js'
+import { getAgentContext } from '../../utils/agentContext.js'
 import { logForDebugging } from '../../utils/debug.js'
 import { getMainLoopModel } from '../../utils/model/model.js'
 import { SHELL_TOOL_NAMES } from '../../utils/shell/shellToolUtils.js'
@@ -286,7 +287,8 @@ export async function microcompactMessages(
       mod.isModelSupportedForCacheEditing(model) &&
       mod.isCacheEditingTransportEnabled() &&
       mod.isPromptCachingActive(model) &&
-      isMainThreadSource(querySource)
+      isMainThreadSource(querySource) &&
+      !getAgentContext()
     ) {
       return await cachedMicrocompactPath(messages, querySource)
     }
