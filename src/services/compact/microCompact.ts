@@ -134,6 +134,29 @@ export function resetMicrocompactState(): void {
   pendingCacheEdits = null
 }
 
+// Test-only surface for seeding module state in postCompactCleanup tests.
+// Not exported from the public API; only used by tests to verify the reset
+// contract with nonempty pinnedEdits.
+export const _test = {
+  /** Force-initialize the cached MC state so tests can seed pinnedEdits. */
+  async init(): Promise<void> {
+    await getCachedMCModule()
+    ensureCachedMCState()
+  },
+  /** Seed pinnedEdits with a nonempty block for reset-contract tests. */
+  seedPinnedEdits(userMessageIndex: number, block: import('./cachedMicrocompact.js').CacheEditsBlock): void {
+    pinCacheEdits(userMessageIndex, block)
+  },
+  /** Read the current pending cache edits (for test assertions). */
+  getPendingEdits(): import('./cachedMicrocompact.js').CacheEditsBlock | null {
+    return pendingCacheEdits
+  },
+  /** Set pending cache edits for test assertions. */
+  setPendingEdits(block: import('./cachedMicrocompact.js').CacheEditsBlock | null): void {
+    pendingCacheEdits = block
+  },
+}
+
 // Helper to calculate tool result tokens
 function calculateToolResultTokens(block: ToolResultBlockParam): number {
   if (!block.content) {

@@ -1365,6 +1365,7 @@ async function* queryModel(
   // internal-only CACHE_EDITING_BETA_HEADER constant.
   let cachedMCEnabled = false
   let cacheEditingBetaHeader = ''
+  let isCachedMCEnabledFn: (() => boolean) | null = null
   if (feature('CACHED_MICROCOMPACT')) {
     const {
       isCachedMicrocompactEnabled,
@@ -1373,6 +1374,7 @@ async function* queryModel(
       isCacheEditingTransportEnabled,
       isPromptCachingActive,
     } = await import('../compact/cachedMicrocompact.js')
+    isCachedMCEnabledFn = isCachedMicrocompactEnabled
     const betas = await import('src/constants/betas.js')
     cacheEditingBetaHeader = betas.CACHE_EDITING_BETA_HEADER
     const featureEnabled = isCachedMicrocompactEnabled()
@@ -1753,8 +1755,13 @@ async function* queryModel(
   // Consume pending cache edits ONCE before paramsFromContext is defined.
   // paramsFromContext is called multiple times (logging, retries), so consuming
   // inside it would cause the first call to steal edits from subsequent calls.
-  const consumedCacheEdits = cachedMCEnabled ? consumePendingCacheEdits() : null
-  const consumedPinnedEdits = cachedMCEnabled ? getPinnedCacheEdits() : []
+  // Recheck the opt-in right before consuming: the user can disable the
+  // feature mid-request (config watcher flips cachedMicrocompactEnabled during
+  // the toolSchemas await above). If disabled, leave queued edits untouched
+  // so a later request can still consume them.
+  const cachedMCStillEnabled = cachedMCEnabled && isCachedMCEnabledFn ? isCachedMCEnabledFn() : false
+  const consumedCacheEdits = cachedMCStillEnabled ? consumePendingCacheEdits() : null
+  const consumedPinnedEdits = cachedMCStillEnabled ? getPinnedCacheEdits() : []
 
   // Capture the betas sent in the last API request, including the ones that
   // were dynamically added, so we can log and send it to telemetry.

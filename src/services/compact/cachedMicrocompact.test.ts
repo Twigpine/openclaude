@@ -13,17 +13,17 @@ import {
   registerToolResult,
   resetCachedMCState,
 } from './cachedMicrocompact.js'
+import { snapshotEnv } from '../../test/envSnapshot.js'
 
 const ENV_KEY = 'OPENCLAUDE_CACHED_MICROCOMPACT'
 
 function withEnvOptIn<T>(run: () => T): T {
-  const saved = process.env[ENV_KEY]
+  const restore = snapshotEnv([ENV_KEY], { clear: false })
   process.env[ENV_KEY] = '1'
   try {
     return run()
   } finally {
-    if (saved === undefined) delete process.env[ENV_KEY]
-    else process.env[ENV_KEY] = saved
+    restore()
   }
 }
 
