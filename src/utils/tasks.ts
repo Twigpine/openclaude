@@ -77,14 +77,21 @@ export type TaskStatus = z.infer<ReturnType<typeof TaskStatusSchema>>
 // line. Newlines or runs of whitespace in a subject are collapsed to single
 // spaces (the model sometimes emits leading/trailing newlines around the
 // subject, which renders as multi-line spinner rows).
-export const TaskSubjectSchema = lazySchema(() =>
-  z.string().transform(subject => subject.trim().replace(/\s+/g, ' ')),
-)
+//
+// Normalization happens at the store boundary (createTask/updateTaskUnsafe
+// write the normalized subject, getTask normalizes existing records on read)
+// rather than inside TaskSchema: a .transform() cannot be converted to JSON
+// Schema by zodToJsonSchema, which runs on every tool schema for every API
+// request. Keeping the advertised schema as plain z.string() preserves the
+// MCP/API surface while still guaranteeing single-line subjects everywhere.
+export function normalizeTaskSubject(subject: string): string {
+  return subject.trim().replace(/\s+/g, ' ')
+}
 
 export const TaskSchema = lazySchema(() =>
   z.object({
     id: z.string(),
-    subject: TaskSubjectSchema(),
+    subject: z.string(),
     description: z.string(),
     activeForm: z.string().optional(), // present continuous form for spinner (e.g., "Running tests")
     owner: z.string().optional(), // agent ID
@@ -303,7 +310,7 @@ export async function createTask(
     // Read highest ID from disk while holding the lock
     const highestId = await findHighestTaskId(taskListId)
     const id = String(highestId + 1)
-    const task: Task = { id, ...taskData }
+    const task: Task = { ...taskData, subject: normalizeTaskSubject(taskData.subject), id }
     const path = getTaskPath(taskListId, id)
     await writeFile(path, jsonStringify(task, null, 2))
     notifyTasksUpdated()
@@ -345,6 +352,11 @@ export async function getTask(
       )
       return null
     }
+    // Existing records may carry subjects with embedded newlines; repair them
+    // on read so the spinner/task list stays single-line.
+    if (parsed.data.subject.includes('\n') || /\s\s/.test(parsed.data.subject)) {
+      parsed.data.subject = normalizeTaskSubject(parsed.data.subject)
+    }
     return parsed.data
   } catch (e) {
     const code = getErrnoCode(e)
@@ -368,7 +380,14 @@ async function updateTaskUnsafe(
   if (!existing) {
     return null
   }
-  const updated: Task = { ...existing, ...updates, id: taskId }
+  const updated: Task = {
+    ...existing,
+    ...updates,
+    subject: updates.subject === undefined
+      ? existing.subject
+      : normalizeTaskSubject(updates.subject),
+    id: taskId,
+  }
   const path = getTaskPath(taskListId, taskId)
   await writeFile(path, jsonStringify(updated, null, 2))
   notifyTasksUpdated()

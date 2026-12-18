@@ -10,7 +10,6 @@ import {
   deleteTask,
   getTaskListId,
   isTodoV2Enabled,
-  TaskSubjectSchema,
 } from '../../utils/tasks.js'
 import { getAgentName, getTeamName } from '../../utils/teammate.js'
 import { TASK_CREATE_TOOL_NAME } from './constants.js'
@@ -18,7 +17,7 @@ import { DESCRIPTION, getPrompt } from './prompt.js'
 
 const inputSchema = lazySchema(() =>
   z.strictObject({
-    subject: TaskSubjectSchema().describe('A brief title for the task'),
+    subject: z.string().describe('A brief title for the task'),
     description: z.string().describe('What needs to be done'),
     activeForm: z
       .string()
@@ -38,7 +37,7 @@ const outputSchema = lazySchema(() =>
   z.object({
     task: z.object({
       id: z.string(),
-      subject: TaskSubjectSchema(),
+      subject: z.string(),
     }),
   }),
 )
