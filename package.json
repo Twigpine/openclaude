@@ -27,6 +27,7 @@
   ],
   "scripts": {
     "build": "bun run scripts/build.ts",
+    "bench:memory:agent": "bun run scripts/memory-bench-agent/cli.ts",
     "benchmark:startup": "node scripts/benchmark-openclaude-startup.mjs",
     "bench:memory": "bun run scripts/memory-bench.ts",
     "integrations:generate": "bun run scripts/generate-integrations-artifacts.ts",
