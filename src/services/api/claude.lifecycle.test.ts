@@ -970,6 +970,7 @@ describeLifecycle('Claude API lifecycle tracking', () => {
     const queryLifecycle = new QueryLifecycleOperationTracker()
     const {
       _test: microCompactTest,
+      resetMicrocompactState,
     } = await import('../compact/microCompact.js')
 
     await microCompactTest.init()
@@ -979,49 +980,52 @@ describeLifecycle('Claude API lifecycle tracking', () => {
     })
     expect(microCompactTest.getPendingEdits()).not.toBeNull()
 
-    const generator = queryModelWithStreaming({
-      messages: [
-        {
-          type: 'user',
-          uuid: '00000000-0000-0000-0000-000000000002',
-          timestamp: '2026-06-17T00:00:00.000Z',
-          message: { role: 'user', content: 'hello' },
-        } as Message,
-      ],
-      systemPrompt: asSystemPrompt([]),
-      thinkingConfig: { type: 'disabled' },
-      tools: [],
-      signal: new AbortController().signal,
-      options: {
-        ...makeOptions(queryLifecycle),
-        model: 'claude-opus-5',
-        querySource: 'repl_main_thread',
-        fetchOverride: async () => {
-          throw new Error('dispatch was rejected; fetch must not be called')
+
+    try {
+      const generator = queryModelWithStreaming({
+        messages: [
+          {
+            type: 'user',
+            uuid: '00000000-0000-0000-0000-000000000002',
+            timestamp: '2026-06-17T00:00:00.000Z',
+            message: { role: 'user', content: 'hello' },
+          } as Message,
+        ],
+        systemPrompt: asSystemPrompt([]),
+        thinkingConfig: { type: 'disabled' },
+        tools: [],
+        signal: new AbortController().signal,
+        options: {
+          ...makeOptions(queryLifecycle),
+          model: 'claude-opus-5',
+          querySource: 'repl_main_thread',
+          fetchOverride: async () => {
+            throw new Error('dispatch was rejected; fetch must not be called')
+          },
+          onProviderRequestStart: () => false,
         },
-        onProviderRequestStart: () => false,
-      },
-    })
+      })
 
-    // The query exits (generator done) without dispatching.
-    expect(await drainGenerator(generator)).toBeUndefined()
+      // The query exits (generator done) without dispatching.
+      expect(await drainGenerator(generator)).toBeUndefined()
 
-    // The consumed edits must be restored so a later request can consume
-    // them — deletedRefs already excludes them from re-selection, so
-    // without the restore the reclamation would be lost until the next reset.
-    const restored = microCompactTest.getPendingEdits()
-    expect(restored).not.toBeNull()
-    // Assert the exact restored block, not merely non-null: a restore that
-    // dropped the edits or queued a different block would still pass the
-    // non-null check above.
-    expect(restored!.edits).toEqual([
-      { type: 'delete', cache_reference: 'tool-cancelled' },
-    ])
-
-    // Restore clean state for subsequent tests.
-    microCompactTest.setPendingEdits(null)
-    const { resetMicrocompactState } = await import('../compact/microCompact.js')
-    resetMicrocompactState()
+      // The consumed edits must be restored so a later request can consume
+      // them — deletedRefs already excludes them from re-selection, so
+      // without the restore the reclamation would be lost until the next
+      // reset. Assert the exact restored block, not merely non-null: a
+      // restore that dropped the edits or queued a different block would
+      // still pass the non-null check.
+      const restored = microCompactTest.getPendingEdits()
+      expect(restored).not.toBeNull()
+      expect(restored!.edits).toEqual([
+        { type: 'delete', cache_reference: 'tool-cancelled' },
+      ])
+    } finally {
+      // Restore clean state for subsequent tests even when an assertion
+      // fails, so the seeded shared module state never leaks.
+      microCompactTest.setPendingEdits(null)
+      resetMicrocompactState()
+    }
   })
 
   test('ends a failed streaming dispatch before retry backoff is reported', async () => {
