@@ -1,6 +1,7 @@
 import type { ToolUseBlock } from '@anthropic-ai/sdk/resources/index.mjs'
 
 import type { AttachmentMessage, UserMessage } from '../types/message.js'
+import { FILE_EDIT_TOOL_NAME } from '../tools/FileEditTool/constants.js'
 import { getMissingToolResultAbortMessage } from '../utils/abortReasons.js'
 
 const DEFAULT_TOOL_FAILURE_LOOP_THRESHOLD = 3
@@ -121,12 +122,12 @@ export function updateToolFailureLoopGuard(params: {
     }
 
     const toolName = toolUse?.name ?? 'unknown'
-    const errorCategory = normalizeErrorCategory(content)
+    const errorCategory = normalizeErrorCategory(content, toolName)
     failures.push({
       toolName,
       errorCategory,
       path: extractNormalizedPath(toolUse?.input),
-      missingFile: isMissingFileError(content),
+      missingFile: isMissingFileError(content, toolName),
     })
   }
 
@@ -207,6 +208,7 @@ export function updateToolFailureLoopGuard(params: {
           kind: 'path',
           threshold,
           path: failure.path,
+          toolName: failure.toolName,
           errorCategory: failure.errorCategory,
           missingFile: failure.missingFile,
         }),
@@ -410,8 +412,11 @@ function isIgnoredSyntheticToolResult(content: string): boolean {
   )
 }
 
-function isMissingFileError(content: string): boolean {
-  const normalized = withoutFileEditEchoedString(normalizeToolResultText(content))
+function isMissingFileError(content: string, toolName: string): boolean {
+  const normalized = withoutFileEditEchoedString(
+    normalizeToolResultText(content),
+    toolName,
+  )
   return /\bENOENT\b/i.test(normalized) || /no such file/i.test(normalized) || /file does not exist/i.test(normalized)
 }
 
@@ -421,21 +426,31 @@ function isMissingFileError(content: string): boolean {
 // If old_string contains "no such file", "ENOENT", or "File does not
 // exist", the echoed content would trigger a false missing-file
 // diagnosis. Strip the echoed portion before checking — but only for
-// FileEdit-format errors. Bash output that contains "String:" before a
-// command-not-found error must keep its missing-file classification.
-function withoutFileEditEchoedString(normalized: string): string {
+// FileEditTool ('Edit') results. Bash output that contains "String:"
+// before a command-not-found error must keep its missing-file
+// classification, and a Bash result that echoes Edit-format text must
+// not have a later permission error stripped.
+function withoutFileEditEchoedString(normalized: string, toolName: string): string {
+  if (toolName !== FILE_EDIT_TOOL_NAME) {
+    return normalized
+  }
   const isFileEditError =
     /String to replace not found|matches of the string to replace/i.test(normalized)
   return isFileEditError ? normalized.replace(/String: .*$/is, '') : normalized
 }
 
-function normalizeErrorCategory(content: string): string {
+function normalizeErrorCategory(content: string, toolName: string): string {
   // Strip echoed FileEditTool old_string before any category check so
   // echoed "File does not exist" / "no such file" / "ENOENT" text in
   // old_string does not trigger a false NotFound category. Only strip
-  // for FileEdit-format errors — Bash output containing "String:" before
-  // a command-not-found error must retain its NotFound classification.
-  const normalized = withoutFileEditEchoedString(normalizeToolResultText(content))
+  // for FileEditTool ('Edit') results — Bash output containing "String:"
+  // before a command-not-found error must retain its NotFound
+  // classification, and a Bash result echoing Edit-format text must not
+  // have a later permission error stripped.
+  const normalized = withoutFileEditEchoedString(
+    normalizeToolResultText(content),
+    toolName,
+  )
 
   if (/\bInputValidationError\b/i.test(normalized)) {
     return 'InputValidationError'
@@ -526,6 +541,7 @@ function createTripMessage(
         kind: 'path'
         threshold: number
         path: string
+        toolName: string
         errorCategory: string
         missingFile: boolean
       }
@@ -562,6 +578,7 @@ function diagnosticForTrip(
         kind: 'path'
         threshold: number
         path: string
+        toolName: string
         errorCategory: string
         missingFile: boolean
       }
@@ -590,13 +607,33 @@ function diagnosticForTrip(
         'Diagnosis: permission denied.',
         'The path or action is not permitted. Check the deny rules and permission mode before retrying.',
       ].join('\n')
-    case 'NotFound':
+    case 'NotFound': {
+      if (detail.kind === 'path' && detail.missingFile) {
+        return [
+          'Diagnosis: not found.',
+          `Verify the path exists: \`${getTripPath(detail.path)}\`. Use Glob to locate the file before reading or editing.`,
+        ].join('\n')
+      }
+      // An Edit failure whose old_string is missing leaves the file
+      // present: the search text was not found, not the file. Advise
+      // re-reading the file rather than pointing at the path. This
+      // applies to both path and signature trips (an Edit-only loop
+      // trips via the persistent-signature counter).
+      if (detail.kind !== 'category' && detail.toolName === FILE_EDIT_TOOL_NAME) {
+        const pathClause =
+          detail.kind === 'path'
+            ? ` in \`${getTripPath(detail.path)}\``
+            : ''
+        return [
+          'Diagnosis: not found.',
+          `The file exists, but the search text was not found${pathClause}. Re-read the file to obtain the current content before editing.`,
+        ].join('\n')
+      }
       return [
         'Diagnosis: not found.',
-        detail.kind === 'path' && detail.missingFile
-          ? `Verify the path exists: \`${getTripPath(detail.path)}\`. Use Glob to locate the file before reading or editing.`
-          : 'The target resource does not exist. Verify the path or identifier before retrying.',
+        'The target resource does not exist. Verify the path or identifier before retrying.',
       ].join('\n')
+    }
     case 'FileWriteError':
       return [
         'Diagnosis: file write failed.',

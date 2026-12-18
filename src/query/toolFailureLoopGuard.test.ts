@@ -1770,12 +1770,14 @@ test('path trip with genuine missing-file error advises Glob', () => {
   expect(decision.message).toContain('Use Glob to locate the file')
 })
 
-test('path trip with Edit validation error echoing missing-file text does not advise Glob', () => {
+test('Edit validation error echoing missing-file text does not advise Glob', () => {
   const state = createToolFailureLoopGuardState()
 
   // FileEditTool error format: "String to replace not found in file.\nString: ${old_string}"
   // If old_string contains "no such file" or "ENOENT", the echoed content must not
   // trigger the Glob advice — the error is a validation error, not a missing-file error.
+  // Repeated Edit trips via the persistent-signature counter; the echo is stripped
+  // because the tool is Edit, so the echoed "no such file" does not trigger Glob.
   const validationError = 'String to replace not found in file.\nString: no such file or directory'
   const results = [
     toolResult('a', validationError),
@@ -1783,16 +1785,18 @@ test('path trip with Edit validation error echoing missing-file text does not ad
     toolResult('c', validationError),
   ]
   update(state, [toolUse('a', 'Edit', { file_path: 'src/existing.ts' })], [results[0]])
-  update(state, [toolUse('b', 'Read', { file_path: 'src/existing.ts' })], [results[1]])
-  const decision = update(state, [toolUse('c', 'Write', { file_path: 'src/existing.ts' })], [results[2]])
+  update(state, [toolUse('b', 'Edit', { file_path: 'src/existing.ts' })], [results[1]])
+  const decision = update(state, [toolUse('c', 'Edit', { file_path: 'src/existing.ts' })], [results[2]])
 
   if (!decision.tripped) {
-    throw new Error('Expected repeated validation errors on one path to trip')
+    throw new Error('Expected repeated Edit validation errors to trip')
   }
-  expect(decision.kind).toBe('path')
-  expect(decision.message).toContain('Diagnosis: not found.')
+  expect(decision.kind).toBe('signature')
   // The echoed "no such file" text must not trigger Glob advice.
   expect(decision.message).not.toContain('Use Glob to locate the file')
+  // The Edit-missing-string branch fires: the file exists, search text not found.
+  expect(decision.message).toContain('the search text was not found')
+  expect(decision.message).toContain('Re-read the file')
 })
 
 test('path trip with genuine ENOENT error advises Glob even when Edit tool is involved', () => {
@@ -1880,9 +1884,12 @@ test('Edit multiple-match failure echoing missing-file text in old_string does n
 
   // FileEditTool multiple-match error format:
   // "Found N matches of the string to replace, but replace_all is false....\nString: ${old_string}"
-  // If old_string contains "no such file" or "File does not exist", the echoed
-  // content must not trigger the Glob advice — this is a validation error,
-  // not a missing-file error.
+  // If old_string contains "File does not exist" or "ENOENT", the echoed
+  // content must not trigger the NotFound category or Glob advice — the
+  // real error is the multiple-match validation failure, which is not a
+  // NotFound category. Repeated Edit trips via the persistent-signature
+  // counter; the echo is stripped because the tool is Edit, so the echoed
+  // "File does not exist" does not trigger the NotFound diagnosis.
   const multipleMatchError = 'Found 3 matches of the string to replace, but replace_all is false. To replace all occurrences, set replace_all to true.\nString: File does not exist. Please verify the path and try again.'
   const results = [
     toolResult('a', multipleMatchError),
@@ -1890,16 +1897,16 @@ test('Edit multiple-match failure echoing missing-file text in old_string does n
     toolResult('c', multipleMatchError),
   ]
   update(state, [toolUse('a', 'Edit', { file_path: 'src/existing.ts' })], [results[0]])
-  update(state, [toolUse('b', 'Read', { file_path: 'src/existing.ts' })], [results[1]])
-  const decision = update(state, [toolUse('c', 'Write', { file_path: 'src/existing.ts' })], [results[2]])
+  update(state, [toolUse('b', 'Edit', { file_path: 'src/existing.ts' })], [results[1]])
+  const decision = update(state, [toolUse('c', 'Edit', { file_path: 'src/existing.ts' })], [results[2]])
 
   if (!decision.tripped) {
-    throw new Error('Expected repeated validation errors on one path to trip')
+    throw new Error('Expected repeated Edit validation errors to trip')
   }
-  expect(decision.kind).toBe('path')
-  // The echoed "File does not exist" text must not trigger the
-  // NotFound category or Glob advice — the real error is the
-  // multiple-match validation failure.
+  expect(decision.kind).toBe('signature')
+  // The echoed "File does not exist" text must not trigger the NotFound
+  // category or Glob advice — the real error is the multiple-match
+  // validation failure (fallback category, not NotFound).
   expect(decision.message).toContain('Diagnosis: repeated failure.')
   expect(decision.message).not.toContain('Diagnosis: not found.')
   expect(decision.message).not.toContain('Use Glob to locate the file')
