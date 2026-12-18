@@ -511,8 +511,63 @@ function createTripMessage(
   return [
     'Stopped: repeated tool failures detected.',
     '',
-    `${reason} Please inspect permissions, path, or tool schema before retrying.`,
+    reason,
+    '',
+    diagnosticForTrip(detail),
+    'Inspect the inputs above before retrying; do not repeat the same call unchanged.',
   ].join('\n')
+}
+
+function diagnosticForTrip(
+  detail:
+    | { kind: 'path'; threshold: number; path: string }
+    | {
+        kind: 'signature'
+        threshold: number
+        toolName: string
+        errorCategory: string
+      }
+    | { kind: 'category'; threshold: number; errorCategory: string },
+): string {
+  const category =
+    detail.kind === 'path' ? 'NotFound' : detail.errorCategory
+  switch (category) {
+    case 'InputValidationError':
+      return [
+        'Diagnosis: invalid tool parameters.',
+        'The tool call schema was rejected. Re-issue with the exact required fields and types; do not re-send the same arguments.',
+      ].join('\n')
+    case 'NoSuchTool':
+      return [
+        'Diagnosis: tool does not exist.',
+        'The named tool is not registered. Verify the tool name against the available tool list, or use a registered alternative.',
+      ].join('\n')
+    case 'PermissionError':
+      return [
+        'Diagnosis: permission denied.',
+        'The path or action is not permitted. Check the deny rules and permission mode before retrying.',
+      ].join('\n')
+    case 'NotFound':
+      return detail.kind === 'path'
+        ? [
+            'Diagnosis: path not found.',
+            `Verify the path exists: \`${getTripPath(detail.path)}\`. Use Glob to locate the file before reading or editing.`,
+          ].join('\n')
+        : [
+            'Diagnosis: not found.',
+            'The target resource does not exist. Verify the path or identifier before retrying.',
+          ].join('\n')
+    case 'FileWriteError':
+      return [
+        'Diagnosis: file write failed.',
+        'The write could not be completed. Verify the target path and permissions, then retry.',
+      ].join('\n')
+    default:
+      return [
+        'Diagnosis: repeated failure.',
+        'Review the exact error text above before retrying.',
+      ].join('\n')
+  }
 }
 
 function createAdvisoryMessage({

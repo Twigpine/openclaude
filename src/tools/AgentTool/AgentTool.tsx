@@ -85,6 +85,46 @@ export function requiresBackgroundAgentExecution(backgroundRequested: boolean, f
   return backgroundRequested && !forceSync && !isBackgroundTasksDisabled;
 }
 
+// Nearest registered agent name for a mistyped subagent_type. Uses token
+// overlap then Levenshtein distance, so 'verifycation' resolves to
+// 'verification' instead of only listing every agent.
+function findNearestAgentName(requested: string, candidates: string[]): string | undefined {
+  let best: string | undefined;
+  let bestScore = 0;
+  const tokens = (value: string): string[] =>
+    value.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const requestedTokens = new Set(tokens(requested));
+  for (const candidate of candidates) {
+    const candidateTokens = tokens(candidate);
+    const overlap = candidateTokens.filter(token => requestedTokens.has(token)).length;
+    const overlapScore = overlap / Math.max(candidateTokens.length, 1);
+    const distanceScore = 1 - levenshtein(requested.toLowerCase(), candidate.toLowerCase()) /
+      Math.max(requested.length, candidate.length, 1);
+    const score = overlapScore * 0.4 + distanceScore * 0.6;
+    if (score > bestScore) {
+      bestScore = score;
+      best = candidate;
+    }
+  }
+  return bestScore >= 0.4 ? best : undefined;
+}
+
+function levenshtein(a: string, b: string): number {
+  const previous = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j++) {
+      current[j] = Math.min(
+        previous[j] + 1,
+        current[j - 1] + 1,
+        previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+    }
+    previous.splice(0, previous.length, ...current);
+  }
+  return previous[b.length];
+}
+
 // Auto-background agent tasks after this many ms (0 = disabled)
 // Enabled by env var OR GrowthBook gate (checked lazily since GB may not be ready at module load)
 function getAutoBackgroundMs(): number {
@@ -488,7 +528,10 @@ export const AgentTool = buildTool({
     // - subagent_type set: use it (explicit wins)
     // - subagent_type omitted, gate on: fork path (undefined)
     // - subagent_type omitted, gate off: default general-purpose
-    const effectiveType = subagent_type ?? (isForkSubagentEnabled() ? undefined : GENERAL_PURPOSE_AGENT.agentType);
+    // Providers differ on whitespace and casing; a subagent_type that matches
+    // the registered agentType after normalization should not fail lookup.
+    const normalizedSubagentType = typeof subagent_type === 'string' ? subagent_type.trim() : undefined;
+    const effectiveType = normalizedSubagentType ?? (isForkSubagentEnabled() ? undefined : GENERAL_PURPOSE_AGENT.agentType);
     const isForkPath = effectiveType === undefined;
     let selectedAgent: AgentDefinition;
     if (isForkPath) {
@@ -511,15 +554,16 @@ export const AgentTool = buildTool({
       const agents = filterDeniedAgents(
       // When allowedAgentTypes is set (from Agent(x,y) tool spec), restrict to those types
       allowedAgentTypes ? allAgents.filter(a => allowedAgentTypes.includes(a.agentType)) : allAgents, appState.toolPermissionContext, AGENT_TOOL_NAME);
-      const found = agents.find(agent => agent.agentType === effectiveType);
+      const found = agents.find(agent => agent.agentType === effectiveType) ?? agents.find(agent => agent.agentType.toLowerCase() === effectiveType.toLowerCase());
       if (!found) {
         // Check if the agent exists but is denied by permission rules
-        const agentExistsButDenied = allAgents.find(agent => agent.agentType === effectiveType);
+        const agentExistsButDenied = allAgents.find(agent => agent.agentType === effectiveType || agent.agentType.toLowerCase() === effectiveType.toLowerCase());
         if (agentExistsButDenied) {
-          const denyRule = getDenyRuleForAgent(appState.toolPermissionContext, AGENT_TOOL_NAME, effectiveType);
-          throw new Error(`Agent type '${effectiveType}' has been denied by permission rule '${AGENT_TOOL_NAME}(${effectiveType})' from ${denyRule?.source ?? 'settings'}.`);
+          const denyRule = getDenyRuleForAgent(appState.toolPermissionContext, AGENT_TOOL_NAME, agentExistsButDenied.agentType);
+          throw new Error(`Agent type '${effectiveType}' has been denied by permission rule '${AGENT_TOOL_NAME}(${agentExistsButDenied.agentType})' from ${denyRule?.source ?? 'settings'}.`);
         }
-        throw new Error(`Agent type '${effectiveType}' not found. Available agents: ${agents.map(a => a.agentType).join(', ')}`);
+        const suggestion = findNearestAgentName(effectiveType, agents.map(a => a.agentType));
+        throw new Error(`Agent type '${effectiveType}' not found.${suggestion ? ` Did you mean '${suggestion}'?` : ''} Available agents: ${agents.map(a => a.agentType).join(', ')}`);
       }
       selectedAgent = found;
     }

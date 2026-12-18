@@ -155,6 +155,48 @@ test('plan-mode one-shot agents cannot be forced into background execution', asy
   expect(result.data.status).toBe('completed')
 })
 
+test('subagent_type matching ignores case and surrounding whitespace', async () => {
+  const { AgentTool } = await importAgentToolWithRoutingMocks()
+  const agent = {
+    ...createAgentDefinition(),
+    agentType: 'verification',
+  }
+
+  const result = await AgentTool.call(
+    {
+      description: 'verify work',
+      prompt: 'do it',
+      subagent_type: '  Verification  ',
+    },
+    createToolUseContext('parent-model', [agent], 'default'),
+    mock(async () => ({ behavior: 'allow' })) as never,
+    { requestId: 'req-case' } as never,
+  )
+
+  expect(result.data.status).toBe('completed')
+})
+
+test('unknown subagent_type suggests the nearest registered agent', async () => {
+  const { AgentTool } = await importAgentToolWithRoutingMocks()
+  const agent = {
+    ...createAgentDefinition(),
+    agentType: 'verification',
+  }
+
+  await expect(
+    AgentTool.call(
+      {
+        description: 'verify work',
+        prompt: 'do it',
+        subagent_type: 'verifcation',
+      },
+      createToolUseContext('parent-model', [agent], 'default'),
+      mock(async () => ({ behavior: 'allow' })) as never,
+      { requestId: 'req-suggest' } as never,
+    ),
+  ).rejects.toThrow(/Did you mean 'verification'/)
+})
+
 test('agent invocation entering plan mode during MCP wait stays synchronous', async () => {
   const { AgentTool } = await importAgentToolWithRoutingMocks()
   const agent = {
