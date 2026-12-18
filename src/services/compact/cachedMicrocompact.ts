@@ -1,8 +1,34 @@
-// Stub — cachedMicrocompact not included in source snapshot (feature-gated)
+
+// Cached microcompact (cache editing) — remove old tool results from the
+// cached prefix without invalidating the prompt cache.
+//
+// How it works:
+//   The Anthropic API's cache-editing beta (cache-editing-2025-12-01) lets a
+//   request delete already-cached content via `cache_edits` blocks, keeping
+//   the rest of the prefix cache-warm. This module decides WHICH tool results
+//   to delete; the API layer (addCacheBreakpoints in services/api/claude.ts)
+//   splices the resulting `cache_edits` blocks into the request and tags
+//   tool_result blocks with `cache_reference`.
+//
+// State machine:
+//   registerToolResult / registerToolMessage — record compactable tool_use ids
+//     seen in the conversation (in encounter order).
+//   getToolResultsToDelete — once the registered count crosses
+//     triggerThreshold, return the oldest (count - keepRecent) tool ids.
+//   createCacheEditsBlock — build the `cache_edits` block for the API layer.
+//   markToolsSentToAPI — advance the "already sent" cursor after a response.
+//
+// Gated by feature('CACHED_MICROCOMPACT') at build time and by
+// isCachedMicrocompactEnabled() at runtime (env/config opt-in), so external
+// builds and users who haven't opted in keep the previous behavior.
+
+import { getCanonicalName } from '../../utils/model/model.js'
+import { isClaude5ModelId } from '../../utils/model/modelIdMatch.js'
+import { getGlobalConfig } from '../../utils/config.js'
 
 export type CacheEditsBlock = {
   type: 'cache_edits'
-  edits: unknown[]
+  edits: { type: 'delete'; cache_reference: string }[]
 }
 
 export type PinnedCacheEdits = {
@@ -15,6 +41,8 @@ export type CachedMCState = {
   pinnedEdits: PinnedCacheEdits[]
   toolOrder: string[]
   deletedRefs: Set<string>
+  /** tool ids already sent to the API and eligible for deletion. */
+  sentCursor: number
 }
 
 export type CachedMCConfig = {
@@ -25,16 +53,57 @@ export type CachedMCConfig = {
   systemPromptSuggestSummaries?: boolean
 }
 
-export function isCachedMicrocompactEnabled(): boolean {
-  return false
+// Runtime defaults. The cache-editing beta is available on first-party
+// Anthropic; we only enable it for the main REPL thread on models we know
+// support the beta header. Conservative trigger/keep thresholds keep the
+// recent working set intact while reclaiming the oldest bulk tool output.
+const DEFAULT_TRIGGER_THRESHOLD = 12
+const DEFAULT_KEEP_RECENT = 4
+
+function isEnvOptIn(): boolean {
+  const v =
+    typeof process !== 'undefined' ? process.env.OPENCLAUDE_CACHED_MICROCOMPACT : undefined
+  return v === '1' || v === 'true'
 }
 
-export function isModelSupportedForCacheEditing(_model: string): boolean {
-  return false
+function isConfigOptIn(): boolean {
+  try {
+    return getGlobalConfig().cachedMicrocompactEnabled === true
+  } catch {
+    return false
+  }
+}
+
+let enabled: boolean | null = null
+
+export function isCachedMicrocompactEnabled(): boolean {
+  if (enabled === null) {
+    enabled = isEnvOptIn() || isConfigOptIn()
+  }
+  return enabled
+}
+
+export function isModelSupportedForCacheEditing(model: string): boolean {
+  if (!isCachedMicrocompactEnabled()) {
+    return false
+  }
+  const canonical = getCanonicalName(model)
+  // The cache-editing beta is only advertised for Claude 5+ on first-party.
+  // Claude 4.x families are left out until the beta is confirmed for them.
+  return isClaude5ModelId(canonical)
 }
 
 export function getCachedMCConfig(): CachedMCConfig | null {
-  return null
+  if (!isCachedMicrocompactEnabled()) {
+    return null
+  }
+  return {
+    enabled: true,
+    triggerThreshold: DEFAULT_TRIGGER_THRESHOLD,
+    keepRecent: DEFAULT_KEEP_RECENT,
+    supportedModels: ['claude-opus-5', 'claude-sonnet-5', 'claude-haiku-5', 'claude-fable-5'],
+    systemPromptSuggestSummaries: true,
+  }
 }
 
 export function createCachedMCState(): CachedMCState {
@@ -43,38 +112,73 @@ export function createCachedMCState(): CachedMCState {
     pinnedEdits: [],
     toolOrder: [],
     deletedRefs: new Set(),
+    sentCursor: 0,
   }
 }
 
-export function markToolsSentToAPI(_state: CachedMCState): void {
-  // Stub — no-op in external builds
+export function markToolsSentToAPI(state: CachedMCState): void {
+  // Advance the cursor so newly-registered tools become eligible once they
+  // cross the keepRecent boundary in a later turn.
+  state.sentCursor = state.toolOrder.length
 }
 
-export function resetCachedMCState(_state: CachedMCState): void {
-  // Stub — no-op in external builds
+export function resetCachedMCState(state: CachedMCState): void {
+  state.registeredTools.clear()
+  state.pinnedEdits = []
+  state.toolOrder = []
+  state.deletedRefs.clear()
+  state.sentCursor = 0
 }
 
-export function registerToolResult(
-  _state: CachedMCState,
-  _toolUseId: string,
-): void {
-  // Stub — no-op in external builds
+export function registerToolResult(state: CachedMCState, toolUseId: string): void {
+  if (state.registeredTools.has(toolUseId)) {
+    return
+  }
+  state.registeredTools.add(toolUseId)
+  state.toolOrder.push(toolUseId)
 }
 
-export function registerToolMessage(
-  _state: CachedMCState,
-  _toolUseIds: string[],
-): void {
-  // Stub — no-op in external builds
+export function registerToolMessage(state: CachedMCState, toolUseIds: string[]): void {
+  for (const id of toolUseIds) {
+    registerToolResult(state, id)
+  }
 }
 
-export function getToolResultsToDelete(_state: CachedMCState): string[] {
-  return []
+export function getToolResultsToDelete(
+  state: CachedMCState,
+  configOverride?: CachedMCConfig,
+): string[] {
+  // configOverride lets tests (and callers with a resolved config) exercise
+  // the deletion logic without depending on the runtime opt-in. Mirrors the
+  // configOverride pattern used by maybeTimeBasedMicrocompact in
+  // microCompact.ts.
+  const config = configOverride ?? getCachedMCConfig()
+  if (!config) {
+    return []
+  }
+
+  // Only consider tools already sent to the API (cursor advanced) and not
+  // already marked for deletion.
+  const eligible = state.toolOrder
+    .slice(0, state.sentCursor)
+    .filter(id => !state.deletedRefs.has(id))
+
+  if (eligible.length < config.triggerThreshold) {
+    return []
+  }
+
+  const toDelete = eligible.slice(0, eligible.length - config.keepRecent)
+  return toDelete
 }
 
 export function createCacheEditsBlock(
-  _state: CachedMCState,
-  _toolUseIds: string[],
+  state: CachedMCState,
+  toolUseIds: string[],
 ): CacheEditsBlock | null {
-  return null
+  if (toolUseIds.length === 0) {
+    return null
+  }
+  const edits = toolUseIds.map(id => ({ type: 'delete' as const, cache_reference: id }))
+  return { type: 'cache_edits', edits }
 }
+

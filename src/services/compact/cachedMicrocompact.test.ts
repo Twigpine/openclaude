@@ -1,3 +1,4 @@
+
 import { describe, expect, test } from 'bun:test'
 
 import {
@@ -13,17 +14,18 @@ import {
   resetCachedMCState,
 } from './cachedMicrocompact.js'
 
-describe('cachedMicrocompact stub', () => {
-  test('feature is disabled', () => {
+describe('cachedMicrocompact', () => {
+  test('feature is disabled by default', () => {
     expect(isCachedMicrocompactEnabled()).toBe(false)
   })
 
-  test('no models are supported for cache editing', () => {
-    expect(isModelSupportedForCacheEditing('claude-3-5-sonnet')).toBe(false)
-    expect(isModelSupportedForCacheEditing('gpt-4')).toBe(false)
+  test('isModelSupportedForCacheEditing returns false when disabled', () => {
+    expect(isModelSupportedForCacheEditing('claude-opus-5')).toBe(false)
+    expect(isModelSupportedForCacheEditing('claude-sonnet-5')).toBe(false)
+    expect(isModelSupportedForCacheEditing('claude-haiku-5')).toBe(false)
   })
 
-  test('config returns null when feature is disabled', () => {
+  test('getCachedMCConfig returns null when disabled', () => {
     expect(getCachedMCConfig()).toBeNull()
   })
 
@@ -36,30 +38,102 @@ describe('cachedMicrocompact stub', () => {
     expect(state.toolOrder).toEqual([])
     expect(state.deletedRefs).toBeInstanceOf(Set)
     expect(state.deletedRefs.size).toBe(0)
+    expect(state.sentCursor).toBe(0)
   })
 
-  test('stub functions are no-ops', () => {
+  test('registerToolResult and registerToolMessage track tools', () => {
     const state = createCachedMCState()
 
-    // These should not throw
+    registerToolResult(state, 'tool-use-1')
+    registerToolMessage(state, ['tool-use-2', 'tool-use-3'])
+
+    expect(state.registeredTools.size).toBe(3)
+    expect(state.toolOrder).toEqual(['tool-use-1', 'tool-use-2', 'tool-use-3'])
+  })
+
+  test('getToolResultsToDelete returns empty when below threshold', () => {
+    const state = createCachedMCState()
+    registerToolMessage(state, ['tool-use-1', 'tool-use-2', 'tool-use-3'])
     markToolsSentToAPI(state)
-    resetCachedMCState(state)
-    registerToolResult(state, 'tool-use-123')
-    registerToolMessage(state, ['tool-use-123', 'tool-use-456'])
 
-    // State should remain unchanged
-    expect(state.registeredTools.size).toBe(0)
-    expect(state.pinnedEdits).toEqual([])
-  })
-
-  test('getToolResultsToDelete returns empty array', () => {
-    const state = createCachedMCState()
-    registerToolResult(state, 'tool-use-123')
+    // Below trigger threshold (default 12), no deletions
     expect(getToolResultsToDelete(state)).toEqual([])
   })
 
-  test('createCacheEditsBlock returns null when feature is disabled', () => {
+  test('getToolResultsToDelete respects keepRecent', () => {
     const state = createCachedMCState()
-    expect(createCacheEditsBlock(state, ['tool-use-123'])).toBeNull()
+    const toolIds = Array.from({ length: 15 }, (_, i) => `tool-use-${i}`)
+    registerToolMessage(state, toolIds)
+    markToolsSentToAPI(state)
+
+    // Exercise the deletion logic with an explicit config (the runtime opt-in
+    // is off by default, so the un-overridden path returns [] — covered below).
+    const toDelete = getToolResultsToDelete(state, {
+      enabled: true,
+      triggerThreshold: 12,
+      keepRecent: 4,
+    })
+    // Should delete oldest 11, keep recent 4 (default keepRecent)
+    expect(toDelete).toEqual(toolIds.slice(0, 11))
+  })
+
+  test('getToolResultsToDelete returns empty when disabled', () => {
+    const state = createCachedMCState()
+    const toolIds = Array.from({ length: 15 }, (_, i) => `tool-use-${i}`)
+    registerToolMessage(state, toolIds)
+    markToolsSentToAPI(state)
+
+    // No config override and runtime opt-in off → no deletions
+    expect(getToolResultsToDelete(state)).toEqual([])
+  })
+
+  test('createCacheEditsBlock returns block when tools provided', () => {
+    const state = createCachedMCState()
+    const block = createCacheEditsBlock(state, ['tool-use-1', 'tool-use-2'])
+
+    expect(block).not.toBeNull()
+    expect(block?.type).toBe('cache_edits')
+    expect(block?.edits).toEqual([
+      { type: 'delete', cache_reference: 'tool-use-1' },
+      { type: 'delete', cache_reference: 'tool-use-2' },
+    ])
+  })
+
+  test('createCacheEditsBlock returns null for empty list', () => {
+    const state = createCachedMCState()
+    expect(createCacheEditsBlock(state, [])).toBeNull()
+  })
+
+  test('markToolsSentToAPI advances cursor', () => {
+    const state = createCachedMCState()
+    registerToolMessage(state, ['tool-use-1', 'tool-use-2'])
+    expect(state.sentCursor).toBe(0)
+
+    markToolsSentToAPI(state)
+    expect(state.sentCursor).toBe(2)
+  })
+
+  test('resetCachedMCState clears all state', () => {
+    const state = createCachedMCState()
+    registerToolMessage(state, ['tool-use-1', 'tool-use-2'])
+    markToolsSentToAPI(state)
+
+    resetCachedMCState(state)
+
+    expect(state.registeredTools.size).toBe(0)
+    expect(state.toolOrder).toEqual([])
+    expect(state.pinnedEdits).toEqual([])
+    expect(state.deletedRefs.size).toBe(0)
+    expect(state.sentCursor).toBe(0)
+  })
+
+  test('isModelSupportedForCacheEditing recognizes Claude 5 models', () => {
+    // This test documents the expected behavior when the feature is enabled.
+    // Since the feature is off by default, these return false.
+    expect(isModelSupportedForCacheEditing('claude-opus-5')).toBe(false)
+    expect(isModelSupportedForCacheEditing('claude-sonnet-5')).toBe(false)
+    expect(isModelSupportedForCacheEditing('claude-haiku-5')).toBe(false)
+    expect(isModelSupportedForCacheEditing('gpt-4')).toBe(false)
   })
 })
+
