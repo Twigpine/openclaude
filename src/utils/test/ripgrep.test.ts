@@ -120,7 +120,7 @@ test('wrapRipgrepUnavailableError explains missing system ripgrep', () => {
 // Keep the launcher in this suite so adding the fixture won't reshuffle CI shards.
 // Give the child 15 seconds and leave 5 more for report checks and cleanup.
 test('ripgrep UTF-8 pipe regression cases run with isolated mocks', () => {
-  const fixture = path.join(import.meta.dir, '..', 'ripgrep.utf8.fixture.ts')
+  const fixture = path.join(import.meta.dir, 'ripgrep.utf8.fixture.ts')
   const configDir = mkdtempSync(path.join(tmpdir(), 'openclaude-ripgrep-utf8-'))
   try {
     const report = path.join(configDir, 'results.xml')
