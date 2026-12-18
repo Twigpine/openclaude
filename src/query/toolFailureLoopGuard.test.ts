@@ -1840,3 +1840,60 @@ test('path trip with "File does not exist" message advises Glob', () => {
   expect(decision.message).toContain('Diagnosis: not found.')
   expect(decision.message).toContain('Use Glob to locate the file')
 })
+
+test('Bash-style output with "String:" and command-not-found still classifies as NotFound', () => {
+  const state = createToolFailureLoopGuardState()
+
+  // A Bash command whose output contains "String:" before a
+  // command-not-found error must keep its NotFound classification.
+  // The echo-stripping restriction must not strip the "String:" line
+  // from Bash output — only FileEdit-format errors strip it.
+  // Bash has no file_path/path/notebook_path input, so the trip comes
+  // from the per-turn signature counter (not the path counter). The
+  // signature-kind trip diagnoses NotFound generically; the Glob advice
+  // is only emitted for path-kind trips with a genuine missing file.
+  const bashOutput = 'bash: line 1: myscript: command not found\nString: /path/to/file'
+  const results = [
+    toolResult('a', bashOutput),
+    toolResult('b', bashOutput),
+    toolResult('c', bashOutput),
+  ]
+  update(state, [toolUse('a', 'Bash', { command: 'myscript' })], [results[0]])
+  update(state, [toolUse('b', 'Bash', { command: 'myscript' })], [results[1]])
+  const decision = update(state, [toolUse('c', 'Bash', { command: 'myscript' })], [results[2]])
+
+  if (!decision.tripped) {
+    throw new Error('Expected repeated command-not-found errors to trip')
+  }
+  expect(decision.kind).toBe('signature')
+  // The "command not found" error must classify as NotFound (not a
+  // fallback category from the "String:" line).
+  expect(decision.message).toContain('Diagnosis: not found.')
+  expect(decision.message).toContain('The target resource does not exist')
+})
+
+test('Edit multiple-match failure echoing missing-file text in old_string does not advise Glob', () => {
+  const state = createToolFailureLoopGuardState()
+
+  // FileEditTool multiple-match error format:
+  // "Found N matches of the string to replace, but replace_all is false....\nString: ${old_string}"
+  // If old_string contains "no such file" or "File does not exist", the echoed
+  // content must not trigger the Glob advice — this is a validation error,
+  // not a missing-file error.
+  const multipleMatchError = 'Found 3 matches of the string to replace, but replace_all is false. To replace all occurrences, set replace_all to true.\nString: no such file or directory'
+  const results = [
+    toolResult('a', multipleMatchError),
+    toolResult('b', multipleMatchError),
+    toolResult('c', multipleMatchError),
+  ]
+  update(state, [toolUse('a', 'Edit', { file_path: 'src/existing.ts' })], [results[0]])
+  update(state, [toolUse('b', 'Read', { file_path: 'src/existing.ts' })], [results[1]])
+  const decision = update(state, [toolUse('c', 'Write', { file_path: 'src/existing.ts' })], [results[2]])
+
+  if (!decision.tripped) {
+    throw new Error('Expected repeated validation errors on one path to trip')
+  }
+  expect(decision.kind).toBe('path')
+  // The echoed "no such file" text must not trigger Glob advice.
+  expect(decision.message).not.toContain('Use Glob to locate the file')
+})

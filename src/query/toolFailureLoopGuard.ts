@@ -411,13 +411,22 @@ function isIgnoredSyntheticToolResult(content: string): boolean {
 }
 
 function isMissingFileError(content: string): boolean {
-  const normalized = normalizeToolResultText(content)
-  // FileEditTool errors echo the model's old_string in the message
-  // ("String to replace not found in file.\nString: ..."). If old_string
-  // contains "no such file" or "ENOENT", the echoed content would trigger
-  // a false missing-file diagnosis. Strip the echoed portion before checking.
-  const withoutEchoedString = normalized.replace(/String: .*$/is, '')
-  return /\bENOENT\b/i.test(withoutEchoedString) || /no such file/i.test(withoutEchoedString) || /file does not exist/i.test(withoutEchoedString)
+  const normalized = withoutFileEditEchoedString(normalizeToolResultText(content))
+  return /\bENOENT\b/i.test(normalized) || /no such file/i.test(normalized) || /file does not exist/i.test(normalized)
+}
+
+// FileEditTool errors echo the model's old_string in the message:
+// - "String to replace not found in file.\nString: ..."
+// - "Found N matches of the string to replace, but replace_all is false....\nString: ..."
+// If old_string contains "no such file", "ENOENT", or "File does not
+// exist", the echoed content would trigger a false missing-file
+// diagnosis. Strip the echoed portion before checking — but only for
+// FileEdit-format errors. Bash output that contains "String:" before a
+// command-not-found error must keep its missing-file classification.
+function withoutFileEditEchoedString(normalized: string): string {
+  const isFileEditError =
+    /String to replace not found|matches of the string to replace/i.test(normalized)
+  return isFileEditError ? normalized.replace(/String: .*$/is, '') : normalized
 }
 
 function normalizeErrorCategory(content: string): string {
@@ -440,9 +449,11 @@ function normalizeErrorCategory(content: string): string {
   }
   // Strip echoed FileEditTool old_string before NotFound check so echoed
   // "File does not exist" / "no such file" text in old_string does not
-  // trigger a false NotFound category.
-  const withoutEchoedString = normalized.replace(/String: .*$/is, '')
-  if (/\bENOENT\b/i.test(withoutEchoedString) || /not found/i.test(withoutEchoedString) || /file does not exist/i.test(withoutEchoedString)) {
+  // trigger a false NotFound category. Only strip for FileEdit-format
+  // errors — Bash output containing "String:" before a command-not-found
+  // error must retain its NotFound classification.
+  const normalizedForNotFound = withoutFileEditEchoedString(normalized)
+  if (/\bENOENT\b/i.test(normalizedForNotFound) || /not found/i.test(normalizedForNotFound) || /file does not exist/i.test(normalizedForNotFound)) {
     return 'NotFound'
   }
   if (/Error writing file/i.test(normalized)) {
