@@ -42,12 +42,12 @@ mock.module('child_process', () => ({
 
 // Force the embedded (argv0) spawn branch, which is the one that reads stdout
 // through child.stdout 'data' events rather than execFile.
-mock.module('./bundledMode.js', () => ({
+mock.module('../bundledMode.js', () => ({
   isInBundledMode: () => true,
   isRunningWithBun: () => true,
 }))
 
-const { ripGrep, ripGrepStream, ripgrepCommand } = await import('./ripgrep.js')
+const { ripGrep, ripGrepStream, ripgrepCommand } = await import('../ripgrep.js')
 
 test('ripGrepStream keeps a multi-byte UTF-8 character split across chunks', async () => {
   expect(ripgrepCommand().argv0).toBe('rg')

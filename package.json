@@ -81,7 +81,7 @@
     "install:verify": "bun run scripts/verify-clean-install.ts",
     "install:verify:published": "bun run scripts/verify-clean-install.ts --published",
     "build:verified": "bun run build && bun run verify:privacy",
-    "test:provider": "bun test --feature=UNATTENDED_RETRY --max-concurrency=1 'src/services/api/test/*.test.ts' 'src/services/api/openaiShim/test/*.test.ts' src/utils/test/context.test.ts",
+    "test:provider": "bun test --feature=UNATTENDED_RETRY --max-concurrency=1 src/services/api/test/*.test.ts src/services/api/openaiShim/test/*.test.ts src/utils/test/context.test.ts",
     "doctor:runtime": "bun run scripts/system-check.ts",
     "doctor:runtime:json": "bun run scripts/system-check.ts --json",
     "doctor:report": "bun run scripts/system-check.ts --out reports/doctor-runtime.json",
