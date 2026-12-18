@@ -438,7 +438,11 @@ function normalizeErrorCategory(content: string): string {
   if (/permission denied/i.test(normalized)) {
     return 'PermissionError'
   }
-  if (/\bENOENT\b/i.test(normalized) || /not found/i.test(normalized) || /file does not exist/i.test(normalized)) {
+  // Strip echoed FileEditTool old_string before NotFound check so echoed
+  // "File does not exist" / "no such file" text in old_string does not
+  // trigger a false NotFound category.
+  const withoutEchoedString = normalized.replace(/String: .*$/is, '')
+  if (/\bENOENT\b/i.test(withoutEchoedString) || /not found/i.test(withoutEchoedString) || /file does not exist/i.test(withoutEchoedString)) {
     return 'NotFound'
   }
   if (/Error writing file/i.test(normalized)) {
