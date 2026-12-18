@@ -191,6 +191,19 @@ export function convertGeminiToAnthropicResponse(
     }
   }
 
+  // Same visible notice as the Gemini stream and the OpenAI-compatible paths,
+  // so a blocked reply is not mistaken for a complete one.
+  if (
+    !hasToolUse &&
+    (candidate?.finishReason === 'SAFETY' ||
+      candidate?.finishReason === 'RECITATION')
+  ) {
+    content.push({
+      type: 'text',
+      text: '\n\n[Content blocked by provider safety filter]',
+    })
+  }
+
   const usageMetadata = data.usageMetadata as Record<string, number> | undefined
   return {
     id: makeMessageId(),
