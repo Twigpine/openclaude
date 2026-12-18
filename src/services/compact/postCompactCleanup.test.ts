@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
 import { runPostCompactCleanup } from './postCompactCleanup.js'
 import {
@@ -39,6 +39,11 @@ function restoreSystemPromptCache(saved: Map<string, string | null>): void {
 }
 
 describe('runPostCompactCleanup cached-microcompact reset', () => {
+  // Tests seed shared module state (pinnedEdits); reset it after every
+  // test so pins never leak between tests, even when an assertion fails.
+  afterEach(() => {
+    resetMicrocompactState()
+  })
   test('main-thread compact (undefined source) resets cached MC state', async () => {
     // Initialize module state so we can seed nonempty pinnedEdits.
     await microCompactTest.init()

@@ -243,7 +243,7 @@ import {
   getPinnedCacheEdits,
   markToolsSentToAPIState,
   pinCacheEdits,
-  restorePendingCacheEdits,
+  mergePendingCacheEdits,
 } from '../compact/microCompact.js'
 import { getInitializationStatus } from '../lsp/manager.js'
 import { isToolFromMcpServer } from '../mcp/utils.js'
@@ -2080,10 +2080,11 @@ async function* queryModel(
         // after every asynchronous provider-preparation step has completed.
         if (options.onProviderRequestStart?.() === false) {
           // Dispatch rejected before the request went out: the consumed edits
-          // were never inserted or pinned, so restore them for a later
-          // request. deletedRefs already excludes them from re-selection, so
-          // without the restore the reclamation is lost until the next reset.
-          restorePendingCacheEdits(consumedCacheEdits)
+          // were never inserted or pinned, so merge them back into the pending
+          // queue for a later request. deletedRefs already excludes them from
+          // re-selection, so without the merge the reclamation is lost until
+          // the next reset.
+          mergePendingCacheEdits(consumedCacheEdits)
           return null
         }
 

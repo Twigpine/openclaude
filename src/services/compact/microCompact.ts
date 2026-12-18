@@ -94,18 +94,32 @@ export function consumePendingCacheEdits():
 }
 
 /**
- * Restore cache edits that were consumed but never dispatched (e.g.
- * onProviderRequestStart rejected the request before it went out). Restoring
- * lets a later request consume them — without this, deletedRefs would
- * prevent re-selection and the reclamation would be lost until the next
- * reset. Only restores when no newer edits are queued, so a restore never
- * clobbers edits selected by a later compaction cycle.
+ * Merge a consumed cache_edits block back into the pending queue so a later
+ * request can still send it. Used when edits were selected and recorded in
+ * deletedRefs but never dispatched: without the merge, the references would
+ * be excluded from re-selection and the reclamation would be lost until the
+ * next reset.
+ *
+ * The merge is union-based and idempotent (the API layer dedups repeated
+ * references too), so it is safe both for re-queuing after a rejected
+ * dispatch and for a new selection that replaces an unconsumed block: the
+ * older deletions are preserved alongside the newer ones.
  */
-export function restorePendingCacheEdits(
+export function mergePendingCacheEdits(
   block: import('./cachedMicrocompact.js').CacheEditsBlock | null,
 ): void {
-  if (block && !pendingCacheEdits) {
+  if (!block || block.edits.length === 0) {
+    return
+  }
+  if (!pendingCacheEdits) {
     pendingCacheEdits = block
+    return
+  }
+  const seen = new Set(pendingCacheEdits.edits.map(e => e.cache_reference))
+  for (const edit of block.edits) {
+    if (!seen.has(edit.cache_reference)) {
+      pendingCacheEdits.edits.push(edit)
+    }
   }
 }
 
@@ -170,6 +184,10 @@ export const _test = {
   /** Set pending cache edits for test assertions. */
   setPendingEdits(block: import('./cachedMicrocompact.js').CacheEditsBlock | null): void {
     pendingCacheEdits = block
+  },
+  /** Merge a block into the pending queue (exercises mergePendingCacheEdits). */
+  queueCacheEdits(block: import('./cachedMicrocompact.js').CacheEditsBlock): void {
+    mergePendingCacheEdits(block)
   },
 }
 
@@ -393,7 +411,12 @@ async function cachedMicrocompactPath(
     // Create and queue the cache_edits block for the API layer
     const cacheEdits = mod.createCacheEditsBlock(state, toolsToDelete)
     if (cacheEdits) {
-      pendingCacheEdits = cacheEdits
+      // Merge instead of replace: if an earlier selection was queued but not
+      // consumed (e.g. the runtime opt-in flipped off between selection and
+      // the next consumption, then back on), its references are already in
+      // deletedRefs — replacing the block would strand them. The API layer
+      // dedups repeated references.
+      mergePendingCacheEdits(cacheEdits)
     }
 
     logForDebugging(

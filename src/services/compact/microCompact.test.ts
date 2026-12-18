@@ -319,4 +319,82 @@ describe('cached-MC shared-state guards', () => {
     expect(getPinnedCacheEdits().length).toBe(pinnedBefore)
     expect(microCompactTest.getPendingEdits()).not.toBeNull()
   })
+
+  test('a later selection merges into unconsumed pending edits', async () => {
+    // If the runtime opt-in flips off between selection and consumption and
+    // back on, the first block stays queued but unconsumed. A later selection
+    // must merge with it instead of replacing it — both sets of references
+    // are already in deletedRefs, so a replace would strand the older refs
+    // (never sent, never re-selectable until the next reset).
+    const { _test: microCompactTest, resetMicrocompactState } =
+      await import('./microCompact.js')
+    await microCompactTest.init()
+
+    microCompactTest.setPendingEdits({
+      type: 'cache_edits',
+      edits: [{ type: 'delete', cache_reference: 'tool-old-1' }],
+    })
+    microCompactTest.queueCacheEdits({
+      type: 'cache_edits',
+      edits: [
+        { type: 'delete', cache_reference: 'tool-new-1' },
+        { type: 'delete', cache_reference: 'tool-new-2' },
+      ],
+    })
+
+    const queued = microCompactTest.getPendingEdits()
+    expect(queued).not.toBeNull()
+    const refs = queued!.edits.map(e => e.cache_reference)
+    expect(refs).toContain('tool-old-1')
+    expect(refs).toContain('tool-new-1')
+    expect(refs).toContain('tool-new-2')
+    expect(refs).toHaveLength(3)
+
+    // Merging an identical reference is a no-op (dedup keeps it idempotent).
+    microCompactTest.queueCacheEdits({
+      type: 'cache_edits',
+      edits: [{ type: 'delete', cache_reference: 'tool-new-1' }],
+    })
+    expect(microCompactTest.getPendingEdits()!.edits).toHaveLength(3)
+
+    microCompactTest.setPendingEdits(null)
+    resetMicrocompactState()
+  })
+
+  test('rejected-dispatch merge preserves newer queued edits', async () => {
+    // The rejected-dispatch restore merges into the pending queue rather than
+    // only filling an empty slot, so edits queued by a later compaction cycle
+    // are never lost when the merge fires.
+    const {
+      _test: microCompactTest,
+      consumePendingCacheEdits,
+      mergePendingCacheEdits,
+      resetMicrocompactState,
+    } = await import('./microCompact.js')
+    await microCompactTest.init()
+
+    microCompactTest.setPendingEdits({
+      type: 'cache_edits',
+      edits: [{ type: 'delete', cache_reference: 'tool-consumed' }],
+    })
+    // Consume as the dispatch path does — the pending slot is now empty.
+    const consumed = consumePendingCacheEdits()
+    expect(consumed).not.toBeNull()
+
+    // A later compaction queues newer edits before the merge fires.
+    microCompactTest.queueCacheEdits({
+      type: 'cache_edits',
+      edits: [{ type: 'delete', cache_reference: 'tool-newer' }],
+    })
+    mergePendingCacheEdits(consumed)
+
+    const refs = microCompactTest.getPendingEdits()!.edits.map(
+      e => e.cache_reference,
+    )
+    expect(refs).toContain('tool-consumed')
+    expect(refs).toContain('tool-newer')
+
+    microCompactTest.setPendingEdits(null)
+    resetMicrocompactState()
+  })
 })

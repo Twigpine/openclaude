@@ -101,6 +101,7 @@ const envKeys = [
   'OPENCLAUDE_CONFIG_DIR',
   'OPENCLAUDE_INTERRUPT_TRACE',
   'OPENCLAUDE_MAX_RETRIES',
+  'OPENCLAUDE_CACHED_MICROCOMPACT',
   'VCR_RECORD',
 ] as const
 const originalEnv = { ...process.env }
@@ -1005,9 +1006,10 @@ describeLifecycle('Claude API lifecycle tracking', () => {
     // The query exits (generator done) without dispatching.
     expect(await drainGenerator(generator)).toBeUndefined()
 
-    // The consumed edits must be restored so a later request can consume
-    // them — deletedRefs already excludes them from re-selection, so
-    // without the restore the reclamation would be lost until the next reset.
+    // The consumed edits must be merged back into the pending queue so a
+    // later request can consume them — deletedRefs already excludes them
+    // from re-selection, so without the merge the reclamation would be lost
+    // until the next reset.
     expect(microCompactTest.getPendingEdits()).not.toBeNull()
 
     // Restore clean state for subsequent tests.
