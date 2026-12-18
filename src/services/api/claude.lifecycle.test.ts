@@ -1006,11 +1006,17 @@ describeLifecycle('Claude API lifecycle tracking', () => {
     // The query exits (generator done) without dispatching.
     expect(await drainGenerator(generator)).toBeUndefined()
 
-    // The consumed edits must be merged back into the pending queue so a
-    // later request can consume them — deletedRefs already excludes them
-    // from re-selection, so without the merge the reclamation would be lost
-    // until the next reset.
-    expect(microCompactTest.getPendingEdits()).not.toBeNull()
+    // The consumed edits must be restored so a later request can consume
+    // them — deletedRefs already excludes them from re-selection, so
+    // without the restore the reclamation would be lost until the next reset.
+    const restored = microCompactTest.getPendingEdits()
+    expect(restored).not.toBeNull()
+    // Assert the exact restored block, not merely non-null: a restore that
+    // dropped the edits or queued a different block would still pass the
+    // non-null check above.
+    expect(restored!.edits).toEqual([
+      { type: 'delete', cache_reference: 'tool-cancelled' },
+    ])
 
     // Restore clean state for subsequent tests.
     microCompactTest.setPendingEdits(null)
