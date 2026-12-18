@@ -1799,9 +1799,16 @@ function resolveAgentDefinitionForPlanGate(
   if (exactMatch && !exactAllowed) {
     return undefined
   }
-  const fallbackPool = denied.size > 0
-    ? activeAgents.filter(a => !denied.has(a.agentType.toLowerCase()))
+  // The fallback pool must mirror AgentTool.call: filter by the
+  // allowedAgentTypes restriction first, then by deny rules, so the
+  // case-insensitive fallback cannot select an agent that the allow-list
+  // or a deny rule would exclude.
+  const allowListPool = allowedAgentTypes
+    ? activeAgents.filter(a => allowedAgentTypes.includes(a.agentType))
     : activeAgents
+  const fallbackPool = denied.size > 0
+    ? allowListPool.filter(a => !denied.has(a.agentType.toLowerCase()))
+    : allowListPool
   return (
     exactMatch ??
     fallbackPool.find(a => a.agentType.toLowerCase() === targetLower)

@@ -876,6 +876,38 @@ describe('plan mode mechanical read-only policy', () => {
     expect(result.behavior).toBe('deny')
   })
 
+  test('denies the built-in exemption when the fallback pool excludes the built-in via allow-list', async () => {
+    // With activeAgents=[Explore, custom explore], allowedAgentTypes=['explore'],
+    // and subagent_type='EXPLORE' (uppercase), no exact match exists. The
+    // case-insensitive fallback must filter the pool by the allow-list first
+    // (selecting custom 'explore'), not the built-in 'Explore'. AgentTool.call
+    // filters the allow-list before the case-insensitive fallback, so the gate
+    // must grant the exemption only for the custom definition.
+    const customExplore = {
+      agentType: 'explore',
+      whenToUse: 'Custom explore agent',
+      source: 'userSettings' as const,
+      getSystemPrompt: () => 'custom explore prompt',
+    }
+    const context = contextFor('plan')
+    context.options.agentDefinitions = {
+      activeAgents: [EXPLORE_AGENT, customExplore],
+      allAgents: [EXPLORE_AGENT, customExplore],
+      allowedAgentTypes: ['explore'],
+    } as NonNullable<ToolUseContext['options']['agentDefinitions']>
+
+    const result = await hasPermissionsToUseTool(
+      AgentTool,
+      { description: 'Inspect code', prompt: 'Read only', subagent_type: 'EXPLORE' },
+      context,
+      assistantMessage,
+      'tool-use-id',
+    )
+    // The fallback resolves to the custom 'explore' (the only agent in the
+    // allow-list), not the built-in, so the plan-mode exemption must not apply.
+    expect(result.behavior).toBe('deny')
+  })
+
   test('fails closed when active agent definitions are unavailable', async () => {
     const context = contextFor('plan')
     context.options.agentDefinitions = {} as NonNullable<
