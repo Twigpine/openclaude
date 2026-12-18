@@ -166,6 +166,7 @@ export function updateToolFailureLoopGuard(params: {
           threshold,
           toolName: failure.toolName,
           errorCategory: failure.errorCategory,
+          missingFile: failure.missingFile,
         }),
       }
     }
@@ -247,6 +248,7 @@ export function updateToolFailureLoopGuard(params: {
           threshold,
           toolName: failure.toolName,
           errorCategory: failure.errorCategory,
+          missingFile: failure.missingFile,
         }),
       }
     }
@@ -550,6 +552,7 @@ function createTripMessage(
         threshold: number
         toolName: string
         errorCategory: string
+        missingFile: boolean
       }
     | { kind: 'category'; threshold: number; errorCategory: string },
 ): string {
@@ -587,6 +590,7 @@ function diagnosticForTrip(
         threshold: number
         toolName: string
         errorCategory: string
+        missingFile: boolean
       }
     | { kind: 'category'; threshold: number; errorCategory: string },
 ): string {
@@ -618,8 +622,14 @@ function diagnosticForTrip(
       // present: the search text was not found, not the file. Advise
       // re-reading the file rather than pointing at the path. This
       // applies to both path and signature trips (an Edit-only loop
-      // trips via the persistent-signature counter).
-      if (detail.kind !== 'category' && detail.toolName === FILE_EDIT_TOOL_NAME) {
+      // trips via the persistent-signature counter). A missing file
+      // must not take this branch: repeated Edit calls against a
+      // nonexistent file also trip via the signature counter.
+      if (
+        detail.kind !== 'category' &&
+        detail.toolName === FILE_EDIT_TOOL_NAME &&
+        !detail.missingFile
+      ) {
         const pathClause =
           detail.kind === 'path'
             ? ` in \`${getTripPath(detail.path)}\``
