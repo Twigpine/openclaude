@@ -42,7 +42,7 @@ beforeEach(async () => {
     stdout: '',
     stderr: '',
   })
-  versionSpy = spyOn(vsixVersion, 'readVsixVersion').mockReturnValue(null)
+  versionSpy = spyOn(vsixVersion, 'readVsixVersion').mockReturnValue('0.2.0')
 })
 
 afterEach(() => {
@@ -72,7 +72,7 @@ async function install(
   )
 }
 
-test('installs the bundled OpenClaude VSIX when no extension is present', async () => {
+test('installs the selected OpenClaude VSIX when no extension is present', async () => {
   const result = await install()
 
   expect(result).toEqual({
@@ -90,7 +90,7 @@ test('installs the bundled OpenClaude VSIX when no extension is present', async 
   expect(args.join(' ')).not.toContain('anthropic.claude-code')
 })
 
-test('updates an older OpenClaude extension from the bundled VSIX', async () => {
+test('updates an older OpenClaude extension from the selected VSIX', async () => {
   installedVersions(`${OPENCLAUDE_VSCODE_EXTENSION_ID}@0.1.0\n`)
 
   const result = await install()
@@ -152,6 +152,7 @@ test('does not reinstall when the override matches the installed version', async
 })
 
 test('keeps an installed extension when the archive version is unknown', async () => {
+  versionSpy.mockReturnValue(null)
   installedVersions(`${OPENCLAUDE_VSCODE_EXTENSION_ID}@0.2.0\n`)
 
   const result = await install({
@@ -162,6 +163,28 @@ test('keeps an installed extension when the archive version is unknown', async (
     installed: true,
     installedVersion: '0.2.0',
   })
+  expect(installSpy).not.toHaveBeenCalled()
+})
+
+test('does not reinstall an older install when the override version is unreadable', async () => {
+  versionSpy.mockReturnValue(null)
+  installedVersions(`${OPENCLAUDE_VSCODE_EXTENSION_ID}@0.1.0\n`)
+
+  const result = await install()
+
+  expect(result).toMatchObject({
+    installed: true,
+    installedVersion: '0.1.0',
+  })
+  expect(installSpy).not.toHaveBeenCalled()
+})
+
+test('does not install an unreadable override', async () => {
+  versionSpy.mockReturnValue(null)
+
+  const result = await install()
+
+  expect(result).toBeNull()
   expect(installSpy).not.toHaveBeenCalled()
 })
 

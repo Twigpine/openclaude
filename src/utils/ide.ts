@@ -908,20 +908,31 @@ export async function isIDEExtensionInstalled(
  * override lets development builds and external packagers point at a VSIX
  * built somewhere else.
  */
-function getBundledVSCodeExtensionVsixPath(): string | null {
+type VSCodeExtensionVsixSource = {
+  path: string
+  isOverride: boolean
+  version: string | null
+}
+
+function getVSCodeExtensionVsixSource(): VSCodeExtensionVsixSource | null {
   const fs = getFsImplementation()
-  const candidates = [
-    process.env[VSCODE_EXTENSION_VSIX_ENV],
-    join(
+  const candidates: Array<{ path: string; isOverride: boolean }> = []
+  const override = process.env[VSCODE_EXTENSION_VSIX_ENV]
+  if (override) {
+    candidates.push({ path: override, isOverride: true })
+  }
+  candidates.push({
+    path: join(
       dirname(fileURLToPath(import.meta.url)),
       BUNDLED_VSCODE_EXTENSION_VSIX,
     ),
-  ]
+    isOverride: false,
+  })
+
   for (const candidate of candidates) {
-    if (!candidate) continue
     try {
-      if (fs.statSync(candidate).isFile()) {
-        return candidate
+      if (fs.statSync(candidate.path).isFile()) {
+        return { ...candidate, version: readVsixVersion(candidate.path) }
       }
     } catch {
       // Missing candidate; keep looking.
@@ -935,16 +946,25 @@ async function installIDEExtension(ideType: IdeType): Promise<string | null> {
     const command = await getVSCodeIDECommand(ideType)
 
     if (command) {
-      const vsixPath = getBundledVSCodeExtensionVsixPath()
-      // Prefer the selected archive's version: OPENCLAUDE_VSCODE_EXTENSION_VSIX
-      // may point at a locally built package whose version differs from the
-      // one baked into this CLI.
-      const vsixVersion = vsixPath
-        ? (readVsixVersion(vsixPath) ??
-          MACRO.OPENCLAUDE_VSCODE_EXTENSION_VERSION)
-        : MACRO.OPENCLAUDE_VSCODE_EXTENSION_VERSION
+      const source = getVSCodeExtensionVsixSource()
+      const bakedVersion = MACRO.OPENCLAUDE_VSCODE_EXTENSION_VERSION
+      // The baked version describes the bundled archive only. An override's
+      // version has to come from the archive itself: comparing an unreadable
+      // override against the baked version can reinstall an older build on
+      // every launch, or overwrite a newer install.
+      const vsixVersion = source
+        ? (source.version ?? (source.isOverride ? null : bakedVersion))
+        : bakedVersion
 
       const installedVersion = await getInstalledVSCodeExtensionVersion(command)
+
+      if (source?.isOverride && !source.version) {
+        logForDebugging(
+          `Skipping ${OPENCLAUDE_VSCODE_EXTENSION_ID} install: could not read a version from ${source.path}`,
+        )
+        return installedVersion
+      }
+
       // Leave a current install alone; update only an older OpenClaude build.
       // When the archive version is unknown, keep the installed copy rather
       // than force-reinstalling it on every launch.
@@ -955,7 +975,7 @@ async function installIDEExtension(ideType: IdeType): Promise<string | null> {
         return installedVersion
       }
 
-      if (!vsixPath) {
+      if (!source) {
         logForDebugging(
           `Skipping ${OPENCLAUDE_VSCODE_EXTENSION_ID} install: ${BUNDLED_VSCODE_EXTENSION_VSIX} was not bundled with this CLI`,
         )
@@ -966,7 +986,7 @@ async function installIDEExtension(ideType: IdeType): Promise<string | null> {
       await sleep(500)
       const result = await execFileNoThrowWithCwd(
         command,
-        ['--force', '--install-extension', vsixPath],
+        ['--force', '--install-extension', source.path],
         {
           env: getInstallationEnv(),
         },
