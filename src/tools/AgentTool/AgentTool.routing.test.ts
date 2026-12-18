@@ -506,13 +506,14 @@ function createToolUseContext(
   mode = 'default',
   modeAfterMcpWait?: string,
   replInnerExecution = false,
+  alwaysDenyRules?: Record<string, string[]>,
 ): ToolUseContext {
   const appState = {
     toolPermissionContext: {
       mode,
       additionalWorkingDirectories: new Map<string, string>(),
       alwaysAllowRules: {},
-      alwaysDenyRules: {},
+      alwaysDenyRules: alwaysDenyRules ?? {},
       alwaysAskRules: {},
     },
     mcp: {
@@ -619,4 +620,62 @@ test('case-insensitive agent match excluded by allowedAgentTypes reports allowed
       { requestId: 'req-case-excluded' } as never,
     ),
   ).rejects.toThrow(/not in the allowed agent types/)
+})
+
+test('deny rule on exact agent name rejects instead of falling back to case-insensitive match', async () => {
+  const { AgentTool } = await importAgentToolWithRoutingMocks()
+  const reviewAgent = {
+    ...createAgentDefinition(),
+    agentType: 'Review',
+  }
+  const reviewAgentLower = {
+    ...createAgentDefinition(),
+    agentType: 'review',
+  }
+
+  // Register both 'Review' and 'review', but deny rule Agent(Review) blocks 'Review'.
+  // Requesting 'Review' (exact match) must reject, not fall back to 'review'.
+  const context = createToolUseContext('parent-model', [reviewAgent, reviewAgentLower], 'default', undefined, false, {
+    projectSettings: ['Agent(Review)'],
+  })
+
+  await expect(
+    AgentTool.call(
+      {
+        description: 'review code',
+        prompt: 'do it',
+        subagent_type: 'Review',
+      },
+      context,
+      mock(async () => ({ behavior: 'allow' })) as never,
+      { requestId: 'req-exact-denied' } as never,
+    ),
+  ).rejects.toThrow(/denied by permission rule/)
+})
+
+test('deny rule case-insensitive match rejects instead of routing around the deny', async () => {
+  const { AgentTool } = await importAgentToolWithRoutingMocks()
+  const exploreAgent = {
+    ...createAgentDefinition(),
+    agentType: 'Explore',
+  }
+
+  // Register 'Explore', but deny rule Agent(Explore) blocks it.
+  // Requesting 'explore' (case-insensitive match) must reject, not fall back.
+  const context = createToolUseContext('parent-model', [exploreAgent], 'default', undefined, false, {
+    projectSettings: ['Agent(Explore)'],
+  })
+
+  await expect(
+    AgentTool.call(
+      {
+        description: 'explore code',
+        prompt: 'do it',
+        subagent_type: 'explore',
+      },
+      context,
+      mock(async () => ({ behavior: 'allow' })) as never,
+      { requestId: 'req-case-denied' } as never,
+    ),
+  ).rejects.toThrow(/denied by permission rule/)
 })
