@@ -1249,7 +1249,7 @@ describe('built Node CLI startup regressions', () => {
     buildDir = await mkdtemp(join(tmpdir(), 'openclaude-startup-test-'))
     // Build current source privately, as in commanderCompatibility.test.ts.
     // Unit tests must not depend on a missing or stale repository dist bundle.
-    for (const directory of ['src', 'scripts', 'node_modules']) {
+    for (const directory of ['src', 'scripts', 'node_modules', 'vscode-extension']) {
       await symlink(join(repoRoot, directory), join(buildDir, directory), 'junction')
     }
     for (const file of ['package.json', 'tsconfig.json']) {

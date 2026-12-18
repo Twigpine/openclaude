@@ -22,11 +22,25 @@ const version = pkg.version
 // The CLI ships the first-party VS Code extension as a VSIX so it can install
 // OpenClaude's companion extension instead of Anthropic's
 // `anthropic.claude-code` extension. Bake the extension version in for the
-// installed-version comparison.
-const vscodeExtensionPkg = JSON.parse(
-  readFileSync('./vscode-extension/openclaude-vscode/package.json', 'utf-8'),
-)
-const vscodeExtensionVersion = vscodeExtensionPkg.version
+// installed-version comparison. Builds from a trimmed workspace (Docker build
+// stages, private-build test fixtures) may not carry the extension tree; skip
+// packaging there instead of failing the whole build.
+const VSCODE_EXTENSION_DIR = './vscode-extension/openclaude-vscode'
+
+function readVscodeExtensionVersion(): string | null {
+  try {
+    const extensionPkg = JSON.parse(
+      readFileSync(join(VSCODE_EXTENSION_DIR, 'package.json'), 'utf-8'),
+    ) as { version?: unknown }
+    return typeof extensionPkg.version === 'string'
+      ? extensionPkg.version
+      : null
+  } catch {
+    return null
+  }
+}
+
+const vscodeExtensionVersion = readVscodeExtensionVersion()
 // Baked into the update hints and the doctor checks, so it has to be the
 // name the tarball is actually published under — derive it instead of
 // repeating it.
@@ -1002,18 +1016,24 @@ if (!sdkResult.success) {
 // what lets the CLI install OpenClaude's extension instead of reaching for
 // Anthropic's `anthropic.claude-code` extension from the Marketplace.
 if (result?.success && sdkResult?.success) {
-  try {
-    const packaged = packageVscodeExtension({
-      extensionDir: './vscode-extension/openclaude-vscode',
-      outFile: './dist/openclaude-vscode.vsix',
-    })
-    console.log(
-      `✓ Packaged ${packaged.id}@${packaged.version} → dist/openclaude-vscode.vsix`,
+  if (!vscodeExtensionVersion) {
+    console.warn(
+      `⚠ Skipping VS Code extension packaging: ${VSCODE_EXTENSION_DIR}/package.json was not found`,
     )
-  } catch (error) {
-    console.error('\n❌ Failed to package the VS Code extension:')
-    console.error(error)
-    process.exitCode = 1
+  } else {
+    try {
+      const packaged = packageVscodeExtension({
+        extensionDir: VSCODE_EXTENSION_DIR,
+        outFile: './dist/openclaude-vscode.vsix',
+      })
+      console.log(
+        `✓ Packaged ${packaged.id}@${packaged.version} → dist/openclaude-vscode.vsix`,
+      )
+    } catch (error) {
+      console.error('\n❌ Failed to package the VS Code extension:')
+      console.error(error)
+      process.exitCode = 1
+    }
   }
 }
 

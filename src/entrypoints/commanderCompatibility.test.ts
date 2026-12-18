@@ -21,7 +21,7 @@ describe('built CLI Commander compatibility', () => {
     buildDir = await mkdtemp(join(tmpdir(), 'openclaude-commander-test-'))
     // The build script writes to cwd/dist. Give it the current source and
     // dependencies in an isolated workspace so every run tests a fresh bundle.
-    for (const directory of ['src', 'scripts', 'node_modules']) {
+    for (const directory of ['src', 'scripts', 'node_modules', 'vscode-extension']) {
       await symlink(join(repoRoot, directory), join(buildDir, directory), 'junction')
     }
     for (const file of ['package.json', 'tsconfig.json']) {

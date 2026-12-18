@@ -44,6 +44,7 @@ import {
 } from './idePathConversion.js'
 import { sleep } from './sleep.js'
 import { jsonParse } from './slowOperations.js'
+import { readVsixVersion } from './vsixVersion.js'
 
 function isProcessRunning(pid: number): boolean {
   try {
@@ -934,23 +935,26 @@ async function installIDEExtension(ideType: IdeType): Promise<string | null> {
     const command = await getVSCodeIDECommand(ideType)
 
     if (command) {
-      const bundledVersion = MACRO.OPENCLAUDE_VSCODE_EXTENSION_VERSION
-      if (!bundledVersion) {
-        return null
-      }
+      const vsixPath = getBundledVSCodeExtensionVsixPath()
+      // Prefer the selected archive's version: OPENCLAUDE_VSCODE_EXTENSION_VSIX
+      // may point at a locally built package whose version differs from the
+      // one baked into this CLI.
+      const vsixVersion = vsixPath
+        ? (readVsixVersion(vsixPath) ??
+          MACRO.OPENCLAUDE_VSCODE_EXTENSION_VERSION)
+        : MACRO.OPENCLAUDE_VSCODE_EXTENSION_VERSION
 
       const installedVersion = await getInstalledVSCodeExtensionVersion(command)
       // Leave a current install alone; update only an older OpenClaude build.
-      if (installedVersion && !lt(installedVersion, bundledVersion)) {
+      if (installedVersion && vsixVersion && !lt(installedVersion, vsixVersion)) {
         return installedVersion
       }
 
-      const vsixPath = getBundledVSCodeExtensionVsixPath()
       if (!vsixPath) {
         logForDebugging(
           `Skipping ${OPENCLAUDE_VSCODE_EXTENSION_ID} install: ${BUNDLED_VSCODE_EXTENSION_VSIX} was not bundled with this CLI`,
         )
-        return null
+        return installedVersion
       }
 
       // `code` may crash when invoked too quickly in succession
@@ -965,7 +969,14 @@ async function installIDEExtension(ideType: IdeType): Promise<string | null> {
       if (result.code !== 0) {
         throw new Error(`${result.code}: ${result.error} ${result.stderr}`)
       }
-      return bundledVersion
+
+      // Report what the editor actually installed. Fall back to the archive
+      // version when the follow-up listing is unavailable.
+      return (
+        (await getInstalledVSCodeExtensionVersion(command)) ??
+        vsixVersion ??
+        null
+      )
     }
   }
   // No automatic installation for JetBrains IDEs as it is not supported in native

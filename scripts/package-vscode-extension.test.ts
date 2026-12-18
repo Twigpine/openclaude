@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { inflateRawSync } from 'node:zlib'
 import { packageVscodeExtension } from './package-vscode-extension.js'
+import { readVsixVersion } from '../src/utils/vsixVersion.js'
 
 let scratch: string
 let extensionDir: string
@@ -145,6 +146,14 @@ test('packages the declared files, manifest, and content types into a VSIX', () 
   const contentTypes = entries.get('[Content_Types].xml')!.toString('utf8')
   expect(contentTypes).toContain('Extension=".js"')
   expect(contentTypes).toContain('Extension=".vsixmanifest"')
+
+  expect(readVsixVersion(outFile)).toBe('0.2.0')
+})
+
+test('reads no version from a missing or invalid VSIX', () => {
+  expect(readVsixVersion(join(scratch, 'missing.vsix'))).toBeNull()
+  writeFileSync(outFile, 'not a zip')
+  expect(readVsixVersion(outFile)).toBeNull()
 })
 
 test('falls back to every file when package.json has no files list', () => {

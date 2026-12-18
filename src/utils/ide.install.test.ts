@@ -7,6 +7,7 @@ import { withMockMacro } from '../test/mockMacro.js'
 import * as config from './config.js'
 import * as executor from './execFileNoThrow.js'
 import { maybeInstallIDEExtension, OPENCLAUDE_VSCODE_EXTENSION_ID } from './ide.js'
+import * as vsixVersion from './vsixVersion.js'
 
 let scratch: string
 let vsixPath: string
@@ -14,6 +15,7 @@ let originalVsixEnv: string | undefined
 let listSpy: ReturnType<typeof spyOn<typeof executor, 'execFileNoThrow'>>
 let installSpy: ReturnType<typeof spyOn<typeof executor, 'execFileNoThrowWithCwd'>>
 let configSpy: ReturnType<typeof spyOn<typeof config, 'getGlobalConfig'>>
+let versionSpy: ReturnType<typeof spyOn<typeof vsixVersion, 'readVsixVersion'>>
 
 const MACRO_VALUES = {
   VERSION: '99.0.0',
@@ -40,12 +42,14 @@ beforeEach(async () => {
     stdout: '',
     stderr: '',
   })
+  versionSpy = spyOn(vsixVersion, 'readVsixVersion').mockReturnValue(null)
 })
 
 afterEach(() => {
   listSpy.mockRestore()
   installSpy.mockRestore()
   configSpy.mockRestore()
+  versionSpy.mockRestore()
   if (originalVsixEnv === undefined) {
     delete process.env.OPENCLAUDE_VSCODE_EXTENSION_VSIX
   } else {
@@ -56,7 +60,7 @@ afterEach(() => {
 })
 
 function installedVersions(stdout: string): void {
-  listSpy.mockResolvedValue({ code: 0, stdout, stderr: '' })
+  listSpy.mockResolvedValueOnce({ code: 0, stdout, stderr: '' })
 }
 
 async function install(): Promise<Awaited<ReturnType<typeof maybeInstallIDEExtension>>> {
@@ -74,7 +78,8 @@ test('installs the bundled OpenClaude VSIX when no extension is present', async 
   })
   expect(installSpy).toHaveBeenCalledTimes(1)
   const [command, args] = installSpy.mock.calls[0]!
-  expect(command).toBe('code')
+  // Platform-specific resolution: `code`, `code.cmd`, or an absolute app path.
+  expect(command.endsWith('code') || command.endsWith('code.cmd')).toBe(true)
   expect(args).toEqual(['--force', '--install-extension', vsixPath])
   // Anthropic's extension must never be installed by OpenClaude.
   expect(args.join(' ')).not.toContain('anthropic.claude-code')
@@ -105,6 +110,38 @@ test('leaves a current OpenClaude extension alone', async () => {
   expect(result).toMatchObject({
     installed: true,
     installedVersion: '0.2.0',
+  })
+  expect(installSpy).not.toHaveBeenCalled()
+})
+
+test('uses the selected override VSIX version for updates and results', async () => {
+  versionSpy.mockReturnValue('0.3.0')
+  installedVersions(`${OPENCLAUDE_VSCODE_EXTENSION_ID}@0.2.0\n`)
+  installedVersions(`${OPENCLAUDE_VSCODE_EXTENSION_ID}@0.3.0\n`)
+
+  const result = await install()
+
+  expect(result).toMatchObject({
+    installed: true,
+    installedVersion: '0.3.0',
+  })
+  expect(installSpy).toHaveBeenCalledTimes(1)
+  expect(installSpy.mock.calls[0]?.[1]).toEqual([
+    '--force',
+    '--install-extension',
+    vsixPath,
+  ])
+})
+
+test('does not reinstall when the override matches the installed version', async () => {
+  versionSpy.mockReturnValue('0.3.0')
+  installedVersions(`${OPENCLAUDE_VSCODE_EXTENSION_ID}@0.3.0\n`)
+
+  const result = await install()
+
+  expect(result).toMatchObject({
+    installed: true,
+    installedVersion: '0.3.0',
   })
   expect(installSpy).not.toHaveBeenCalled()
 })
