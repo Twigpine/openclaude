@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { feature } from 'bun:bundle'
 import type {
   BetaMessage,
   BetaMessageStreamParams,
@@ -964,6 +965,18 @@ describeLifecycle('Claude API lifecycle tracking', () => {
   })
 
   test('rejected dispatch restores consumed pending cache edits', async () => {
+    // This test exercises the consume/restore path, which is inside the
+    // feature('CACHED_MICROCOMPACT') gate. Without the build flag the gate
+    // is false, nothing is ever consumed, and the final-queue assertion
+    // would pass without touching the restore at all. Fail fast instead so
+    // the test can never silently degrade into a no-op. Run with
+    // --feature=CACHED_MICROCOMPACT (see package.json test scripts) when
+    // exercising this path.
+    if (!feature('CACHED_MICROCOMPACT')) {
+      throw new Error(
+        'CACHED_MICROCOMPACT feature gate is off; run with --feature=CACHED_MICROCOMPACT',
+      )
+    }
     setClientTestEnv()
     process.env.OPENCLAUDE_MAX_RETRIES = '0'
     process.env.OPENCLAUDE_CACHED_MICROCOMPACT = '1'
@@ -980,6 +993,7 @@ describeLifecycle('Claude API lifecycle tracking', () => {
     })
     expect(microCompactTest.getPendingEdits()).not.toBeNull()
 
+    let fetchCalls = 0
 
     try {
       const generator = queryModelWithStreaming({
@@ -1000,6 +1014,7 @@ describeLifecycle('Claude API lifecycle tracking', () => {
           model: 'claude-opus-5',
           querySource: 'repl_main_thread',
           fetchOverride: async () => {
+            fetchCalls++
             throw new Error('dispatch was rejected; fetch must not be called')
           },
           onProviderRequestStart: () => false,
@@ -1008,6 +1023,9 @@ describeLifecycle('Claude API lifecycle tracking', () => {
 
       // The query exits (generator done) without dispatching.
       expect(await drainGenerator(generator)).toBeUndefined()
+      // Dispatch was rejected at the ownership check, so fetch must never
+      // run — independent of whether the thrown error is handled.
+      expect(fetchCalls).toBe(0)
 
       // The consumed edits must be restored so a later request can consume
       // them — deletedRefs already excludes them from re-selection, so
