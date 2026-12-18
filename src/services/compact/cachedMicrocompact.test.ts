@@ -87,6 +87,28 @@ describe('cachedMicrocompact', () => {
     expect(getToolResultsToDelete(state)).toEqual([])
   })
 
+  test('second deletion cycle skips already-deleted tools', () => {
+    const state = createCachedMCState()
+    const config = { enabled: true, triggerThreshold: 4, keepRecent: 2 }
+    const firstBatch = ['a', 'b', 'c', 'd']
+    registerToolMessage(state, firstBatch)
+    markToolsSentToAPI(state)
+
+    const first = getToolResultsToDelete(state, config)
+    expect(first).toEqual(['a', 'b'])
+    createCacheEditsBlock(state, first)
+
+    // Second cycle: a and b are recorded in deletedRefs, so they are filtered
+    // out of the eligible set. The remaining sent tools (c, d) still cross
+    // the threshold, but keepRecent (2) exempts the last two eligible tools
+    // from deletion — deletion stops at the keepRecent boundary rather than
+    // emptying the eligible set.
+    const second = getToolResultsToDelete(state, config)
+    expect(second).toEqual([])
+    expect(state.deletedRefs.has('a')).toBe(true)
+    expect(state.deletedRefs.has('b')).toBe(true)
+  })
+
   test('createCacheEditsBlock returns block when tools provided', () => {
     const state = createCachedMCState()
     const block = createCacheEditsBlock(state, ['tool-use-1', 'tool-use-2'])

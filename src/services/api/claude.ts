@@ -435,6 +435,16 @@ export function getCacheControl({
  * The allowlist is cached in STATE for session stability — prevents mixed
  * TTLs when GrowthBook's disk cache updates mid-request.
  */
+// Prefix-match because promptCategory.ts sets the querySource to
+// 'repl_main_thread:outputStyle:<style>' when a non-default output style is
+// active. Cached MC's main-thread check (isMainThreadSource in
+// services/compact/microCompact.ts) prefix-matches; the cache-editing gates
+// must match so output-style sessions aren't queued for deletion but then
+// silently excluded from the beta header.
+function isMainThreadQuerySource(querySource?: QuerySource): boolean {
+  return !querySource || querySource.startsWith('repl_main_thread')
+}
+
 function should1hCacheTTL(querySource?: QuerySource): boolean {
   // 3P Bedrock users get 1h TTL when opted in via env var — they manage their own billing
   // No GrowthBook gating needed since 3P users don't have GrowthBook configured
@@ -1648,7 +1658,7 @@ async function* queryModel(
       cachedMCEnabled &&
       getAPIProvider() === 'firstParty' &&
       isFirstPartyAnthropicBaseUrl() &&
-      options.querySource === 'repl_main_thread'
+      isMainThreadQuerySource(options.querySource)
     ) {
       cacheEditingHeaderLatched = true
       setCacheEditingHeaderLatched(true)
@@ -1907,12 +1917,12 @@ async function* queryModel(
       cachedMCEnabled &&
       getAPIProvider() === 'firstParty' &&
       isFirstPartyAnthropicBaseUrl() &&
-      options.querySource === 'repl_main_thread'
+      isMainThreadQuerySource(options.querySource)
     if (
       cacheEditingHeaderLatched &&
       getAPIProvider() === 'firstParty' &&
       isFirstPartyAnthropicBaseUrl() &&
-      options.querySource === 'repl_main_thread' &&
+      isMainThreadQuerySource(options.querySource) &&
       !betasParams.includes(cacheEditingBetaHeader)
     ) {
       betasParams.push(cacheEditingBetaHeader)

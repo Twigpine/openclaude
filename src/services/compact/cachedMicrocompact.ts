@@ -74,13 +74,11 @@ function isConfigOptIn(): boolean {
   }
 }
 
-let enabled: boolean | null = null
-
 export function isCachedMicrocompactEnabled(): boolean {
-  if (enabled === null) {
-    enabled = isEnvOptIn() || isConfigOptIn()
-  }
-  return enabled
+  // Read the opt-in fresh on every call — the global config watcher can flip
+  // cachedMicrocompactEnabled mid-session, and the gate must reflect the
+  // current value (turning it off must stop deletions without a restart).
+  return isEnvOptIn() || isConfigOptIn()
 }
 
 export function isModelSupportedForCacheEditing(model: string): boolean {
@@ -179,6 +177,13 @@ export function createCacheEditsBlock(
     return null
   }
   const edits = toolUseIds.map(id => ({ type: 'delete' as const, cache_reference: id }))
+  // Record the queued deletions so getToolResultsToDelete stops counting
+  // them toward the trigger threshold and re-selects them on later turns.
+  // Dedup at the API layer drops already-deleted refs; this keeps the
+  // compact path's own bookkeeping consistent.
+  for (const id of toolUseIds) {
+    state.deletedRefs.add(id)
+  }
   return { type: 'cache_edits', edits }
 }
 
