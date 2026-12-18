@@ -37,7 +37,14 @@ export function runPostCompactCleanup(querySource?: QuerySource): void {
     querySource.startsWith('repl_main_thread') ||
     querySource === 'sdk'
 
-  resetMicrocompactState()
+  if (isMainThreadCompact) {
+    // cachedMCState (registered tools, toolOrder, sentCursor, pinnedEdits)
+    // lives at module scope and is shared across the process. A subagent
+    // compaction must not erase the main thread's cached-microcompact state,
+    // so the reset only runs for main-thread compacts — same guard as the
+    // context-collapse and memory-cache resets below.
+    resetMicrocompactState()
+  }
   if (feature('CONTEXT_COLLAPSE')) {
     if (isMainThreadCompact) {
       /* eslint-disable @typescript-eslint/no-require-imports */

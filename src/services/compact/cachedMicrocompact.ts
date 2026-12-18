@@ -25,6 +25,17 @@
 import { getCanonicalName } from '../../utils/model/model.js'
 import { isClaude5ModelId } from '../../utils/model/modelIdMatch.js'
 import { getGlobalConfig } from '../../utils/config.js'
+import {
+  getAPIProvider,
+  isFirstPartyAnthropicBaseUrl,
+  isGithubNativeAnthropicMode,
+} from '../../utils/model/providers.js'
+import { isEnvTruthy } from '../../utils/envUtils.js'
+import {
+  getDefaultOpusModel,
+  getDefaultSonnetModel,
+  getSmallFastModel,
+} from '../../utils/model/model.js'
 
 export type CacheEditsBlock = {
   type: 'cache_edits'
@@ -89,6 +100,53 @@ export function isModelSupportedForCacheEditing(model: string): boolean {
   // The cache-editing beta is only advertised for Claude 5+ on first-party.
   // Claude 4.x families are left out until the beta is confirmed for them.
   return isClaude5ModelId(canonical)
+}
+
+// Transport/base-URL gate. The cache-editing beta only exists on the
+// first-party Anthropic API. Without this check, Bedrock/Vertex/custom
+// base-URL endpoints would register tool results and queue deletions whose
+// cache_edits blocks can never be sent or retried. Kept here (rather than
+// only in the API layer) so every entry point that feeds cachedMCState —
+// registration, selection, consumption — sees the same gate.
+export function isCacheEditingTransportEnabled(): boolean {
+  return (
+    getAPIProvider() === 'firstParty' && isFirstPartyAnthropicBaseUrl()
+  )
+}
+
+// Prompt-caching gate. Cache-editing only makes sense while prompt caching
+// is active — the cache_edits delete blocks reference tool_result blocks
+// tagged with cache_reference, which only exist when prompt caching is on.
+// Mirrors getPromptCachingEnabled() in services/api/claude.ts (provider
+// allowlist, global + per-model DISABLE_PROMPT_CACHING_* overrides, and the
+// native-GitHub exception) so a session running with prompt caching disabled
+// never queues or consumes deletions.
+export function isPromptCachingActive(model: string): boolean {
+  const provider = getAPIProvider()
+  const isNativeGithub = isGithubNativeAnthropicMode(model)
+  if (
+    (provider !== 'firstParty' || !isFirstPartyAnthropicBaseUrl()) &&
+    provider !== 'bedrock' &&
+    provider !== 'vertex' &&
+    !isNativeGithub
+  ) {
+    return false
+  }
+  // Global disable takes precedence
+  if (isEnvTruthy(process.env.DISABLE_PROMPT_CACHING)) return false
+  if (isEnvTruthy(process.env.DISABLE_PROMPT_CACHING_HAIKU)) {
+    const smallFastModel = getSmallFastModel()
+    if (model === smallFastModel) return false
+  }
+  if (isEnvTruthy(process.env.DISABLE_PROMPT_CACHING_SONNET)) {
+    const defaultSonnet = getDefaultSonnetModel()
+    if (model === defaultSonnet) return false
+  }
+  if (isEnvTruthy(process.env.DISABLE_PROMPT_CACHING_OPUS)) {
+    const defaultOpus = getDefaultOpusModel()
+    if (model === defaultOpus) return false
+  }
+  return true
 }
 
 export function getCachedMCConfig(): CachedMCConfig | null {

@@ -284,6 +284,8 @@ export async function microcompactMessages(
     if (
       mod.isCachedMicrocompactEnabled() &&
       mod.isModelSupportedForCacheEditing(model) &&
+      mod.isCacheEditingTransportEnabled() &&
+      mod.isPromptCachingActive(model) &&
       isMainThreadSource(querySource)
     ) {
       return await cachedMicrocompactPath(messages, querySource)

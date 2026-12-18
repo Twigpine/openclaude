@@ -1370,12 +1370,27 @@ async function* queryModel(
       isCachedMicrocompactEnabled,
       isModelSupportedForCacheEditing,
       getCachedMCConfig,
+      isCacheEditingTransportEnabled,
+      isPromptCachingActive,
     } = await import('../compact/cachedMicrocompact.js')
     const betas = await import('src/constants/betas.js')
     cacheEditingBetaHeader = betas.CACHE_EDITING_BETA_HEADER
     const featureEnabled = isCachedMicrocompactEnabled()
     const modelSupported = isModelSupportedForCacheEditing(options.model)
-    cachedMCEnabled = featureEnabled && modelSupported
+    // Cache-editing deletions only make sense when the cache they reference is
+    // warm. Gate on the shared transport (first-party + base-URL) and
+    // prompt-caching-active predicates so a subagent/side-question/forked
+    // query — or a session with prompt caching disabled — never consumes or
+    // advances cachedMCState. Without this, a non-first-party request would
+    // steal the main thread's pending deletions and mark unsent tool results
+    // as sent.
+    const transportEnabled = isCacheEditingTransportEnabled()
+    const promptCachingActive = isPromptCachingActive(options.model)
+    cachedMCEnabled =
+      featureEnabled &&
+      modelSupported &&
+      transportEnabled &&
+      promptCachingActive
     const config = getCachedMCConfig()
     logForDebugging(
       `Cached MC gate: enabled=${featureEnabled} modelSupported=${modelSupported} model=${options.model} supportedModels=${jsonStringify((config as Record<string, unknown> | null)?.supportedModels)}`,
@@ -3423,8 +3438,17 @@ async function* queryModel(
     }
   }
 
-  // Mark all registered tools as sent to API so they become eligible for deletion
-  if (feature('CACHED_MICROCOMPACT') && cachedMCEnabled) {
+  // Mark all registered tools as sent to API so they become eligible for deletion.
+  // Only main-thread queries own cachedMCState; a subagent/side-question/
+  // forked-agent success must not advance the cursor (it would mark the main
+  // thread's unsent tool results as sent and make them deletable). The
+  // transport/prompt-caching gate is already folded into cachedMCEnabled, so
+  // this adds the source check on top.
+  if (
+    feature('CACHED_MICROCOMPACT') &&
+    cachedMCEnabled &&
+    isMainThreadQuerySource(options.querySource)
+  ) {
     markToolsSentToAPIState()
   }
 
