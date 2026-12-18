@@ -31,6 +31,18 @@ A practical VS Code companion for OpenClaude with a project-aware **Control Cent
 - VS Code `1.95+`
 - `openclaude` available in your terminal PATH (`npm install -g @twigpine/openclaude@latest`)
 
+## Automatic installation from the CLI
+
+When `openclaude` starts in a VS Code, Cursor, Windsurf, or Antigravity
+integrated terminal, it installs this extension from the VSIX that ships with
+the CLI. It does not install Anthropic's `anthropic.claude-code` extension.
+
+- Disable the automatic install with `autoInstallIdeExtension: false` in
+  OpenClaude config, or `OPENCLAUDE_IDE_SKIP_AUTO_INSTALL=1` in the environment.
+- Point the CLI at a locally built archive with
+  `OPENCLAUDE_VSCODE_EXTENSION_VSIX=/path/to/openclaude-vscode.vsix`.
+- `bun run build` in the repository root writes `dist/openclaude-vscode.vsix`.
+
 ## Resuming sessions
 
 **OpenClaude: Resume Session** reads the current workspace's saved conversations

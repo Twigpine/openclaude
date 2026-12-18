@@ -18,6 +18,7 @@
     "bin/",
     "dist/cli.mjs",
     "dist/sdk.mjs",
+    "dist/openclaude-vscode.vsix",
     "src/entrypoints/sdk.d.ts",
     "src/entrypoints/sdk/coreTypes.generated.ts",
     "scripts/windows/openclaude-aliases.ps1",

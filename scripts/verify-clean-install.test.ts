@@ -148,6 +148,7 @@ describe('clean-install verifier seams', () => {
       'package/bin/heap-limit.mjs',
       'package/dist/cli.mjs',
       'package/dist/sdk.mjs',
+      'package/dist/openclaude-vscode.vsix',
       'package/src/entrypoints/sdk.d.ts',
     ]
     const withoutHelper = required.filter(entry => entry !== 'package/bin/heap-limit.mjs')

@@ -13,11 +13,20 @@ import { createRequire } from 'module'
 import { dirname, join } from 'path'
 import { noTelemetryPlugin } from './no-telemetry-plugin'
 import { CLI_EXTERNALS, SDK_EXTERNALS } from './externals.js'
+import { packageVscodeExtension } from './package-vscode-extension.js'
 import { canonicalStub, collectBundleStubs } from './stubMarkerGuard.js'
 
 const nodeRequire = createRequire(import.meta.url)
 const pkg = JSON.parse(readFileSync('./package.json', 'utf-8'))
 const version = pkg.version
+// The CLI ships the first-party VS Code extension as a VSIX so it can install
+// OpenClaude's companion extension instead of Anthropic's
+// `anthropic.claude-code` extension. Bake the extension version in for the
+// installed-version comparison.
+const vscodeExtensionPkg = JSON.parse(
+  readFileSync('./vscode-extension/openclaude-vscode/package.json', 'utf-8'),
+)
+const vscodeExtensionVersion = vscodeExtensionPkg.version
 // Baked into the update hints and the doctor checks, so it has to be the
 // name the tarball is actually published under — derive it instead of
 // repeating it.
@@ -226,6 +235,9 @@ result = await Bun.build({
     'MACRO.PACKAGE_URL': JSON.stringify(packageName),
     'MACRO.NATIVE_PACKAGE_URL': 'undefined',
     'MACRO.VERSION_CHANGELOG': 'undefined',
+    'MACRO.OPENCLAUDE_VSCODE_EXTENSION_VERSION': JSON.stringify(
+      vscodeExtensionVersion,
+    ),
   },
   plugins: [
     noTelemetryPlugin,
@@ -569,6 +581,9 @@ sdkResult = await Bun.build({
     'MACRO.PACKAGE_URL': JSON.stringify(packageName),
     'MACRO.NATIVE_PACKAGE_URL': 'undefined',
     'MACRO.VERSION_CHANGELOG': 'undefined',
+    'MACRO.OPENCLAUDE_VSCODE_EXTENSION_VERSION': JSON.stringify(
+      vscodeExtensionVersion,
+    ),
   },
   // External: everything TUI-related + native modules
   external: SDK_EXTERNALS,
@@ -980,6 +995,26 @@ if (!sdkResult.success) {
 
 } finally {
   console.log(`  🔄 feature-flags: transformed ${featureFlagTransformedFiles.size} files during bundling`)
+}
+
+// ── Package the first-party VS Code extension ─────────────────────────────
+// Shipped beside the CLI bundle and installed from disk at startup. This is
+// what lets the CLI install OpenClaude's extension instead of reaching for
+// Anthropic's `anthropic.claude-code` extension from the Marketplace.
+if (result?.success && sdkResult?.success) {
+  try {
+    const packaged = packageVscodeExtension({
+      extensionDir: './vscode-extension/openclaude-vscode',
+      outFile: './dist/openclaude-vscode.vsix',
+    })
+    console.log(
+      `✓ Packaged ${packaged.id}@${packaged.version} → dist/openclaude-vscode.vsix`,
+    )
+  } catch (error) {
+    console.error('\n❌ Failed to package the VS Code extension:')
+    console.error(error)
+    process.exitCode = 1
+  }
 }
 
 // ── Validate SDK bundle for React/Ink leakage ──────────────────────────────
