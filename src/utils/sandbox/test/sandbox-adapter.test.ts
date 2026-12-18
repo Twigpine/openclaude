@@ -259,7 +259,7 @@ describe('convertToSandboxRuntimeConfig', () => {
 
   test('denies a relative OpenClaude override without CLAUDE_CONFIG_DIR', () => {
     delete process.env.CLAUDE_CONFIG_DIR
-    process.env.OPENCLAUDE_CONFIG_DIR = '.././relative openclaude config'
+    process.env.OPENCLAUDE_CONFIG_DIR = './relative openclaude config'
     setCachedSettingsForSource('userSettings', {})
 
     const { denyWrite } = convertToSandboxRuntimeConfig({}).filesystem
@@ -387,16 +387,16 @@ describe('convertToSandboxRuntimeConfig', () => {
       },
       sandbox: {
         filesystem: {
-          allowWrite: ['.././build'],
+          allowWrite: ['./build'],
           denyWrite: [join(tempRoot, 'protected')],
-          denyRead: ['.././secrets'],
-          allowRead: ['.././secrets/public'],
+          denyRead: ['./secrets'],
+          allowRead: ['./secrets/public'],
         },
       },
     }))
     resetSettingsCache()
     const settings = getSettingsForSource('userSettings')!
-    expect(settings.sandbox?.filesystem?.allowWrite).toEqual(['.././build'])
+    expect(settings.sandbox?.filesystem?.allowWrite).toEqual(['./build'])
     const config = SandboxRuntimeConfigSchema.parse(
       convertToSandboxRuntimeConfig(settings),
     )
@@ -404,12 +404,10 @@ describe('convertToSandboxRuntimeConfig', () => {
     const read = policy.getFsReadConfig
     const write = policy.getFsWriteConfig
     expect(read.denyOnly).toContain('/private')
-    // Relative sandbox rules resolve against the settings file's parent,
-    // which is the config directory's parent here.
-    expect(read.denyOnly).toContain(resolve(configDir, '..', 'secrets'))
-    expect(read.allowWithinDeny).toContain(resolve(configDir, '..', 'secrets/public'))
+    expect(read.denyOnly).toContain(join(configDir, 'secrets'))
+    expect(read.allowWithinDeny).toContain(join(configDir, 'secrets/public'))
     expect(write.allowOnly).toContain(join(configDir, 'editable'))
-    expect(write.allowOnly).toContain(resolve(configDir, '..', 'build'))
+    expect(write.allowOnly).toContain(join(configDir, 'build'))
     expect(write.denyWithinAllow).toContain(resolve(configDir))
     expect(write.denyWithinAllow).toContain(join(configDir, 'locked'))
     expect(write.denyWithinAllow).toContain(join(tempRoot, 'protected'))

@@ -1034,7 +1034,7 @@ describe('normalizeToolInputForValidation', () => {
       question: 'Where should we create the app?',
       options: [
         {
-          label: '../../todo-app (Recommended)',
+          label: '../todo-app (Recommended)',
           description: 'Create the app next to the current project',
         },
         {
@@ -1053,7 +1053,7 @@ describe('normalizeToolInputForValidation', () => {
           question: 'Where should we create the app?',
           options: [
             {
-              label: '../../todo-app (Recommended)',
+              label: '../todo-app (Recommended)',
               description: 'Create the app next to the current project',
             },
             {
@@ -1074,7 +1074,7 @@ describe('normalizeToolInputForValidation', () => {
           header: 'Location',
           question: 'Where should we create the app?',
           options: [
-            { label: '../../todo-app', description: 'Use the default folder' },
+            { label: '../todo-app', description: 'Use the default folder' },
             { label: 'Custom', description: 'Provide another folder' },
           ],
           multiSelect: false,

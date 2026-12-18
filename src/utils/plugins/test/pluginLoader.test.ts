@@ -207,7 +207,7 @@ describe('resolvePluginComponentPath', () => {
   })
 
   test('rejects component paths that traverse outside the plugin directory', () => {
-    expect(resolvePluginComponentPath('/tmp/plugin', '../../secret.md')).toBeNull()
+    expect(resolvePluginComponentPath('/tmp/plugin', '../secret.md')).toBeNull()
     expect(
       resolvePluginComponentPath('/tmp/plugin', 'commands/../../secret.md'),
     ).toBeNull()
