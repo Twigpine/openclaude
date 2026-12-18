@@ -88,6 +88,33 @@ test('maps Gemini max-token completion without tool calls', () => {
   expect(message.content).toEqual([{ type: 'text', text: 'partial' }])
 })
 
+test.each(['SAFETY', 'RECITATION'])(
+  'appends a blocked notice to a non-streaming Gemini %s reply',
+  finishReason => {
+    const message = convertGeminiToAnthropicResponse({
+      candidates: [{ content: { parts: [{ text: 'partial' }] }, finishReason }],
+    }, 'gemini-test')
+
+    expect(message.stop_reason).toBe('end_turn')
+    expect(message.content).toEqual([
+      { type: 'text', text: 'partial' },
+      { type: 'text', text: '\n\n[Content blocked by provider safety filter]' },
+    ])
+  },
+)
+
+test('omits the Gemini blocked notice when a tool call was returned', () => {
+  const message = convertGeminiToAnthropicResponse({
+    candidates: [{
+      content: { parts: [{ functionCall: { name: 'Read', args: {} } }] },
+      finishReason: 'SAFETY',
+    }],
+  }, 'gemini-test')
+
+  expect(message.stop_reason).toBe('tool_use')
+  expect(message.content).toHaveLength(1)
+})
+
 test('geminiSseToAnthropic wrapper emits content, usage, and terminal stop', async () => {
   const events = await collectStreamEvents(geminiSseToAnthropic(
     makeSseResponse([
