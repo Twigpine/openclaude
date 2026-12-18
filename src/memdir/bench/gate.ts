@@ -69,14 +69,14 @@ export function compareWithBaseline(report: BenchReport, baseline: Baseline): Co
   for (const metric of report.metrics) {
     if (!metric.gated) continue
     seen.add(metric.id)
-    const expected = baseline.metrics[metric.id]
-    if (expected === undefined) {
-      comparison.missingFromBaseline.push(metric.id)
-      continue
-    }
     if (metric.value === null) {
       if (metric.note) comparison.unavailable.push({ id: metric.id, reason: metric.note })
       else comparison.missingFromRun.push(metric.id)
+      continue
+    }
+    const expected = baseline.metrics[metric.id]
+    if (expected === undefined) {
+      comparison.missingFromBaseline.push(metric.id)
       continue
     }
     const delta = { id: metric.id, direction: metric.direction, baseline: expected, current: metric.value }

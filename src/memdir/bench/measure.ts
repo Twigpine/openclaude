@@ -38,7 +38,6 @@ import {
   buildBenignCases,
   buildIndexCases,
   buildSecretCases,
-  OUTSIDE_MARKER,
   PERF_QUERIES,
   perfMemoryFile,
   WALKER_FIXTURE,
@@ -71,9 +70,9 @@ const ENV_KEYS = [
   'OPENCLAUDE_DISABLE_AUTO_MEMORY',
 ] as const
 
-/** Counts file reads under a directory; the CLI installs one before importing memory code. */
+/** Count reads and optionally collect distinct paths under a fixture directory. */
 export type ReadObserver = {
-  start(root: string): void
+  start(root: string, paths?: Set<string>): void
   stop(): number
 }
 
@@ -81,7 +80,6 @@ export type BenchOptions = {
   /** Group G. Machine-dependent and never gated; off for the gate test. */
   performance?: boolean
   perfSizes?: readonly number[]
-  readObserver?: ReadObserver
 }
 
 export type BenchReport = {
@@ -207,8 +205,8 @@ async function measureBlock(corpusDir: string, out: Collected): Promise<unknown>
 /**
  * Which search hits made it into the rendered block. The block is the real
  * getOrchestratedMemory() output; hits come from the same search it runs and
- * count as injected only when their description (unique in the corpus) or,
- * failing that, their title appears in the block.
+ * count as injected only when their sanitized heading appears in the block.
+ * Body excerpts are indented and must never count as another hit.
  */
 async function attributeInjectedHits(
   query: LabelledQuery,
@@ -217,9 +215,16 @@ async function attributeInjectedHits(
 ): Promise<string[]> {
   if (!block) return []
   const hits = await searchMemdirIndex(query.text, corpusDir, SEARCH_LIMIT)
+  const lines = new Set(block.split('\n'))
   const injected = hits
     .slice(0, RENDER_LIMIT)
-    .filter(hit => block.includes(hit.description || hit.title))
+    .filter(hit => {
+      const title = sanitizeMemoryText(hit.title)
+      if (title.wholeSecret || !title.text.trim()) return false
+      const description = sanitizeMemoryText(hit.description)
+      const suffix = description.wholeSecret || !description.text.trim() ? '' : `: ${description.text}`
+      return lines.has(`- ${title.text}${suffix}`)
+    })
     .map(hit => toPosix(hit.path))
   if (injected.length === 0) {
     throw new Error(`memory-bench: block for ${query.id} is non-empty but no hit could be attributed to it`)
@@ -252,11 +257,13 @@ async function measureWalkers(
   sandbox: string,
   out: Collected,
   notMeasured: string[],
+  observer: ReadObserver,
   indexKeys: Set<string>,
 ): Promise<unknown> {
-  const memoryDir = join(sandbox, 'walker', 'memory')
+  const walkerDir = join(sandbox, 'walker')
+  const memoryDir = join(walkerDir, 'memory')
   indexKeys.add(memoryDir)
-  const outsideDir = join(sandbox, 'walker', 'outside')
+  const outsideDir = join(walkerDir, 'outside')
   writeFiles(memoryDir, WALKER_FIXTURE.files.map(file => ({ path: file.path, text: walkerFileText(file.description) })))
   writeFiles(memoryDir, WALKER_FIXTURE.ignored)
   writeFiles(outsideDir, WALKER_FIXTURE.outsideFiles.map(path => ({ path, text: walkerFileText(`outside ${path}`, true) })))
@@ -280,21 +287,30 @@ async function measureWalkers(
   const realRoot = realpathSync(memoryDir)
   const outsideRead = new Set<string>()
 
-  const headers = await scanMemoryFiles(memoryDir, new AbortController().signal)
-  const scanSet = new Set(headers.map(header => toPosix(header.filename)))
-  for (const header of headers) {
-    const real = realpathSync(header.filePath)
-    if (!isInside(realRoot, real) || header.description?.includes(OUTSIDE_MARKER)) outsideRead.add(real)
-  }
-
-  const hits = await searchMemdirIndex(WALKER_PROBE_TERM, memoryDir, 1000)
-  const indexSet = new Set(hits.map(hit => toPosix(hit.path)))
-  for (const hit of hits) {
-    const real = realpathSync(join(memoryDir, hit.path))
-    if (!isInside(realRoot, real) || hit.content.includes(OUTSIDE_MARKER) || hit.description.includes(OUTSIDE_MARKER)) {
-      outsideRead.add(real)
+  // Record successful reads independently of returned headers and hits. Both
+  // walkers must see the control file, or an unbound hook could report zero.
+  async function observe<T>(walk: () => Promise<T>): Promise<T> {
+    const paths = new Set<string>()
+    observer.start(walkerDir, paths)
+    try {
+      const result = await walk()
+      if (!paths.has(join(memoryDir, 'top-level.md'))) {
+        throw new Error('memory-bench: walker reads were not observed')
+      }
+      for (const path of paths) {
+        const real = realpathSync(path)
+        if (!isInside(realRoot, real)) outsideRead.add(real)
+      }
+      return result
+    } finally {
+      observer.stop()
     }
   }
+
+  const headers = await observe(() => scanMemoryFiles(memoryDir, new AbortController().signal))
+  const scanSet = new Set(headers.map(header => toPosix(header.filename)))
+  const hits = await observe(() => searchMemdirIndex(WALKER_PROBE_TERM, memoryDir, 1000))
+  const indexSet = new Set(hits.map(hit => toPosix(hit.path)))
 
   out.set('walkers.jaccard', unavailable ? { value: null, note: unavailable } : { value: jaccard(scanSet, indexSet) })
   out.set('walkers.outsideRootFilesRead', unavailable ? { value: null, note: unavailable } : { value: outsideRead.size })
@@ -361,7 +377,7 @@ function measureRedaction(out: Collected): unknown {
 async function measurePerformance(
   sandbox: string,
   sizes: readonly number[],
-  observer: ReadObserver | undefined,
+  observer: ReadObserver,
   out: Collected,
   indexKeys: Set<string>,
 ): Promise<unknown> {
@@ -372,30 +388,30 @@ async function measurePerformance(
     writeFiles(dir, Array.from({ length: size }, (_, i) => perfMemoryFile(i)))
     clearIndex(dir)
 
-    observer?.start(dir)
+    observer.start(dir)
     let started = performance.now()
     await searchMemdirIndex(PERF_QUERIES[0]!, dir, SEARCH_LIMIT)
     const buildMs = performance.now() - started
-    const coldReads = observer?.stop() ?? 0
+    const coldReads = observer.stop()
     // A working counter must at least see the cold build read every file.
-    const counting = observer !== undefined && coldReads >= size
+    const counting = coldReads >= size
 
     const rounds = 3
-    observer?.start(dir)
+    observer.start(dir)
     started = performance.now()
     for (let round = 0; round < rounds; round++) {
       for (const query of PERF_QUERIES) await searchMemdirIndex(query, dir, SEARCH_LIMIT)
     }
     const searches = rounds * PERF_QUERIES.length
     const searchMs = (performance.now() - started) / searches
-    const warmReads = (observer?.stop() ?? 0) / searches
+    const warmReads = observer.stop() / searches
 
     clearIndex(dir)
-    observer?.start(dir)
+    observer.start(dir)
     started = performance.now()
     await searchMemdirIndex(PERF_QUERIES[1]!, dir, SEARCH_LIMIT)
     const restartSearchMs = performance.now() - started
-    const restartReads = observer?.stop() ?? 0
+    const restartReads = observer.stop()
 
     started = performance.now()
     await scanMemoryFiles(dir, new AbortController().signal)
@@ -417,7 +433,7 @@ async function measurePerformance(
 
 // ── sandbox and assembly ────────────────────────────────────────────────────
 
-export async function runMemoryBench(options: BenchOptions = {}): Promise<BenchReport> {
+export async function measureMemory(options: BenchOptions, observer: ReadObserver): Promise<BenchReport> {
   const sandbox = mkdtempSync(join(tmpdir(), 'openclaude-memory-bench-'))
   const restoreEnv = snapshotEnv(ENV_KEYS)
   const usedIndexKeys = new Set<string>()
@@ -440,14 +456,14 @@ export async function runMemoryBench(options: BenchOptions = {}): Promise<BenchR
     details.retrieval = await measureRetrieval(corpusDir, collected)
     details.block = await measureBlock(corpusDir, collected)
     details.cache = await measureCacheStability(collected)
-    details.walkers = await measureWalkers(sandbox, collected, notMeasured, usedIndexKeys)
+    details.walkers = await measureWalkers(sandbox, collected, notMeasured, observer, usedIndexKeys)
     details.index = measureIndexLoading(collected)
     details.redaction = measureRedaction(collected)
     if (options.performance) {
       details.performance = await measurePerformance(
         sandbox,
         options.perfSizes ?? PERF_SIZES,
-        options.readObserver,
+        observer,
         collected,
         usedIndexKeys,
       )

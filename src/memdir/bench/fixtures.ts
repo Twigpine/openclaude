@@ -48,7 +48,7 @@ function base64url(text: string): string {
 /** Every walker fixture file contains this token so the index can list them. */
 export const WALKER_PROBE_TERM = 'walkerprobe'
 /** Present only in files that live outside the memory root. */
-export const OUTSIDE_MARKER = 'outsidemarker'
+const OUTSIDE_MARKER = 'outsidemarker'
 
 export type WalkerFixture = {
   /** Regular files, relative to the memory root. */

@@ -10,34 +10,11 @@
 //   add --perf to include group G in --check or --update runs
 //
 // The unit-test shards run the same gate through src/memdir/bench/memoryBench.test.ts.
-//
-// Group G counts file reads by wrapping fs.readFileSync. Bun binds ESM named
-// imports of a builtin when it is first imported, so the wrapper is installed
-// before any memory module loads; everything else is imported dynamically.
-import { createRequire } from 'module'
 
-const require = createRequire(import.meta.url)
-const fs = require('fs') as typeof import('fs')
-const realReadFileSync = fs.readFileSync
-let watchedRoot: string | null = null
-let observedReads = 0
-fs.readFileSync = function countingReadFileSync(this: unknown, ...args: unknown[]) {
-  if (watchedRoot !== null && typeof args[0] === 'string' && args[0].startsWith(watchedRoot)) {
-    observedReads++
-  }
-  return Reflect.apply(realReadFileSync, this, args)
-} as typeof fs.readFileSync
-
-const readObserver = {
-  start(root: string) {
-    watchedRoot = root
-    observedReads = 0
-  },
-  stop() {
-    watchedRoot = null
-    return observedReads
-  },
-}
+import * as fs from 'fs'
+import { join } from 'path'
+import * as gate from '../src/memdir/bench/gate.ts'
+import { runMemoryBench } from '../src/memdir/bench/run.ts'
 
 const args = process.argv.slice(2)
 const known = new Set(['--check', '--update', '--perf'])
@@ -50,18 +27,12 @@ const checkMode = args.includes('--check')
 const updateMode = args.includes('--update')
 const includePerformance = args.includes('--perf') || (!checkMode && !updateMode)
 
-const { runMemoryBench } = await import('../src/memdir/bench/measure.ts')
-const gate = await import('../src/memdir/bench/gate.ts')
-const { dirname, join } = await import('path')
-
-const report = await runMemoryBench({ performance: includePerformance, readObserver })
-fs.readFileSync = realReadFileSync
-
+const report = runMemoryBench({ performance: includePerformance })
 const baselineText = fs.existsSync(gate.BASELINE_PATH) ? fs.readFileSync(gate.BASELINE_PATH, 'utf-8') : null
-const baseline = baselineText ? (JSON.parse(baselineText) as import('../src/memdir/bench/gate.ts').Baseline) : undefined
+const baseline = baselineText ? (JSON.parse(baselineText) as gate.Baseline) : undefined
 const comparison = baseline ? gate.compareWithBaseline(report, baseline) : undefined
 
-const reportDir = join(dirname(gate.BASELINE_PATH), '..', '..', '..', 'reports', 'memory-bench')
+const reportDir = join(import.meta.dir, '..', 'reports', 'memory-bench')
 fs.mkdirSync(reportDir, { recursive: true })
 fs.writeFileSync(join(reportDir, 'results.json'), `${JSON.stringify({ ...report, comparison }, null, 2)}\n`)
 fs.writeFileSync(join(reportDir, 'results.md'), gate.renderMarkdown(report, comparison, baseline))

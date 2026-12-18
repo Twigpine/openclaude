@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { snapshotEnv } from '../../test/envSnapshot.js'
 import { LABELLED_QUERIES, MEMORY_CORPUS } from './corpus.js'
 import {
   buildBaseline,
@@ -7,7 +8,8 @@ import {
   formatComparison,
   type Baseline,
 } from './gate.js'
-import { runMemoryBench, toMetricValues, type BenchReport } from './measure.js'
+import { runMemoryBench } from './run.js'
+import { toMetricValues, type BenchReport } from './measure.js'
 import { jaccard, precisionAt, recallAt, reciprocalRank, type MetricValue } from './metrics.js'
 import committedBaseline from './memoryBench.baseline.json'
 
@@ -109,6 +111,13 @@ describe('memory benchmark metrics and gate', () => {
     expect(comparisonFailed(unavailableOnly)).toBe(false)
     expect(formatComparison(unavailableOnly)).toContain('no.links: symlinks could not be created')
 
+    const newMetric = compareWithBaseline(
+      { metrics: [metric('new.walker', 'no symlinks')], details: {}, notMeasured: [] },
+      { description: '', metrics: {} },
+    )
+    expect(newMetric.unavailable).toEqual([{ id: 'new.walker', reason: 'no symlinks' }])
+    expect(comparisonFailed(newMetric)).toBe(false)
+
     const silent = compareWithBaseline(
       { metrics: [metric('no.links', 'symlinks could not be created'), metric('silent.null')], details: {}, notMeasured: [] },
       baseline,
@@ -147,10 +156,34 @@ describe('memory benchmark report assembly', () => {
 })
 
 describe('memory benchmark baseline gate', () => {
-  test('gated metrics are deterministic and no worse than the committed baseline', async () => {
-    const first = await runMemoryBench()
-    const second = await runMemoryBench()
-    expect(gatedValues(second)).toEqual(gatedValues(first))
+  // Allow two 55s child deadlines plus assertion and cleanup time.
+  test('gated metrics are deterministic and match the committed baseline across environments', () => {
+    const first = runMemoryBench()
+    // Agreement alone cannot detect a shared traversal mistake.
+    expect(first.details.walkers).toMatchObject({
+      scanOnly: [],
+      indexOnly: [],
+      both: [
+        '.facts/fact-concept-walker-1a2b3c.md',
+        'team/shared-conventions.md',
+        'top-level.md',
+        'topics/a/two-levels.md',
+        'topics/one-level.md',
+      ],
+    })
+
+    const restoreEnv = snapshotEnv(['DB_PASSWORD', 'OPENAI_API_KEY'])
+    try {
+      process.env.DB_PASSWORD = 'password'
+      process.env.OPENAI_API_KEY = 'Harbor'
+      const second = runMemoryBench()
+      expect(gatedValues(second)).toEqual(gatedValues(first))
+      expect(second.details.block).toEqual(first.details.block)
+      expect(process.env.DB_PASSWORD).toBe('password')
+      expect(process.env.OPENAI_API_KEY).toBe('Harbor')
+    } finally {
+      restoreEnv()
+    }
 
     const comparison = compareWithBaseline(first, baseline)
     // On failure this prints each changed metric with both values. An
