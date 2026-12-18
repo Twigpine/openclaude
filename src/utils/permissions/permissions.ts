@@ -1820,15 +1820,17 @@ export async function checkPlanModePermissions(
     const agentInput = parsed.data as Record<string, unknown>
     const rawAgentInput = input as Record<string, unknown>
     const agentType = agentInput.subagent_type
+    const normalizedAgentType =
+      typeof agentType === 'string' ? agentType.trim().toLowerCase() : undefined
     const definition =
       typeof agentType === 'string'
         ? context.options.agentDefinitions?.activeAgents?.find(
-            candidate => candidate.agentType === agentType,
+            candidate => candidate.agentType.toLowerCase() === normalizedAgentType,
           )
         : undefined
     const isSafeOneShot =
       typeof agentType === 'string' &&
-      ONE_SHOT_BUILTIN_AGENT_TYPES.has(agentType) &&
+      ONE_SHOT_BUILTIN_AGENT_TYPES.has(definition?.agentType ?? '') &&
       definition?.source === 'built-in'
     const hasUnsafeWrapperOptions =
       rawAgentInput.name !== undefined ||
