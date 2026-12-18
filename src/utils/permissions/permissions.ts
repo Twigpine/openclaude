@@ -1768,6 +1768,53 @@ function planModeDenial(toolName: string): PermissionDenyDecision {
   }
 }
 
+// Resolve the agent definition the same way AgentTool.call does: exact
+// identity first, then case-insensitive fallback, honoring deny rules and
+// the allowedAgentTypes restriction. A case-insensitive-only lookup can
+// select a built-in definition when a custom agent of the same name
+// (differing only by case) is also registered, granting the built-in
+// exemption to a request that AgentTool.call would route to the custom
+// definition. Returns undefined when the resolved agent is excluded.
+function resolveAgentDefinitionForPlanGate(
+  activeAgents: Array<{ agentType: string; source?: string }>,
+  allowedAgentTypes: string[] | undefined,
+  permissionContext: ToolPermissionContext,
+  agentType: string,
+): { agentType: string; source?: string } | undefined {
+  const targetLower = agentType.trim().toLowerCase()
+  const denied = new Set<string>()
+  for (const rule of getDenyRules(permissionContext)) {
+    if (
+      rule.ruleValue.toolName === AGENT_TOOL_NAME &&
+      rule.ruleValue.ruleContent !== undefined
+    ) {
+      denied.add(rule.ruleValue.ruleContent.toLowerCase())
+    }
+  }
+  const exactMatch = activeAgents.find(a => a.agentType === agentType.trim())
+  const exactAllowed =
+    !exactMatch ||
+    (!denied.has(exactMatch.agentType.toLowerCase()) &&
+      (!allowedAgentTypes || allowedAgentTypes.includes(exactMatch.agentType)))
+  if (exactMatch && !exactAllowed) {
+    return undefined
+  }
+  // The fallback pool must mirror AgentTool.call: filter by the
+  // allowedAgentTypes restriction first, then by deny rules, so the
+  // case-insensitive fallback cannot select an agent that the allow-list
+  // or a deny rule would exclude.
+  const allowListPool = allowedAgentTypes
+    ? activeAgents.filter(a => allowedAgentTypes.includes(a.agentType))
+    : activeAgents
+  const fallbackPool = denied.size > 0
+    ? allowListPool.filter(a => !denied.has(a.agentType.toLowerCase()))
+    : allowListPool
+  return (
+    exactMatch ??
+    fallbackPool.find(a => a.agentType.toLowerCase() === targetLower)
+  )
+}
+
 /**
  * Mechanical plan-mode invariant. A null result means the invocation is
  * demonstrably read-only (or is the exact active-plan-file exception) and
@@ -1820,16 +1867,26 @@ export async function checkPlanModePermissions(
     const agentInput = parsed.data as Record<string, unknown>
     const rawAgentInput = input as Record<string, unknown>
     const agentType = agentInput.subagent_type
-    const definition =
+    // Resolve the agent the same way AgentTool.call does: exact identity
+    // first, then case-insensitive fallback, honoring deny rules and the
+    // allowedAgentTypes restriction. A case-insensitive-only lookup can
+    // select a built-in definition when a custom agent of the same name
+    // (differing only by case) is also registered, granting the built-in
+    // exemption to a request that AgentTool.call would route to the custom
+    // definition.
+    const resolvedDefinition =
       typeof agentType === 'string'
-        ? context.options.agentDefinitions?.activeAgents?.find(
-            candidate => candidate.agentType === agentType,
+        ? resolveAgentDefinitionForPlanGate(
+            context.options.agentDefinitions?.activeAgents ?? [],
+            context.options.agentDefinitions?.allowedAgentTypes,
+            context.getAppState().toolPermissionContext,
+            agentType,
           )
         : undefined
     const isSafeOneShot =
       typeof agentType === 'string' &&
-      ONE_SHOT_BUILTIN_AGENT_TYPES.has(agentType) &&
-      definition?.source === 'built-in'
+      ONE_SHOT_BUILTIN_AGENT_TYPES.has(resolvedDefinition?.agentType ?? '') &&
+      resolvedDefinition?.source === 'built-in'
     const hasUnsafeWrapperOptions =
       rawAgentInput.name !== undefined ||
       rawAgentInput.team_name !== undefined ||

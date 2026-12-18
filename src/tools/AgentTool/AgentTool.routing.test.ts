@@ -155,6 +155,48 @@ test('plan-mode one-shot agents cannot be forced into background execution', asy
   expect(result.data.status).toBe('completed')
 })
 
+test('subagent_type matching ignores case and surrounding whitespace', async () => {
+  const { AgentTool } = await importAgentToolWithRoutingMocks()
+  const agent = {
+    ...createAgentDefinition(),
+    agentType: 'verification',
+  }
+
+  const result = await AgentTool.call(
+    {
+      description: 'verify work',
+      prompt: 'do it',
+      subagent_type: '  Verification  ',
+    },
+    createToolUseContext('parent-model', [agent], 'default'),
+    mock(async () => ({ behavior: 'allow' })) as never,
+    { requestId: 'req-case' } as never,
+  )
+
+  expect(result.data.status).toBe('completed')
+})
+
+test('unknown subagent_type suggests the nearest registered agent', async () => {
+  const { AgentTool } = await importAgentToolWithRoutingMocks()
+  const agent = {
+    ...createAgentDefinition(),
+    agentType: 'verification',
+  }
+
+  await expect(
+    AgentTool.call(
+      {
+        description: 'verify work',
+        prompt: 'do it',
+        subagent_type: 'verifcation',
+      },
+      createToolUseContext('parent-model', [agent], 'default'),
+      mock(async () => ({ behavior: 'allow' })) as never,
+      { requestId: 'req-suggest' } as never,
+    ),
+  ).rejects.toThrow(/Did you mean 'verification'/)
+})
+
 test('agent invocation entering plan mode during MCP wait stays synchronous', async () => {
   const { AgentTool } = await importAgentToolWithRoutingMocks()
   const agent = {
@@ -464,13 +506,14 @@ function createToolUseContext(
   mode = 'default',
   modeAfterMcpWait?: string,
   replInnerExecution = false,
+  alwaysDenyRules?: Record<string, string[]>,
 ): ToolUseContext {
   const appState = {
     toolPermissionContext: {
       mode,
       additionalWorkingDirectories: new Map<string, string>(),
       alwaysAllowRules: {},
-      alwaysDenyRules: {},
+      alwaysDenyRules: alwaysDenyRules ?? {},
       alwaysAskRules: {},
     },
     mcp: {
@@ -521,3 +564,118 @@ function createToolUseContext(
     updateAttributionState: () => {},
   } as unknown as ToolUseContext
 }
+
+test('exact agent match excluded by allowedAgentTypes rejects instead of falling back to case-insensitive match', async () => {
+  const { AgentTool } = await importAgentToolWithRoutingMocks()
+  const reviewAgent = {
+    ...createAgentDefinition(),
+    agentType: 'Review',
+  }
+  const reviewAgentLower = {
+    ...createAgentDefinition(),
+    agentType: 'review',
+  }
+
+  // Register both 'Review' and 'review', but allowedAgentTypes only allows 'review'.
+  // Requesting 'Review' (exact match) must reject, not fall back to 'review'.
+  const context = createToolUseContext('parent-model', [reviewAgent, reviewAgentLower], 'default')
+  // Override allowedAgentTypes to only allow 'review'
+  context.options.agentDefinitions.allowedAgentTypes = ['review']
+
+  await expect(
+    AgentTool.call(
+      {
+        description: 'review code',
+        prompt: 'do it',
+        subagent_type: 'Review',
+      },
+      context,
+      mock(async () => ({ behavior: 'allow' })) as never,
+      { requestId: 'req-exact-excluded' } as never,
+    ),
+  ).rejects.toThrow(/not in the allowed agent types/)
+})
+
+test('case-insensitive agent match excluded by allowedAgentTypes reports allowed-types error, not deny rule', async () => {
+  const { AgentTool } = await importAgentToolWithRoutingMocks()
+  const exploreAgent = {
+    ...createAgentDefinition(),
+    agentType: 'Explore',
+  }
+
+  // Register 'Explore', but allowedAgentTypes only allows 'general-purpose'.
+  // Requesting 'explore' (case-insensitive match) must report an allowed-types error.
+  const context = createToolUseContext('parent-model', [exploreAgent], 'default')
+  context.options.agentDefinitions.allowedAgentTypes = ['general-purpose']
+
+  await expect(
+    AgentTool.call(
+      {
+        description: 'explore code',
+        prompt: 'do it',
+        subagent_type: 'explore',
+      },
+      context,
+      mock(async () => ({ behavior: 'allow' })) as never,
+      { requestId: 'req-case-excluded' } as never,
+    ),
+  ).rejects.toThrow(/not in the allowed agent types/)
+})
+
+test('deny rule on exact agent name rejects instead of falling back to case-insensitive match', async () => {
+  const { AgentTool } = await importAgentToolWithRoutingMocks()
+  const reviewAgent = {
+    ...createAgentDefinition(),
+    agentType: 'Review',
+  }
+  const reviewAgentLower = {
+    ...createAgentDefinition(),
+    agentType: 'review',
+  }
+
+  // Register both 'Review' and 'review', but deny rule Agent(Review) blocks 'Review'.
+  // Requesting 'Review' (exact match) must reject, not fall back to 'review'.
+  const context = createToolUseContext('parent-model', [reviewAgent, reviewAgentLower], 'default', undefined, false, {
+    projectSettings: ['Agent(Review)'],
+  })
+
+  await expect(
+    AgentTool.call(
+      {
+        description: 'review code',
+        prompt: 'do it',
+        subagent_type: 'Review',
+      },
+      context,
+      mock(async () => ({ behavior: 'allow' })) as never,
+      { requestId: 'req-exact-denied' } as never,
+    ),
+  ).rejects.toThrow(/denied by permission rule/)
+})
+
+test('deny rule case-insensitive match rejects instead of routing around the deny', async () => {
+  const { AgentTool } = await importAgentToolWithRoutingMocks()
+  const exploreAgent = {
+    ...createAgentDefinition(),
+    agentType: 'Explore',
+  }
+
+  // Register 'Explore', but deny rule Agent(Explore) blocks it.
+  // Requesting 'explore' (case-insensitive match) must reject, not fall back.
+  const context = createToolUseContext('parent-model', [exploreAgent], 'default', undefined, false, {
+    projectSettings: ['Agent(Explore)'],
+  })
+
+  await expect(
+    AgentTool.call(
+      {
+        description: 'explore code',
+        prompt: 'do it',
+        subagent_type: 'explore',
+      },
+      context,
+      mock(async () => ({ behavior: 'allow' })) as never,
+      { requestId: 'req-case-denied' } as never,
+    ),
+  ).rejects.toThrow(/denied by permission rule/)
+})

@@ -1,6 +1,7 @@
 import type { ToolUseBlock } from '@anthropic-ai/sdk/resources/index.mjs'
 
 import type { AttachmentMessage, UserMessage } from '../types/message.js'
+import { FILE_EDIT_TOOL_NAME } from '../tools/FileEditTool/constants.js'
 import { getMissingToolResultAbortMessage } from '../utils/abortReasons.js'
 
 const DEFAULT_TOOL_FAILURE_LOOP_THRESHOLD = 3
@@ -121,11 +122,12 @@ export function updateToolFailureLoopGuard(params: {
     }
 
     const toolName = toolUse?.name ?? 'unknown'
-    const errorCategory = normalizeErrorCategory(content)
+    const errorCategory = normalizeErrorCategory(content, toolName)
     failures.push({
       toolName,
       errorCategory,
       path: extractNormalizedPath(toolUse?.input),
+      missingFile: isMissingFileError(content, toolName),
     })
   }
 
@@ -164,6 +166,7 @@ export function updateToolFailureLoopGuard(params: {
           threshold,
           toolName: failure.toolName,
           errorCategory: failure.errorCategory,
+          missingFile: failure.missingFile,
         }),
       }
     }
@@ -206,6 +209,9 @@ export function updateToolFailureLoopGuard(params: {
           kind: 'path',
           threshold,
           path: failure.path,
+          toolName: failure.toolName,
+          errorCategory: failure.errorCategory,
+          missingFile: failure.missingFile,
         }),
       }
     }
@@ -242,6 +248,7 @@ export function updateToolFailureLoopGuard(params: {
           threshold,
           toolName: failure.toolName,
           errorCategory: failure.errorCategory,
+          missingFile: failure.missingFile,
         }),
       }
     }
@@ -278,6 +285,11 @@ type FailureInfo = {
   toolName: string
   errorCategory: string
   path: string | undefined
+  // True when the error text establishes the target file is missing (ENOENT).
+  // A plain "not found" message does not qualify: Edit rejects with
+  // "String to replace not found" on an existing file, and advising Glob
+  // there would point the model at the wrong problem.
+  missingFile: boolean
 }
 
 function normalizeThreshold(threshold: number | undefined): number {
@@ -402,8 +414,45 @@ function isIgnoredSyntheticToolResult(content: string): boolean {
   )
 }
 
-function normalizeErrorCategory(content: string): string {
-  const normalized = normalizeToolResultText(content)
+function isMissingFileError(content: string, toolName: string): boolean {
+  const normalized = withoutFileEditEchoedString(
+    normalizeToolResultText(content),
+    toolName,
+  )
+  return /\bENOENT\b/i.test(normalized) || /no such file/i.test(normalized) || /file does not exist/i.test(normalized)
+}
+
+// FileEditTool errors echo the model's old_string in the message:
+// - "String to replace not found in file.\nString: ..."
+// - "Found N matches of the string to replace, but replace_all is false....\nString: ..."
+// If old_string contains "no such file", "ENOENT", or "File does not
+// exist", the echoed content would trigger a false missing-file
+// diagnosis. Strip the echoed portion before checking — but only for
+// FileEditTool ('Edit') results. Bash output that contains "String:"
+// before a command-not-found error must keep its missing-file
+// classification, and a Bash result that echoes Edit-format text must
+// not have a later permission error stripped.
+function withoutFileEditEchoedString(normalized: string, toolName: string): string {
+  if (toolName !== FILE_EDIT_TOOL_NAME) {
+    return normalized
+  }
+  const isFileEditError =
+    /String to replace not found|matches of the string to replace/i.test(normalized)
+  return isFileEditError ? normalized.replace(/String: .*$/is, '') : normalized
+}
+
+function normalizeErrorCategory(content: string, toolName: string): string {
+  // Strip echoed FileEditTool old_string before any category check so
+  // echoed "File does not exist" / "no such file" / "ENOENT" text in
+  // old_string does not trigger a false NotFound category. Only strip
+  // for FileEditTool ('Edit') results — Bash output containing "String:"
+  // before a command-not-found error must retain its NotFound
+  // classification, and a Bash result echoing Edit-format text must not
+  // have a later permission error stripped.
+  const normalized = withoutFileEditEchoedString(
+    normalizeToolResultText(content),
+    toolName,
+  )
 
   if (/\bInputValidationError\b/i.test(normalized)) {
     return 'InputValidationError'
@@ -420,7 +469,7 @@ function normalizeErrorCategory(content: string): string {
   if (/permission denied/i.test(normalized)) {
     return 'PermissionError'
   }
-  if (/\bENOENT\b/i.test(normalized) || /not found/i.test(normalized)) {
+  if (/\bENOENT\b/i.test(normalized) || /not found/i.test(normalized) || /file does not exist/i.test(normalized)) {
     return 'NotFound'
   }
   if (/Error writing file/i.test(normalized)) {
@@ -490,12 +539,20 @@ function incrementCounterOnce(
 
 function createTripMessage(
   detail:
-    | { kind: 'path'; threshold: number; path: string }
+    | {
+        kind: 'path'
+        threshold: number
+        path: string
+        toolName: string
+        errorCategory: string
+        missingFile: boolean
+      }
     | {
         kind: 'signature'
         threshold: number
         toolName: string
         errorCategory: string
+        missingFile: boolean
       }
     | { kind: 'category'; threshold: number; errorCategory: string },
 ): string {
@@ -511,8 +568,93 @@ function createTripMessage(
   return [
     'Stopped: repeated tool failures detected.',
     '',
-    `${reason} Please inspect permissions, path, or tool schema before retrying.`,
+    reason,
+    '',
+    diagnosticForTrip(detail),
+    'Inspect the inputs above before retrying; do not repeat the same call unchanged.',
   ].join('\n')
+}
+
+function diagnosticForTrip(
+  detail:
+    | {
+        kind: 'path'
+        threshold: number
+        path: string
+        toolName: string
+        errorCategory: string
+        missingFile: boolean
+      }
+    | {
+        kind: 'signature'
+        threshold: number
+        toolName: string
+        errorCategory: string
+        missingFile: boolean
+      }
+    | { kind: 'category'; threshold: number; errorCategory: string },
+): string {
+  const category = detail.errorCategory
+  switch (category) {
+    case 'InputValidationError':
+      return [
+        'Diagnosis: invalid tool parameters.',
+        'The tool call schema was rejected. Re-issue with the exact required fields and types; do not re-send the same arguments.',
+      ].join('\n')
+    case 'NoSuchTool':
+      return [
+        'Diagnosis: tool does not exist.',
+        'The named tool is not registered. Verify the tool name against the available tool list, or use a registered alternative.',
+      ].join('\n')
+    case 'PermissionError':
+      return [
+        'Diagnosis: permission denied.',
+        'The path or action is not permitted. Check the deny rules and permission mode before retrying.',
+      ].join('\n')
+    case 'NotFound': {
+      if (detail.kind === 'path' && detail.missingFile) {
+        return [
+          'Diagnosis: not found.',
+          `Verify the path exists: \`${getTripPath(detail.path)}\`. Use Glob to locate the file before reading or editing.`,
+        ].join('\n')
+      }
+      // An Edit failure whose old_string is missing leaves the file
+      // present: the search text was not found, not the file. Advise
+      // re-reading the file rather than pointing at the path. This
+      // applies to both path and signature trips (an Edit-only loop
+      // trips via the persistent-signature counter). A missing file
+      // must not take this branch: repeated Edit calls against a
+      // nonexistent file also trip via the signature counter.
+      if (
+        detail.kind !== 'category' &&
+        detail.toolName === FILE_EDIT_TOOL_NAME &&
+        !detail.missingFile
+      ) {
+        const pathClause =
+          detail.kind === 'path'
+            ? ` in \`${getTripPath(detail.path)}\``
+            : ''
+        return [
+          'Diagnosis: not found.',
+          `The file exists, but the search text was not found${pathClause}. Re-read the file to obtain the current content before editing.`,
+        ].join('\n')
+      }
+      return [
+        'Diagnosis: not found.',
+        'The target resource does not exist. Verify the path or identifier before retrying.',
+      ].join('\n')
+    }
+    case 'FileWriteError':
+      return [
+        'Diagnosis: file write failed.',
+        'The write could not be completed. Verify the target path and permissions, then retry.',
+      ].join('\n')
+    default:
+      return [
+        'Diagnosis: repeated failure.',
+        'Review the exact error text above before retrying.',
+      ].join('\n')
+  }
 }
 
 function createAdvisoryMessage({

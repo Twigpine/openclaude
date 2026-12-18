@@ -39,7 +39,7 @@ import { getAgentModel } from '../../utils/model/agent.js';
 import { isModelAllowed } from '../../utils/model/modelAllowlist.js';
 import { permissionModeSchema } from '../../utils/permissions/PermissionMode.js';
 import type { PermissionResult } from '../../utils/permissions/PermissionResult.js';
-import { filterDeniedAgents, getDenyRuleForAgent } from '../../utils/permissions/permissions.js';
+import { filterDeniedAgents, getDenyRules } from '../../utils/permissions/permissions.js';
 import { enqueueSdkEvent } from '../../utils/sdkEventQueue.js';
 import { getInitialSettings } from '../../utils/settings/settings.js';
 import { writeAgentMetadata } from '../../utils/sessionStorage.js';
@@ -83,6 +83,68 @@ isEnvTruthy(process.env.OPENCLAUDE_DISABLE_BACKGROUND_TASKS);
 
 export function requiresBackgroundAgentExecution(backgroundRequested: boolean, forceSync: boolean): boolean {
   return backgroundRequested && !forceSync && !isBackgroundTasksDisabled;
+}
+
+// Collect denied agent types (lowercased) from Agent(X) deny rules so the
+// exact-match and case-insensitive fallback paths can both honor them.
+function collectDeniedAgentTypes(context: Parameters<typeof getDenyRules>[0]): Set<string> {
+  const denied = new Set<string>();
+  for (const rule of getDenyRules(context)) {
+    if (rule.ruleValue.toolName === AGENT_TOOL_NAME && rule.ruleValue.ruleContent !== undefined) {
+      denied.add(rule.ruleValue.ruleContent.toLowerCase());
+    }
+  }
+  return denied;
+}
+
+function getDenyRuleForAgentCaseInsensitive(context: Parameters<typeof getDenyRules>[0], agentToolName: string, agentType: string) {
+  const targetLower = agentType.toLowerCase();
+  for (const rule of getDenyRules(context)) {
+    if (rule.ruleValue.toolName === agentToolName && rule.ruleValue.ruleContent !== undefined && rule.ruleValue.ruleContent.toLowerCase() === targetLower) {
+      return rule;
+    }
+  }
+  return null;
+}
+
+// Nearest registered agent name for a mistyped subagent_type. Uses token
+// overlap then Levenshtein distance, so 'verifycation' resolves to
+// 'verification' instead of only listing every agent.
+function findNearestAgentName(requested: string, candidates: string[]): string | undefined {
+  let best: string | undefined;
+  let bestScore = 0;
+  const tokens = (value: string): string[] =>
+    value.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const requestedTokens = new Set(tokens(requested));
+  for (const candidate of candidates) {
+    const candidateTokens = tokens(candidate);
+    const overlap = candidateTokens.filter(token => requestedTokens.has(token)).length;
+    const overlapScore = overlap / Math.max(candidateTokens.length, 1);
+    const distanceScore = 1 - levenshtein(requested.toLowerCase(), candidate.toLowerCase()) /
+      Math.max(requested.length, candidate.length, 1);
+    const score = overlapScore * 0.4 + distanceScore * 0.6;
+    if (score > bestScore) {
+      bestScore = score;
+      best = candidate;
+    }
+  }
+  return bestScore >= 0.4 ? best : undefined;
+}
+
+function levenshtein(a: string, b: string): number {
+  const previous = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j++) {
+      current[j] = Math.min(
+        previous[j] + 1,
+        current[j - 1] + 1,
+        previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+    }
+    previous.splice(0, previous.length, ...current);
+  }
+  return previous[b.length];
 }
 
 // Auto-background agent tasks after this many ms (0 = disabled)
@@ -488,7 +550,10 @@ export const AgentTool = buildTool({
     // - subagent_type set: use it (explicit wins)
     // - subagent_type omitted, gate on: fork path (undefined)
     // - subagent_type omitted, gate off: default general-purpose
-    const effectiveType = subagent_type ?? (isForkSubagentEnabled() ? undefined : GENERAL_PURPOSE_AGENT.agentType);
+    // Providers differ on whitespace and casing; a subagent_type that matches
+    // the registered agentType after normalization should not fail lookup.
+    const normalizedSubagentType = typeof subagent_type === 'string' ? subagent_type.trim() : undefined;
+    const effectiveType = normalizedSubagentType ?? (isForkSubagentEnabled() ? undefined : GENERAL_PURPOSE_AGENT.agentType);
     const isForkPath = effectiveType === undefined;
     let selectedAgent: AgentDefinition;
     if (isForkPath) {
@@ -511,15 +576,53 @@ export const AgentTool = buildTool({
       const agents = filterDeniedAgents(
       // When allowedAgentTypes is set (from Agent(x,y) tool spec), restrict to those types
       allowedAgentTypes ? allAgents.filter(a => allowedAgentTypes.includes(a.agentType)) : allAgents, appState.toolPermissionContext, AGENT_TOOL_NAME);
-      const found = agents.find(agent => agent.agentType === effectiveType);
+      // Collect denied agent types case-insensitively so neither the exact-match
+      // nor the case-insensitive fallback path can route around a deny rule.
+      const deniedAgentTypes = collectDeniedAgentTypes(appState.toolPermissionContext);
+      // Exact identity wins before any case-insensitive fallback: if the
+      // registered agentType matches exactly but was excluded (deny rule or
+      // allowedAgentTypes), reject instead of silently routing to a
+      // differently-cased agent that happens to match case-insensitively.
+      const exactMatch = allAgents.find(agent => agent.agentType === effectiveType);
+      const exactAllowed = !exactMatch || (!deniedAgentTypes.has(exactMatch.agentType.toLowerCase()) && (!allowedAgentTypes || allowedAgentTypes.includes(exactMatch.agentType)));
+      // When an exact match exists but is excluded, do not fall back to a
+      // case-insensitive match — the exact agent's exclusion must be honored.
+      const fallbackPool = deniedAgentTypes.size > 0
+        ? agents.filter(a => !deniedAgentTypes.has(a.agentType.toLowerCase()))
+        : agents;
+      const found = exactMatch && !exactAllowed
+        ? undefined
+        : (exactMatch ?? fallbackPool.find(agent => agent.agentType.toLowerCase() === effectiveType.toLowerCase()));
       if (!found) {
-        // Check if the agent exists but is denied by permission rules
-        const agentExistsButDenied = allAgents.find(agent => agent.agentType === effectiveType);
-        if (agentExistsButDenied) {
-          const denyRule = getDenyRuleForAgent(appState.toolPermissionContext, AGENT_TOOL_NAME, effectiveType);
-          throw new Error(`Agent type '${effectiveType}' has been denied by permission rule '${AGENT_TOOL_NAME}(${effectiveType})' from ${denyRule?.source ?? 'settings'}.`);
+        // Check if the agent exists but is denied by permission rules or
+        // excluded by the allowedAgentTypes restriction.
+        const exactDenied = exactMatch && !exactAllowed;
+        if (exactDenied && exactMatch) {
+          // When the exact match is excluded by a deny rule (not the allow-list),
+          // report a deny-rule error, not an allowed-types error.
+          const exactDeniedByRule = deniedAgentTypes.has(exactMatch.agentType.toLowerCase());
+          if (exactDeniedByRule) {
+            const denyRule = getDenyRuleForAgentCaseInsensitive(appState.toolPermissionContext, AGENT_TOOL_NAME, exactMatch.agentType);
+            throw new Error(`Agent type '${effectiveType}' has been denied by permission rule '${AGENT_TOOL_NAME}(${exactMatch.agentType})' from ${denyRule?.source ?? 'settings'}.`);
+          }
+          throw new Error(`Agent type '${effectiveType}' is not in the allowed agent types for this invocation. Allowed: ${allowedAgentTypes?.join(', ')}.`);
         }
-        throw new Error(`Agent type '${effectiveType}' not found. Available agents: ${agents.map(a => a.agentType).join(', ')}`);
+        const agentExistsButDenied = allAgents.find(agent => agent.agentType === effectiveType || agent.agentType.toLowerCase() === effectiveType.toLowerCase());
+        if (agentExistsButDenied) {
+          // Check deny rule before the allow-list: a denied agent should
+          // report a deny-rule error, not an allowed-types error.
+          if (deniedAgentTypes.has(agentExistsButDenied.agentType.toLowerCase())) {
+            const denyRule = getDenyRuleForAgentCaseInsensitive(appState.toolPermissionContext, AGENT_TOOL_NAME, agentExistsButDenied.agentType);
+            throw new Error(`Agent type '${effectiveType}' has been denied by permission rule '${AGENT_TOOL_NAME}(${agentExistsButDenied.agentType})' from ${denyRule?.source ?? 'settings'}.`);
+          }
+          const excludedByAllowList = allowedAgentTypes && !allowedAgentTypes.includes(agentExistsButDenied.agentType);
+          if (excludedByAllowList) {
+            throw new Error(`Agent type '${effectiveType}' is not in the allowed agent types for this invocation. Allowed: ${allowedAgentTypes.join(', ')}.`);
+          }
+          throw new Error(`Agent type '${effectiveType}' not found. Available agents: ${fallbackPool.map(a => a.agentType).join(', ')}`);
+        }
+        const suggestion = findNearestAgentName(effectiveType, fallbackPool.map(a => a.agentType));
+        throw new Error(`Agent type '${effectiveType}' not found.${suggestion ? ` Did you mean '${suggestion}'?` : ''} Available agents: ${fallbackPool.map(a => a.agentType).join(', ')}`);
       }
       selectedAgent = found;
     }
