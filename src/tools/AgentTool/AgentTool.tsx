@@ -554,9 +554,22 @@ export const AgentTool = buildTool({
       const agents = filterDeniedAgents(
       // When allowedAgentTypes is set (from Agent(x,y) tool spec), restrict to those types
       allowedAgentTypes ? allAgents.filter(a => allowedAgentTypes.includes(a.agentType)) : allAgents, appState.toolPermissionContext, AGENT_TOOL_NAME);
-      const found = agents.find(agent => agent.agentType === effectiveType) ?? agents.find(agent => agent.agentType.toLowerCase() === effectiveType.toLowerCase());
+      // Exact identity wins before any case-insensitive fallback: if the
+      // registered agentType matches exactly but was excluded (deny rule or
+      // allowedAgentTypes), reject instead of silently routing to a
+      // differently-cased agent that happens to match case-insensitively.
+      const exactMatch = allAgents.find(agent => agent.agentType === effectiveType);
+      const exactAllowed = !exactMatch || !allowedAgentTypes || allowedAgentTypes.includes(exactMatch.agentType);
+      const found = exactMatch && exactAllowed
+        ? exactMatch
+        : agents.find(agent => agent.agentType.toLowerCase() === effectiveType.toLowerCase());
       if (!found) {
-        // Check if the agent exists but is denied by permission rules
+        // Check if the agent exists but is denied by permission rules or
+        // excluded by the allowedAgentTypes restriction.
+        const exactDenied = exactMatch && !exactAllowed;
+        if (exactDenied && exactMatch) {
+          throw new Error(`Agent type '${effectiveType}' is not in the allowed agent types for this invocation. Allowed: ${allowedAgentTypes?.join(', ')}.`);
+        }
         const agentExistsButDenied = allAgents.find(agent => agent.agentType === effectiveType || agent.agentType.toLowerCase() === effectiveType.toLowerCase());
         if (agentExistsButDenied) {
           const denyRule = getDenyRuleForAgent(appState.toolPermissionContext, AGENT_TOOL_NAME, agentExistsButDenied.agentType);

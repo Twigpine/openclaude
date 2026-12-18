@@ -126,6 +126,7 @@ export function updateToolFailureLoopGuard(params: {
       toolName,
       errorCategory,
       path: extractNormalizedPath(toolUse?.input),
+      missingFile: isMissingFileError(content),
     })
   }
 
@@ -207,6 +208,7 @@ export function updateToolFailureLoopGuard(params: {
           threshold,
           path: failure.path,
           errorCategory: failure.errorCategory,
+          missingFile: failure.missingFile,
         }),
       }
     }
@@ -279,6 +281,11 @@ type FailureInfo = {
   toolName: string
   errorCategory: string
   path: string | undefined
+  // True when the error text establishes the target file is missing (ENOENT).
+  // A plain "not found" message does not qualify: Edit rejects with
+  // "String to replace not found" on an existing file, and advising Glob
+  // there would point the model at the wrong problem.
+  missingFile: boolean
 }
 
 function normalizeThreshold(threshold: number | undefined): number {
@@ -403,6 +410,11 @@ function isIgnoredSyntheticToolResult(content: string): boolean {
   )
 }
 
+function isMissingFileError(content: string): boolean {
+  const normalized = normalizeToolResultText(content)
+  return /\bENOENT\b/i.test(normalized) || /no such file/i.test(normalized)
+}
+
 function normalizeErrorCategory(content: string): string {
   const normalized = normalizeToolResultText(content)
 
@@ -496,6 +508,7 @@ function createTripMessage(
         threshold: number
         path: string
         errorCategory: string
+        missingFile: boolean
       }
     | {
         kind: 'signature'
@@ -531,6 +544,7 @@ function diagnosticForTrip(
         threshold: number
         path: string
         errorCategory: string
+        missingFile: boolean
       }
     | {
         kind: 'signature'
@@ -560,7 +574,7 @@ function diagnosticForTrip(
     case 'NotFound':
       return [
         'Diagnosis: not found.',
-        detail.kind === 'path'
+        detail.kind === 'path' && detail.missingFile
           ? `Verify the path exists: \`${getTripPath(detail.path)}\`. Use Glob to locate the file before reading or editing.`
           : 'The target resource does not exist. Verify the path or identifier before retrying.',
       ].join('\n')
