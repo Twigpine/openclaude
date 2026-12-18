@@ -430,7 +430,12 @@ function withoutFileEditEchoedString(normalized: string): string {
 }
 
 function normalizeErrorCategory(content: string): string {
-  const normalized = normalizeToolResultText(content)
+  // Strip echoed FileEditTool old_string before any category check so
+  // echoed "File does not exist" / "no such file" / "ENOENT" text in
+  // old_string does not trigger a false NotFound category. Only strip
+  // for FileEdit-format errors — Bash output containing "String:" before
+  // a command-not-found error must retain its NotFound classification.
+  const normalized = withoutFileEditEchoedString(normalizeToolResultText(content))
 
   if (/\bInputValidationError\b/i.test(normalized)) {
     return 'InputValidationError'
@@ -447,13 +452,7 @@ function normalizeErrorCategory(content: string): string {
   if (/permission denied/i.test(normalized)) {
     return 'PermissionError'
   }
-  // Strip echoed FileEditTool old_string before NotFound check so echoed
-  // "File does not exist" / "no such file" text in old_string does not
-  // trigger a false NotFound category. Only strip for FileEdit-format
-  // errors — Bash output containing "String:" before a command-not-found
-  // error must retain its NotFound classification.
-  const normalizedForNotFound = withoutFileEditEchoedString(normalized)
-  if (/\bENOENT\b/i.test(normalizedForNotFound) || /not found/i.test(normalizedForNotFound) || /file does not exist/i.test(normalizedForNotFound)) {
+  if (/\bENOENT\b/i.test(normalized) || /not found/i.test(normalized) || /file does not exist/i.test(normalized)) {
     return 'NotFound'
   }
   if (/Error writing file/i.test(normalized)) {

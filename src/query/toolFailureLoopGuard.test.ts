@@ -1844,15 +1844,18 @@ test('path trip with "File does not exist" message advises Glob', () => {
 test('Bash-style output with "String:" and command-not-found still classifies as NotFound', () => {
   const state = createToolFailureLoopGuardState()
 
-  // A Bash command whose output contains "String:" before a
+  // A Bash command whose output contains "String:" before the
   // command-not-found error must keep its NotFound classification.
+  // The "String:" line comes first so that if echo-stripping were
+  // wrongly applied to Bash output, the command-not-found text after
+  // it would be truncated and the diagnosis assertion would fail.
   // The echo-stripping restriction must not strip the "String:" line
   // from Bash output — only FileEdit-format errors strip it.
   // Bash has no file_path/path/notebook_path input, so the trip comes
   // from the per-turn signature counter (not the path counter). The
   // signature-kind trip diagnoses NotFound generically; the Glob advice
   // is only emitted for path-kind trips with a genuine missing file.
-  const bashOutput = 'bash: line 1: myscript: command not found\nString: /path/to/file'
+  const bashOutput = 'String: /path/to/file\nbash: line 1: myscript: command not found'
   const results = [
     toolResult('a', bashOutput),
     toolResult('b', bashOutput),
@@ -1880,7 +1883,7 @@ test('Edit multiple-match failure echoing missing-file text in old_string does n
   // If old_string contains "no such file" or "File does not exist", the echoed
   // content must not trigger the Glob advice — this is a validation error,
   // not a missing-file error.
-  const multipleMatchError = 'Found 3 matches of the string to replace, but replace_all is false. To replace all occurrences, set replace_all to true.\nString: no such file or directory'
+  const multipleMatchError = 'Found 3 matches of the string to replace, but replace_all is false. To replace all occurrences, set replace_all to true.\nString: File does not exist. Please verify the path and try again.'
   const results = [
     toolResult('a', multipleMatchError),
     toolResult('b', multipleMatchError),
@@ -1894,6 +1897,10 @@ test('Edit multiple-match failure echoing missing-file text in old_string does n
     throw new Error('Expected repeated validation errors on one path to trip')
   }
   expect(decision.kind).toBe('path')
-  // The echoed "no such file" text must not trigger Glob advice.
+  // The echoed "File does not exist" text must not trigger the
+  // NotFound category or Glob advice — the real error is the
+  // multiple-match validation failure.
+  expect(decision.message).toContain('Diagnosis: repeated failure.')
+  expect(decision.message).not.toContain('Diagnosis: not found.')
   expect(decision.message).not.toContain('Use Glob to locate the file')
 })
