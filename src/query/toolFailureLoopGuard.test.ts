@@ -1769,3 +1769,51 @@ test('path trip with genuine missing-file error advises Glob', () => {
   expect(decision.message).toContain('Diagnosis: not found.')
   expect(decision.message).toContain('Use Glob to locate the file')
 })
+
+test('path trip with Edit validation error echoing missing-file text does not advise Glob', () => {
+  const state = createToolFailureLoopGuardState()
+
+  // FileEditTool error format: "String to replace not found in file.\nString: ${old_string}"
+  // If old_string contains "no such file" or "ENOENT", the echoed content must not
+  // trigger the Glob advice — the error is a validation error, not a missing-file error.
+  const validationError = 'String to replace not found in file.\nString: no such file or directory'
+  const results = [
+    toolResult('a', validationError),
+    toolResult('b', validationError),
+    toolResult('c', validationError),
+  ]
+  update(state, [toolUse('a', 'Edit', { file_path: 'src/existing.ts' })], [results[0]])
+  update(state, [toolUse('b', 'Read', { file_path: 'src/existing.ts' })], [results[1]])
+  const decision = update(state, [toolUse('c', 'Write', { file_path: 'src/existing.ts' })], [results[2]])
+
+  if (!decision.tripped) {
+    throw new Error('Expected repeated validation errors on one path to trip')
+  }
+  expect(decision.kind).toBe('path')
+  expect(decision.message).toContain('Diagnosis: not found.')
+  // The echoed "no such file" text must not trigger Glob advice.
+  expect(decision.message).not.toContain('Use Glob to locate the file')
+})
+
+test('path trip with genuine ENOENT error advises Glob even when Edit tool is involved', () => {
+  const state = createToolFailureLoopGuardState()
+
+  // A genuine missing-file error (ENOENT) should advise Glob, even when the
+  // Edit tool is one of the tools in the trio.
+  const missingFileError = 'ENOENT: no such file or directory'
+  const results = [
+    toolResult('a', missingFileError),
+    toolResult('b', missingFileError),
+    toolResult('c', missingFileError),
+  ]
+  update(state, [toolUse('a', 'Read', { file_path: 'src/missing.ts' })], [results[0]])
+  update(state, [toolUse('b', 'Edit', { file_path: 'src/missing.ts' })], [results[1]])
+  const decision = update(state, [toolUse('c', 'Write', { file_path: 'src/missing.ts' })], [results[2]])
+
+  if (!decision.tripped) {
+    throw new Error('Expected repeated missing-file errors on one path to trip')
+  }
+  expect(decision.kind).toBe('path')
+  expect(decision.message).toContain('Diagnosis: not found.')
+  expect(decision.message).toContain('Use Glob to locate the file')
+})

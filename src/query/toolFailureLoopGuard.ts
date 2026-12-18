@@ -412,7 +412,12 @@ function isIgnoredSyntheticToolResult(content: string): boolean {
 
 function isMissingFileError(content: string): boolean {
   const normalized = normalizeToolResultText(content)
-  return /\bENOENT\b/i.test(normalized) || /no such file/i.test(normalized)
+  // FileEditTool errors echo the model's old_string in the message
+  // ("String to replace not found in file.\nString: ..."). If old_string
+  // contains "no such file" or "ENOENT", the echoed content would trigger
+  // a false missing-file diagnosis. Strip the echoed portion before checking.
+  const withoutEchoedString = normalized.replace(/String: .*$/is, '')
+  return /\bENOENT\b/i.test(withoutEchoedString) || /no such file/i.test(withoutEchoedString)
 }
 
 function normalizeErrorCategory(content: string): string {

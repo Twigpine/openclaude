@@ -563,3 +563,60 @@ function createToolUseContext(
     updateAttributionState: () => {},
   } as unknown as ToolUseContext
 }
+
+test('exact agent match excluded by allowedAgentTypes rejects instead of falling back to case-insensitive match', async () => {
+  const { AgentTool } = await importAgentToolWithRoutingMocks()
+  const reviewAgent = {
+    ...createAgentDefinition(),
+    agentType: 'Review',
+  }
+  const reviewAgentLower = {
+    ...createAgentDefinition(),
+    agentType: 'review',
+  }
+
+  // Register both 'Review' and 'review', but allowedAgentTypes only allows 'review'.
+  // Requesting 'Review' (exact match) must reject, not fall back to 'review'.
+  const context = createToolUseContext('parent-model', [reviewAgent, reviewAgentLower], 'default')
+  // Override allowedAgentTypes to only allow 'review'
+  context.options.agentDefinitions.allowedAgentTypes = ['review']
+
+  await expect(
+    AgentTool.call(
+      {
+        description: 'review code',
+        prompt: 'do it',
+        subagent_type: 'Review',
+      },
+      context,
+      mock(async () => ({ behavior: 'allow' })) as never,
+      { requestId: 'req-exact-excluded' } as never,
+    ),
+  ).rejects.toThrow(/not in the allowed agent types/)
+})
+
+test('case-insensitive agent match excluded by allowedAgentTypes reports allowed-types error, not deny rule', async () => {
+  const { AgentTool } = await importAgentToolWithRoutingMocks()
+  const exploreAgent = {
+    ...createAgentDefinition(),
+    agentType: 'Explore',
+  }
+
+  // Register 'Explore', but allowedAgentTypes only allows 'general-purpose'.
+  // Requesting 'explore' (case-insensitive match) must report an allowed-types error.
+  const context = createToolUseContext('parent-model', [exploreAgent], 'default')
+  context.options.agentDefinitions.allowedAgentTypes = ['general-purpose']
+
+  await expect(
+    AgentTool.call(
+      {
+        description: 'explore code',
+        prompt: 'do it',
+        subagent_type: 'explore',
+      },
+      context,
+      mock(async () => ({ behavior: 'allow' })) as never,
+      { requestId: 'req-case-excluded' } as never,
+    ),
+  ).rejects.toThrow(/not in the allowed agent types/)
+})

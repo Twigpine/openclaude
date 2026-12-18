@@ -560,9 +560,11 @@ export const AgentTool = buildTool({
       // differently-cased agent that happens to match case-insensitively.
       const exactMatch = allAgents.find(agent => agent.agentType === effectiveType);
       const exactAllowed = !exactMatch || !allowedAgentTypes || allowedAgentTypes.includes(exactMatch.agentType);
-      const found = exactMatch && exactAllowed
-        ? exactMatch
-        : agents.find(agent => agent.agentType.toLowerCase() === effectiveType.toLowerCase());
+      // When an exact match exists but is excluded, do not fall back to a
+      // case-insensitive match — the exact agent's exclusion must be honored.
+      const found = exactMatch && !exactAllowed
+        ? undefined
+        : (exactMatch ?? agents.find(agent => agent.agentType.toLowerCase() === effectiveType.toLowerCase()));
       if (!found) {
         // Check if the agent exists but is denied by permission rules or
         // excluded by the allowedAgentTypes restriction.
@@ -572,6 +574,13 @@ export const AgentTool = buildTool({
         }
         const agentExistsButDenied = allAgents.find(agent => agent.agentType === effectiveType || agent.agentType.toLowerCase() === effectiveType.toLowerCase());
         if (agentExistsButDenied) {
+          // Check allowedAgentTypes before the deny rule: an agent excluded
+          // by the allow-list should report an allowed-types error, not a
+          // deny-rule error, regardless of request casing.
+          const excludedByAllowList = allowedAgentTypes && !allowedAgentTypes.includes(agentExistsButDenied.agentType);
+          if (excludedByAllowList) {
+            throw new Error(`Agent type '${effectiveType}' is not in the allowed agent types for this invocation. Allowed: ${allowedAgentTypes.join(', ')}.`);
+          }
           const denyRule = getDenyRuleForAgent(appState.toolPermissionContext, AGENT_TOOL_NAME, agentExistsButDenied.agentType);
           throw new Error(`Agent type '${effectiveType}' has been denied by permission rule '${AGENT_TOOL_NAME}(${agentExistsButDenied.agentType})' from ${denyRule?.source ?? 'settings'}.`);
         }
