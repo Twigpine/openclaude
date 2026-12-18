@@ -1692,3 +1692,28 @@ test('query loop forwards a compacted advisory only once', async () => {
   expect(modelRequests).toHaveLength(3)
   expect(advisoryCount).toBe(1)
 })
+
+test('path trip with a non-NotFound category diagnoses the actual error, not path-not-found', () => {
+  const state = createToolFailureLoopGuardState()
+
+  // Permission errors on an existing file accumulate via the path counter;
+  // the trip message must diagnose the permission error, not claim the
+  // path is missing (the file exists).
+  const permissionResult = 'Error: EACCES: permission denied, open src/existing.ts'
+  // Same-path parallel failures count once per turn (seenPaths), so the
+  // path counter needs three separate turns to reach the threshold.
+  const results = [
+    toolResult('a', permissionResult),
+    toolResult('b', permissionResult),
+    toolResult('c', permissionResult),
+  ]
+  update(state, [toolUse('a', 'Bash', { command: 'cat src/existing.ts' })], [results[0]])
+  update(state, [toolUse('b', 'Bash', { command: 'cat src/existing.ts' })], [results[1]])
+  const decision = update(state, [toolUse('c', 'Bash', { command: 'cat src/existing.ts' })], [results[2]])
+
+  if (!decision.tripped) {
+    throw new Error('Expected repeated permission errors on one path to trip')
+  }
+  expect(decision.message).toContain('Diagnosis: permission denied.')
+  expect(decision.message).not.toContain('Diagnosis: path not found.')
+})

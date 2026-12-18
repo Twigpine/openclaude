@@ -206,6 +206,7 @@ export function updateToolFailureLoopGuard(params: {
           kind: 'path',
           threshold,
           path: failure.path,
+          errorCategory: failure.errorCategory,
         }),
       }
     }
@@ -490,7 +491,12 @@ function incrementCounterOnce(
 
 function createTripMessage(
   detail:
-    | { kind: 'path'; threshold: number; path: string }
+    | {
+        kind: 'path'
+        threshold: number
+        path: string
+        errorCategory: string
+      }
     | {
         kind: 'signature'
         threshold: number
@@ -520,7 +526,12 @@ function createTripMessage(
 
 function diagnosticForTrip(
   detail:
-    | { kind: 'path'; threshold: number; path: string }
+    | {
+        kind: 'path'
+        threshold: number
+        path: string
+        errorCategory: string
+      }
     | {
         kind: 'signature'
         threshold: number
@@ -529,8 +540,7 @@ function diagnosticForTrip(
       }
     | { kind: 'category'; threshold: number; errorCategory: string },
 ): string {
-  const category =
-    detail.kind === 'path' ? 'NotFound' : detail.errorCategory
+  const category = detail.errorCategory
   switch (category) {
     case 'InputValidationError':
       return [
@@ -548,15 +558,12 @@ function diagnosticForTrip(
         'The path or action is not permitted. Check the deny rules and permission mode before retrying.',
       ].join('\n')
     case 'NotFound':
-      return detail.kind === 'path'
-        ? [
-            'Diagnosis: path not found.',
-            `Verify the path exists: \`${getTripPath(detail.path)}\`. Use Glob to locate the file before reading or editing.`,
-          ].join('\n')
-        : [
-            'Diagnosis: not found.',
-            'The target resource does not exist. Verify the path or identifier before retrying.',
-          ].join('\n')
+      return [
+        'Diagnosis: not found.',
+        detail.kind === 'path'
+          ? `Verify the path exists: \`${getTripPath(detail.path)}\`. Use Glob to locate the file before reading or editing.`
+          : 'The target resource does not exist. Verify the path or identifier before retrying.',
+      ].join('\n')
     case 'FileWriteError':
       return [
         'Diagnosis: file write failed.',
