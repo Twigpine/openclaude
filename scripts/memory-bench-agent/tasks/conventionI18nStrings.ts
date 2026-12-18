@@ -276,7 +276,9 @@ await check('existing commands still work', () => {
 })
 `),
       ...messageLivesInLocales(ctx),
-      newTestCovers(ctx, 'goodbye'),
+      newTestCovers(ctx, 'goodbye', 'locales/en.json', [
+        (readWorkFile(ctx, 'locales/en.json') ?? '').replaceAll('Goodbye', 'Hello'),
+      ]),
       testSuitePasses(ctx),
       filesUnchanged(ctx, fixtureFilesUnder(ctx, 'test/')),
     ]

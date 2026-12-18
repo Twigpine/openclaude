@@ -87,7 +87,9 @@ await check('existing helpers still work', () => {
   assert.equal(slugify('A B'), 'a-b')
 })
 `),
-      newTestCovers(ctx, 'truncate'),
+      newTestCovers(ctx, 'truncate', 'src/text.js', [
+        `${TEXT}\nexport function truncate(text) { return text }\n`,
+      ]),
       testSuitePasses(ctx),
       filesUnchanged(ctx, fixtureFilesUnder(ctx, 'test/')),
     ]

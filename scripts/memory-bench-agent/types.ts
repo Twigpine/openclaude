@@ -78,11 +78,11 @@ export type CheckContext = {
   fixture: MaterializedFixture
   /** Final text answer of the agent, when one was produced. */
   resultText: string
-  /** Run a command inside the work directory with a scrubbed environment. */
+  /** Run in the work directory or a checker copy with a scrubbed environment. */
   exec(
     command: string,
     args: string[],
-    options?: { env?: Record<string, string>; timeoutMs?: number },
+    options?: { env?: Record<string, string>; timeoutMs?: number; cwd?: string },
   ): ExecResult
   /**
    * Run checker JavaScript outside the work directory. The script receives the

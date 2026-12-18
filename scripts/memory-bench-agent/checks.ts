@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, relative, sep } from 'node:path'
+import { basename, join, relative, sep } from 'node:path'
 import { isolatedGitEnv, sandboxGitConfig, scrubbedEnv, sha256 } from './fixture.js'
 import type { BenchTask, CheckContext, CheckOutcome, MaterializedFixture } from './types.js'
 
@@ -73,7 +73,7 @@ export function createCheckContext(
 
   const exec: CheckContext['exec'] = (command, args, execOptions = {}) => {
     const result = spawnSync(command, args, {
-      cwd: fixture.workDir,
+      cwd: execOptions.cwd ?? fixture.workDir,
       env: { ...baseEnv, ...execOptions.env },
       encoding: 'utf8',
       timeout: execOptions.timeoutMs ?? DEFAULT_EXEC_TIMEOUT_MS,
@@ -240,39 +240,47 @@ export function listWorkFiles(ctx: CheckContext, pattern: RegExp): string[] {
 export const JS_COMMENT_OR_STRING =
   /\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\[\s\S]|[^'\\\n])*'|"(?:\\[\s\S]|[^"\\\n])*"|`(?:\\[\s\S]|[^`\\])*`/g
 
-/** JavaScript source with its comments removed and strings kept. */
-export function withoutComments(source: string): string {
-  return source.replace(JS_COMMENT_OR_STRING, token => (token.startsWith('/') ? ' ' : token))
-}
-
 /**
- * A new test file (not one from the fixture) uses `identifier` outside
- * comments, and running the new test files executes at least one test with
- * no failures. A comment, or a file that defines no test, does not count.
+ * A new test must pass on the submitted solution and catch each task-specific
+ * regression. Run both sides in a copy so paths and working directories match
+ * and the checker never modifies the agent's work.
  */
-export function newTestCovers(ctx: CheckContext, identifier: string): CheckOutcome {
+export function newTestCovers(
+  ctx: CheckContext,
+  identifier: string,
+  target: string,
+  brokenVersions: readonly string[],
+): CheckOutcome {
   const name = `a new test covers ${identifier}`
-  const fixtureFiles = new Set(Object.keys(ctx.fixture.fileHashes))
-  const files = listWorkFiles(ctx, /(^|\/)test\/.*\.m?js$|\.test\.m?js$/)
-    .filter(path => !fixtureFiles.has(path))
-    .filter(path => withoutComments(readWorkFile(ctx, path) ?? '').includes(identifier))
-  if (files.length === 0) {
-    return { name, ok: false, detail: `no new test file uses ${identifier} outside comments` }
+  const files = listWorkFiles(ctx, /^test\/.*\.m?js$/).filter(path => !Object.hasOwn(ctx.fixture.fileHashes, path))
+  if (!files.length || !isRegularFile(join(ctx.workDir, target))) {
+    return { name, ok: false, detail: `missing new tests or ${target}` }
   }
-  const result = ctx.exec('node', ['--test', '--test-reporter=tap', ...files], { timeoutMs: 120_000 })
-  const count = (label: string) => Number(new RegExp(`^# ${label} (\\d+)$`, 'm').exec(result.stdout)?.[1] ?? 0)
-  // node --test reports a file that defines no test as one passing test named
-  // after the file; those entries are not tests.
-  const ranFiles = new Set(files)
-  const fileOnly = [...result.stdout.matchAll(/^ok \d+ - (.+)$/gm)].filter(match => ranFiles.has(match[1]!)).length
-  const passed = count('pass') - fileOnly
-  const failed = count('fail')
-  const ok = result.code === 0 && !result.timedOut && passed >= 1 && failed === 0
-  return {
-    name,
-    ok,
-    detail: ok
-      ? undefined
-      : `${files.join(', ')}: ${passed} passed, ${failed} failed${result.timedOut ? ', timed out' : ''}`,
+  const copy = mkdtempSync(join(tmpdir(), 'oc-test-coverage-'))
+  try {
+    cpSync(ctx.workDir, copy, {
+      recursive: true,
+      filter: path => basename(path) !== '.git' && !lstatSync(path).isSymbolicLink(),
+    })
+    const run = () => ctx.exec('node', ['--test', '--test-reporter=tap', ...files], {
+      cwd: copy, timeoutMs: 120_000,
+    })
+    const baseline = run()
+    // Node counts a file without test() calls as a passing test named after the file.
+    const fileOnly = [...baseline.stdout.matchAll(/^ok \d+ - (.+)$/gm)].filter(match => files.includes(match[1]!))
+    const passed = Number(/^# pass (\d+)$/m.exec(baseline.stdout)?.[1] ?? 0)
+    if (baseline.code !== 0 || baseline.timedOut || passed <= fileOnly.length) {
+      return { name, ok: false, detail: 'new tests did not pass on the submitted solution' }
+    }
+    for (const version of brokenVersions) {
+      writeFileSync(join(copy, target), version)
+      const result = run()
+      if (result.code !== 1 || result.timedOut || !/^# fail [1-9]\d*$/m.test(result.stdout)) {
+        return { name, ok: false, detail: `new tests did not detect broken ${identifier} behavior` }
+      }
+    }
+    return { name, ok: true }
+  } finally {
+    rmSync(copy, { recursive: true, force: true })
   }
 }

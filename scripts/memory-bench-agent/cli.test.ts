@@ -37,6 +37,16 @@ describe('cli argument checks (no run starts)', () => {
     expect(output).toContain('memory-write approval')
   }, 60_000)
 
+  test.skipIf(ON_WINDOWS)('rejects oversized bootstrap samples before confirming a run', () => {
+    const { code, output } = cli([
+      '--agent-cmd', FAKE_AGENT_CMD, '--permission-mode', 'bypassPermissions',
+      '--max-total-usd', '5', '--bootstrap-iterations', '4294967296',
+    ])
+    expect(code).toBe(1)
+    expect(output).toContain('--bootstrap-iterations must be at most 100000')
+    expect(output).not.toContain('Planned runs:')
+  }, 65_000)
+
   test('an empty operand is an error, not a fallback to the default agent or mode', () => {
     for (const args of [
       ['--agent-cmd=', '--max-total-usd', '1', '--permission-mode', 'bypassPermissions'],

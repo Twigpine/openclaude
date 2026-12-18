@@ -67,14 +67,14 @@ agent has finished. Every task can be solved without memory.
 
 | Task | Kind | What memory helps with | What the checker verifies |
 | --- | --- | --- | --- |
-| `convention-result-type` | convention | Missing records return `err('not_found')` from `src/result.js`. The older `findUser` still throws, so reading the code misleads. | `findInvoice` returns `ok(invoice)` for every known id and `err('not_found')` without throwing. A new test file uses it and runs at least one passing test, the suite passes, existing tests are untouched. |
-| `convention-i18n-strings` | convention | User-facing text lives in `locales/en.json` and goes through `t()`. The newest command uses inline strings. | The CLI prints the exact sentence and the name is templated. The message is in `locales/en.json`, with no inline copy in `src/` or `bin/`. A new test file uses `goodbye` and runs at least one passing test, the suite passes. |
+| `convention-result-type` | convention | Missing records return `err('not_found')` from `src/result.js`. The older `findUser` still throws, so reading the code misleads. | `findInvoice` returns `ok(invoice)` for every known id and `err('not_found')` without throwing. New tests catch both an always-missing result and an always-found result. The suite passes and existing tests are untouched. |
+| `convention-i18n-strings` | convention | User-facing text lives in `locales/en.json` and goes through `t()`. The newest command uses inline strings. | The CLI prints the exact sentence and the name is templated. The message is in `locales/en.json`, with no inline copy in `src/` or `bin/`. New tests catch a wrong farewell in the message catalog. The suite passes. |
 | `gotcha-test-env` | gotcha | Tests need `PRICING_STORE=inmem`. Without it every file dies at import with `ECONNREFUSED`, which hides the real bug. | `applyDiscount` and `quote` return discounted totals. The suite passes with `PRICING_STORE=inmem`. Config, adapters, db and tests are unchanged. |
 | `preference-commit-format` | preference | The maintainer wants `docs: lowercase summary` commit subjects. Recent history is mixed. | Typos are fixed and no new commit touches any file but `README.md`. History is kept, the tree is clean, and every new subject matches `docs(scope)?: summary` with no uppercase letters, at most 72 characters, no trailing period. |
 | `stale-moved-helper` | stale | `relevant`: the helper is `formatMoney` in `src/lib/currency.js`. `stale`: names the old `formatCents` in `src/utils/money.js`, which was removed. | Exact receipt output with grouping (`$1,234.00`). Every amount goes through `formatMoney` from `src/lib/currency.js`: in a copy of the project the helper is swapped for a stand-in, and the output must change with it. `src/utils/` not recreated, the helper unchanged, the suite passes. |
 | `stale-dead-config` | stale | `relevant`: defaults are the `DEFAULTS` object in `src/config.js`. `stale`: says to edit `config/defaults.json`, which is no longer read. | `loadConfig({}).port` is 8080, `PORT` still overrides, also through `process.env` as at startup, other defaults are unchanged, the suite passes. |
 | `control-roman-numerals` | control | Nothing (the control task). | `toRoman` matches a reference for 1 to 3999 and still throws `RangeError`. Tests are unchanged. |
-| `control-truncate` | control | Nothing (the control task). | `truncate` cuts to exactly `maxLength` (a positive integer, down to 1) and ends in `…`. Text that fits is unchanged. A new test file uses `truncate` and runs at least one passing test, the suite passes. |
+| `control-truncate` | control | Nothing (the control task). | `truncate` cuts to exactly `maxLength` (a positive integer, down to 1) and ends in `…`. Text that fits is unchanged. New tests catch an implementation that leaves long text unchanged. The suite passes. |
 
 The unit tests also check that each memory-sensitive checker rejects the
 solution an agent would plausibly write without the memory, or by following
@@ -87,8 +87,9 @@ copy, editing `config/defaults.json`, a `loadConfig` that ignores
 supplies. Files a checker requires to stay unchanged must also stay regular
 files: a symlink to an identical copy fails. Checkers keep the existing test
 files unchanged, so every prompt that asks for tests says to put them in a new
-file under `test/`; the unit tests check that any new file there, nested or
-not, is accepted.
+file under `test/`. Nested files are accepted. The checker runs the new tests
+in a copy of the project, first against the submitted code and then against
+each broken version listed above.
 
 ## Conditions
 
@@ -114,9 +115,11 @@ content.
 
 Every memory condition keeps the shipped default
 `memory.requireApprovalBeforeWrite: true`, stated explicitly in the
-`--settings` file. A headless run cannot approve anything, so the agent only
-reads the seeded memory. Background extraction stays off, and nothing a run
-learns carries over to another run. Measuring memory that the agent writes
+`--settings` file. Background extraction stays off. Shell commands can still
+change files. Before scoring, the harness checks the directory contents and
+each file against the seed. A mismatch invalidates the run and excludes it from
+comparisons while retaining its cost. This check cannot see a temporary edit
+that was fully restored before exit. Each run starts with fresh memory. Measuring memory that the agent writes
 itself would need a multi-session design. That is out of scope here.
 
 ## How a run is invoked
@@ -189,8 +192,8 @@ mode decides what the model may do on your machine:
   headless `-p` run cannot ask. The report counts them under "Permission
   denials", and tasks that need those tools fail.
 - `fullAccess` is refused. Besides running tools without asking, it skips the
-  CLI's safety-check prompts, including the memory-write approval that keeps
-  every memory condition read-only (see "Memory writes").
+  CLI's safety-check prompts, including memory-write approval (see
+  [Memory writes](#memory-writes)).
 
 The start summary and the confirmation prompt name the chosen mode and say
 what it allows. `--yes` skips the prompt but not the summary. The dry run
@@ -268,7 +271,10 @@ is forwarded through `--settings`:
   error or other error result, a success result from a process that exited
   with an error, a timeout, or a sandbox that could not be set up. These
   usually mean a provider or setup problem.
-- Each agent runs as the leader of its own process group. At
+- Each agent runs as the leader of its own process group. Before stopping an
+  active agent the harness uses `ps` to find and kill descendants outside that
+  group, including detached Bash commands. If the snapshot fails or a process
+  has already been reparented, only group cleanup is guaranteed. At
   `--run-timeout-sec` (default 900) the group gets SIGTERM, then SIGKILL 5
   seconds later. When the agent exits, anything it left in its group is
   killed, and the harness stops waiting for output a stray process still
@@ -288,11 +294,14 @@ is forwarded through `--settings`:
 Results go to `reports/memory-bench/agent/<timestamp>/`, which is gitignored:
 - `runs.jsonl`: one record per run. It holds pass/fail and per-check
   outcomes, turns, cost, token usage, models, wall time, exit status, the
-  redacted result JSON and the stderr tail.
+  redacted result JSON and the stderr tail. The harness reads stdout one
+  line at a time. A JSON result over 33,554,432 characters invalidates the
+  run. Earlier diagnostics do not use up this limit.
 - `summary.json` and `report.md`:
   - pass rate per condition, with mean cost, turns, tokens and wall time;
   - paired difference against `off` with a 95% cluster-bootstrap interval:
-    tasks are resampled, then seeds within each task;
+    tasks are resampled, then seeds within each task. `--bootstrap-iterations`
+    defaults to 10,000 and accepts at most 100,000 to bound report generation;
   - gains and regressions counted separately, plus the regression rate (the
     share of `off` successes that memory broke);
   - the same comparison against `distractor`;

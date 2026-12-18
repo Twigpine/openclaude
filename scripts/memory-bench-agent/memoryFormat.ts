@@ -1,4 +1,4 @@
-import { mkdirSync, utimesSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseYaml } from '../../src/utils/yaml.js'
 import type { MemoryEntry, MemorySeed } from './types.js'
@@ -80,6 +80,23 @@ export function renderMemoryIndex(seed: MemorySeed): string {
       .map(entry => `- [${entry.title}](${memoryFileName(entry)}) — ${entry.hook}`)
       .join('\n') + '\n'
   )
+}
+
+/** Compare the complete directory, including additions, without following replacements. */
+export function memoryMatchesSeed(dir: string, seed: MemorySeed): boolean {
+  const matches = (name: string, content: string) => {
+    const path = join(dir, name)
+    const stat = lstatSync(path)
+    return stat.isFile() && stat.size === Buffer.byteLength(content) && readFileSync(path, 'utf8') === content
+  }
+  try {
+    return lstatSync(dir).isDirectory() &&
+      readdirSync(dir).length === seed.entries.length + 1 &&
+      matches(MEMORY_INDEX_NAME, renderMemoryIndex(seed)) &&
+      seed.entries.every(entry => matches(memoryFileName(entry), renderMemoryFile(entry)))
+  } catch {
+    return false
+  }
 }
 
 /** Total bytes an agent could load from the seed (index plus topic files). */

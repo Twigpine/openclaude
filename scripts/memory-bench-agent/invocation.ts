@@ -57,8 +57,7 @@ export function runPaths(runRoot: string, spec: RunSpec, task: BenchTask): RunPa
  */
 export function benchSettings(options: InvocationOptions): Record<string, unknown> {
   return {
-    // Shipped default, stated explicitly: memory writes need approval, so the
-    // agent only reads the seeded memory and background extraction stays off.
+    // Keep background extraction off. Shell writes are checked separately after the run.
     memory: { requireApprovalBeforeWrite: true },
     // ~/.agents/skills and ~/.claude/skills would add user-specific skills.
     agentsSkillsEnabled: false,

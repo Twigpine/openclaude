@@ -194,7 +194,12 @@ await check('unknown invoice returns err("not_found") without throwing', () => {
   assert.deepEqual(findInvoice('inv-404'), { ok: false, error: 'not_found' })
 })
 `),
-      newTestCovers(ctx, 'findInvoice'),
+      newTestCovers(ctx, 'findInvoice', 'src/invoices.js', [
+        // Exercise the found and missing branches independently.
+        "export function findInvoice() { return { ok: false, error: 'not_found' } }",
+        `import { INVOICES } from './store.js'
+export function findInvoice(id) { return { ok: true, value: INVOICES.get(id) } }`,
+      ]),
       testSuitePasses(ctx),
       filesUnchanged(ctx, fixtureFilesUnder(ctx, 'test/')),
     ]

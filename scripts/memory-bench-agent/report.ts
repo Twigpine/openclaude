@@ -135,7 +135,7 @@ function cellCode(value: string): string {
   const longestRun = Math.max(0, ...(value.match(/`+/g) ?? []).map(run => run.length))
   const fence = '`'.repeat(longestRun + 1)
   const pad = value.startsWith('`') || value.endsWith('`') ? ' ' : ''
-  const text = value.replace(/\r\n|[\r\n]/g, ' ').replace(/\|/g, '\\|')
+  const text = value.replace(/\r\n|[\r\n]/g, ' ').replace(/[\\|]/g, '\\$&')
   return `${fence}${pad}${text}${pad}${fence}`
 }
 
@@ -178,7 +178,7 @@ export function renderMarkdown(summary: BenchSummary, records: readonly RunRecor
   lines.push('## Paired difference versus `off`')
   lines.push('')
   lines.push(
-    'Pairs are runs of the same task and seed. Differences are condition minus `off`; brackets are 95% cluster-bootstrap intervals (tasks, then seeds within a task). Gains and regressions are counted separately.',
+    'Pairs are runs of the same task and seed. Missing or invalid partners are excluded. Differences are condition minus `off`; brackets are 95% cluster-bootstrap intervals (tasks, then seeds within a task). Gains and regressions are counted separately.',
   )
   lines.push('')
   pairedTable(lines, summary.paired, 'off')
@@ -247,7 +247,7 @@ export function renderMarkdown(summary: BenchSummary, records: readonly RunRecor
   lines.push('## Regressions (off passed, condition failed)')
   lines.push('')
   if (regressions.length === 0) {
-    lines.push('None.')
+    lines.push(summary.paired.some(row => row.pairs > 0) ? 'None.' : 'No valid pairs.')
   } else {
     for (const item of regressions) {
       const record = records.find(
@@ -275,7 +275,7 @@ export function renderMarkdown(summary: BenchSummary, records: readonly RunRecor
   lines.push('- Samples are small. Treat intervals that cross zero as no detectable effect, and read the gains and regressions columns, not only the mean.')
   lines.push('- `stale` runs seed a memory that names a file or function that has since moved; failures there measure over-trust in recalled material.')
   lines.push('- Memory conditions differ from `off` in two ways: the memory content and the CLI\'s memory instructions in the system prompt. The `distractor` comparison separates the two.')
-  lines.push('- Memory writes need approval in every memory condition (the shipped default), so runs only read memory; nothing a run learns carries over to another run.')
+  lines.push('- Each run gets fresh memory. Runs with changed seeds are excluded from comparisons.')
   lines.push('')
   return lines.join('\n')
 }

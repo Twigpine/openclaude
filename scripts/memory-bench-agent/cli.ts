@@ -41,13 +41,9 @@ import { CONDITIONS, type Condition } from './types.js'
 
 const DEFAULT_OUT = join(REPO_ROOT, 'reports', 'memory-bench', 'agent')
 const PERMISSION_MODES = ['acceptEdits', 'bypassPermissions', 'default', 'dontAsk', 'plan', 'auto']
-/**
- * fullAccess also skips the CLI's safety-check prompts, which include the
- * memory-write approval every memory condition relies on (runs only read the
- * seeded memory), so the benchmark refuses it.
- */
+const MAX_BOOTSTRAP_ITERATIONS = 100_000
 const FULL_ACCESS_REFUSED =
-  '--permission-mode fullAccess is not supported: it also lifts the memory-write approval that keeps every memory condition read-only, so memory runs would no longer be comparable. Use bypassPermissions.'
+  '--permission-mode fullAccess is not supported: it also lifts the memory-write approval used for seeded runs. Use bypassPermissions.'
 /** Shown in dry-run command lines when no mode was chosen. */
 const UNSET_PERMISSION_MODE = '<permission-mode>'
 
@@ -107,7 +103,7 @@ Selection:
 Execution and output:
   --run-timeout-sec <n>     Stop a run after this long (default 900).
   --out <dir>               Report directory (default reports/memory-bench/agent).
-  --bootstrap-iterations <n> Bootstrap replicates (default 10000).
+  --bootstrap-iterations <n> Bootstrap replicates (default 10000, max ${MAX_BOOTSTRAP_ITERATIONS}).
 `
 
 type ParsedCli = ReturnType<typeof parseCli>
@@ -380,6 +376,9 @@ async function run(values: ParsedCli): Promise<number> {
   const conditions = selectConditions(values.conditions)
   const seeds = positiveInteger('--seeds', values.seeds, 3)
   const orderSeed = positiveInteger('--seed', values.seed, 1)
+  const bootstrapIterations = positiveInteger(
+    '--bootstrap-iterations', values['bootstrap-iterations'], 10_000, MAX_BOOTSTRAP_ITERATIONS,
+  )
   const options = invocationOptions(values, true)
   if (maxTotalUsd < options.perRunUsd) {
     throw new Error('--max-total-usd must be at least --per-run-usd')
@@ -425,7 +424,7 @@ async function run(values: ParsedCli): Promise<number> {
     maxTotalUsd,
     runTimeoutMs: positiveInteger('--run-timeout-sec', values['run-timeout-sec'], 900) * 1000,
     outDir: values.out ? absolute(values.out) : DEFAULT_OUT,
-    bootstrapIterations: positiveInteger('--bootstrap-iterations', values['bootstrap-iterations'], 10_000),
+    bootstrapIterations,
     baseEnv: process.env,
     sanitizer: sanitizerFor(options),
     log: line => console.log(line),

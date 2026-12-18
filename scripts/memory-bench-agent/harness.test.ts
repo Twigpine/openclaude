@@ -3,13 +3,17 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { snapshotEnv } from '../../src/test/envSnapshot.js'
+import { buildPlan } from './plan.js'
 import {
   assertSupportedPlatform,
   changedFiles,
   classifyRun,
   createOutDir,
   displayCommand,
+  executeRun,
   gitCommit,
+  type RunHandle,
   type HarnessOptions,
   parseAgentResult,
   redactedStderrTail,
@@ -81,17 +85,18 @@ function readSummary(outDir: string): BenchSummary {
   return JSON.parse(readFileSync(join(outDir, 'summary.json'), 'utf8')) as BenchSummary
 }
 
-/** Sandboxes this process's benchmarks left in the system temp directory. */
-function leftoverRunRoots(): string[] {
-  return readdirSync(realpathSync(tmpdir())).filter(name => name.startsWith('oc-agent-runs-'))
-}
-
 function isAlive(pid: number): boolean {
   try {
     process.kill(pid, 0)
+    if (process.platform === 'linux') {
+      const stat = readFileSync(`/proc/${pid}/stat`, 'utf8')
+      return stat[stat.lastIndexOf(')') + 2] !== 'Z'
+    }
     return true
-  } catch {
-    return false
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'ESRCH' || code === 'ENOENT') return false
+    throw error
   }
 }
 
@@ -216,6 +221,7 @@ describe('redactedStderrTail', () => {
     const block = `-----BEGIN ${label}-----\n${body}\n-----END ${label}-----`
     const window = `${block.slice(block.indexOf('\n') + 10)}\nafter the key\n`
     expect(redactedStderrTail(window, true, sanitizer)).toBe('after the key\n')
+    expect(redactedStderrTail(`partial\n${body}\nQUJD\nprovider failed\n`, 'private-key', sanitizer)).toBe('provider failed\n')
     // A complete block later in the window is redacted as a whole.
     expect(redactedStderrTail(`partial\nline\n${block}\nend\n`, true, sanitizer)).toBe('line\n[REDACTED]\nend\n')
   })
@@ -267,14 +273,21 @@ describe('changedFiles', () => {
     expect(changedFiles(workDir, head, runDir)).toEqual([])
     writeFileSync(join(workDir, 'new.txt'), 'x')
     expect(changedFiles(workDir, head, runDir)).toEqual(['new.txt'])
-    // A stalled git call is cut off and reported, not waited for.
-    expect(() => changedFiles(workDir, head, runDir, 1)).toThrow('git status timed out after 1 ms')
+    expect(gitCommit()).toMatch(/^[0-9a-f]{40}$/)
   })
 
-  test('the startup commit probe falls back to unknown when git stalls', () => {
-    expect(gitCommit()).toMatch(/^[0-9a-f]{40}$/)
-    expect(gitCommit(1)).toBe('unknown')
-  })
+  test.skipIf(process.platform === 'win32')('both git probes handle a stalled executable', () => {
+    const bin = mkdtempSync(join(scratch, 'stalled-git-'))
+    writeFileSync(join(bin, 'git'), '#!/bin/sh\nexec sleep 10\n', { mode: 0o755 })
+    const restore = snapshotEnv(['PATH'])
+    try {
+      process.env.PATH = `${bin}:${process.env.PATH}`
+      expect(gitCommit(100)).toBe('unknown')
+      expect(() => changedFiles(bin, 'HEAD', bin, 100)).toThrow('git status timed out after 100 ms')
+    } finally {
+      restore()
+    }
+  }, 25_000)
 })
 
 describe('createOutDir and display helpers', () => {
@@ -312,12 +325,19 @@ describe.skipIf(process.platform === 'win32')('runBenchmark with the fake agent'
           { task: 'control-truncate', condition: 'distractor', outcome: 'fail' },
         ],
       }
+      const rootFile = join(scratch, 'scored-roots')
       const opts = options('scored', {
         tasks: [getTask('convention-result-type'), getTask('control-truncate')],
         seeds: 2,
-        fakeEnv: { FAKE_AGENT_POLICY: JSON.stringify(policy), FAKE_AGENT_COST_USD: '0.01' },
+        fakeEnv: {
+          FAKE_AGENT_POLICY: JSON.stringify(policy),
+          FAKE_AGENT_COST_USD: '0.01',
+          FAKE_AGENT_ROOT_FILE: rootFile,
+          FAKE_API_KEY: 'capChargeUsd',
+          FAKE_SECRET: 'distractor',
+          FAKE_TOKEN: 'control-truncate',
+        },
       })
-      const rootsBefore = leftoverRunRoots()
       const { outDir, summary, records } = await runBenchmark(opts)
       expect(summary.status).toBe('completed')
       expect(records).toHaveLength(10)
@@ -339,10 +359,37 @@ describe.skipIf(process.platform === 'win32')('runBenchmark with the fake agent'
       expect(pass.pass).toBe(true)
       expect(pass.changedFiles).toEqual(['src/invoices.js', 'test/invoices.test.js'])
       // The benchmark's sandbox directory is gone.
-      expect(leftoverRunRoots()).toEqual(rootsBefore)
+      const roots = new Set(readFileSync(rootFile, 'utf8').trim().split('\n'))
+      expect(roots.size).toBe(1)
+      for (const root of roots) expect(existsSync(root)).toBe(false)
     },
     120_000,
   )
+
+  test('excludes modified seeds from pairs but retains their cost', async () => {
+    const { records, summary } = await runBenchmark(options('changed-seed', {
+      fakeEnv: { FAKE_AGENT_POLICY: '{"default":"pass"}', FAKE_AGENT_CHANGE_MEMORY: '1', FAKE_AGENT_COST_USD: '0.1' },
+    }))
+    expect(records.find(r => r.condition === 'off')?.pass).toBe(true)
+    expect(records.find(r => r.condition === 'distractor')).toMatchObject({
+      valid: false, pass: false, infraError: 'seeded memory changed during the run', capChargeUsd: 0.1,
+    })
+    expect(summary.paired.every(row => row.pairs === 0)).toBe(true)
+    expect(summary.chargedUsd).toBeCloseTo(0.2)
+  }, 130_000)
+
+  test('bounds each stdout frame independently and preserves a late result', async () => {
+    const run = (output: string) => runBenchmark(options(output, {
+      conditions: ['off'],
+      fakeEnv: { FAKE_AGENT_POLICY: '{"default":"fail"}', FAKE_AGENT_LARGE_OUTPUT: output, FAKE_AGENT_COST_USD: '0.1' },
+    }))
+    expect((await run('diagnostics')).records[0]).toMatchObject({
+      valid: true, capChargeUsd: 0.1, stderrTail: 'provider warning\n',
+    })
+    const oversized = (await run('result')).records[0]!
+    expect(oversized.valid).toBe(false)
+    expect(oversized.infraError).toContain('result JSON exceeds')
+  }, 130_000)
 
   test(
     'scores turn-cap and budget-cap endings as failures even when the edits pass the checker',
@@ -472,6 +519,7 @@ describe.skipIf(process.platform === 'win32')('runBenchmark with the fake agent'
           fakeEnv: {
             FAKE_AGENT_POLICY: '{"default":"hang"}',
             FAKE_AGENT_PID_FILE: pidFile,
+            FAKE_AGENT_IGNORES_SIGTERM: '1',
             // Survives SIGTERM, so only the SIGKILL escalation can stop it.
             FAKE_AGENT_GRANDCHILD_IGNORES_SIGTERM: '1',
           },
@@ -507,34 +555,36 @@ describe.skipIf(process.platform === 'win32')('runBenchmark with the fake agent'
   )
 
   test(
-    'once the agent has exited, neither the deadline nor Ctrl-C changes its outcome',
+    'agent exit clears cancellation and deadline while detached output pipes drain',
     async () => {
       const pidFile = join(scratch, 'outside-grandchild.pid')
-      const before = new Set(process.listeners('SIGINT'))
+      const opts = options('after-exit', {
+        conditions: ['off'],
+        runTimeoutMs: 2_000,
+        fakeEnv: {
+          FAKE_AGENT_POLICY: '{"default":"leave-child"}',
+          FAKE_AGENT_PID_FILE: pidFile,
+          FAKE_AGENT_GRANDCHILD_DETACHED: '1',
+        },
+      })
       try {
-        const pending = runBenchmark(
-          options('after-exit', {
-            tasks: [getTask('control-truncate')],
-            conditions: ['off'],
-            // Shorter than the drain of the output pipes, which a process
-            // outside the run's group keeps open after the agent exits.
-            runTimeoutMs: 2_000,
-            fakeEnv: {
-              FAKE_AGENT_POLICY: '{"default":"leave-child"}',
-              FAKE_AGENT_PID_FILE: pidFile,
-              FAKE_AGENT_GRANDCHILD_DETACHED: '1',
-            },
-          }),
-        )
-        const sigint = await harnessSignal(before)
-        expect(await waitFor(() => existsSync(pidFile), 10_000)).toBe(true)
-        // The agent exits right after its grandchild starts; Ctrl-C twice while the pipes drain.
-        await new Promise(resolve => setTimeout(resolve, 1_000))
-        sigint()
-        sigint()
-        const { records } = await pending
-        expect(records[0]).toMatchObject({ valid: true, pass: false, timedOut: false, subtype: 'success', exitCode: 0 })
-        expect(records[0]!.infraError).toBeUndefined()
+        let active: RunHandle | undefined
+        let exited = false
+        const pending = executeRun(buildPlan(opts)[0]!, opts.tasks[0]!, {
+          options: opts,
+          runRoot: scratch,
+          setActive(handle) {
+            active = handle
+            if (!handle) exited = true
+          },
+        })
+        // The harness clears the cancellation handle on exit, before draining pipes.
+        expect(await waitFor(() => exited, 10_000)).toBe(true)
+        expect(isAlive(Number(readFileSync(pidFile, 'utf8')))).toBe(true)
+        expect(active).toBeUndefined()
+        const record = await pending
+        expect(record).toMatchObject({ valid: true, pass: false, timedOut: false, subtype: 'success', exitCode: 0 })
+        expect(record.infraError).toBeUndefined()
       } finally {
         if (existsSync(pidFile)) {
           try {
@@ -608,6 +658,7 @@ describe.skipIf(process.platform === 'win32')('runBenchmark with the fake agent'
           fakeEnv: {
             FAKE_AGENT_POLICY: '{"default":"hang"}',
             FAKE_AGENT_PID_FILE: pidFile,
+            FAKE_AGENT_GRANDCHILD_DETACHED: '1',
             FAKE_AGENT_GRANDCHILD_IGNORES_SIGTERM: '1',
           },
         }),
@@ -638,7 +689,11 @@ describe.skipIf(process.platform === 'win32')('runBenchmark with the fake agent'
             tasks: [getTask('control-truncate')],
             seeds: 2,
             runTimeoutMs: 60_000,
-            fakeEnv: { FAKE_AGENT_POLICY: '{"default":"hang"}', FAKE_AGENT_PID_FILE: pidFile },
+            fakeEnv: {
+              FAKE_AGENT_POLICY: '{"default":"hang"}',
+              FAKE_AGENT_PID_FILE: pidFile,
+              FAKE_AGENT_GRANDCHILD_DETACHED: '1',
+            },
           }),
         )
         expect(await waitFor(() => existsSync(pidFile), 10_000)).toBe(true)

@@ -275,14 +275,22 @@ describe('report', () => {
     expect(markdown).toContain('- c|off|2: timeout')
   })
 
+  test('distinguishes missing comparisons from zero regressions', () => {
+    const records = [record('a', 'relevant', 1, true), record('a', 'off', 1, false, { valid: false })]
+    const report = () => renderMarkdown(buildSummary(config, records, 'completed'), records)
+    expect(report()).toContain('No valid pairs.')
+    records[1]!.valid = true
+    expect(report()).toContain('None.')
+  })
+
   test('command and model cells escape table delimiters and hold backticks', () => {
-    const tricky = { ...config, agentCommand: "node cli.js --pick 'a|b' --tag `x``y`", model: 'vendor|m\nnext' }
+    const tricky = { ...config, agentCommand: "node cli.js --pick 'a\\|b' --tag `x``y`", model: 'vendor|m\nnext' }
     const markdown = renderMarkdown(
       buildSummary(tricky, [record('a', 'off', 1, true, { models: ['vendor|m'] })], 'completed'),
       [],
     )
     const rows = markdown.split('\n')
-    expect(rows).toContain("| Agent command | ``` node cli.js --pick 'a\\|b' --tag `x``y` ``` |")
+    expect(rows).toContain("| Agent command | ``` node cli.js --pick 'a\\\\\\|b' --tag `x``y` ``` |")
     expect(rows).toContain('| Model requested | vendor\\|m next |')
     expect(rows).toContain('| Models observed | vendor\\|m |')
   })

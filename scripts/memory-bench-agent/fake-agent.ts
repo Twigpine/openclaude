@@ -42,7 +42,7 @@
  */
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import { createReferenceContext } from './fixture.js'
 import { MEMORY_INDEX_NAME, renderMemoryIndex } from './memoryFormat.js'
@@ -188,6 +188,8 @@ async function startGrandchild() {
 async function main(): Promise<void> {
   const args = parseCliArgs(process.argv.slice(2))
   const sandbox = verifySandbox(args)
+  const rootFile = process.env.FAKE_AGENT_ROOT_FILE
+  if (rootFile) appendFileSync(rootFile, dirname(sandbox.runDir) + '\n')
   const prompt = args.get('-p')!
   const task = TASKS.find(candidate => candidate.prompt === prompt)
   if (!task) fail('prompt does not match any task')
@@ -199,7 +201,11 @@ async function main(): Promise<void> {
   const draw = digest.readUInt32BE(0) / 2 ** 32
   const outcome = chooseOutcome(policy, task, condition, draw)
   if (outcome === 'crash') fail('simulated crash')
+  if (sandbox.memoryDir && process.env.FAKE_AGENT_CHANGE_MEMORY) {
+    appendFileSync(join(sandbox.memoryDir, MEMORY_INDEX_NAME), 'updated\n')
+  }
   if (outcome === 'hang') {
+    if (process.env.FAKE_AGENT_IGNORES_SIGTERM === '1') process.on('SIGTERM', () => {})
     // Only stopping the whole process tree ends this run.
     await startGrandchild()
     setInterval(() => {}, 1000)
@@ -248,8 +254,14 @@ async function main(): Promise<void> {
     cache_read_input_tokens: 8000 * numTurns,
     cache_creation_input_tokens: 2000,
   }
+  if (process.env.FAKE_AGENT_LARGE_OUTPUT === 'diagnostics') {
+    process.stdout.write('x'.repeat(32 * 1024 * 1024) + '\n')
+    const label = ['PRIVATE', 'KEY'].join(' ')
+    process.stderr.write(`-----BEGIN ${label}-----\n${'QUJD'.repeat(16).concat('\n').repeat(17_000)}provider warning\n`)
+  }
   process.stdout.write(
     `${JSON.stringify({
+      padding: process.env.FAKE_AGENT_LARGE_OUTPUT === 'result' ? 'x'.repeat(32 * 1024 * 1024) : undefined,
       type: 'result',
       subtype,
       is_error: isError,

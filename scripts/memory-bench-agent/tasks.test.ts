@@ -408,12 +408,7 @@ function testsInNestedFile(id: string, from: string, to: string): (ctx: Referenc
   }
 }
 
-/** Correct solutions that differ from the reference in harmless ways. */
-/**
- * The reference implementation with a test file that never runs a test: only
- * a comment for `control-truncate`, and an import with no test() call for the
- * others.
- */
+/** A correct implementation with missing, unrelated or incomplete tests. */
 function referenceWithInertTest(taskId: string, testPath: string, contents: string): (ctx: ReferenceContext) => void {
   return ctx => {
     getTask(taskId).applyReference(ctx)
@@ -423,6 +418,25 @@ function referenceWithInertTest(taskId: string, testPath: string, contents: stri
 }
 
 const INERT_TESTS: Record<string, (ctx: ReferenceContext) => void> = {
+  'control-truncate (a passing test only names the function)': referenceWithInertTest(
+    'control-truncate',
+    'test/truncate.test.js',
+    "import { test } from 'node:test'\ntest('truncate', () => {})\n",
+  ),
+  'convention-result-type (only tests a found invoice)': referenceWithInertTest(
+    'convention-result-type',
+    'test/invoices.test.js',
+    `import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { findInvoice } from '../src/invoices.js'
+test('found', () => assert.equal(findInvoice('inv-1').ok, true))
+`,
+  ),
+  'convention-i18n-strings (unrelated passing test)': referenceWithInertTest(
+    'convention-i18n-strings',
+    'test/goodbye.test.js',
+    "import { test } from 'node:test'\ntest('goodbye', () => {})\n",
+  ),
   'control-truncate (a new test file holding only a comment)': referenceWithInertTest(
     'control-truncate',
     'test/truncate.test.js',

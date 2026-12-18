@@ -29,7 +29,7 @@ import {
   runPaths,
   shellQuote,
 } from './invocation.js'
-import { seedProblems, writeMemoryDir } from './memoryFormat.js'
+import { memoryMatchesSeed, seedProblems, writeMemoryDir } from './memoryFormat.js'
 import { validateMemoryDir } from './memorySeed.js'
 import { buildPlan, capAllowsNextRun } from './plan.js'
 import { type BenchSummary, buildSummary, renderMarkdown, type ReportConfig } from './report.js'
@@ -201,7 +201,7 @@ export function classifyRun(
  */
 export function redactedStderrTail(
   captured: string,
-  captureCut: boolean,
+  captureCut: boolean | 'private-key',
   sanitizer: Sanitizer,
 ): string | undefined {
   let text = captured
@@ -210,7 +210,13 @@ export function redactedStderrTail(
     text = lineBreak === -1 ? '' : text.slice(lineBreak + 1)
     const end = /-----END [^\n]*?-----[^\n]*(\n|$)/.exec(text)
     const begin = text.search(/-----BEGIN /)
-    if (end && (begin === -1 || begin > end.index)) text = text.slice(end.index + end[0].length)
+    if (end && (begin === -1 || begin > end.index)) {
+      text = text.slice(end.index + end[0].length)
+    } else if (captureCut === 'private-key') {
+      // No END marker. Remove the remaining base64 lines, including a
+      // short final line, and retain the diagnostic text that follows.
+      text = text.replace(/^(?:[A-Za-z0-9+/]+={0,2}(?:\r?\n|$))+/, '')
+    }
   }
   const redacted = sanitizer.text(text)
   return redacted.slice(-STDERR_TAIL_CHARS) || undefined
@@ -248,10 +254,11 @@ export function prepareSandbox(
 type AgentExit = {
   code: number | null
   signal: string | null
-  stdout: string
+  result?: ParsedResult
+  oversizedResult: boolean
   stderr: string
   /** The stderr capture window dropped earlier output. */
-  stderrCut: boolean
+  stderrCut: boolean | 'private-key'
   timedOut: boolean
   /** Stopped by a second Ctrl-C. */
   killed: boolean
@@ -263,25 +270,49 @@ type AgentExit = {
 /** Stops the running agent and everything it started. */
 export type RunHandle = { kill(): void }
 
-/** Signal the agent's process group; false when nothing is left in it. */
-function signalGroup(pid: number | undefined, signal: NodeJS.Signals): boolean {
-  if (pid === undefined) return false
+/** Bash commands can start new process groups. Snapshot ancestry before
+ * signaling the agent, while those groups are still attributable to it.
+ * Stop detached descendants immediately even on timeout: the agent may
+ * exit on SIGTERM and orphan them before escalation.
+ */
+function stopAgent(pid: number | undefined, signal: NodeJS.Signals): void {
+  if (!pid) return
+  const table = spawnSync('ps', ['-axo', 'pid=,ppid=,pgid='], {
+    encoding: 'utf8', timeout: 2_000, killSignal: 'SIGKILL',
+  })
+  if (table.status === 0) {
+    const children = new Map<number, number[]>()
+    const detached = new Set<number>()
+    for (const row of table.stdout.trim().split('\n')) {
+      const [child, parent, group] = row.trim().split(/\s+/).map(Number)
+      if (!child || !parent || !group) continue
+      const siblings = children.get(parent) ?? []
+      siblings.push(child)
+      children.set(parent, siblings)
+      if (group !== pid) detached.add(child)
+    }
+    const tree = [pid]
+    for (const parent of tree) tree.push(...(children.get(parent) ?? []))
+    for (const child of tree.reverse()) {
+      if (detached.has(child)) signalProcess(child, 'SIGKILL')
+    }
+  }
+  signalProcess(-pid, signal)
+}
+
+function signalProcess(pid: number, signal: NodeJS.Signals): void {
   try {
-    process.kill(-pid, signal)
-    return true
-  } catch {
-    return false
+    process.kill(pid, signal)
+  } catch (error) {
+    // A failed descendant signal must not prevent stopping the agent's group.
+    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') {
+      process.stderr.write(`[harness] could not signal process ${pid} with ${signal}\n`)
+    }
   }
 }
 
-/**
- * Run the agent as the leader of its own process group (`detached`). One
- * signal then reaches every process it started, and the terminal's Ctrl-C
- * reaches only the harness. At the timeout the group gets SIGTERM, then
- * SIGKILL after a grace period. When the agent exits, anything left in its
- * group is killed, and neither the deadline nor a second Ctrl-C can change
- * the outcome any more. A process that left the group but holds the output
- * pipes open is not waited for after the grace period.
+/** Stop the active tree on cancellation or timeout. After exit only the
+ * original group is still identifiable, and the pipe drain is bounded.
  */
 function runAgentProcess(
   command: string,
@@ -294,9 +325,25 @@ function runAgentProcess(
   const startedAt = performance.now()
   return new Promise(resolve => {
     const child = spawn(command, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
-    let stdout = ''
+    let line = ''
+    let skipping = false
+    let result: ParsedResult | undefined
+    let oversizedResult = false
+    // Keep one bounded frame and the last result, independent of the volume
+    // of diagnostics before or after it. Verbose JSON is a one-line array.
+    const consumeLine = () => {
+      if (!skipping && line) {
+        const parsed = parseAgentResult(line)
+        if (parsed) {
+          result = parsed
+          oversizedResult = false
+        }
+      }
+      line = ''
+      skipping = false
+    }
     let stderr = ''
-    let stderrCut = false
+    let stderrCut: AgentExit['stderrCut'] = false
     let timedOut = false
     let killed = false
     let settled = false
@@ -306,10 +353,12 @@ function runAgentProcess(
       settled = true
       for (const timer of timers) clearTimeout(timer)
       setActive(undefined)
+      consumeLine()
       resolve({
         code,
         signal,
-        stdout,
+        result,
+        oversizedResult,
         stderr,
         stderrCut,
         timedOut,
@@ -321,33 +370,55 @@ function runAgentProcess(
     setActive({
       kill() {
         killed = true
-        signalGroup(child.pid, 'SIGKILL')
+        stopAgent(child.pid, 'SIGKILL')
       },
     })
     // Decode as UTF-8 across chunk boundaries.
     child.stdout?.setEncoding('utf8')
     child.stderr?.setEncoding('utf8')
-    child.stdout?.on('data', chunk => {
-      if (stdout.length < STDOUT_CAPTURE_CHARS) stdout += chunk
+    child.stdout?.on('data', (chunk: string) => {
+      const parts = chunk.split('\n')
+      for (const [index, part] of parts.entries()) {
+        if (index > 0) consumeLine()
+        if (skipping) continue
+        line += part
+        if (line.length > STDOUT_CAPTURE_CHARS) {
+          if (/^\s*(?:\[|\{)/.test(line)) {
+            oversizedResult = true
+            result = undefined
+          }
+          line = ''
+          skipping = true
+        }
+      }
     })
     child.stderr?.on('data', chunk => {
       stderr += chunk
       if (stderr.length > STDERR_CAPTURE_CHARS) {
-        stderr = stderr.slice(-STDERR_CAPTURE_CHARS)
-        stderrCut = true
+        // Evict complete lines where possible so a marker split across
+        // chunks is still recognized. Preserve whether the cut is inside a key.
+        const excess = stderr.length - STDERR_CAPTURE_CHARS
+        const newline = stderr.indexOf('\n', excess)
+        const cut = newline < 0 ? excess : newline
+        const dropped = stderr.slice(0, cut)
+        if (!stderrCut) stderrCut = true
+        for (const match of dropped.matchAll(/-----(BEGIN|END) [A-Z0-9 ]*PRIVATE KEY-----/g)) {
+          stderrCut = match[1] === 'BEGIN' ? 'private-key' : true
+        }
+        stderr = stderr.slice(cut)
       }
     })
     timers.push(
       setTimeout(() => {
         timedOut = true
-        signalGroup(child.pid, 'SIGTERM')
-        timers.push(setTimeout(() => signalGroup(child.pid, 'SIGKILL'), KILL_GRACE_MS))
+        stopAgent(child.pid, 'SIGTERM')
+        timers.push(setTimeout(() => stopAgent(child.pid, 'SIGKILL'), KILL_GRACE_MS))
       }, timeoutMs),
     )
     child.on('exit', () => {
       for (const timer of timers.splice(0)) clearTimeout(timer)
       setActive(undefined)
-      signalGroup(child.pid, 'SIGKILL')
+      if (child.pid) signalProcess(-child.pid, 'SIGKILL')
       timers.push(
         setTimeout(() => {
           stderr += '\n[harness] stopped waiting for output held open by a process outside the run'
@@ -468,12 +539,18 @@ export async function executeRun(spec: RunSpec, task: BenchTask, context: RunCon
       context.setActive,
     )
 
-    const parsed = parseAgentResult(exit.stdout)
+    const parsed = exit.result
     let infraError = classifyRun(parsed, { code: exit.code, timedOut: exit.timedOut, interrupted: exit.killed })
+    if (exit.oversizedResult && !exit.timedOut && !exit.killed) {
+      infraError = `result JSON exceeds the ${STDOUT_CAPTURE_CHARS} character limit`
+    }
     let checks: CheckOutcome[] = []
     let pass = false
     let files: string[] = []
     try {
+      if (!infraError && paths.memoryDir && !memoryMatchesSeed(paths.memoryDir, memoryFor(task, spec.condition)!)) {
+        infraError = 'seeded memory changed during the run'
+      }
       if (!infraError) {
         const scored = runTaskChecker(task, fixture, parsed?.resultText ?? '', { scratchDir: paths.checkDir })
         checks = scored.checks
@@ -581,14 +658,14 @@ export function reportConfig(options: HarnessOptions, plannedRuns: number): Repo
     repoCommit: gitCommit(),
     cliVersion: cliVersion(),
     agentCommand: displayCommand(options.agentCommand, options.sanitizer),
-    model: options.model ?? '(provider default)',
+    model: options.model ? options.sanitizer.text(options.model) : '(provider default)',
     maxTurns: options.maxTurns,
     perRunUsd: options.perRunUsd,
     maxTotalUsd: options.maxTotalUsd,
     permissionMode: options.permissionMode,
     seeds: options.seeds,
     orderSeed: options.orderSeed,
-    providerEnvFile: options.providerEnvFile ? displayPath(options.providerEnvFile) : null,
+    providerEnvFile: options.providerEnvFile ? options.sanitizer.text(displayPath(options.providerEnvFile)) : null,
     modelPricing: options.modelPricing !== undefined,
     tasks: options.tasks.map(task => ({
       id: task.id,
@@ -643,7 +720,7 @@ export async function runBenchmark(options: HarnessOptions): Promise<BenchOutcom
     orderSeed: options.orderSeed,
   })
   const tasks = new Map(options.tasks.map(task => [task.id, task]))
-  const config = sanitizer.json(reportConfig(options, plan.length)) as ReportConfig
+  const config = reportConfig(options, plan.length)
   const outDir = createOutDir(options.outDir)
   const runsPath = join(outDir, 'runs.jsonl')
   // Every benchmark owns a fresh directory for its run sandboxes.
@@ -695,10 +772,19 @@ export async function runBenchmark(options: HarnessOptions): Promise<BenchOutcom
           active = handle
         },
       })
-      // Everything written or logged below comes from the redacted record.
-      const record = sanitizer.json(raw) as RunRecord
+      // Schema keys and task identities are harness constants. Only agent-controlled
+      // data should pass through free-form redaction (including arbitrary JSON keys).
+      charged += raw.capChargeUsd
+      const record: RunRecord = {
+        ...raw,
+        infraError: raw.infraError && sanitizer.text(raw.infraError),
+        subtype: raw.subtype && sanitizer.text(raw.subtype),
+        models: raw.models.map(sanitizer.text),
+        changedFiles: raw.changedFiles.map(sanitizer.text),
+        checks: sanitizer.json(raw.checks) as CheckOutcome[],
+        result: sanitizer.json(raw.result),
+      }
       records.push(record)
-      charged += record.capChargeUsd
       appendFileSync(runsPath, `${JSON.stringify(record)}\n`)
       options.log(
         `[${index + 1}/${plan.length}] ${spec.taskId} ${spec.condition} seed ${spec.seed}: ${
