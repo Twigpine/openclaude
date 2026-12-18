@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { inflateRawSync } from 'node:zlib'
 import { packageVscodeExtension } from './package-vscode-extension.js'
-import { readVsixVersion } from '../src/utils/vsixVersion.js'
+import { readVsixVersion, parseVsixManifestVersion } from '../src/utils/vsixVersion.js'
 
 let scratch: string
 let extensionDir: string
@@ -154,6 +154,22 @@ test('reads no version from a missing or invalid VSIX', () => {
   expect(readVsixVersion(join(scratch, 'missing.vsix'))).toBeNull()
   writeFileSync(outFile, 'not a zip')
   expect(readVsixVersion(outFile)).toBeNull()
+})
+
+test('accepts valid XML quoting and whitespace in the manifest identity', () => {
+  expect(
+    parseVsixManifestVersion(
+      '<Identity Language="en-US" Id="openclaude-vscode" Version="0.3.0" Publisher="devnull-bootloader" />',
+    ),
+  ).toBe('0.3.0')
+  expect(
+    parseVsixManifestVersion(
+      "<Identity Version = '0.3.1' Publisher='devnull-bootloader' />",
+    ),
+  ).toBe('0.3.1')
+  expect(
+    parseVsixManifestVersion('<Metadata><DisplayName>Version="9.9.9"</DisplayName></Metadata>'),
+  ).toBeNull()
 })
 
 test('falls back to every file when package.json has no files list', () => {

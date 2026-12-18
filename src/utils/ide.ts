@@ -946,7 +946,12 @@ async function installIDEExtension(ideType: IdeType): Promise<string | null> {
 
       const installedVersion = await getInstalledVSCodeExtensionVersion(command)
       // Leave a current install alone; update only an older OpenClaude build.
-      if (installedVersion && vsixVersion && !lt(installedVersion, vsixVersion)) {
+      // When the archive version is unknown, keep the installed copy rather
+      // than force-reinstalling it on every launch.
+      if (
+        installedVersion &&
+        (!vsixVersion || !lt(installedVersion, vsixVersion))
+      ) {
         return installedVersion
       }
 

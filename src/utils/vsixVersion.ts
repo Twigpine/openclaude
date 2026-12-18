@@ -91,15 +91,21 @@ function readLocalEntry(
   return null
 }
 
+export function parseVsixManifestVersion(manifest: string): string | null {
+  // Accept both quote styles and optional whitespace around `=`, matching
+  // valid XML attribute syntax. Stay inside the `<Identity ...>` element.
+  const match = manifest.match(
+    /<Identity\b[^>]*\bVersion\s*=\s*(?:"([^"]+)"|'([^']+)')/i,
+  )
+  return match?.[1] ?? match?.[2] ?? null
+}
+
 export function readVsixVersion(vsixPath: string): string | null {
   try {
     const zip = readFileSync(vsixPath)
     const manifest = readZipEntry(zip, MANIFEST_PATH)
     if (!manifest) return null
-    const match = manifest
-      .toString('utf8')
-      .match(/<Identity\b[^>]*\bVersion="([^"]+)"/i)
-    return match?.[1] ?? null
+    return parseVsixManifestVersion(manifest.toString('utf8'))
   } catch {
     return null
   }

@@ -63,8 +63,13 @@ function installedVersions(stdout: string): void {
   listSpy.mockResolvedValueOnce({ code: 0, stdout, stderr: '' })
 }
 
-async function install(): Promise<Awaited<ReturnType<typeof maybeInstallIDEExtension>>> {
-  return withMockMacro(MACRO_VALUES, () => maybeInstallIDEExtension('vscode'))
+async function install(
+  macroOverrides: Record<string, unknown> = {},
+): Promise<Awaited<ReturnType<typeof maybeInstallIDEExtension>>> {
+  return withMockMacro(
+    { ...MACRO_VALUES, ...macroOverrides },
+    () => maybeInstallIDEExtension('vscode'),
+  )
 }
 
 test('installs the bundled OpenClaude VSIX when no extension is present', async () => {
@@ -142,6 +147,20 @@ test('does not reinstall when the override matches the installed version', async
   expect(result).toMatchObject({
     installed: true,
     installedVersion: '0.3.0',
+  })
+  expect(installSpy).not.toHaveBeenCalled()
+})
+
+test('keeps an installed extension when the archive version is unknown', async () => {
+  installedVersions(`${OPENCLAUDE_VSCODE_EXTENSION_ID}@0.2.0\n`)
+
+  const result = await install({
+    OPENCLAUDE_VSCODE_EXTENSION_VERSION: null,
+  })
+
+  expect(result).toMatchObject({
+    installed: true,
+    installedVersion: '0.2.0',
   })
   expect(installSpy).not.toHaveBeenCalled()
 })

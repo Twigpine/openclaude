@@ -27,20 +27,45 @@ const version = pkg.version
 // packaging there instead of failing the whole build.
 const VSCODE_EXTENSION_DIR = './vscode-extension/openclaude-vscode'
 
-function readVscodeExtensionVersion(): string | null {
+type VscodeExtensionManifest =
+  | { status: 'ok'; version: string }
+  | { status: 'missing' }
+  | { status: 'invalid'; error: Error }
+
+function readVscodeExtensionManifest(): VscodeExtensionManifest {
+  const manifestPath = join(VSCODE_EXTENSION_DIR, 'package.json')
+  let raw: string
   try {
-    const extensionPkg = JSON.parse(
-      readFileSync(join(VSCODE_EXTENSION_DIR, 'package.json'), 'utf-8'),
-    ) as { version?: unknown }
-    return typeof extensionPkg.version === 'string'
-      ? extensionPkg.version
-      : null
-  } catch {
-    return null
+    raw = readFileSync(manifestPath, 'utf-8')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return { status: 'missing' }
+    }
+    return { status: 'invalid', error: error as Error }
   }
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch (error) {
+    return { status: 'invalid', error: error as Error }
+  }
+
+  const version = (parsed as { version?: unknown } | null)?.version
+  if (typeof version !== 'string' || version.length === 0) {
+    return {
+      status: 'invalid',
+      error: new Error(`${manifestPath} must declare a string version`),
+    }
+  }
+  return { status: 'ok', version }
 }
 
-const vscodeExtensionVersion = readVscodeExtensionVersion()
+const vscodeExtensionManifest = readVscodeExtensionManifest()
+const vscodeExtensionVersion =
+  vscodeExtensionManifest.status === 'ok'
+    ? vscodeExtensionManifest.version
+    : null
 // Baked into the update hints and the doctor checks, so it has to be the
 // name the tarball is actually published under — derive it instead of
 // repeating it.
@@ -1017,9 +1042,15 @@ if (!sdkResult.success) {
 // Anthropic's `anthropic.claude-code` extension from the Marketplace.
 if (result?.success && sdkResult?.success) {
   if (!vscodeExtensionVersion) {
-    console.warn(
-      `⚠ Skipping VS Code extension packaging: ${VSCODE_EXTENSION_DIR}/package.json was not found`,
-    )
+    if (vscodeExtensionManifest.status === 'invalid') {
+      console.error('\n❌ Cannot package the VS Code extension:')
+      console.error(vscodeExtensionManifest.error)
+      process.exitCode = 1
+    } else {
+      console.warn(
+        `⚠ Skipping VS Code extension packaging: ${VSCODE_EXTENSION_DIR}/package.json was not found`,
+      )
+    }
   } else {
     try {
       const packaged = packageVscodeExtension({
