@@ -239,10 +239,12 @@ import {
   logEvent,
 } from '../analytics/index.js'
 import {
-  consumePendingCacheEdits,
+  collectDispatchedToolUseIds,
+  consumePendingCacheEditsWithGeneration,
   getPinnedCacheEdits,
   markToolsSentToAPIState,
   pinCacheEdits,
+  mergePendingCacheEdits,
 } from '../compact/microCompact.js'
 import { getInitializationStatus } from '../lsp/manager.js'
 import { isToolFromMcpServer } from '../mcp/utils.js'
@@ -435,6 +437,16 @@ export function getCacheControl({
  * The allowlist is cached in STATE for session stability — prevents mixed
  * TTLs when GrowthBook's disk cache updates mid-request.
  */
+// Prefix-match because promptCategory.ts sets the querySource to
+// 'repl_main_thread:outputStyle:<style>' when a non-default output style is
+// active. Cached MC's main-thread check (isMainThreadSource in
+// services/compact/microCompact.ts) prefix-matches; the cache-editing gates
+// must match so output-style sessions aren't queued for deletion but then
+// silently excluded from the beta header.
+function isMainThreadQuerySource(querySource?: QuerySource): boolean {
+  return !querySource || querySource.startsWith('repl_main_thread')
+}
+
 function should1hCacheTTL(querySource?: QuerySource): boolean {
   // 3P Bedrock users get 1h TTL when opted in via env var — they manage their own billing
   // No GrowthBook gating needed since 3P users don't have GrowthBook configured
@@ -1355,17 +1367,55 @@ async function* queryModel(
   // internal-only CACHE_EDITING_BETA_HEADER constant.
   let cachedMCEnabled = false
   let cacheEditingBetaHeader = ''
+  let isCachedMCEnabledFn: (() => boolean) | null = null
   if (feature('CACHED_MICROCOMPACT')) {
     const {
       isCachedMicrocompactEnabled,
       isModelSupportedForCacheEditing,
       getCachedMCConfig,
+      isCacheEditingTransportEnabled,
+      isPromptCachingActive,
     } = await import('../compact/cachedMicrocompact.js')
+    isCachedMCEnabledFn = isCachedMicrocompactEnabled
     const betas = await import('src/constants/betas.js')
     cacheEditingBetaHeader = betas.CACHE_EDITING_BETA_HEADER
     const featureEnabled = isCachedMicrocompactEnabled()
     const modelSupported = isModelSupportedForCacheEditing(options.model)
-    cachedMCEnabled = featureEnabled && modelSupported
+    // Cache-editing deletions only make sense when the cache they reference is
+    // warm. Gate on the shared transport (first-party + base-URL) and
+    // prompt-caching-active predicates so a subagent/side-question/forked
+    // query — or a session with prompt caching disabled — never consumes or
+    // advances cachedMCState. Without this, a non-first-party request would
+    // steal the main thread's pending deletions and mark unsent tool results
+    // as sent.
+    const transportEnabled = isCacheEditingTransportEnabled()
+    const promptCachingActive =
+      isPromptCachingActive(options.model) && options.enablePromptCaching !== false
+    cachedMCEnabled =
+      featureEnabled &&
+      modelSupported &&
+      transportEnabled &&
+      promptCachingActive &&
+      // Only the main conversation owns cachedMCState. A subagent/side-question/
+      // forked query must not consume or advance the main thread's pending
+      // deletions — consuming them here would mark their refs deleted while the
+      // send/pin gates below refuse to actually send them, permanently losing
+      // those deletions. Background sessions (Ctrl+B) share the
+      // repl_main_thread querySource but run inside an agent context; they are
+      // independent conversation chains and must not consume/advance the
+      // foreground shared state either (same exclusion as the request-ID
+      // tracking below).
+      isMainThreadQuerySource(options.querySource) &&
+      !getAgentContext() &&
+      // A per-agent providerOverride routes this request through the
+      // OpenAI-compatible shim, not the first-party Anthropic transport.
+      // The ambient provider/base-URL checks above describe the process-
+      // wide route, so a shim-routed request can otherwise satisfy this
+      // gate, consume the foreground pending edits, and pass cache_edits
+      // /the beta header to a transport that cannot apply them. Exclude
+      // shim-routed requests here so they neither consume nor advance
+      // shared cachedMCState.
+      !options.providerOverride
     const config = getCachedMCConfig()
     logForDebugging(
       `Cached MC gate: enabled=${featureEnabled} modelSupported=${modelSupported} model=${options.model} supportedModels=${jsonStringify((config as Record<string, unknown> | null)?.supportedModels)}`,
@@ -1648,7 +1698,7 @@ async function* queryModel(
       cachedMCEnabled &&
       getAPIProvider() === 'firstParty' &&
       isFirstPartyAnthropicBaseUrl() &&
-      options.querySource === 'repl_main_thread'
+      isMainThreadQuerySource(options.querySource)
     ) {
       cacheEditingHeaderLatched = true
       setCacheEditingHeaderLatched(true)
@@ -1716,8 +1766,17 @@ async function* queryModel(
   // Consume pending cache edits ONCE before paramsFromContext is defined.
   // paramsFromContext is called multiple times (logging, retries), so consuming
   // inside it would cause the first call to steal edits from subsequent calls.
-  const consumedCacheEdits = cachedMCEnabled ? consumePendingCacheEdits() : null
-  const consumedPinnedEdits = cachedMCEnabled ? getPinnedCacheEdits() : []
+  // Recheck the opt-in right before consuming: the user can disable the
+  // feature mid-request (config watcher flips cachedMicrocompactEnabled during
+  // the toolSchemas await above). If disabled, leave queued edits untouched
+  // so a later request can still consume them.
+  const cachedMCStillEnabled = cachedMCEnabled && isCachedMCEnabledFn ? isCachedMCEnabledFn() : false
+  const consumedWithGen = cachedMCStillEnabled
+    ? consumePendingCacheEditsWithGeneration()
+    : null
+  const consumedCacheEdits = consumedWithGen?.block ?? null
+  const consumedCacheEditsGeneration = consumedWithGen?.generation ?? 0
+  const consumedPinnedEdits = cachedMCStillEnabled ? getPinnedCacheEdits() : []
 
   // Capture the betas sent in the last API request, including the ones that
   // were dynamically added, so we can log and send it to telemetry.
@@ -1907,12 +1966,17 @@ async function* queryModel(
       cachedMCEnabled &&
       getAPIProvider() === 'firstParty' &&
       isFirstPartyAnthropicBaseUrl() &&
-      options.querySource === 'repl_main_thread'
+      isMainThreadQuerySource(options.querySource)
     if (
       cacheEditingHeaderLatched &&
       getAPIProvider() === 'firstParty' &&
       isFirstPartyAnthropicBaseUrl() &&
-      options.querySource === 'repl_main_thread' &&
+      isMainThreadQuerySource(options.querySource) &&
+      // Background sessions (Ctrl+B) share the repl_main_thread querySource
+      // but run inside an agent context. The body gate (cachedMCEnabled)
+      // excludes them, so sending the beta header for a background request
+      // would advertise cache editing while no cache_edits body is sent.
+      !getAgentContext() &&
       !betasParams.includes(cacheEditingBetaHeader)
     ) {
       betasParams.push(cacheEditingBetaHeader)
@@ -1994,6 +2058,11 @@ async function* queryModel(
   let isFastModeRequest = isFastMode // Keep separate state as it may change if falling back
   let isAdvisorInProgress = false
   let apiQueryLogged = false
+  // Set when a request is actually created (after the dispatch gate passes).
+  // Used to decide whether consumed cache edits must be restored when the
+  // request fails before dispatch: if no request was created, the consumed
+  // deletions never reached the API and must go back to the pending queue.
+  let dispatchAttempted = false
 
   try {
     const apiProvider = getAPIProvider()
@@ -2034,11 +2103,18 @@ async function* queryModel(
         // it to atomically reserve a shared foreground/background turn only
         // after every asynchronous provider-preparation step has completed.
         if (options.onProviderRequestStart?.() === false) {
+          // Dispatch rejected before the request went out: the consumed edits
+          // were never inserted or pinned, so merge them back into the pending
+          // queue for a later request. deletedRefs already excludes them from
+          // re-selection, so without the merge the reclamation is lost until
+          // the next reset.
+          mergePendingCacheEdits(consumedCacheEdits, consumedCacheEditsGeneration)
           return null
         }
 
         // Everything below is synchronous until the SDK request is created,
         // so ownership cannot change between this request build and dispatch.
+        dispatchAttempted = true
         const params = paramsFromContext(context)
         captureAPIRequest(params, options.querySource) // Capture for bug reports
         maxOutputTokens = params.max_tokens
@@ -3067,6 +3143,12 @@ async function* queryModel(
         )
 
         if (result === null) {
+          // Dispatch rejected before the request went out on the fallback
+          // attempt: merge consumed edits back so reclamation isn't lost
+          // until the next reset. Symmetric with the streaming prep path.
+          if (consumedCacheEdits) {
+            mergePendingCacheEdits(consumedCacheEdits, consumedCacheEditsGeneration)
+          }
           traceFallbackSettlement('superseded', fallbackStartedEventId)
           return
         }
@@ -3124,6 +3206,16 @@ async function* queryModel(
       )
     ) {
       return
+    }
+
+    // Preparation failed before any request was created (image prep, client
+    // creation, or a retry-setup throw): the consumed deletions never reached
+    // the API, so restore them to the pending queue — before the abort exits,
+    // otherwise an abort during image prep would lose the reclamation. The
+    // restore stays generation-aware: a reset between consumption and restore
+    // rejects the stale block.
+    if (!dispatchAttempted && consumedCacheEdits) {
+      mergePendingCacheEdits(consumedCacheEdits, consumedCacheEditsGeneration)
     }
 
     if (signal.aborted) {
@@ -3224,6 +3316,12 @@ async function* queryModel(
         )
 
         if (result === null) {
+          // Dispatch rejected before the request went out on the fallback
+          // attempt: merge consumed edits back so reclamation isn't lost
+          // until the next reset. Symmetric with the streaming prep path.
+          if (consumedCacheEdits) {
+            mergePendingCacheEdits(consumedCacheEdits, consumedCacheEditsGeneration)
+          }
           traceFallbackSettlement('superseded', fallbackStartedEventId)
           return
         }
@@ -3413,9 +3511,24 @@ async function* queryModel(
     }
   }
 
-  // Mark all registered tools as sent to API so they become eligible for deletion
-  if (feature('CACHED_MICROCOMPACT') && cachedMCEnabled) {
-    markToolsSentToAPIState()
+  // Mark the tools actually present in the dispatched payload as sent so they
+  // become eligible for deletion. Only main-thread queries own cachedMCState; a
+  // subagent/side-question/forked-agent success must not advance the cursor (it
+  // would mark the main thread's unsent tool results as sent and make them
+  // deletable). The transport/prompt-caching gate is already folded into
+  // cachedMCEnabled, so this adds the source check on top. Passing the
+  // dispatched tool ids prevents the cursor from marking tools that were
+  // registered on an earlier turn but dropped from this request (hybrid
+  // selection, pairing repair, media strip) — those must not be deletable
+  // against a cache entry that was never established.
+  if (
+    feature('CACHED_MICROCOMPACT') &&
+    cachedMCEnabled &&
+    isMainThreadQuerySource(options.querySource)
+  ) {
+    markToolsSentToAPIState(
+      collectDispatchedToolUseIds(messagesForAPI as (UserMessage | AssistantMessage)[]),
+    )
   }
 
   // Track the last requestId for the main conversation chain so shutdown
@@ -3650,6 +3763,8 @@ type CachedMCEditsBlock = {
 
 type CachedMCPinnedEdits = {
   userMessageIndex: number
+  /** Stable uuid of the pinned user message; replay resolves by uuid. */
+  messageUuid?: string
   block: CachedMCEditsBlock
 }
 
@@ -3718,9 +3833,33 @@ export function addCacheBreakpoints(
     return { ...block, edits: uniqueEdits }
   }
 
-  // Re-insert all previously-pinned cache_edits at their original positions
+  // Re-insert all previously-pinned cache_edits. Resolve each pin's position
+  // by the pinned message's uuid against the input array instead of trusting
+  // the captured index: the API message list can gain or lose request-only
+  // messages (e.g. the per-request deferred-tools meta message prepended in
+  // queryModel) between requests, which shifts every captured index and makes
+  // the replay point at a different message. The uuid is the stable identity
+  // across requests. A pin whose message has since left the conversation is
+  // skipped rather than falling back to the captured index, which would now
+  // point at a different message; the captured index is only a fallback for
+  // legacy pins recorded before the uuid field existed.
   for (const pinned of pinnedEdits ?? []) {
-    const msg = result[pinned.userMessageIndex]
+    let resolvedIndex: number
+    if (pinned.messageUuid !== undefined) {
+      const idx = messages.findIndex(
+        msg => msg.type === 'user' && msg.uuid === pinned.messageUuid,
+      )
+      if (idx < 0) {
+        // The pinned message is no longer in the conversation — skip this pin
+        // rather than replaying against a different message.
+        continue
+      }
+      resolvedIndex = idx
+    } else {
+      // Legacy pin with no uuid: fall back to the captured index.
+      resolvedIndex = pinned.userMessageIndex
+    }
+    const msg = result[resolvedIndex]
     if (msg && msg.role === 'user') {
       if (!Array.isArray(msg.content)) {
         msg.content = [{ type: 'text', text: msg.content as string }]
@@ -3743,8 +3882,10 @@ export function addCacheBreakpoints(
             msg.content = [{ type: 'text', text: msg.content as string }]
           }
           insertBlockAfterToolResults(msg.content, dedupedNewEdits)
-          // Pin so this block is re-sent at the same position in future calls
-          pinCacheEdits(i, newCacheEdits)
+          // Pin so this block is re-sent at the same position in future calls.
+          // The uuid resolves the position across requests (the input array
+          // index i is only a fallback for messages without a uuid).
+          pinCacheEdits(i, newCacheEdits, messages[i]?.type === 'user' ? messages[i]?.uuid : undefined)
 
           logForDebugging(
             `Added cache_edits block with ${dedupedNewEdits.edits.length} deletion(s) to message[${i}]: ${dedupedNewEdits.edits.map(e => e.cache_reference).join(', ')}`,

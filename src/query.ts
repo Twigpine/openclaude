@@ -1,4 +1,5 @@
 import { feature } from 'bun:bundle'
+import { getAgentContext } from './utils/agentContext.js'
 // biome-ignore-all assist/source/organizeImports: internal-only import markers must not be reordered
 import type {
   ToolResultBlockParam,
@@ -1035,6 +1036,27 @@ async function* queryLoop(
       snipTokensFreed = snipResult.tokensFreed
       if (snipResult.boundaryMessage) {
         yield snipResult.boundaryMessage as Message
+        // A snip that actually rewrote messages invalidates the cached-MC
+        // bookkeeping: snipped tool_use ids remain registered (so they'd stay
+        // selectable for deletion), and pinnedEdits indices no longer map onto
+        // the new message layout (the API layer replays pinned cache_edits by
+        // message index). Reset cached-MC state so the next turn re-registers
+        // from the live history. Only main-thread queries own cachedMCState —
+        // forked agents (side_question, session_memory, agent:*) run in-process
+        // and share this module-level state, so their snips must not reset it.
+        // Prefix-match on 'repl_main_thread' (covers output-style variants
+        // 'repl_main_thread:<style>'); undefined means main-thread-only
+        // callers (/clear, /compact) which own cachedMCState.
+        const isMainThreadCompact =
+          !querySource || querySource.startsWith('repl_main_thread')
+        if (
+          feature('CACHED_MICROCOMPACT') &&
+          isMainThreadCompact &&
+          !getAgentContext()
+        ) {
+          const mcMod = await import('./services/compact/microCompact.js')
+          mcMod.resetMicrocompactState()
+        }
       }
       queryCheckpoint('query_snip_end')
     }
