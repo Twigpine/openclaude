@@ -192,10 +192,27 @@ export function createCachedMCState(): CachedMCState {
   }
 }
 
-export function markToolsSentToAPI(state: CachedMCState): void {
+export function markToolsSentToAPI(state: CachedMCState, dispatchedToolIds?: string[]): void {
   // Advance the cursor so newly-registered tools become eligible once they
-  // cross the keepRecent boundary in a later turn.
-  state.sentCursor = state.toolOrder.length
+  // cross the keepRecent boundary in a later turn. When the caller supplies
+  // the tool ids actually present in the dispatched payload, advance only
+  // over those — a tool registered on an earlier turn but dropped from this
+  // request (hybrid selection, pairing repair, media strip) must not be
+  // marked sent or made deletable against a cache entry that was never
+  // established. The cursor advances to the highest toolOrder index present
+  // in the dispatched set (or the full toolOrder when no set is given).
+  if (dispatchedToolIds === undefined) {
+    state.sentCursor = state.toolOrder.length
+    return
+  }
+  const dispatched = new Set(dispatchedToolIds)
+  let cursor = 0
+  for (let i = 0; i < state.toolOrder.length; i++) {
+    if (dispatched.has(state.toolOrder[i]!)) {
+      cursor = i + 1
+    }
+  }
+  state.sentCursor = cursor
 }
 
 export function resetCachedMCState(state: CachedMCState): void {

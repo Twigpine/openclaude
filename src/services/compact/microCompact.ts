@@ -2,7 +2,7 @@ import { feature } from 'bun:bundle'
 import type { ToolResultBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import type { QuerySource } from '../../constants/querySource.js'
 import type { ToolUseContext } from '../../Tool.js'
-import type { Message } from '../../types/message.js'
+import type { Message, UserMessage, AssistantMessage } from '../../types/message.js'
 import { getAgentContext } from '../../utils/agentContext.js'
 import { logForDebugging } from '../../utils/debug.js'
 import { getMainLoopModel } from '../../utils/model/model.js'
@@ -169,9 +169,9 @@ export function pinCacheEdits(
  * Marks all registered tools as sent to the API.
  * Called after a successful API response.
  */
-export function markToolsSentToAPIState(): void {
+export function markToolsSentToAPIState(dispatchedToolIds?: string[]): void {
   if (cachedMCState && cachedMCModule) {
-    cachedMCModule.markToolsSentToAPI(cachedMCState)
+    cachedMCModule.markToolsSentToAPI(cachedMCState, dispatchedToolIds)
   }
 }
 
@@ -314,6 +314,34 @@ function collectCompactableToolIds(messages: Message[]): string[] {
     ) {
       for (const block of message.message.content) {
         if (block.type === 'tool_use' && isCompactableTool(block.name)) {
+          ids.push(block.id)
+        }
+      }
+    }
+  }
+  return ids
+}
+
+/**
+ * Collect every tool_use id present in the dispatched API payload, regardless
+ * of whether the tool is compactable. Used to advance the sent-cursor only
+ * over tools that actually reached the server: the cached-MC registration runs
+ * on the pre-filter message array, while the API layer may drop messages
+ * (hybrid selection, pairing repair, media strip) before dispatch. Marking a
+ * dropped tool sent would make it deletable against a cache entry that was
+ * never established.
+ */
+export function collectDispatchedToolUseIds(
+  messages: (UserMessage | AssistantMessage)[],
+): string[] {
+  const ids: string[] = []
+  for (const message of messages) {
+    if (
+      message.type === 'assistant' &&
+      Array.isArray(message.message.content)
+    ) {
+      for (const block of message.message.content) {
+        if (block.type === 'tool_use') {
           ids.push(block.id)
         }
       }

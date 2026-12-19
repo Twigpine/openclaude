@@ -239,6 +239,7 @@ import {
   logEvent,
 } from '../analytics/index.js'
 import {
+  collectDispatchedToolUseIds,
   consumePendingCacheEdits,
   getPinnedCacheEdits,
   markToolsSentToAPIState,
@@ -3490,18 +3491,24 @@ async function* queryModel(
     }
   }
 
-  // Mark all registered tools as sent to API so they become eligible for deletion.
-  // Only main-thread queries own cachedMCState; a subagent/side-question/
-  // forked-agent success must not advance the cursor (it would mark the main
-  // thread's unsent tool results as sent and make them deletable). The
-  // transport/prompt-caching gate is already folded into cachedMCEnabled, so
-  // this adds the source check on top.
+  // Mark the tools actually present in the dispatched payload as sent so they
+  // become eligible for deletion. Only main-thread queries own cachedMCState; a
+  // subagent/side-question/forked-agent success must not advance the cursor (it
+  // would mark the main thread's unsent tool results as sent and make them
+  // deletable). The transport/prompt-caching gate is already folded into
+  // cachedMCEnabled, so this adds the source check on top. Passing the
+  // dispatched tool ids prevents the cursor from marking tools that were
+  // registered on an earlier turn but dropped from this request (hybrid
+  // selection, pairing repair, media strip) — those must not be deletable
+  // against a cache entry that was never established.
   if (
     feature('CACHED_MICROCOMPACT') &&
     cachedMCEnabled &&
     isMainThreadQuerySource(options.querySource)
   ) {
-    markToolsSentToAPIState()
+    markToolsSentToAPIState(
+      collectDispatchedToolUseIds(messagesForAPI as (UserMessage | AssistantMessage)[]),
+    )
   }
 
   // Track the last requestId for the main conversation chain so shutdown
