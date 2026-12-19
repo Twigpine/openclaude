@@ -426,18 +426,26 @@ describe('cached-MC shared-state guards', () => {
     const consumed = consumePendingCacheEdits()
     expect(consumed).not.toBeNull()
 
+    // Restore the consumed block into pending state (the production path).
+    mergePendingCacheEdits(consumed)
+
     // A later selection merges into the restored pending block.
     microCompactTest.queueCacheEdits({
       type: 'cache_edits',
       edits: [{ type: 'delete', cache_reference: 'tool-merge-target' }],
     })
 
-    // The pinned block must be untouched: same edits, same array identity.
+    // Pending state contains both references; the pinned block still contains
+    // only its original edits and is not the pending object.
+    const pending = microCompactTest.getPendingEdits()
+    expect(pending).not.toBeNull()
+    expect(pending!.edits.map(e => e.cache_reference)).toEqual(['tool-shared', 'tool-merge-target'])
+
     const pinned = getPinnedCacheEdits()
     expect(pinned.length).toBeGreaterThan(0)
     const pinnedBlock = pinned[0]!.block
     expect(pinnedBlock.edits.map(e => e.cache_reference)).toEqual(['tool-shared'])
-    expect(pinnedBlock).not.toBe(microCompactTest.getPendingEdits())
+    expect(pinnedBlock).not.toBe(pending)
 
     microCompactTest.setPendingEdits(null)
     resetMicrocompactState()
