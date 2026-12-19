@@ -10,7 +10,7 @@ import {
 
 // mock.restore() does not undo mock.module(), so put the real storage modules
 // back once this file is done. Otherwise a later file in the same process
-// (e.g. src/entrypoints/sdk/mcpNeedsAuth.test.ts) reads the stubs below.
+// (e.g. src/entrypoints/sdk/test/mcpNeedsAuth.test.ts) reads the stubs below.
 const nonce = `${Date.now()}-${Math.random()}`
 const realPlainTextStorage = {
   ...await import(`../secureStorage/plainTextStorage.js?real=${nonce}`),

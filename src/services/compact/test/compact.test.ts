@@ -294,7 +294,7 @@ const PROVIDER_ENV_KEYS = [
   'VENICE_API_KEY',
   'MIMO_API_KEY',
   'NEARAI_API_KEY',
-  // See FIREWORKS_API_KEY comment in src/utils/betas.test.ts: a leaked
+  // See FIREWORKS_API_KEY comment in src/utils/test/betas.test.ts: a leaked
   // key is interpreted as 'firstParty' by getAPIProvider because the
   // 'fireworks' route has no switch case in that function.
   'FIREWORKS_API_KEY',

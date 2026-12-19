@@ -62,7 +62,7 @@ describe('provider-recommend OpenAI credential detection', () => {
   })
 
   test('profile:recommend openai path runs with pooled credentials', async () => {
-    await acquireSharedMutationLock('scripts/provider-recommend.test.ts')
+    await acquireSharedMutationLock('scripts/test/provider-recommend.test.ts')
     const restoreEnv = snapshotEnv(['OPENAI_API_KEYS', 'OPENAI_API_KEY', 'NO_COLOR'])
     const originalArgv = process.argv
     const stdout = spyOn(console, 'log').mockImplementation(() => {})

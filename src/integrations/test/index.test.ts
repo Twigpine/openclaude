@@ -1,4 +1,4 @@
-// src/integrations/index.test.ts
+// src/integrations/test/index.test.ts
 // Integration test: validates the full registry after loading all descriptors.
 
 import { describe, expect, test } from 'bun:test'

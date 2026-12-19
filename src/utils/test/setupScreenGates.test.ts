@@ -8,7 +8,7 @@ import { getRequiredSetupScreens } from '../setupScreenGates.js'
 // workspace-trust decisions as the Anthropic account flow.
 // showSetupScreens itself cannot be imported under bun test (its import
 // chain trips the compile-time feature() macro checker), so the wiring is
-// asserted structurally in src/__tests__/bugfixes.test.ts.
+// asserted structurally in src/test/bugfixes.test.ts.
 
 describe('getRequiredSetupScreens', () => {
   const completed = {

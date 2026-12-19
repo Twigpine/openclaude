@@ -50,7 +50,7 @@ const { loadAndCacheMarketplace } = _test
  *
  * The `?bust=...` suffix makes Bun treat this URL as a distinct module id
  * and skip the mock.module() registration for the bare path. The same trick
- * is used in src/utils/betas.test.ts (per-test, with `?ts=${Date.now()}-`)
+ * is used in src/utils/test/betas.test.ts (per-test, with `?ts=${Date.now()}-`)
  * to force fresh imports that re-evaluate memoized provider detection. We
  * use a constant suffix here because we only need the import to happen
  * once at module top-level — no per-test re-evaluation.
@@ -326,7 +326,7 @@ describe('loadAndCacheMarketplace — rename failure fallback (EXDEV)', () => {
     // specifier as a dynamic `string` and doesn't try to resolve the
     // query string at compile time. The `as typeof import(...)` cast on
     // the result then types it as the real module shape. Same pattern
-    // as src/utils/hookChains.integration.test.ts:43-50.
+    // as src/utils/test/hookChains.integration.test.ts:43-50.
     const mod = (await import(
       `../marketplaceManager.ts?bust=exdev-test-reimport-${Date.now()}`
     )) as typeof import('../marketplaceManager.js')

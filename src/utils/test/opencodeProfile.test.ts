@@ -1,4 +1,4 @@
-// src/utils/opencodeProfile.test.ts
+// src/utils/test/opencodeProfile.test.ts
 
 import assert from 'node:assert/strict'
 import test, { afterEach, beforeEach } from 'node:test'

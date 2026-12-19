@@ -1,17 +1,17 @@
 import { describe, expect, test } from 'bun:test'
-import { snapshotEnv } from '../../test/envSnapshot.js'
-import { LABELLED_QUERIES, MEMORY_CORPUS } from './corpus.js'
+import { snapshotEnv } from '../../../test/envSnapshot.js'
+import { LABELLED_QUERIES, MEMORY_CORPUS } from '../corpus.js'
 import {
   buildBaseline,
   compareWithBaseline,
   comparisonFailed,
   formatComparison,
   type Baseline,
-} from './gate.js'
-import { runMemoryBench } from './run.js'
-import { toMetricValues, type BenchReport } from './measure.js'
-import { jaccard, precisionAt, recallAt, reciprocalRank, type MetricValue } from './metrics.js'
-import committedBaseline from './memoryBench.baseline.json'
+} from '../gate.js'
+import { runMemoryBench } from '../run.js'
+import { toMetricValues, type BenchReport } from '../measure.js'
+import { jaccard, precisionAt, recallAt, reciprocalRank, type MetricValue } from '../metrics.js'
+import committedBaseline from '../memoryBench.baseline.json'
 
 const baseline = committedBaseline as Baseline
 

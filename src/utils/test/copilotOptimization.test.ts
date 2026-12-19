@@ -24,7 +24,7 @@ let getAPIProviderSpy: ReturnType<typeof spyOn<typeof providers, 'getAPIProvider
 // after the file finishes, and any later same-process Bun test (e.g. an
 // `AgentTool.routing.test.ts` reading `isGitHubCopilotMode()` live) would
 // exercise the forced-sync path accidentally. Verified by running
-// `bun test src/utils/copilotOptimization.test.ts ../copilot-env-probe.test.ts`
+// `bun test src/utils/test/copilotOptimization.test.ts ../copilot-env-probe.test.ts`
 // — without this restoration, the probe test sees FORCE_SYNC=1 leaked.
 const ORIGINAL_COPILOT_ENV: Record<string, string | undefined> = {
   GITHUB_COPILOT_MAX_SUBAGENTS: process.env.GITHUB_COPILOT_MAX_SUBAGENTS,

@@ -1,15 +1,15 @@
 import { describe, expect, test } from 'bun:test'
-import { buildPlan, capAllowsNextRun, MAX_PLANNED_RUNS, opaqueId, plannedBudget } from './plan.js'
-import { buildSummary, literal, renderMarkdown, type ReportConfig } from './report.js'
+import { buildPlan, capAllowsNextRun, MAX_PLANNED_RUNS, opaqueId, plannedBudget } from '../plan.js'
+import { buildSummary, literal, renderMarkdown, type ReportConfig } from '../report.js'
 import {
   clusterBootstrap,
   createRng,
   pairedComparisons,
   pairingsByKind,
   summarizeConditions,
-} from './stats.js'
-import { TASKS } from './tasks/index.js'
-import type { Condition, RunRecord } from './types.js'
+} from '../stats.js'
+import { TASKS } from '../tasks/index.js'
+import type { Condition, RunRecord } from '../types.js'
 
 function record(
   taskId: string,

@@ -7,12 +7,12 @@ import { mkdtemp, readFile, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { z } from 'zod/v4'
-import { TaskCreateTool } from '../tools/TaskCreateTool/TaskCreateTool.js'
-import { TaskUpdateTool } from '../tools/TaskUpdateTool/TaskUpdateTool.js'
+import { TaskCreateTool } from '../../tools/TaskCreateTool/TaskCreateTool.js'
+import { TaskUpdateTool } from '../../tools/TaskUpdateTool/TaskUpdateTool.js'
 import {
   getClaudeConfigHomeDirOverrideForTesting,
   setClaudeConfigHomeDirForTesting,
-} from './envUtils.js'
+} from '../envUtils.js'
 import {
   createTask,
   getTask,
@@ -20,8 +20,8 @@ import {
   updateTask,
   TaskSchema,
   normalizeTaskSubject,
-} from './tasks.js'
-import { zodToJsonSchema } from './zodToJsonSchema.js'
+} from '../tasks.js'
+import { zodToJsonSchema } from '../zodToJsonSchema.js'
 
 describe('normalizeTaskSubject', () => {
   test('trims and collapses newline runs to single spaces', () => {

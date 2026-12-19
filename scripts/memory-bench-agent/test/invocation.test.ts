@@ -12,10 +12,10 @@ import {
   runPaths,
   shellQuote,
   splitCommand,
-} from './invocation.js'
-import { collectSecretValues, createSanitizer, isSecretName, REDACTED, secretValuesFromEnvFile } from './sanitize.js'
-import { getTask } from './tasks/index.js'
-import type { Condition, RunSpec } from './types.js'
+} from '../invocation.js'
+import { collectSecretValues, createSanitizer, isSecretName, REDACTED, secretValuesFromEnvFile } from '../sanitize.js'
+import { getTask } from '../tasks/index.js'
+import type { Condition, RunSpec } from '../types.js'
 
 const OPTIONS: InvocationOptions = {
   agentCommand: ['node', '/repo/bin/openclaude'],

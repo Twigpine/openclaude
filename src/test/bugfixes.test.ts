@@ -750,7 +750,7 @@ describe('Dev-channels dialog coverage', () => {
 // ---------------------------------------------------------------------------
 // Fix: onboarding + trust dialog skipped entirely for third-party providers
 // ---------------------------------------------------------------------------
-// Behavioral coverage lives in src/utils/setupScreenGates.test.ts — the
+// Behavioral coverage lives in src/utils/test/setupScreenGates.test.ts — the
 // gating decisions were extracted into that provider-free seam because this
 // module's import chain cannot be loaded under bun test (compile-time
 // feature() macro checker, same constraint as the dev-channels tests above).
