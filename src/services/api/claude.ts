@@ -240,7 +240,7 @@ import {
 } from '../analytics/index.js'
 import {
   collectDispatchedToolUseIds,
-  consumePendingCacheEdits,
+  consumePendingCacheEditsWithGeneration,
   getPinnedCacheEdits,
   markToolsSentToAPIState,
   pinCacheEdits,
@@ -1771,7 +1771,11 @@ async function* queryModel(
   // the toolSchemas await above). If disabled, leave queued edits untouched
   // so a later request can still consume them.
   const cachedMCStillEnabled = cachedMCEnabled && isCachedMCEnabledFn ? isCachedMCEnabledFn() : false
-  const consumedCacheEdits = cachedMCStillEnabled ? consumePendingCacheEdits() : null
+  const consumedWithGen = cachedMCStillEnabled
+    ? consumePendingCacheEditsWithGeneration()
+    : null
+  const consumedCacheEdits = consumedWithGen?.block ?? null
+  const consumedCacheEditsGeneration = consumedWithGen?.generation ?? 0
   const consumedPinnedEdits = cachedMCStillEnabled ? getPinnedCacheEdits() : []
 
   // Capture the betas sent in the last API request, including the ones that
@@ -2104,7 +2108,7 @@ async function* queryModel(
           // queue for a later request. deletedRefs already excludes them from
           // re-selection, so without the merge the reclamation is lost until
           // the next reset.
-          mergePendingCacheEdits(consumedCacheEdits)
+          mergePendingCacheEdits(consumedCacheEdits, consumedCacheEditsGeneration)
           return null
         }
 
@@ -3143,7 +3147,7 @@ async function* queryModel(
           // attempt: merge consumed edits back so reclamation isn't lost
           // until the next reset. Symmetric with the streaming prep path.
           if (consumedCacheEdits) {
-            mergePendingCacheEdits(consumedCacheEdits)
+            mergePendingCacheEdits(consumedCacheEdits, consumedCacheEditsGeneration)
           }
           traceFallbackSettlement('superseded', fallbackStartedEventId)
           return
@@ -3214,7 +3218,7 @@ async function* queryModel(
     // the API, so restore them to the pending queue. Without this, their
     // references stay in deletedRefs and the reclamation is lost until reset.
     if (!dispatchAttempted && consumedCacheEdits) {
-      mergePendingCacheEdits(consumedCacheEdits)
+      mergePendingCacheEdits(consumedCacheEdits, consumedCacheEditsGeneration)
     }
 
     // Check if this is a 404 error during stream creation that should trigger
@@ -3314,7 +3318,7 @@ async function* queryModel(
           // attempt: merge consumed edits back so reclamation isn't lost
           // until the next reset. Symmetric with the streaming prep path.
           if (consumedCacheEdits) {
-            mergePendingCacheEdits(consumedCacheEdits)
+            mergePendingCacheEdits(consumedCacheEdits, consumedCacheEditsGeneration)
           }
           traceFallbackSettlement('superseded', fallbackStartedEventId)
           return

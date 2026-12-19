@@ -94,6 +94,22 @@ export function consumePendingCacheEdits():
 }
 
 /**
+ * Consume pending cache edits and their captured generation. The generation
+ * is the state generation at consumption time; restore paths must pass it to
+ * mergePendingCacheEdits so a reset between consumption and restoration
+ * rejects the stale restore.
+ */
+export function consumePendingCacheEditsWithGeneration(): {
+  block: import('./cachedMicrocompact.js').CacheEditsBlock
+  generation: number
+} | null {
+  const pending = pendingCacheEdits
+  pendingCacheEdits = null
+  if (!pending) return null
+  return { block: pending.block, generation: pending.generation }
+}
+
+/**
  * Queue a cache_edits block for the next API request.
  *
  * - A fresh selection (queued by the cached path) always queues, carrying the
