@@ -3118,6 +3118,12 @@ async function* queryModel(
         )
 
         if (result === null) {
+          // Dispatch rejected before the request went out on the fallback
+          // attempt: merge consumed edits back so reclamation isn't lost
+          // until the next reset. Symmetric with the streaming prep path.
+          if (consumedCacheEdits) {
+            mergePendingCacheEdits(consumedCacheEdits)
+          }
           traceFallbackSettlement('superseded', fallbackStartedEventId)
           return
         }
@@ -3275,6 +3281,12 @@ async function* queryModel(
         )
 
         if (result === null) {
+          // Dispatch rejected before the request went out on the fallback
+          // attempt: merge consumed edits back so reclamation isn't lost
+          // until the next reset. Symmetric with the streaming prep path.
+          if (consumedCacheEdits) {
+            mergePendingCacheEdits(consumedCacheEdits)
+          }
           traceFallbackSettlement('superseded', fallbackStartedEventId)
           return
         }

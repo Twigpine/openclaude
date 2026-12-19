@@ -1584,4 +1584,101 @@ describeLifecycle('Claude API lifecycle tracking', () => {
     expect(requestSnapshots[0]?.apiCalls).toHaveLength(1)
     expect(queryLifecycle.snapshot().apiCalls).toEqual([])
   })
+
+  test('non-streaming fallback rejected dispatch restores consumed pending cache edits', async () => {
+    // Regression (PR review P2): when the streaming request hits the 404
+    // stream-creation error and falls back to non-streaming, the fallback
+    // attempt's ownership check must restore consumed pending cache edits
+    // too — not just the streaming prep path. Without the restore, the
+    // consumed edits never re-enter the pending queue and the reclamation
+    // is lost until the next resetMicrocompactState.
+    if (!feature('CACHED_MICROCOMPACT')) {
+      throw new Error(
+        'CACHED_MICROCOMPACT feature gate is off; run with --feature=CACHED_MICROCOMPACT',
+      )
+    }
+    setClientTestEnv()
+    process.env.OPENCLAUDE_MAX_RETRIES = '0'
+    process.env.OPENCLAUDE_CACHED_MICROCOMPACT = '1'
+    // Prompt caching must be active for the consume path to run.
+    delete process.env.DISABLE_PROMPT_CACHING
+    delete process.env.DISABLE_PROMPT_CACHING_HAIKU
+    delete process.env.DISABLE_PROMPT_CACHING_SONNET
+    delete process.env.DISABLE_PROMPT_CACHING_OPUS
+    const queryLifecycle = new QueryLifecycleOperationTracker()
+    const {
+      _test: microCompactTest,
+      resetMicrocompactState,
+    } = await import('../compact/microCompact.js')
+
+    await microCompactTest.init()
+    microCompactTest.setPendingEdits({
+      type: 'cache_edits',
+      edits: [{ type: 'delete', cache_reference: 'tool-fallback-rejected' }],
+    })
+
+    const cachedMC = await cachedMCState()
+    expect(cachedMC.isCachedMicrocompactEnabled()).toBe(true)
+    expect(cachedMC.isModelSupportedForCacheEditing('claude-opus-5')).toBe(true)
+    expect(cachedMC.isCacheEditingTransportEnabled()).toBe(true)
+    expect(cachedMC.isPromptCachingActive('claude-opus-5')).toBe(true)
+
+    let dispatchCalls = 0
+    globalThis.fetch = (async (input, init) => {
+      const body = parseRequestBody(init)
+      if (body.stream === true) {
+        // Streaming creation 404 triggers the non-streaming fallback.
+        return makeErrorResponse(404, 'streaming unavailable')
+      }
+      // Non-streaming fallback reached fetch — should never happen when the
+      // fallback dispatch is rejected at the ownership check.
+      throw new Error('non-streaming fallback dispatch must be rejected')
+    }) as typeof fetch
+
+    try {
+      const generator = queryModelWithStreaming({
+        messages: [
+          {
+            type: 'user',
+            uuid: '00000000-0000-0000-0000-000000000003',
+            timestamp: '2026-06-17T00:00:00.000Z',
+            message: { role: 'user', content: 'hello' },
+          } as Message,
+        ],
+        systemPrompt: asSystemPrompt([]),
+        thinkingConfig: { type: 'disabled' },
+        tools: [],
+        signal: new AbortController().signal,
+        options: {
+          ...makeOptions(queryLifecycle),
+          model: 'claude-opus-5',
+          querySource: 'repl_main_thread',
+          onProviderRequestStart: () => {
+            dispatchCalls++
+            // First call: streaming prep — accept. Second call: fallback
+            // attempt — reject before the request goes out.
+            return dispatchCalls === 1
+          },
+        },
+      })
+
+      const messages: unknown[] = []
+      for await (const message of generator) {
+        messages.push(message)
+      }
+
+      // Both dispatch points were reached (streaming prep + fallback), and
+      // the fallback was rejected at the ownership check: the consumed
+      // edits are restored into the pending queue.
+      expect(dispatchCalls).toBeGreaterThanOrEqual(2)
+      const restored = microCompactTest.getPendingEdits()
+      expect(restored).not.toBeNull()
+      expect(restored!.edits).toEqual([
+        { type: 'delete', cache_reference: 'tool-fallback-rejected' },
+      ])
+    } finally {
+      microCompactTest.setPendingEdits(null)
+      resetMicrocompactState()
+    }
+  })
 })

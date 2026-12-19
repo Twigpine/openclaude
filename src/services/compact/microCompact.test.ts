@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { feature } from 'bun:bundle'
 
 import type { Message } from '../../types/message.js'
 import { createAssistantMessage, createUserMessage } from '../../utils/messages.js'
@@ -396,5 +397,126 @@ describe('cached-MC shared-state guards', () => {
 
     microCompactTest.setPendingEdits(null)
     resetMicrocompactState()
+  })
+
+  test('analysis-only call without querySource does not queue cached-MC deletions', async () => {
+    // Regression (PR review): read-only /context and analyzeContext callers
+    // invoke microcompactMessages(messages) with no querySource. The cached
+    // path must fail closed on a missing source (like evaluateTimeBasedTrigger
+    // does) instead of treating undefined as main-thread and queuing real
+    // deletions into shared module state outside the query.ts -> API pipeline.
+    //
+    // The test exercises the guard as the SOLE discriminator by:
+    // 1. Passing toolUseContext with options.mainLoopModel 'claude-opus-5'
+    //    (gate reads toolUseContext?.options.mainLoopModel ?? getMainLoopModel())
+    // 2. Clearing env vars that block transport/caching gates
+    // 3. Registering tools via a first call with 'repl_main_thread', then
+    //    advancing sentCursor via markToolsSentToAPIState() so that a second
+    //    call with the same messages would fire deletions if the guard is absent.
+    //    Without the querySource guard, the second call (no querySource) would
+    //    enter cachedMicrocompactPath, see sentCursor > 0, and queue deletions.
+    //    With the guard, the second call is blocked and no deletions are queued.
+    if (!feature('CACHED_MICROCOMPACT')) {
+      throw new Error(
+        'CACHED_MICROCOMPACT feature gate is off; run with --feature=CACHED_MICROCOMPACT',
+      )
+    }
+
+    const { snapshotEnv } = await import('../../test/envSnapshot.js')
+    const {
+      acquireSharedMutationLock,
+      releaseSharedMutationLock,
+    } = await import('../../test/sharedMutationLock.js')
+
+    await acquireSharedMutationLock('microCompact.test.ts')
+    // Clear all env vars that could block the transport/caching gates.
+    const restoreEnv = snapshotEnv(
+      [
+        'OPENCLAUDE_USE_GEMINI_VERTEX',
+        'OPENCLAUDE_USE_FOUNDRY',
+        'OPENCLAUDE_USE_GEMINI',
+        'OPENCLAUDE_USE_MISTRAL',
+        'OPENCLAUDE_USE_GITHUB',
+        'OPENCLAUDE_USE_BEDROCK',
+        'OPENCLAUDE_USE_VERTEX',
+        'OPENCLAUDE_USE_OPENAI',
+        'ANTHROPIC_BASE_URL',
+        'DISABLE_PROMPT_CACHING',
+        'DISABLE_PROMPT_CACHING_HAIKU',
+        'DISABLE_PROMPT_CACHING_SONNET',
+        'DISABLE_PROMPT_CACHING_OPUS',
+        'NVIDIA_NIM',
+      ],
+      { clear: true },
+    )
+
+    const {
+      _test: microCompactTest,
+      microcompactMessages,
+      markToolsSentToAPIState,
+      resetMicrocompactState,
+    } = await import('./microCompact.js')
+    await microCompactTest.init()
+
+    process.env.OPENCLAUDE_CACHED_MICROCOMPACT = '1'
+    try {
+      // Build a ToolUseContext stub that satisfies the model gate.
+      const toolUseContext = {
+        options: { mainLoopModel: 'claude-opus-5' },
+      } as never
+
+      // Build 13 assistant+tool_result message pairs. The trigger threshold
+      // (12) would fire if the cached path were reached with sentCursor > 0.
+      const messages: Message[] = []
+      for (let i = 0; i < 13; i++) {
+        const toolId = `tool-analysis-${i}`
+        messages.push(assistantWithToolUse('Read', toolId))
+        messages.push(userWithToolResult(toolId, `content ${i}`))
+      }
+
+      // Phase 1: Register tools via a call with 'repl_main_thread' querySource.
+      // This enters the cached path, registers 13 tools, but sentCursor stays
+      // at 0 so no deletions fire yet (getToolResultsToDelete returns []).
+      await microcompactMessages(messages, toolUseContext, 'repl_main_thread')
+
+      // Phase 2: Advance sentCursor so registered tools become eligible for
+      // deletion. Now getToolResultsToDelete would return 9 tools
+      // (13 - keepRecent 4) if the cached path is entered.
+      markToolsSentToAPIState()
+
+      // Phase 3: Call with no querySource — analysis-only caller.
+      // If the querySource guard is absent, the cached path would enter,
+      // see sentCursor > 0, and queue deletions. With the guard, the path
+      // is blocked and no deletions are queued.
+      const resultNoSource = await microcompactMessages(messages, toolUseContext)
+
+      // Messages pass through unchanged; no compactionInfo (path not entered).
+      expect(resultNoSource.messages).toEqual(messages)
+      expect(resultNoSource.compactionInfo).toBeUndefined()
+
+      // Shared pending state must be untouched — no new edits queued.
+      const pendingAfterNoSource = microCompactTest.getPendingEdits()
+      expect(pendingAfterNoSource).toBeNull()
+
+      // Positive control: same state, explicit 'repl_main_thread' querySource.
+      // The cached path enters, sees sentCursor > 0, and queues deletions.
+      // This proves the test environment can reach the deletion path and
+      // that the querySource guard — not an incidental gate — is the sole
+      // discriminator.
+      const resultPositive = await microcompactMessages(
+        messages,
+        toolUseContext,
+        'repl_main_thread',
+      )
+      expect(resultPositive.compactionInfo).toBeDefined()
+      expect(resultPositive.compactionInfo!.pendingCacheEdits).toBeDefined()
+      expect(resultPositive.compactionInfo!.pendingCacheEdits!.deletedToolIds.length).toBeGreaterThan(0)
+    } finally {
+      delete process.env.OPENCLAUDE_CACHED_MICROCOMPACT
+      restoreEnv()
+      microCompactTest.setPendingEdits(null)
+      resetMicrocompactState()
+      releaseSharedMutationLock()
+    }
   })
 })

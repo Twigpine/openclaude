@@ -344,6 +344,13 @@ export async function microcompactMessages(
       mod.isModelSupportedForCacheEditing(model) &&
       mod.isCacheEditingTransportEnabled() &&
       mod.isPromptCachingActive(model) &&
+      // Require an explicit main-thread querySource, matching
+      // evaluateTimeBasedTrigger: isMainThreadSource treats undefined as
+      // main-thread, but analysis-only callers (/context, analyzeContext)
+      // invoke microcompactMessages without a source and must not enter
+      // the cached path, which would queue real deletions into shared
+      // module state outside the query.ts → API pipeline.
+      querySource &&
       isMainThreadSource(querySource) &&
       !getAgentContext()
     ) {
