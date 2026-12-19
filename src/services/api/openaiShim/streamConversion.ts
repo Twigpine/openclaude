@@ -41,6 +41,7 @@ type OpenAIStreamChunk = {
     delta: {
       reasoning_content?: string | null
       content?: string | null
+      refusal?: string | null
       tool_calls?: OpenAIToolCallDelta[]
       extra_content?: Record<string, unknown>
     }
@@ -733,6 +734,25 @@ export async function* openaiStreamToAnthropic(
               xmlHoldback = keep > 0 ? combined.slice(combined.length - keep) : ''
               if (emit) yield* emitTextDelta(emit)
             }
+          }
+        }
+
+        if (delta.refusal != null && delta.refusal !== '') {
+          if (hasEmittedThinkingStart && !hasClosedThinking) {
+            throwIfStreamAborted(signal)
+            yield { type: 'content_block_stop', index: contentBlockIndex }
+            contentBlockIndex++
+            hasClosedThinking = true
+          }
+
+          accumulatedText += delta.refusal
+          if (isOllamaStream) {
+            const visible = thinkFilter.feed(delta.refusal)
+            if (visible) {
+              ollamaTextBuffer += visible
+            }
+          } else {
+            yield* emitTextDelta(delta.refusal)
           }
         }
 

@@ -256,3 +256,37 @@ test('does not add a truncation notice for a normal stop', () => {
 
   expect(message.content).toEqual([{ type: 'text', text: 'done' }])
 })
+
+test('emits message.refusal as text when content is null', () => {
+  const message = convert({
+    choices: [{
+      message: {
+        role: 'assistant',
+        content: null,
+        refusal: "I'm sorry, I can't assist with that.",
+      },
+      finish_reason: 'stop',
+    }],
+  })
+
+  expect(message.content).toEqual([
+    { type: 'text', text: "I'm sorry, I can't assist with that." },
+  ])
+  expect(message.stop_reason).toBe('end_turn')
+})
+
+test('emits array refusal content parts as text', () => {
+  const message = convert({
+    choices: [{
+      message: {
+        role: 'assistant',
+        content: [{ type: 'refusal', refusal: 'Cannot comply with this request.' }],
+      },
+      finish_reason: 'stop',
+    }],
+  })
+
+  expect(message.content).toEqual([
+    { type: 'text', text: 'Cannot comply with this request.' },
+  ])
+})

@@ -765,3 +765,70 @@ test('reads SSE data fields that omit the space after the colon', async () => {
   )
   expect(events.at(-1)).toMatchObject({ type: 'message_stop' })
 })
+
+test('emits delta.refusal chunks as text deltas and closes thinking block first', async () => {
+  const events = await collect(
+    openaiStreamToAnthropic(
+      makeSseResponse([
+        makeOpenAIChunk({ reasoning_content: 'Evaluating request.' }),
+        makeOpenAIChunk({ refusal: "I'm sorry, " }),
+        makeOpenAIChunk({ refusal: "I can't assist with that." }, 'stop'),
+        '[DONE]',
+      ]),
+      'test-model',
+      undefined,
+      false,
+      undefined,
+      createStreamDependencies(),
+    ),
+  )
+
+  expect(events).toEqual([
+    {
+      type: 'message_start',
+      message: {
+        id: 'msg_test',
+        type: 'message',
+        role: 'assistant',
+        content: [],
+        model: 'test-model',
+        stop_reason: null,
+        stop_sequence: null,
+        usage: ZERO_USAGE,
+      },
+    },
+    {
+      type: 'content_block_start',
+      index: 0,
+      content_block: { type: 'thinking', thinking: '' },
+    },
+    {
+      type: 'content_block_delta',
+      index: 0,
+      delta: { type: 'thinking_delta', thinking: 'Evaluating request.' },
+    },
+    { type: 'content_block_stop', index: 0 },
+    {
+      type: 'content_block_start',
+      index: 1,
+      content_block: { type: 'text', text: '' },
+    },
+    {
+      type: 'content_block_delta',
+      index: 1,
+      delta: { type: 'text_delta', text: "I'm sorry, " },
+    },
+    {
+      type: 'content_block_delta',
+      index: 1,
+      delta: { type: 'text_delta', text: "I can't assist with that." },
+    },
+    { type: 'content_block_stop', index: 1 },
+    {
+      type: 'message_delta',
+      delta: { stop_reason: 'end_turn', stop_sequence: null },
+      usage: ZERO_USAGE,
+    },
+    { type: 'message_stop' },
+  ])
+})
