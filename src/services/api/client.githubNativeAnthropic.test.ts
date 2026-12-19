@@ -1,0 +1,46 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { snapshotEnv } from '../../test/envSnapshot.js'
+import { getAnthropicClient } from './client.js'
+
+const originalMacro = (globalThis as Record<string, unknown>).MACRO
+
+describe('GitHub native Anthropic mode env fallback', () => {
+  const restoreEnv = snapshotEnv([
+    'OPENCLAUDE_USE_GITHUB',
+    'OPENAI_BASE_URL',
+    'OPENAI_MODEL',
+    'GITHUB_TOKEN',
+    'GH_TOKEN',
+  ])
+
+  beforeEach(() => {
+    ;(globalThis as Record<string, unknown>).MACRO = { VERSION: '0.0.0-test' }
+  })
+
+  afterEach(() => {
+    ;(globalThis as Record<string, unknown>).MACRO = originalMacro
+    restoreEnv()
+  })
+
+  test('falls back to default baseURL and GH_TOKEN when OPENAI_BASE_URL and GITHUB_TOKEN are empty', async () => {
+    process.env.OPENCLAUDE_USE_GITHUB = '1'
+    process.env.OPENAI_BASE_URL = ''
+    process.env.GITHUB_TOKEN = ''
+    process.env.GH_TOKEN = 'gh-fallback-token'
+
+    const client = await getAnthropicClient({ model: 'claude-sonnet-4-5' })
+    expect(client.baseURL).toBe('https://api.githubcopilot.com')
+    expect(client.authToken).toBe('gh-fallback-token')
+  })
+
+  test('ignores whitespace-only OPENAI_BASE_URL and GITHUB_TOKEN', async () => {
+    process.env.OPENCLAUDE_USE_GITHUB = '1'
+    process.env.OPENAI_BASE_URL = '   '
+    process.env.GITHUB_TOKEN = '   '
+    process.env.GH_TOKEN = '  gh-trimmed-token  '
+
+    const client = await getAnthropicClient({ model: 'claude-sonnet-4-5' })
+    expect(client.baseURL).toBe('https://api.githubcopilot.com')
+    expect(client.authToken).toBe('gh-trimmed-token')
+  })
+})

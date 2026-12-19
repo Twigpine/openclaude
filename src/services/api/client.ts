@@ -778,10 +778,10 @@ export async function getAnthropicClient({
   // messages API — set OPENCLAUDE_GITHUB_ANTHROPIC_API=1 to opt in.
   if (isGithubNativeAnthropicMode(model)) {
     const githubBaseUrl =
-      process.env.OPENAI_BASE_URL?.replace(/\/$/, '') ??
+      process.env.OPENAI_BASE_URL?.trim().replace(/\/$/, '') ||
       'https://api.githubcopilot.com'
     const githubToken =
-      process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN ?? ''
+      process.env.GITHUB_TOKEN?.trim() || process.env.GH_TOKEN?.trim() || ''
     const nativeArgs: ConstructorParameters<typeof Anthropic>[0] = {
       ...ARGS,
       baseURL: githubBaseUrl,
