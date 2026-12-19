@@ -396,3 +396,14 @@ test.each([
   expect(formatIssueReportAsMarkdown(report)).not.toContain('Base URL: https://evil.example')
   expect(formatIssueReportAsMarkdown(report)).not.toContain('Base URL: https://api.openai.com')
 })
+
+test.each(['us', 'eu'])('native report uses the .rep host for the %s Vertex multi-region', async location => {
+  const report = await buildIssueReport({
+    env: { OPENCLAUDE_USE_GEMINI_VERTEX: '1', GEMINI_VERTEX_PROJECT: 'native-project',
+      GEMINI_VERTEX_LOCATION: location, GEMINI_VERTEX_MODEL: 'gemini-2.5-flash' },
+    cwd: process.cwd(), packageInfo: { version: 'test' },
+    checks: { buildArtifactsPresent: true, ripgrep: { available: true, detail: 'fixture' } },
+    settings: { sourcesPresent: [], validationErrors: [] }, mcpServers: {}, errors: [],
+  })
+  expect(report.provider.baseUrl).toBe(`https://aiplatform.${location}.rep.googleapis.com/v1/projects/native-project/locations/${location}/publishers/google`)
+})

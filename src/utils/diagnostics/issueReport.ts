@@ -23,6 +23,7 @@ import {
 import { getInMemoryErrors } from '../log.js'
 import {
   getGeminiVertexEndpointError,
+  getGeminiVertexHost,
   getGeminiVertexLocation,
   getGeminiVertexModel,
   getGeminiVertexProjectId,
@@ -245,9 +246,7 @@ function resolveProviderBaseUrl(
     if (!project) return undefined // Ambient ADC may supply it at request time.
     const location = getGeminiVertexLocation(env)
     if (getGeminiVertexEndpointError({ project, location })) return undefined
-    const host = location === 'global'
-      ? 'aiplatform.googleapis.com'
-      : `${location}-aiplatform.googleapis.com`
+    const host = getGeminiVertexHost(location)
     return `https://${host}/v1/projects/${project}/locations/${location}/publishers/google`
   }
   if (routeId === 'gemini') {

@@ -760,3 +760,24 @@ test('Gemini Vertex streaming publishes cache-aware usage on the terminal messag
     usage: { input_tokens: 20, cache_read_input_tokens: 80, output_tokens: 2 },
   })
 })
+
+test.each(['us', 'eu'])('Gemini Vertex client uses the .rep host for the %s multi-region', async location => {
+  let requestUrl = ''
+  const client = createGeminiVertexClient({
+    project: 'project-123', location, model: 'gemini-2.5-flash',
+    getAccessToken: async () => 'token',
+    fetch: (async (input: RequestInfo | URL) => {
+      requestUrl = String(input)
+      return Response.json({ candidates: [{ content: { parts: [{ text: 'ok' }] }, finishReason: 'STOP' }] })
+    }) as typeof fetch,
+  })
+
+  await client.messages.create({
+    model: 'gemini-2.5-flash', max_tokens: 16,
+    messages: [{ role: 'user', content: 'hi' }],
+  })
+
+  expect(requestUrl).toBe(
+    `https://aiplatform.${location}.rep.googleapis.com/v1/projects/project-123/locations/${location}/publishers/google/models/gemini-2.5-flash:generateContent`,
+  )
+})
