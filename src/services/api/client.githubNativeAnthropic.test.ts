@@ -28,7 +28,10 @@ describe('GitHub native Anthropic mode env fallback', () => {
     process.env.GITHUB_TOKEN = ''
     process.env.GH_TOKEN = 'gh-fallback-token'
 
-    const client = await getAnthropicClient({ model: 'claude-sonnet-4-5' })
+    const client = await getAnthropicClient({
+      model: 'claude-sonnet-4-5',
+      maxRetries: 0,
+    })
     expect(client.baseURL).toBe('https://api.githubcopilot.com')
     expect(client.authToken).toBe('gh-fallback-token')
   })
@@ -39,7 +42,10 @@ describe('GitHub native Anthropic mode env fallback', () => {
     process.env.GITHUB_TOKEN = '   '
     process.env.GH_TOKEN = '  gh-trimmed-token  '
 
-    const client = await getAnthropicClient({ model: 'claude-sonnet-4-5' })
+    const client = await getAnthropicClient({
+      model: 'claude-sonnet-4-5',
+      maxRetries: 0,
+    })
     expect(client.baseURL).toBe('https://api.githubcopilot.com')
     expect(client.authToken).toBe('gh-trimmed-token')
   })
