@@ -12,7 +12,7 @@ import {
 // override `getProviderProfiles` / `getActiveProviderProfile` /
 // `getProfileModelOptions` per test. Anything else (setActiveProviderProfile,
 // etc.) stays as the real implementation so we don't break unrelated callers
-// loaded in the same `bun test` invocation. See `src/utils/user.test.ts` for
+// loaded in the same `bun test` invocation. See `src/utils/test/user.test.ts` for
 // the canonical pattern; this is the same lesson as the 2026-04-30 mock-leak
 // note in lessons_learned.md.
 import type { ModelOption } from '.././modelOptions.js'

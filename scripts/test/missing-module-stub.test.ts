@@ -26,7 +26,7 @@ test('/dream command is present in the CLI bundle', () => {
 // Regression for the WebFetch SSRF guard. WebFetchTool passes the real
 // ssrfGuardedLookup (src/utils/hooks/ssrfGuard.ts) as its DNS `lookup`. A
 // string-literal import of that module inside
-// src/__tests__/security-hardening.test.ts previously registered the specifier
+// src/test/security-hardening.test.ts previously registered the specifier
 // as missing, and the specifier-keyed resolver then replaced WebFetch's real
 // import with a noop in dist/cli.mjs — silently disabling SSRF protection. The
 // source-level test only reads src/tools/WebFetchTool/utils.ts, so it cannot

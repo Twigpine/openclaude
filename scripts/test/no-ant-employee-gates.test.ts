@@ -12,6 +12,7 @@ const BANNED_PATTERNS = [
 const REMOVED_FILES = [
   'src/utils/buildConfig.ts',
   'src/utils/buildConfig.test.ts',
+  'src/utils/test/buildConfig.test.ts',
 ] as const
 
 function collectFiles(dir: string): string[] {

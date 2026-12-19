@@ -1,4 +1,4 @@
-// src/integrations/nearai.test.ts
+// src/integrations/test/nearai.test.ts
 //
 // Regression coverage for the NearAI `anthropic/claude-opus-4-8` route.
 // The vendor catalog exposes the model via a catalog entry whose

@@ -3,8 +3,8 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { snapshotEnv } from '../../src/test/envSnapshot.js'
-import { buildPlan } from './plan.js'
+import { snapshotEnv } from '../../../src/test/envSnapshot.js'
+import { buildPlan } from '../plan.js'
 import {
   assertSupportedPlatform,
   changedFiles,
@@ -19,14 +19,14 @@ import {
   redactedStderrTail,
   removeBestEffort,
   runBenchmark,
-} from './harness.js'
-import { isolatedGitEnv, sandboxGitConfig, scrubbedEnv } from './fixture.js'
-import type { BenchSummary } from './report.js'
-import { collectSecretValues, createSanitizer } from './sanitize.js'
-import { getTask } from './tasks/index.js'
-import type { BenchTask, RunRecord } from './types.js'
+} from '../harness.js'
+import { isolatedGitEnv, sandboxGitConfig, scrubbedEnv } from '../fixture.js'
+import type { BenchSummary } from '../report.js'
+import { collectSecretValues, createSanitizer } from '../sanitize.js'
+import { getTask } from '../tasks/index.js'
+import type { BenchTask, RunRecord } from '../types.js'
 
-const FAKE_AGENT = join(import.meta.dir, 'fake-agent.ts')
+const FAKE_AGENT = join(import.meta.dir, '..', 'fake-agent.ts')
 let scratch = ''
 
 beforeAll(() => {

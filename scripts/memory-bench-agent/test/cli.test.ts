@@ -4,10 +4,10 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const CLI = join(import.meta.dir, 'cli.ts')
+const CLI = join(import.meta.dir, '..', 'cli.ts')
 // Every case names the fake agent, so a check that failed to stop the run
 // could still never reach a model.
-const FAKE_AGENT_CMD = `"${process.execPath}" "${join(import.meta.dir, 'fake-agent.ts')}"`
+const FAKE_AGENT_CMD = `"${process.execPath}" "${join(import.meta.dir, '..', 'fake-agent.ts')}"`
 
 // v1 refuses Windows before it checks a run's options, so tests that expect
 // a later check's message are POSIX-only.

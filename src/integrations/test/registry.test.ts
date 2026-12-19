@@ -1,4 +1,4 @@
-// src/integrations/registry.test.ts
+// src/integrations/test/registry.test.ts
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { ensureIntegrationsLoaded } from '../index.js'
