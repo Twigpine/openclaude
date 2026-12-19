@@ -180,33 +180,41 @@ describe('cachedMicrocompact', () => {
     // When the dispatch payload omits registered tools (hybrid selection,
     // pairing repair, media strip), those tools must not be marked sent —
     // a tool dropped from the request never entered a cache entry, so its
-    // result must never be selected for cache_edits deletion.
+    // result must never be selected for cache_edits deletion, even though
+    // it falls inside the sent cursor prefix.
     const state = createCachedMCState()
     registerToolMessage(state, ['tool-1', 'tool-2', 'tool-3', 'tool-4'])
+    const config = { enabled: true, triggerThreshold: 1, keepRecent: 0 }
 
-    // tool-2 dropped from the dispatched payload.
+    // tool-2 dropped from the dispatched payload. The cursor advances past
+    // tool-2's index, but tool-2 is not deletable: it never entered a cache
+    // entry, so its result must not be selected for deletion.
     markToolsSentToAPI(state, ['tool-1', 'tool-3', 'tool-4'])
     expect(state.sentCursor).toBe(4)
+    expect(getToolResultsToDelete(state, config)).toEqual(['tool-1', 'tool-3', 'tool-4'])
 
-    // tool-4 dropped: cursor stops at tool-3's index.
+    // tool-4 dropped: cursor stops at tool-3's index, and tool-4 is not sent.
     markToolsSentToAPI(state, ['tool-1', 'tool-2', 'tool-3'])
     expect(state.sentCursor).toBe(3)
+    expect(getToolResultsToDelete(state, config)).toEqual(['tool-1', 'tool-2', 'tool-3'])
 
     // Unknown ids are ignored; missing trailing tools don't extend the cursor.
     markToolsSentToAPI(state, ['tool-1'])
     expect(state.sentCursor).toBe(1)
+    expect(getToolResultsToDelete(state, config)).toEqual(['tool-1'])
 
-    // No dispatched set: full toolOrder (legacy behavior).
+    // No dispatched set: full toolOrder (legacy behavior). All registered
+    // tools are treated as sent.
     markToolsSentToAPI(state)
     expect(state.sentCursor).toBe(4)
+    expect(getToolResultsToDelete(state, config)).toEqual(['tool-1', 'tool-2', 'tool-3', 'tool-4'])
 
-    // Dropped tools stay eligible for selection only when within the cursor;
-    // refs beyond the cursor are never selected for deletion.
-    const config = { enabled: true, triggerThreshold: 1, keepRecent: 0 }
+    // A tool dropped from every dispatch never becomes deletable, even after
+    // a later dispatch re-includes other tools. tool-2 stays absent.
     registerToolMessage(state, ['tool-5'])
     markToolsSentToAPI(state, ['tool-1', 'tool-2', 'tool-3', 'tool-4', 'tool-5'])
     const toDelete = getToolResultsToDelete(state, config)
-    expect(toDelete).toContain('tool-5')
+    expect(toDelete).toEqual(['tool-1', 'tool-2', 'tool-3', 'tool-4', 'tool-5'])
   })
 
   test('isModelSupportedForCacheEditing recognizes Claude 5 models', () => {

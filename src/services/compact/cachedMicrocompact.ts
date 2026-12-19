@@ -81,6 +81,14 @@ export type CachedMCState = {
   /** tool ids already sent to the API and eligible for deletion. */
   sentCursor: number
   /**
+   * Set of tool ids that actually appeared in a dispatched payload.
+   * A tool registered on an earlier turn but dropped from every request
+   * (hybrid selection, pairing repair, media strip) never entered a cache
+   * entry, so its result must never be selected for cache_edits deletion
+   * even when it falls inside the sent cursor prefix.
+   */
+  sentToolIds: Set<string>
+  /**
    * Incremented on every reset so restore paths (mergePendingCacheEdits) can
    * reject consumed blocks whose generation is older than the current state.
    * Fresh selections carry the current generation and are never rejected.
@@ -201,6 +209,7 @@ export function createCachedMCState(): CachedMCState {
     toolOrder: [],
     deletedRefs: new Set(),
     sentCursor: 0,
+    sentToolIds: new Set(),
     generation: 0,
   }
 }
@@ -216,6 +225,10 @@ export function markToolsSentToAPI(state: CachedMCState, dispatchedToolIds?: str
   // in the dispatched set (or the full toolOrder when no set is given).
   if (dispatchedToolIds === undefined) {
     state.sentCursor = state.toolOrder.length
+    // No dispatched set: treat all registered tools as sent (legacy path).
+    for (const id of state.toolOrder) {
+      state.sentToolIds.add(id)
+    }
     return
   }
   const dispatched = new Set(dispatchedToolIds)
@@ -223,6 +236,7 @@ export function markToolsSentToAPI(state: CachedMCState, dispatchedToolIds?: str
   for (let i = 0; i < state.toolOrder.length; i++) {
     if (dispatched.has(state.toolOrder[i]!)) {
       cursor = i + 1
+      state.sentToolIds.add(state.toolOrder[i]!)
     }
   }
   state.sentCursor = cursor
@@ -234,6 +248,7 @@ export function resetCachedMCState(state: CachedMCState): void {
   state.toolOrder = []
   state.deletedRefs.clear()
   state.sentCursor = 0
+  state.sentToolIds.clear()
   state.generation += 1
 }
 
@@ -264,11 +279,13 @@ export function getToolResultsToDelete(
     return []
   }
 
-  // Only consider tools already sent to the API (cursor advanced) and not
-  // already marked for deletion.
+  // Only consider tools already sent to the API (cursor advanced AND present
+  // in at least one dispatched payload) and not already marked for deletion.
+  // A tool dropped from every dispatch stays inside the cursor prefix but is
+  // never deletable — its result never entered a cache entry.
   const eligible = state.toolOrder
     .slice(0, state.sentCursor)
-    .filter(id => !state.deletedRefs.has(id))
+    .filter(id => state.sentToolIds.has(id) && !state.deletedRefs.has(id))
 
   if (eligible.length < config.triggerThreshold) {
     return []
