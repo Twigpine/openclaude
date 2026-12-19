@@ -310,3 +310,24 @@ test('preserves source order for mixed refusal and text content parts', () => {
     { type: 'text', text: 'I can offer a safe alternative.' },
   ])
 })
+
+test('strips think tags spanning across a refusal part in array content', () => {
+  const message = convert({
+    choices: [{
+      message: {
+        role: 'assistant',
+        content: [
+          { type: 'text', text: '<think>plan' },
+          { type: 'refusal', refusal: 'I cannot help.' },
+          { type: 'text', text: ' secret</think>Safe answer.' },
+        ],
+      },
+      finish_reason: 'stop',
+    }],
+  })
+
+  expect(message.content).toEqual([
+    { type: 'text', text: 'I cannot help.' },
+    { type: 'text', text: 'Safe answer.' },
+  ])
+})
