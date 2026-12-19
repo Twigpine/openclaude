@@ -20,6 +20,7 @@ RUN bun install --frozen-lockfile
 # Copy source code
 COPY src/ src/
 COPY scripts/ scripts/
+COPY vscode-extension/ vscode-extension/
 COPY bin/ bin/
 COPY tsconfig.json ./
 
@@ -36,6 +37,7 @@ WORKDIR /app
 
 # Copy only what's needed to run
 COPY --from=build /app/dist/cli.mjs dist/cli.mjs
+COPY --from=build /app/dist/openclaude-vscode.vsix dist/openclaude-vscode.vsix
 COPY --from=build /app/bin/ bin/
 COPY --from=build /app/node_modules/ node_modules/
 COPY --from=build /app/package.json package.json

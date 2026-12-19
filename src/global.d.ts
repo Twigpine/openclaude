@@ -15,6 +15,7 @@ declare const MACRO: {
   PACKAGE_URL: string
   NATIVE_PACKAGE_URL: string | undefined
   VERSION_CHANGELOG: string | undefined
+  OPENCLAUDE_VSCODE_EXTENSION_VERSION: string | null
 }
 
 declare module '*.md' {
