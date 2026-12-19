@@ -2054,6 +2054,11 @@ async function* queryModel(
   let isFastModeRequest = isFastMode // Keep separate state as it may change if falling back
   let isAdvisorInProgress = false
   let apiQueryLogged = false
+  // Set when a request is actually created (after the dispatch gate passes).
+  // Used to decide whether consumed cache edits must be restored when the
+  // request fails before dispatch: if no request was created, the consumed
+  // deletions never reached the API and must go back to the pending queue.
+  let dispatchAttempted = false
 
   try {
     const apiProvider = getAPIProvider()
@@ -2105,6 +2110,7 @@ async function* queryModel(
 
         // Everything below is synchronous until the SDK request is created,
         // so ownership cannot change between this request build and dispatch.
+        dispatchAttempted = true
         const params = paramsFromContext(context)
         captureAPIRequest(params, options.querySource) // Capture for bug reports
         maxOutputTokens = params.max_tokens
@@ -3201,6 +3207,14 @@ async function* queryModel(
     if (signal.aborted) {
       releaseStreamResources()
       return
+    }
+
+    // Preparation failed before any request was created (image prep, client
+    // creation, or a retry-setup throw): the consumed deletions never reached
+    // the API, so restore them to the pending queue. Without this, their
+    // references stay in deletedRefs and the reclamation is lost until reset.
+    if (!dispatchAttempted && consumedCacheEdits) {
+      mergePendingCacheEdits(consumedCacheEdits)
     }
 
     // Check if this is a 404 error during stream creation that should trigger
