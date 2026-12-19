@@ -12,14 +12,14 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { inflateRawSync } from 'node:zlib'
-import { packageVscodeExtension } from './package-vscode-extension.js'
-import { captureSync } from './subprocess.js'
+import { packageVscodeExtension } from '../package-vscode-extension.js'
+import { captureSync } from '../subprocess.js'
 import {
   parseVsixManifestIdentity,
   parseVsixManifestVersion,
   readVsixIdentity,
   readVsixVersion,
-} from '../src/utils/vsixVersion.js'
+} from '../../src/utils/vsixVersion.js'
 
 let scratch: string
 let extensionDir: string
@@ -241,7 +241,7 @@ test.each([
   ['invalid manifest', '{', 1, 'Cannot package the VS Code extension'],
   ['packaging error', '{"version":"0.3.0"}', 1, 'Failed to package the VS Code extension'],
 ] as const)('a rebuild clears the previous VSIX on %s', (_, manifest, status, message) => {
-  const root = join(import.meta.dir, '..')
+  const root = join(import.meta.dir, '..', '..')
   for (const dir of ['src', 'scripts', 'node_modules']) {
     symlinkSync(join(root, dir), join(scratch, dir), 'junction')
   }
