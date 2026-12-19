@@ -1405,7 +1405,16 @@ async function* queryModel(
       // foreground shared state either (same exclusion as the request-ID
       // tracking below).
       isMainThreadQuerySource(options.querySource) &&
-      !getAgentContext()
+      !getAgentContext() &&
+      // A per-agent providerOverride routes this request through the
+      // OpenAI-compatible shim, not the first-party Anthropic transport.
+      // The ambient provider/base-URL checks above describe the process-
+      // wide route, so a shim-routed request can otherwise satisfy this
+      // gate, consume the foreground pending edits, and pass cache_edits
+      // /the beta header to a transport that cannot apply them. Exclude
+      // shim-routed requests here so they neither consume nor advance
+      // shared cachedMCState.
+      !options.providerOverride
     const config = getCachedMCConfig()
     logForDebugging(
       `Cached MC gate: enabled=${featureEnabled} modelSupported=${modelSupported} model=${options.model} supportedModels=${jsonStringify((config as Record<string, unknown> | null)?.supportedModels)}`,

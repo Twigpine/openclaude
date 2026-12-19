@@ -352,7 +352,12 @@ export async function microcompactMessages(
       // module state outside the query.ts → API pipeline.
       querySource &&
       isMainThreadSource(querySource) &&
-      !getAgentContext()
+      !getAgentContext() &&
+      // A per-agent providerOverride routes the eventual request through
+      // the OpenAI-compatible shim, which cannot apply Anthropic cache
+      // edits. Such a query must not register shared main-thread tool IDs
+      // or queue deletions that the shim never sends.
+      !toolUseContext?.options.providerOverride
     ) {
       return await cachedMicrocompactPath(messages, querySource)
     }
