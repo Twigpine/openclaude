@@ -10,6 +10,7 @@ import {
   type GeminiStreamDependencies,
 } from '../geminiStreamConversion.js'
 import { createProviderStreamTrace } from '../streamControl.js'
+import { parseTextToolCalls } from '../responseAdapters.js'
 
 function makeSseResponse(frames: unknown[]): Response {
   const encoder = new TextEncoder()
@@ -831,4 +832,61 @@ test('emits delta.refusal chunks as text deltas and closes thinking block first'
     },
     { type: 'message_stop' },
   ])
+})
+
+test('keeps Ollama delta.refusal out of tool-call recovery', async () => {
+  const refusal = 'I cannot run: {"name":"Bash","arguments":{"command":"echo example"}}'
+  const events = await collect(
+    openaiStreamToAnthropic(
+      makeSseResponse([
+        makeOpenAIChunk({ refusal }, 'stop'),
+        '[DONE]',
+      ]),
+      'llama3.2',
+      undefined,
+      true,
+      undefined,
+      createStreamDependencies({ parseTextToolCalls }),
+    ),
+  )
+
+  expect(events.some(e => e.type === 'content_block_start' && e.content_block?.type === 'tool_use')).toBe(false)
+  expect(events).toContainEqual(
+    expect.objectContaining({
+      type: 'content_block_delta',
+      delta: { type: 'text_delta', text: refusal },
+    }),
+  )
+  expect(events).toContainEqual(
+    expect.objectContaining({
+      type: 'message_delta',
+      delta: { stop_reason: 'end_turn', stop_sequence: null },
+    }),
+  )
+})
+
+test('drains buffered content before emitting delta.refusal in non-Ollama streams', async () => {
+  const events = await collect(
+    openaiStreamToAnthropic(
+      makeSseResponse([
+        makeOpenAIChunk({ content: 'prefix <' }),
+        makeOpenAIChunk({ refusal: 'No.' }, 'stop'),
+        '[DONE]',
+      ]),
+      'test-model',
+      undefined,
+      false,
+      undefined,
+      createStreamDependencies({
+        trailingXmlOpenerPrefixLen: text => (text.endsWith('<') ? 1 : 0),
+      }),
+    ),
+  )
+
+  const text = events
+    .filter(e => e.type === 'content_block_delta' && e.delta?.type === 'text_delta')
+    .map(e => (e.type === 'content_block_delta' && e.delta?.type === 'text_delta' ? e.delta.text : ''))
+    .join('')
+
+  expect(text).toBe('prefix <No.')
 })

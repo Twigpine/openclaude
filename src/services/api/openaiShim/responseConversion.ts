@@ -79,29 +79,36 @@ export function convertNonStreamingResponseToAnthropicMessage(
     ? choice.message.content : null
   if (typeof rawContent === 'string' && rawContent) appendTextOrRecoveredToolCalls(rawContent)
   else if (Array.isArray(rawContent)) {
-    const text = rawContent
-      .filter(
-        part =>
-          part &&
-          typeof part === 'object' &&
-          part.type === 'text' &&
-          typeof part.text === 'string',
-      )
-      .map(part => part.text!)
-      .join('\n')
-    if (text) appendTextOrRecoveredToolCalls(text)
-    const refusalParts = rawContent
-      .filter(
-        part =>
-          part &&
-          typeof part === 'object' &&
-          part.type === 'refusal' &&
-          typeof part.refusal === 'string' &&
-          part.refusal.length > 0,
-      )
-      .map(part => part.refusal!)
-      .join('\n')
-    if (refusalParts) content.push({ type: 'text', text: refusalParts })
+    let pendingText: string[] = []
+    let pendingRefusal: string[] = []
+    const flushText = () => {
+      if (!pendingText.length) return
+      const text = pendingText.join('\n')
+      pendingText = []
+      if (text) appendTextOrRecoveredToolCalls(text)
+    }
+    const flushRefusal = () => {
+      if (!pendingRefusal.length) return
+      const refusalText = pendingRefusal.join('\n')
+      pendingRefusal = []
+      if (refusalText) content.push({ type: 'text', text: refusalText })
+    }
+    for (const part of rawContent) {
+      if (!part || typeof part !== 'object') continue
+      if (part.type === 'text' && typeof part.text === 'string') {
+        flushRefusal()
+        pendingText.push(part.text)
+      } else if (
+        part.type === 'refusal' &&
+        typeof part.refusal === 'string' &&
+        part.refusal.length > 0
+      ) {
+        flushText()
+        pendingRefusal.push(part.refusal)
+      }
+    }
+    flushText()
+    flushRefusal()
   }
 
   const refusal = choice?.message?.refusal
