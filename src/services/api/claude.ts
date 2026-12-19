@@ -1967,6 +1967,11 @@ async function* queryModel(
       getAPIProvider() === 'firstParty' &&
       isFirstPartyAnthropicBaseUrl() &&
       isMainThreadQuerySource(options.querySource) &&
+      // Background sessions (Ctrl+B) share the repl_main_thread querySource
+      // but run inside an agent context. The body gate (cachedMCEnabled)
+      // excludes them, so sending the beta header for a background request
+      // would advertise cache editing while no cache_edits body is sent.
+      !getAgentContext() &&
       !betasParams.includes(cacheEditingBetaHeader)
     ) {
       betasParams.push(cacheEditingBetaHeader)
@@ -3731,6 +3736,8 @@ type CachedMCEditsBlock = {
 
 type CachedMCPinnedEdits = {
   userMessageIndex: number
+  /** Stable uuid of the pinned user message; replay resolves by uuid. */
+  messageUuid?: string
   block: CachedMCEditsBlock
 }
 
@@ -3799,9 +3806,27 @@ export function addCacheBreakpoints(
     return { ...block, edits: uniqueEdits }
   }
 
-  // Re-insert all previously-pinned cache_edits at their original positions
+  // Re-insert all previously-pinned cache_edits. Resolve each pin's position
+  // by the pinned message's uuid against the input array instead of trusting
+  // the captured index: the API message list can gain or lose request-only
+  // messages (e.g. the per-request deferred-tools meta message prepended in
+  // queryModel) between requests, which shifts every captured index and makes
+  // the replay point at a different message. The uuid is the stable identity
+  // across requests; the captured index is only a fallback for pins whose
+  // message has no uuid.
   for (const pinned of pinnedEdits ?? []) {
-    const msg = result[pinned.userMessageIndex]
+    let resolvedIndex = -1
+    if (pinned.messageUuid !== undefined) {
+      resolvedIndex = messages.findIndex(
+        msg => msg.type === 'user' && msg.uuid === pinned.messageUuid,
+      )
+    }
+    // Fall back to the captured index when the uuid is absent or the pinned
+    // message has since left the conversation.
+    if (resolvedIndex < 0) {
+      resolvedIndex = pinned.userMessageIndex
+    }
+    const msg = result[resolvedIndex]
     if (msg && msg.role === 'user') {
       if (!Array.isArray(msg.content)) {
         msg.content = [{ type: 'text', text: msg.content as string }]
@@ -3824,8 +3849,10 @@ export function addCacheBreakpoints(
             msg.content = [{ type: 'text', text: msg.content as string }]
           }
           insertBlockAfterToolResults(msg.content, dedupedNewEdits)
-          // Pin so this block is re-sent at the same position in future calls
-          pinCacheEdits(i, newCacheEdits)
+          // Pin so this block is re-sent at the same position in future calls.
+          // The uuid resolves the position across requests (the input array
+          // index i is only a fallback for messages without a uuid).
+          pinCacheEdits(i, newCacheEdits, messages[i]?.type === 'user' ? messages[i]?.uuid : undefined)
 
           logForDebugging(
             `Added cache_edits block with ${dedupedNewEdits.edits.length} deletion(s) to message[${i}]: ${dedupedNewEdits.edits.map(e => e.cache_reference).join(', ')}`,

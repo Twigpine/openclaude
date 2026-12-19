@@ -58,6 +58,11 @@ let cachedMCState: import('./cachedMicrocompact.js').CachedMCState | null = null
 let pendingCacheEdits:
   | import('./cachedMicrocompact.js').CacheEditsBlock
   | null = null
+// Generation of the module-level state at the time the currently-consumed
+// cache edits were consumed. mergePendingCacheEdits rejects restores from an
+// older generation so a reset (which clears pinnedEdits/deletedRefs) cannot
+// resurrect edits whose pinned state is already gone.
+let pendingCacheEditsGeneration = 0
 
 async function getCachedMCModule(): Promise<
   typeof import('./cachedMicrocompact.js')
@@ -90,6 +95,7 @@ export function consumePendingCacheEdits():
   | null {
   const edits = pendingCacheEdits
   pendingCacheEdits = null
+  pendingCacheEditsGeneration = cachedMCState?.generation ?? 0
   return edits
 }
 
@@ -109,6 +115,13 @@ export function mergePendingCacheEdits(
   block: import('./cachedMicrocompact.js').CacheEditsBlock | null,
 ): void {
   if (!block || block.edits.length === 0) {
+    return
+  }
+  // A reset (compaction) clears pinnedEdits/deletedRefs. Restoring consumed
+  // edits after that reset would resurrect deletions whose pinned state is
+  // gone, so reject a merge whose generation no longer matches the state the
+  // edits were consumed from.
+  if (cachedMCState && pendingCacheEditsGeneration !== cachedMCState.generation) {
     return
   }
   if (!pendingCacheEdits) {
@@ -141,9 +154,14 @@ export function getPinnedCacheEdits(): import('./cachedMicrocompact.js').PinnedC
 export function pinCacheEdits(
   userMessageIndex: number,
   block: import('./cachedMicrocompact.js').CacheEditsBlock,
+  messageUuid?: string,
 ): void {
   if (cachedMCState) {
-    cachedMCState.pinnedEdits.push({ userMessageIndex, block })
+    cachedMCState.pinnedEdits.push({
+      userMessageIndex,
+      block,
+      ...(messageUuid !== undefined ? { messageUuid } : {}),
+    })
   }
 }
 
@@ -162,6 +180,7 @@ export function resetMicrocompactState(): void {
     cachedMCModule.resetCachedMCState(cachedMCState)
   }
   pendingCacheEdits = null
+  pendingCacheEditsGeneration = 0
 }
 
 // Test-only surface for seeding module state in postCompactCleanup tests.
@@ -174,8 +193,8 @@ export const _test = {
     ensureCachedMCState()
   },
   /** Seed pinnedEdits with a nonempty block for reset-contract tests. */
-  seedPinnedEdits(userMessageIndex: number, block: import('./cachedMicrocompact.js').CacheEditsBlock): void {
-    pinCacheEdits(userMessageIndex, block)
+  seedPinnedEdits(userMessageIndex: number, block: import('./cachedMicrocompact.js').CacheEditsBlock, messageUuid?: string): void {
+    pinCacheEdits(userMessageIndex, block, messageUuid)
   },
   /** Read the current pending cache edits (for test assertions). */
   getPendingEdits(): import('./cachedMicrocompact.js').CacheEditsBlock | null {

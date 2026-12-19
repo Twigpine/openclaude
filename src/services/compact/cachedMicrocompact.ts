@@ -43,7 +43,20 @@ export type CacheEditsBlock = {
 }
 
 export type PinnedCacheEdits = {
+  /**
+   * Position captured at pin time, used only as a fallback when the pinned
+   * message's uuid is absent (messages whose uuid is unavailable cannot be
+   * re-resolved). The authoritative identity is `messageUuid`.
+   */
   userMessageIndex: number
+  /**
+   * Stable uuid of the user message the block was pinned to. Replay resolves
+   * the current position by uuid instead of trusting the captured index, so a
+   * request-only message inserted or removed between requests (e.g. the
+   * per-request deferred-tools meta message) cannot make the captured index
+   * point at a different message.
+   */
+  messageUuid?: string
   block: CacheEditsBlock
 }
 
@@ -54,6 +67,12 @@ export type CachedMCState = {
   deletedRefs: Set<string>
   /** tool ids already sent to the API and eligible for deletion. */
   sentCursor: number
+  /**
+   * Incremented on every reset so a restore path that consumed edits before
+   * the reset (mergePendingCacheEdits) can reject restoring edits from a
+   * generation whose pinned state is already gone.
+   */
+  generation: number
 }
 
 export type CachedMCConfig = {
@@ -169,6 +188,7 @@ export function createCachedMCState(): CachedMCState {
     toolOrder: [],
     deletedRefs: new Set(),
     sentCursor: 0,
+    generation: 0,
   }
 }
 
@@ -184,6 +204,7 @@ export function resetCachedMCState(state: CachedMCState): void {
   state.toolOrder = []
   state.deletedRefs.clear()
   state.sentCursor = 0
+  state.generation += 1
 }
 
 export function registerToolResult(state: CachedMCState, toolUseId: string): void {

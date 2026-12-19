@@ -45,9 +45,12 @@ describe('runPostCompactCleanup cached-microcompact reset', () => {
     expect(getPinnedCacheEdits().length).toBeGreaterThan(0)
 
     const savedCache = snapshotSystemPromptCache()
-    runPostCompactCleanup(undefined)
-    expect(getPinnedCacheEdits()).toEqual([])
-    restoreSystemPromptCache(savedCache)
+    try {
+      runPostCompactCleanup(undefined)
+      expect(getPinnedCacheEdits()).toEqual([])
+    } finally {
+      restoreSystemPromptCache(savedCache)
+    }
   })
 
   test('output-style main-thread variant also resets', async () => {
@@ -59,9 +62,12 @@ describe('runPostCompactCleanup cached-microcompact reset', () => {
     expect(getPinnedCacheEdits().length).toBeGreaterThan(0)
 
     const savedCache = snapshotSystemPromptCache()
-    runPostCompactCleanup('repl_main_thread:outputStyle:explanatory')
-    expect(getPinnedCacheEdits()).toEqual([])
-    restoreSystemPromptCache(savedCache)
+    try {
+      runPostCompactCleanup('repl_main_thread:outputStyle:explanatory')
+      expect(getPinnedCacheEdits()).toEqual([])
+    } finally {
+      restoreSystemPromptCache(savedCache)
+    }
   })
 
   test('sdk source resets (owns the conversation)', async () => {
@@ -73,9 +79,12 @@ describe('runPostCompactCleanup cached-microcompact reset', () => {
     expect(getPinnedCacheEdits().length).toBeGreaterThan(0)
 
     const savedCache = snapshotSystemPromptCache()
-    runPostCompactCleanup('sdk')
-    expect(getPinnedCacheEdits()).toEqual([])
-    restoreSystemPromptCache(savedCache)
+    try {
+      runPostCompactCleanup('sdk')
+      expect(getPinnedCacheEdits()).toEqual([])
+    } finally {
+      restoreSystemPromptCache(savedCache)
+    }
   })
 
   test('subagent compact does not reset cached MC state', async () => {
@@ -88,11 +97,14 @@ describe('runPostCompactCleanup cached-microcompact reset', () => {
     const beforeCleanup = getPinnedCacheEdits().length
 
     const savedCache = snapshotSystemPromptCache()
-    runPostCompactCleanup('agent:Explore')
-    // State must be preserved — subagent compacts share module state.
-    expect(getPinnedCacheEdits().length).toBe(beforeCleanup)
-    expect(getPinnedCacheEdits().length).toBeGreaterThan(0)
-    restoreSystemPromptCache(savedCache)
+    try {
+      runPostCompactCleanup('agent:Explore')
+      // State must be preserved — subagent compacts share module state.
+      expect(getPinnedCacheEdits().length).toBe(beforeCleanup)
+      expect(getPinnedCacheEdits().length).toBeGreaterThan(0)
+    } finally {
+      restoreSystemPromptCache(savedCache)
+    }
   })
 
   test('main-thread source inside agent context does not reset cached MC state', async () => {
@@ -110,17 +122,20 @@ describe('runPostCompactCleanup cached-microcompact reset', () => {
     expect(beforeCleanup).toBeGreaterThan(0)
 
     const savedCache = snapshotSystemPromptCache()
-    runWithAgentContext(
-      {
-        agentId: 'bg-task-1',
-        agentType: 'subagent',
-        subagentName: 'main-session',
-        isBuiltIn: true,
-      },
-      () => runPostCompactCleanup('repl_main_thread'),
-    )
-    expect(getPinnedCacheEdits().length).toBe(beforeCleanup)
-    expect(getPinnedCacheEdits().length).toBeGreaterThan(0)
-    restoreSystemPromptCache(savedCache)
+    try {
+      runWithAgentContext(
+        {
+          agentId: 'bg-task-1',
+          agentType: 'subagent',
+          subagentName: 'main-session',
+          isBuiltIn: true,
+        },
+        () => runPostCompactCleanup('repl_main_thread'),
+      )
+      expect(getPinnedCacheEdits().length).toBe(beforeCleanup)
+      expect(getPinnedCacheEdits().length).toBeGreaterThan(0)
+    } finally {
+      restoreSystemPromptCache(savedCache)
+    }
   })
 })

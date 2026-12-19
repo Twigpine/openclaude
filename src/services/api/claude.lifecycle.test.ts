@@ -109,8 +109,10 @@ const envKeys = [
   'DISABLE_PROMPT_CACHING_OPUS',
   'VCR_RECORD',
 ] as const
-const originalEnv = { ...process.env }
 const originalFetch = globalThis.fetch
+// Captured under the per-test lock (see beforeEach) so restoration never
+// overwrites a value another suite wrote while this suite held the lock.
+let envBaseline: { [key: string]: string | undefined } = {}
 const hadSavedMacro = Object.hasOwn(globalThis, 'MACRO')
 const savedMacro = (globalThis as Record<string, unknown>).MACRO
 const originalNodeEnv = process.env.NODE_ENV
@@ -506,6 +508,10 @@ function setIgnoredApiKeyHelper(): void {
 
 beforeEach(async () => {
   await acquireSharedMutationLock('claude.lifecycle.test.ts')
+  // Capture the env baseline under the lock so restoration is relative to the
+  // current state, not the module-load snapshot (which can be stale when a
+  // concurrent writer flips a value before this suite acquires the lock).
+  envBaseline = { ...process.env }
   resetModelStringsForTestingOnly()
   setFlagSettingsPath(undefined)
   setFlagSettingsInline(null)
@@ -531,10 +537,10 @@ afterEach(async () => {
     }
     __resetInterruptionTraceForTests()
     for (const key of envKeys) {
-      if (originalEnv[key] === undefined) {
+      if (envBaseline[key] === undefined) {
         delete process.env[key]
       } else {
-        process.env[key] = originalEnv[key]
+        process.env[key] = envBaseline[key]
       }
     }
     if (hadSavedMacro) {

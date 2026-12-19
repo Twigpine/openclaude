@@ -429,37 +429,39 @@ describe('cached-MC shared-state guards', () => {
     } = await import('../../test/sharedMutationLock.js')
 
     await acquireSharedMutationLock('microCompact.test.ts')
-    // Clear all env vars that could block the transport/caching gates.
-    const restoreEnv = snapshotEnv(
-      [
-        'OPENCLAUDE_USE_GEMINI_VERTEX',
-        'OPENCLAUDE_USE_FOUNDRY',
-        'OPENCLAUDE_USE_GEMINI',
-        'OPENCLAUDE_USE_MISTRAL',
-        'OPENCLAUDE_USE_GITHUB',
-        'OPENCLAUDE_USE_BEDROCK',
-        'OPENCLAUDE_USE_VERTEX',
-        'OPENCLAUDE_USE_OPENAI',
-        'ANTHROPIC_BASE_URL',
-        'DISABLE_PROMPT_CACHING',
-        'DISABLE_PROMPT_CACHING_HAIKU',
-        'DISABLE_PROMPT_CACHING_SONNET',
-        'DISABLE_PROMPT_CACHING_OPUS',
-        'NVIDIA_NIM',
-      ],
-      { clear: true },
-    )
-
-    const {
-      _test: microCompactTest,
-      microcompactMessages,
-      markToolsSentToAPIState,
-      resetMicrocompactState,
-    } = await import('./microCompact.js')
-    await microCompactTest.init()
-
-    process.env.OPENCLAUDE_CACHED_MICROCOMPACT = '1'
+    let restoreEnv: (() => void) | undefined
+    let microCompactTest: (typeof import('./microCompact.js'))['_test'] | undefined
+    let resetMicrocompactState: (() => void) | undefined
     try {
+      // Clear all env vars that could block the transport/caching gates.
+      restoreEnv = snapshotEnv(
+        [
+          'OPENCLAUDE_USE_GEMINI_VERTEX',
+          'OPENCLAUDE_USE_FOUNDRY',
+          'OPENCLAUDE_USE_GEMINI',
+          'OPENCLAUDE_USE_MISTRAL',
+          'OPENCLAUDE_USE_GITHUB',
+          'OPENCLAUDE_USE_BEDROCK',
+          'OPENCLAUDE_USE_VERTEX',
+          'OPENCLAUDE_USE_OPENAI',
+          'ANTHROPIC_BASE_URL',
+          'DISABLE_PROMPT_CACHING',
+          'DISABLE_PROMPT_CACHING_HAIKU',
+          'DISABLE_PROMPT_CACHING_SONNET',
+          'DISABLE_PROMPT_CACHING_OPUS',
+          'NVIDIA_NIM',
+        ],
+        { clear: true },
+      )
+
+      const mod = await import('./microCompact.js')
+      microCompactTest = mod._test
+      resetMicrocompactState = mod.resetMicrocompactState
+      await microCompactTest.init()
+
+      process.env.OPENCLAUDE_CACHED_MICROCOMPACT = '1'
+
+      const { microcompactMessages, markToolsSentToAPIState } = mod
       // Build a ToolUseContext stub that satisfies the model gate.
       const toolUseContext = {
         options: { mainLoopModel: 'claude-opus-5' },
@@ -513,9 +515,9 @@ describe('cached-MC shared-state guards', () => {
       expect(resultPositive.compactionInfo!.pendingCacheEdits!.deletedToolIds.length).toBeGreaterThan(0)
     } finally {
       delete process.env.OPENCLAUDE_CACHED_MICROCOMPACT
-      restoreEnv()
-      microCompactTest.setPendingEdits(null)
-      resetMicrocompactState()
+      restoreEnv?.()
+      microCompactTest?.setPendingEdits(null)
+      resetMicrocompactState?.()
       releaseSharedMutationLock()
     }
   })
