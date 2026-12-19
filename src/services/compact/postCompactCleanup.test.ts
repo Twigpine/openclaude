@@ -3,7 +3,6 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { runPostCompactCleanup } from './postCompactCleanup.js'
 import {
   getPinnedCacheEdits,
-  pinCacheEdits,
   resetMicrocompactState,
   _test as microCompactTest,
 } from './microCompact.js'
