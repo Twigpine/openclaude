@@ -290,3 +290,23 @@ test('emits array refusal content parts as text', () => {
     { type: 'text', text: 'Cannot comply with this request.' },
   ])
 })
+
+test('preserves source order for mixed refusal and text content parts', () => {
+  const message = convert({
+    choices: [{
+      message: {
+        role: 'assistant',
+        content: [
+          { type: 'refusal', refusal: 'I cannot provide that.' },
+          { type: 'text', text: 'I can offer a safe alternative.' },
+        ],
+      },
+      finish_reason: 'stop',
+    }],
+  })
+
+  expect(message.content).toEqual([
+    { type: 'text', text: 'I cannot provide that.' },
+    { type: 'text', text: 'I can offer a safe alternative.' },
+  ])
+})

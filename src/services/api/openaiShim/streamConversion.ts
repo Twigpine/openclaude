@@ -745,13 +745,21 @@ export async function* openaiStreamToAnthropic(
             hasClosedThinking = true
           }
 
-          accumulatedText += delta.refusal
           if (isOllamaStream) {
-            const visible = thinkFilter.feed(delta.refusal)
-            if (visible) {
-              ollamaTextBuffer += visible
-            }
+            ollamaTextBuffer += delta.refusal
           } else {
+            if (xmlToolCallText !== null) {
+              yield* emitTextDelta(xmlToolCallText)
+              xmlToolCallText = null
+            }
+            if (xmlHoldback) {
+              yield* emitTextDelta(xmlHoldback)
+              xmlHoldback = ''
+            }
+            if (bufferedRawToolCallsText !== null) {
+              yield* emitTextDelta(bufferedRawToolCallsText)
+              bufferedRawToolCallsText = null
+            }
             yield* emitTextDelta(delta.refusal)
           }
         }
