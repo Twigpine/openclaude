@@ -56,13 +56,8 @@ export function isCompactableTool(name: string): boolean {
 let cachedMCModule: typeof import('./cachedMicrocompact.js') | null = null
 let cachedMCState: import('./cachedMicrocompact.js').CachedMCState | null = null
 let pendingCacheEdits:
-  | import('./cachedMicrocompact.js').CacheEditsBlock
+  | import('./cachedMicrocompact.js').PendingCacheEditsBlock
   | null = null
-// Generation of the module-level state at the time the currently-consumed
-// cache edits were consumed. mergePendingCacheEdits rejects restores from an
-// older generation so a reset (which clears pinnedEdits/deletedRefs) cannot
-// resurrect edits whose pinned state is already gone.
-let pendingCacheEditsGeneration = 0
 
 async function getCachedMCModule(): Promise<
   typeof import('./cachedMicrocompact.js')
@@ -93,45 +88,55 @@ function ensureCachedMCState(): import('./cachedMicrocompact.js').CachedMCState 
 export function consumePendingCacheEdits():
   | import('./cachedMicrocompact.js').CacheEditsBlock
   | null {
-  const edits = pendingCacheEdits
+  const pending = pendingCacheEdits
   pendingCacheEdits = null
-  pendingCacheEditsGeneration = cachedMCState?.generation ?? 0
-  return edits
+  return pending?.block ?? null
 }
 
 /**
- * Merge a consumed cache_edits block back into the pending queue so a later
- * request can still send it. Used when edits were selected and recorded in
- * deletedRefs but never dispatched: without the merge, the references would
- * be excluded from re-selection and the reclamation would be lost until the
- * next reset.
+ * Queue a cache_edits block for the next API request.
  *
- * The merge is union-based and idempotent (the API layer dedups repeated
- * references too), so it is safe both for re-queuing after a rejected
- * dispatch and for a new selection that replaces an unconsumed block: the
- * older deletions are preserved alongside the newer ones.
+ * - A fresh selection (queued by the cached path) always queues, carrying the
+ *   current state generation.
+ * - A restore of a consumed block (from a rejected dispatch) is validated
+ *   against the block's own captured generation: a reset that bumped the
+ *   state generation since consumption rejects the restore, because the
+ *   pinned/deleted state it referenced is already gone.
+ *
+ * Adopted blocks are deep-copied so a later merge into pending state never
+ * mutates the block already pinned for replay.
  */
 export function mergePendingCacheEdits(
   block: import('./cachedMicrocompact.js').CacheEditsBlock | null,
+  generation?: number,
 ): void {
   if (!block || block.edits.length === 0) {
     return
   }
-  // A reset (compaction) clears pinnedEdits/deletedRefs. Restoring consumed
-  // edits after that reset would resurrect deletions whose pinned state is
-  // gone, so reject a merge whose generation no longer matches the state the
-  // edits were consumed from.
-  if (cachedMCState && pendingCacheEditsGeneration !== cachedMCState.generation) {
+  const currentGeneration = cachedMCState?.generation ?? 0
+  const blockGeneration = generation ?? currentGeneration
+  // A restore of a consumed block from an older generation is rejected: the
+  // reset that bumped the generation cleared the pinned/deleted state the
+  // block referenced, so re-queuing it would resurrect lost deletions.
+  // A fresh selection (blockGeneration === currentGeneration) is always queued.
+  if (blockGeneration !== currentGeneration) {
     return
+  }
+  // Deep-copy the block and its edits so pending state never shares the
+  // object already pinned for replay — a later merge would otherwise mutate
+  // the pinned block's edits array.
+  const copiedBlock: import('./cachedMicrocompact.js').CacheEditsBlock = {
+    type: 'cache_edits',
+    edits: block.edits.map(edit => ({ ...edit })),
   }
   if (!pendingCacheEdits) {
-    pendingCacheEdits = block
+    pendingCacheEdits = { block: copiedBlock, generation: blockGeneration }
     return
   }
-  const seen = new Set(pendingCacheEdits.edits.map(e => e.cache_reference))
-  for (const edit of block.edits) {
+  const seen = new Set(pendingCacheEdits.block.edits.map(e => e.cache_reference))
+  for (const edit of copiedBlock.edits) {
     if (!seen.has(edit.cache_reference)) {
-      pendingCacheEdits.edits.push(edit)
+      pendingCacheEdits.block.edits.push(edit)
     }
   }
 }
@@ -180,7 +185,6 @@ export function resetMicrocompactState(): void {
     cachedMCModule.resetCachedMCState(cachedMCState)
   }
   pendingCacheEdits = null
-  pendingCacheEditsGeneration = 0
 }
 
 // Test-only surface for seeding module state in postCompactCleanup tests.
@@ -198,15 +202,17 @@ export const _test = {
   },
   /** Read the current pending cache edits (for test assertions). */
   getPendingEdits(): import('./cachedMicrocompact.js').CacheEditsBlock | null {
-    return pendingCacheEdits
+    return pendingCacheEdits?.block ?? null
   },
   /** Set pending cache edits for test assertions. */
   setPendingEdits(block: import('./cachedMicrocompact.js').CacheEditsBlock | null): void {
     pendingCacheEdits = block
+      ? { block, generation: cachedMCState?.generation ?? 0 }
+      : null
   },
   /** Merge a block into the pending queue (exercises mergePendingCacheEdits). */
   queueCacheEdits(block: import('./cachedMicrocompact.js').CacheEditsBlock): void {
-    mergePendingCacheEdits(block)
+    mergePendingCacheEdits(block, cachedMCState?.generation ?? 0)
   },
 }
 

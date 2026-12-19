@@ -42,6 +42,19 @@ export type CacheEditsBlock = {
   edits: { type: 'delete'; cache_reference: string }[]
 }
 
+/**
+ * A pending cache_edits block paired with the state generation it was
+ * created in. Restores (mergePendingCacheEdits) validate this against the
+ * current generation so a reset cannot resurrect deletions whose pinned
+ * state is already gone; fresh selections carry the current generation and
+ * are always accepted.
+ */
+export type PendingCacheEditsBlock = {
+  block: CacheEditsBlock
+  /** State generation at the time this block was queued. */
+  generation: number
+}
+
 export type PinnedCacheEdits = {
   /**
    * Position captured at pin time, used only as a fallback when the pinned
@@ -68,9 +81,9 @@ export type CachedMCState = {
   /** tool ids already sent to the API and eligible for deletion. */
   sentCursor: number
   /**
-   * Incremented on every reset so a restore path that consumed edits before
-   * the reset (mergePendingCacheEdits) can reject restoring edits from a
-   * generation whose pinned state is already gone.
+   * Incremented on every reset so restore paths (mergePendingCacheEdits) can
+   * reject consumed blocks whose generation is older than the current state.
+   * Fresh selections carry the current generation and are never rejected.
    */
   generation: number
 }

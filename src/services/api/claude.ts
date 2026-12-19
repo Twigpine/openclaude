@@ -3819,18 +3819,24 @@ export function addCacheBreakpoints(
   // messages (e.g. the per-request deferred-tools meta message prepended in
   // queryModel) between requests, which shifts every captured index and makes
   // the replay point at a different message. The uuid is the stable identity
-  // across requests; the captured index is only a fallback for pins whose
-  // message has no uuid.
+  // across requests. A pin whose message has since left the conversation is
+  // skipped rather than falling back to the captured index, which would now
+  // point at a different message; the captured index is only a fallback for
+  // legacy pins recorded before the uuid field existed.
   for (const pinned of pinnedEdits ?? []) {
-    let resolvedIndex = -1
+    let resolvedIndex: number
     if (pinned.messageUuid !== undefined) {
-      resolvedIndex = messages.findIndex(
+      const idx = messages.findIndex(
         msg => msg.type === 'user' && msg.uuid === pinned.messageUuid,
       )
-    }
-    // Fall back to the captured index when the uuid is absent or the pinned
-    // message has since left the conversation.
-    if (resolvedIndex < 0) {
+      if (idx < 0) {
+        // The pinned message is no longer in the conversation — skip this pin
+        // rather than replaying against a different message.
+        continue
+      }
+      resolvedIndex = idx
+    } else {
+      // Legacy pin with no uuid: fall back to the captured index.
       resolvedIndex = pinned.userMessageIndex
     }
     const msg = result[resolvedIndex]
