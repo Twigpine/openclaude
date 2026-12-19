@@ -3208,17 +3208,19 @@ async function* queryModel(
       return
     }
 
+    // Preparation failed before any request was created (image prep, client
+    // creation, or a retry-setup throw): the consumed deletions never reached
+    // the API, so restore them to the pending queue — before the abort exits,
+    // otherwise an abort during image prep would lose the reclamation. The
+    // restore stays generation-aware: a reset between consumption and restore
+    // rejects the stale block.
+    if (!dispatchAttempted && consumedCacheEdits) {
+      mergePendingCacheEdits(consumedCacheEdits, consumedCacheEditsGeneration)
+    }
+
     if (signal.aborted) {
       releaseStreamResources()
       return
-    }
-
-    // Preparation failed before any request was created (image prep, client
-    // creation, or a retry-setup throw): the consumed deletions never reached
-    // the API, so restore them to the pending queue. Without this, their
-    // references stay in deletedRefs and the reclamation is lost until reset.
-    if (!dispatchAttempted && consumedCacheEdits) {
-      mergePendingCacheEdits(consumedCacheEdits, consumedCacheEditsGeneration)
     }
 
     // Check if this is a 404 error during stream creation that should trigger
