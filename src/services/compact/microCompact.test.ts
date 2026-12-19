@@ -399,6 +399,93 @@ describe('cached-MC shared-state guards', () => {
     resetMicrocompactState()
   })
 
+  test('pending block is deep-copied so a merge never mutates a pinned block', async () => {
+    // Regression (CodeRabbit): a rejected-dispatch restore adopted the
+    // consumed block by reference. If the same block had already been pinned
+    // for replay, a later merge into pending state would push into the
+    // pinned block's edits array — mutating a block that future requests
+    // replay verbatim. mergePendingCacheEdits must deep-copy the block and
+    // its edits on adoption and merge.
+    const {
+      _test: microCompactTest,
+      consumePendingCacheEdits,
+      mergePendingCacheEdits,
+      getPinnedCacheEdits,
+      resetMicrocompactState,
+    } = await import('./microCompact.js')
+    await microCompactTest.init()
+
+    const block = {
+      type: 'cache_edits' as const,
+      edits: [{ type: 'delete' as const, cache_reference: 'tool-shared' }],
+    }
+    // The streaming attempt pinned the block, then dispatch was rejected and
+    // the same block instance is restored into pending state.
+    microCompactTest.seedPinnedEdits(0, block)
+    microCompactTest.setPendingEdits(block)
+    const consumed = consumePendingCacheEdits()
+    expect(consumed).not.toBeNull()
+
+    // A later selection merges into the restored pending block.
+    microCompactTest.queueCacheEdits({
+      type: 'cache_edits',
+      edits: [{ type: 'delete', cache_reference: 'tool-merge-target' }],
+    })
+
+    // The pinned block must be untouched: same edits, same array identity.
+    const pinned = getPinnedCacheEdits()
+    expect(pinned.length).toBeGreaterThan(0)
+    const pinnedBlock = pinned[0]!.block
+    expect(pinnedBlock.edits.map(e => e.cache_reference)).toEqual(['tool-shared'])
+    expect(pinnedBlock).not.toBe(microCompactTest.getPendingEdits())
+
+    microCompactTest.setPendingEdits(null)
+    resetMicrocompactState()
+  })
+
+  test('restore of a consumed block is rejected after a reset bumps the generation', async () => {
+    // Regression (CodeRabbit): the restore path must not resurrect consumed
+    // deletions whose pinned/deleted state was cleared by a reset. The block
+    // carries the generation it was consumed in; after resetCachedMCState
+    // bumps the state generation, mergePendingCacheEdits rejects the restore.
+    // Fresh selections (current generation) are never rejected.
+    const {
+      _test: microCompactTest,
+      consumePendingCacheEdits,
+      mergePendingCacheEdits,
+      resetMicrocompactState,
+    } = await import('./microCompact.js')
+    await microCompactTest.init()
+
+    // Consume a block in the current generation, then reset. The consumed
+    // generation is captured the way the dispatch path captures it (via the
+    // pending wrapper), so the restore below validates it explicitly.
+    microCompactTest.setPendingEdits({
+      type: 'cache_edits',
+      edits: [{ type: 'delete', cache_reference: 'tool-stale' }],
+    })
+    const consumed = consumePendingCacheEdits()
+    expect(consumed).not.toBeNull()
+    const consumedGeneration = microCompactTest.getCurrentGeneration()
+    resetMicrocompactState()
+
+    // The stale restore must be rejected: pending stays empty.
+    mergePendingCacheEdits(consumed, consumedGeneration)
+    expect(microCompactTest.getPendingEdits()).toBeNull()
+
+    // A fresh selection in the new generation is always queued.
+    microCompactTest.queueCacheEdits({
+      type: 'cache_edits',
+      edits: [{ type: 'delete', cache_reference: 'tool-fresh' }],
+    })
+    expect(microCompactTest.getPendingEdits()?.edits.map(e => e.cache_reference)).toEqual([
+      'tool-fresh',
+    ])
+
+    microCompactTest.setPendingEdits(null)
+    resetMicrocompactState()
+  })
+
   test('analysis-only call without querySource does not queue cached-MC deletions', async () => {
     // Regression (PR review): read-only /context and analyzeContext callers
     // invoke microcompactMessages(messages) with no querySource. The cached

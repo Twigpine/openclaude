@@ -162,6 +162,7 @@ describe('cachedMicrocompact', () => {
     const state = createCachedMCState()
     registerToolMessage(state, ['tool-use-1', 'tool-use-2'])
     markToolsSentToAPI(state)
+    const generationBefore = state.generation
 
     resetCachedMCState(state)
 
@@ -170,6 +171,42 @@ describe('cachedMicrocompact', () => {
     expect(state.pinnedEdits).toEqual([])
     expect(state.deletedRefs.size).toBe(0)
     expect(state.sentCursor).toBe(0)
+    // Generation must bump so restore paths can reject consumed blocks
+    // whose pinned/deleted state was cleared by this reset.
+    expect(state.generation).toBe(generationBefore + 1)
+  })
+
+  test('markToolsSentToAPI with dispatchedToolIds advances only over dispatched tools', () => {
+    // When the dispatch payload omits registered tools (hybrid selection,
+    // pairing repair, media strip), those tools must not be marked sent —
+    // a tool dropped from the request never entered a cache entry, so its
+    // result must never be selected for cache_edits deletion.
+    const state = createCachedMCState()
+    registerToolMessage(state, ['tool-1', 'tool-2', 'tool-3', 'tool-4'])
+
+    // tool-2 dropped from the dispatched payload.
+    markToolsSentToAPI(state, ['tool-1', 'tool-3', 'tool-4'])
+    expect(state.sentCursor).toBe(4)
+
+    // tool-4 dropped: cursor stops at tool-3's index.
+    markToolsSentToAPI(state, ['tool-1', 'tool-2', 'tool-3'])
+    expect(state.sentCursor).toBe(3)
+
+    // Unknown ids are ignored; missing trailing tools don't extend the cursor.
+    markToolsSentToAPI(state, ['tool-1'])
+    expect(state.sentCursor).toBe(1)
+
+    // No dispatched set: full toolOrder (legacy behavior).
+    markToolsSentToAPI(state)
+    expect(state.sentCursor).toBe(4)
+
+    // Dropped tools stay eligible for selection only when within the cursor;
+    // refs beyond the cursor are never selected for deletion.
+    const config = { enabled: true, triggerThreshold: 1, keepRecent: 0 }
+    registerToolMessage(state, ['tool-5'])
+    markToolsSentToAPI(state, ['tool-1', 'tool-2', 'tool-3', 'tool-4', 'tool-5'])
+    const toDelete = getToolResultsToDelete(state, config)
+    expect(toDelete).toContain('tool-5')
   })
 
   test('isModelSupportedForCacheEditing recognizes Claude 5 models', () => {

@@ -204,6 +204,10 @@ export const _test = {
   getPendingEdits(): import('./cachedMicrocompact.js').CacheEditsBlock | null {
     return pendingCacheEdits?.block ?? null
   },
+  /** Read the current state generation (restore-path tests capture it). */
+  getCurrentGeneration(): number {
+    return cachedMCState?.generation ?? 0
+  },
   /** Set pending cache edits for test assertions. */
   setPendingEdits(block: import('./cachedMicrocompact.js').CacheEditsBlock | null): void {
     pendingCacheEdits = block

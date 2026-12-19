@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { snapshotEnv } from '../../test/envSnapshot.js'
 import { feature } from 'bun:bundle'
 import type {
   BetaMessage,
@@ -112,7 +113,7 @@ const envKeys = [
 const originalFetch = globalThis.fetch
 // Captured under the per-test lock (see beforeEach) so restoration never
 // overwrites a value another suite wrote while this suite held the lock.
-let envBaseline: { [key: string]: string | undefined } = {}
+let envRestore: (() => void) | undefined
 const hadSavedMacro = Object.hasOwn(globalThis, 'MACRO')
 const savedMacro = (globalThis as Record<string, unknown>).MACRO
 const originalNodeEnv = process.env.NODE_ENV
@@ -511,7 +512,10 @@ beforeEach(async () => {
   // Capture the env baseline under the lock so restoration is relative to the
   // current state, not the module-load snapshot (which can be stale when a
   // concurrent writer flips a value before this suite acquires the lock).
-  envBaseline = { ...process.env }
+  // Reset any prior restore first so it cannot resurrect keys this test's
+  // beforeEach deleted (setClientTestEnv) after the restore was captured.
+  envRestore?.()
+  envRestore = snapshotEnv(envKeys)
   resetModelStringsForTestingOnly()
   setFlagSettingsPath(undefined)
   setFlagSettingsInline(null)
@@ -536,13 +540,7 @@ afterEach(async () => {
       if (trace.length > 0) unexpectedInterruptionTraces.push(trace)
     }
     __resetInterruptionTraceForTests()
-    for (const key of envKeys) {
-      if (envBaseline[key] === undefined) {
-        delete process.env[key]
-      } else {
-        process.env[key] = envBaseline[key]
-      }
-    }
+    envRestore?.()
     if (hadSavedMacro) {
       ;(globalThis as Record<string, unknown>).MACRO = savedMacro
     } else {
