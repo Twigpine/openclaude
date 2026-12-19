@@ -5,21 +5,27 @@ import { getAnthropicClient } from './client.js'
 const originalMacro = (globalThis as Record<string, unknown>).MACRO
 
 describe('GitHub native Anthropic mode env fallback', () => {
-  const restoreEnv = snapshotEnv([
-    'OPENCLAUDE_USE_GITHUB',
-    'OPENAI_BASE_URL',
-    'OPENAI_MODEL',
-    'GITHUB_TOKEN',
-    'GH_TOKEN',
-  ])
+  let restoreEnv: (() => void) | undefined
 
   beforeEach(() => {
+    restoreEnv = snapshotEnv(
+      [
+        'OPENCLAUDE_USE_GITHUB',
+        'OPENAI_BASE_URL',
+        'OPENAI_MODEL',
+        'ANTHROPIC_MODEL',
+        'MINIMAX_API_KEY',
+        'GITHUB_TOKEN',
+        'GH_TOKEN',
+      ],
+      { clear: true },
+    )
     ;(globalThis as Record<string, unknown>).MACRO = { VERSION: '0.0.0-test' }
   })
 
   afterEach(() => {
     ;(globalThis as Record<string, unknown>).MACRO = originalMacro
-    restoreEnv()
+    restoreEnv?.()
   })
 
   test('falls back to default baseURL and GH_TOKEN when OPENAI_BASE_URL and GITHUB_TOKEN are empty', async () => {
