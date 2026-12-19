@@ -98,7 +98,7 @@ type CodexOutputItem = {
   call_id?: string
   name?: string
   arguments?: string
-  content?: Array<{ type?: string; text?: string }>
+  content?: Array<{ type?: string; text?: string; refusal?: string }>
 }
 
 type CodexResponse = {
@@ -1192,13 +1192,19 @@ async function* codexStreamToAnthropicWithReadOptions(
       }
 
       if (event.event === 'response.content_part.added') {
-        if (payload.part?.type === 'output_text') {
+        if (
+          payload.part?.type === 'output_text' ||
+          payload.part?.type === 'refusal'
+        ) {
           yield* startTextBlockIfNeeded()
         }
         continue
       }
 
-      if (event.event === 'response.output_text.delta') {
+      if (
+        event.event === 'response.output_text.delta' ||
+        event.event === 'response.refusal.delta'
+      ) {
         yield* startTextBlockIfNeeded()
         if (activeTextBlockIndex !== null) {
           throwIfStreamAborted(signal)
@@ -1434,6 +1440,14 @@ export function convertCodexResponseToAnthropicMessage(
             type: 'text',
             text: stripThinkTags(part.text ?? ''),
           })
+        } else if (part?.type === 'refusal') {
+          const refusalText = part.refusal ?? part.text ?? ''
+          if (refusalText) {
+            content.push({
+              type: 'text',
+              text: stripThinkTags(refusalText),
+            })
+          }
         }
       }
       continue
