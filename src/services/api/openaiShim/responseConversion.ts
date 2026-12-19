@@ -9,7 +9,8 @@ export type NonStreamingOpenAIResponse = {
   choices?: Array<{
     message?: {
       role?: string
-      content?: string | null | Array<{ type?: string; text?: string }>
+      content?: string | null | Array<{ type?: string; text?: string; refusal?: string }>
+      refusal?: string | null
       reasoning_content?: string | null
       extra_content?: Record<string, unknown>
       tool_calls?: Array<{
@@ -89,6 +90,23 @@ export function convertNonStreamingResponseToAnthropicMessage(
       .map(part => part.text!)
       .join('\n')
     if (text) appendTextOrRecoveredToolCalls(text)
+    const refusalParts = rawContent
+      .filter(
+        part =>
+          part &&
+          typeof part === 'object' &&
+          part.type === 'refusal' &&
+          typeof part.refusal === 'string' &&
+          part.refusal.length > 0,
+      )
+      .map(part => part.refusal!)
+      .join('\n')
+    if (refusalParts) content.push({ type: 'text', text: refusalParts })
+  }
+
+  const refusal = choice?.message?.refusal
+  if (typeof refusal === 'string' && refusal) {
+    content.push({ type: 'text', text: refusal })
   }
 
   if (hasStructuredToolCalls && choice?.message?.tool_calls) {
