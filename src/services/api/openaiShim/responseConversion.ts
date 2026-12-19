@@ -1,3 +1,4 @@
+import { createThinkTagFilter } from '../thinkTagSanitizer.js'
 import {
   TOOL_RESULTS_RECEIVED_MARKER,
   stripEchoedToolResultsMarker,
@@ -79,36 +80,56 @@ export function convertNonStreamingResponseToAnthropicMessage(
     ? choice.message.content : null
   if (typeof rawContent === 'string' && rawContent) appendTextOrRecoveredToolCalls(rawContent)
   else if (Array.isArray(rawContent)) {
-    let pendingText: string[] = []
-    let pendingRefusal: string[] = []
-    const flushText = () => {
-      if (!pendingText.length) return
-      const text = pendingText.join('\n')
-      pendingText = []
-      if (text) appendTextOrRecoveredToolCalls(text)
-    }
-    const flushRefusal = () => {
-      if (!pendingRefusal.length) return
-      const refusalText = pendingRefusal.join('\n')
-      pendingRefusal = []
-      if (refusalText) content.push({ type: 'text', text: refusalText })
-    }
-    for (const part of rawContent) {
-      if (!part || typeof part !== 'object') continue
-      if (part.type === 'text' && typeof part.text === 'string') {
-        flushRefusal()
-        pendingText.push(part.text)
-      } else if (
+    const hasRefusalParts = rawContent.some(
+      part =>
+        part &&
+        typeof part === 'object' &&
         part.type === 'refusal' &&
         typeof part.refusal === 'string' &&
-        part.refusal.length > 0
-      ) {
-        flushText()
-        pendingRefusal.push(part.refusal)
+        part.refusal.length > 0,
+    )
+    if (!hasRefusalParts) {
+      const joined = rawContent
+        .filter((part): part is { type: 'text'; text: string } => Boolean(part && typeof part === 'object' && part.type === 'text' && typeof part.text === 'string'))
+        .map(part => part.text)
+        .join('\n')
+      if (joined) appendTextOrRecoveredToolCalls(joined)
+    } else {
+      const thinkFilter = createThinkTagFilter()
+      let pendingText: string[] = []
+      let pendingRefusal: string[] = []
+      const flushText = () => {
+        if (!pendingText.length) return
+        const text = pendingText.join('\n')
+        pendingText = []
+        if (text) appendTextOrRecoveredToolCalls(text)
       }
+      const flushRefusal = () => {
+        if (!pendingRefusal.length) return
+        const refusalText = pendingRefusal.join('\n')
+        pendingRefusal = []
+        if (refusalText) content.push({ type: 'text', text: refusalText })
+      }
+      for (const part of rawContent) {
+        if (!part || typeof part !== 'object') continue
+        if (part.type === 'text' && typeof part.text === 'string') {
+          flushRefusal()
+          const visible = thinkFilter.feed(part.text)
+          if (visible) pendingText.push(visible)
+        } else if (
+          part.type === 'refusal' &&
+          typeof part.refusal === 'string' &&
+          part.refusal.length > 0
+        ) {
+          flushText()
+          pendingRefusal.push(part.refusal)
+        }
+      }
+      const tail = thinkFilter.flush()
+      if (tail) pendingText.push(tail)
+      flushText()
+      flushRefusal()
     }
-    flushText()
-    flushRefusal()
   }
 
   const refusal = choice?.message?.refusal

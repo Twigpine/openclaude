@@ -244,6 +244,7 @@ export async function* openaiStreamToAnthropic(
   // remainder in xmlToolCallText, converting it to tool_use blocks at finalize.
   // xmlHoldback retains a trailing partial opener split across deltas.
   let xmlToolCallText: string | null = null
+  let deferredRefusalText = ''
   let xmlHoldback = ''
 
   const contentType = response.headers.get('content-type') ?? ''
@@ -746,21 +747,33 @@ export async function* openaiStreamToAnthropic(
           }
 
           if (isOllamaStream) {
-            ollamaTextBuffer += delta.refusal
+            const visibleRefusal = thinkFilter.feed(delta.refusal)
+            if (visibleRefusal) ollamaTextBuffer += visibleRefusal
           } else {
-            if (xmlToolCallText !== null) {
-              yield* emitTextDelta(xmlToolCallText)
-              xmlToolCallText = null
+            const hasRecoverableXml =
+              xmlToolCallText !== null &&
+              parseXmlToolCalls(xmlToolCallText, allowHy3ToolCalls).calls.length > 0
+            const hasRecoverableRaw =
+              bufferedRawToolCallsText !== null &&
+              parseRawToolCallsRequestedText(bufferedRawToolCallsText) !== null
+
+            if (hasRecoverableXml || hasRecoverableRaw) {
+              deferredRefusalText += delta.refusal
+            } else {
+              if (xmlToolCallText !== null) {
+                yield* emitTextDelta(xmlToolCallText)
+                xmlToolCallText = null
+              }
+              if (xmlHoldback) {
+                yield* emitTextDelta(xmlHoldback)
+                xmlHoldback = ''
+              }
+              if (bufferedRawToolCallsText !== null) {
+                yield* emitTextDelta(bufferedRawToolCallsText)
+                bufferedRawToolCallsText = null
+              }
+              yield* emitTextDelta(delta.refusal)
             }
-            if (xmlHoldback) {
-              yield* emitTextDelta(xmlHoldback)
-              xmlHoldback = ''
-            }
-            if (bufferedRawToolCallsText !== null) {
-              yield* emitTextDelta(bufferedRawToolCallsText)
-              bufferedRawToolCallsText = null
-            }
-            yield* emitTextDelta(delta.refusal)
           }
         }
 
@@ -1107,6 +1120,12 @@ export async function* openaiStreamToAnthropic(
           } else if (bufferedRawToolCallsText !== null) {
             yield* emitTextDelta(bufferedRawToolCallsText)
             bufferedRawToolCallsText = null
+          }
+
+          if (deferredRefusalText) {
+            yield* emitTextDelta(deferredRefusalText)
+            deferredRefusalText = ''
+            xmlClosedContentBlock = false
           }
 
           // Close any open content blocks (skipped when the Ollama or XML

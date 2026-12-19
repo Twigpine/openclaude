@@ -890,3 +890,74 @@ test('drains buffered content before emitting delta.refusal in non-Ollama stream
 
   expect(text).toBe('prefix <No.')
 })
+
+test('strips think tags from Ollama delta.refusal', async () => {
+  const events = await collect(
+    openaiStreamToAnthropic(
+      makeSseResponse([
+        makeOpenAIChunk({ refusal: '<think>hidden</think>No.' }, 'stop'),
+        '[DONE]',
+      ]),
+      'test-model',
+      undefined,
+      true,
+      undefined,
+      createStreamDependencies(),
+    ),
+  )
+
+  const text = events
+    .filter(e => e.type === 'content_block_delta' && e.delta?.type === 'text_delta')
+    .map(e => (e.type === 'content_block_delta' && e.delta?.type === 'text_delta' ? e.delta.text : ''))
+    .join('')
+
+  expect(text).toBe('No.')
+})
+
+test('preserves complete buffered XML tool call when followed by delta.refusal', async () => {
+  const events = await collect(
+    openaiStreamToAnthropic(
+      makeSseResponse([
+        makeOpenAIChunk({ content: '<tool_call>{"name":"Bash","arguments":{"command":"ls"}}</tool_call>' }),
+        makeOpenAIChunk({ refusal: 'Additional note.' }, 'stop'),
+        '[DONE]',
+      ]),
+      'test-model',
+      undefined,
+      false,
+      undefined,
+      createStreamDependencies({
+        findXmlToolCallOpener: text => text.indexOf('<tool_call>'),
+        parseXmlToolCalls: text => {
+          const match = text.match(/<tool_call>([\s\S]*?)<\/tool_call>/)
+          if (!match) return { calls: [], toolCallRanges: [] }
+          const parsed = JSON.parse(match[1]!)
+          return {
+            calls: [{ id: 'xml-1', name: parsed.name, arguments: parsed.arguments }],
+            toolCallRanges: [[match.index!, match.index! + match[0].length]],
+          }
+        },
+        stripRanges: (text, ranges) => {
+          let out = ''
+          let cursor = 0
+          for (const [start, end] of ranges) {
+            out += text.slice(cursor, start)
+            cursor = end
+          }
+          return out + text.slice(cursor)
+        },
+      }),
+    ),
+  )
+
+  const toolStarts = events.filter(
+    e => e.type === 'content_block_start' && e.content_block?.type === 'tool_use',
+  )
+  const text = events
+    .filter(e => e.type === 'content_block_delta' && e.delta?.type === 'text_delta')
+    .map(e => (e.type === 'content_block_delta' && e.delta?.type === 'text_delta' ? e.delta.text : ''))
+    .join('')
+
+  expect(toolStarts).toHaveLength(1)
+  expect(text).toBe('Additional note.')
+})
