@@ -537,6 +537,7 @@ describe('cached-MC shared-state guards', () => {
           'DISABLE_PROMPT_CACHING_SONNET',
           'DISABLE_PROMPT_CACHING_OPUS',
           'NVIDIA_NIM',
+          'OPENCLAUDE_CACHED_MICROCOMPACT',
         ],
         { clear: true },
       )
@@ -601,7 +602,6 @@ describe('cached-MC shared-state guards', () => {
       expect(resultPositive.compactionInfo!.pendingCacheEdits).toBeDefined()
       expect(resultPositive.compactionInfo!.pendingCacheEdits!.deletedToolIds.length).toBeGreaterThan(0)
     } finally {
-      delete process.env.OPENCLAUDE_CACHED_MICROCOMPACT
       restoreEnv?.()
       microCompactTest?.setPendingEdits(null)
       resetMicrocompactState?.()
