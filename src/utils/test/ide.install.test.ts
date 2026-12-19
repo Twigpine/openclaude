@@ -3,12 +3,12 @@ import { strToU8, zipSync } from 'fflate'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { snapshotEnv } from '../test/envSnapshot.js'
-import { acquireSharedMutationLock, releaseSharedMutationLock } from '../test/sharedMutationLock.js'
-import { withMockMacro } from '../test/mockMacro.js'
-import * as config from './config.js'
-import * as executor from './execFileNoThrow.js'
-import { maybeInstallIDEExtension, OPENCLAUDE_VSCODE_EXTENSION_ID } from './ide.js'
+import { snapshotEnv } from '../../test/envSnapshot.js'
+import { acquireSharedMutationLock, releaseSharedMutationLock } from '../../test/sharedMutationLock.js'
+import { withMockMacro } from '../../test/mockMacro.js'
+import * as config from '../config.js'
+import * as executor from '../execFileNoThrow.js'
+import { maybeInstallIDEExtension, OPENCLAUDE_VSCODE_EXTENSION_ID } from '../ide.js'
 
 let scratch: string
 let vsixPath: string
@@ -271,7 +271,7 @@ test('the hard-coded extension id matches the shipped extension package', () => 
     readFileSync(
       join(
         import.meta.dirname,
-        '../../vscode-extension/openclaude-vscode/package.json',
+        '../../../vscode-extension/openclaude-vscode/package.json',
       ),
       'utf8',
     ),
