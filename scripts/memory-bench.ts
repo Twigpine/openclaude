@@ -9,7 +9,7 @@
 //   bun run bench:memory -- --update   rewrite src/memdir/bench/memoryBench.baseline.json
 //   add --perf to include group G in --check or --update runs
 //
-// The unit-test shards run the same gate through src/memdir/bench/memoryBench.test.ts.
+// The unit-test shards run the same gate through src/memdir/bench/test/memoryBench.test.ts.
 
 import * as fs from 'fs'
 import { join } from 'path'

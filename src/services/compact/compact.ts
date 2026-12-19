@@ -472,7 +472,7 @@ export async function compactConversation(
     // (CCR/GHA/SDK) with cold GB cache and 3P providers where GB is disabled.
     // The GB flag is kept as a kill-switch.
     // streamCompactSummary() (below) follows the same gate; see also the
-    // provider-gate tests in src/services/compact/compact.test.ts.
+    // provider-gate tests in src/services/compact/test/compact.test.ts.
     const rawCompactModel = getGlobalConfig().compactModel
     const compactModel =
       rawCompactModel !== undefined
