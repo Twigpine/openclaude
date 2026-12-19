@@ -1,9 +1,19 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { inflateRawSync } from 'node:zlib'
 import { packageVscodeExtension } from './package-vscode-extension.js'
+import { captureSync } from './subprocess.js'
 import {
   parseVsixManifestIdentity,
   parseVsixManifestVersion,
@@ -166,6 +176,19 @@ test('reads no version from a missing or invalid VSIX', () => {
   expect(readVsixVersion(outFile)).toBeNull()
 })
 
+test('reads decoded identity attributes, ignoring XML comments and character data', () => {
+  const example = '<Identity Id="old" Publisher="other" Version="9.9.9" />'
+  expect(parseVsixManifestIdentity(`<PackageManifest><Metadata>
+    <!-- ${example} -->
+    <Description><![CDATA[${example}]]></Description>
+    <Identity Id="openclaude&#45;vscode" Publisher="devnull&#x2D;bootloader" Version="0.3.0" />
+  </Metadata></PackageManifest>`)).toEqual({
+    id: 'openclaude-vscode',
+    publisher: 'devnull-bootloader',
+    version: '0.3.0',
+  })
+})
+
 test('accepts valid XML quoting and whitespace in the manifest identity', () => {
   expect(
     parseVsixManifestIdentity(
@@ -212,3 +235,34 @@ test('rejects extensions without a publisher/name/version identity', () => {
     'must declare name, publisher, and version',
   )
 })
+
+test.each([
+  ['missing manifest', null, 0, 'Skipping VS Code extension packaging'],
+  ['invalid manifest', '{', 1, 'Cannot package the VS Code extension'],
+  ['packaging error', '{"version":"0.3.0"}', 1, 'Failed to package the VS Code extension'],
+] as const)('a rebuild clears the previous VSIX on %s', (_, manifest, status, message) => {
+  const root = join(import.meta.dir, '..')
+  for (const dir of ['src', 'scripts', 'node_modules']) {
+    symlinkSync(join(root, dir), join(scratch, dir), 'junction')
+  }
+  for (const file of ['package.json', 'tsconfig.json']) {
+    copyFileSync(join(root, file), join(scratch, file))
+  }
+  const archive = join(scratch, 'dist', 'openclaude-vscode.vsix')
+  writePackageJson()
+  packageVscodeExtension({ extensionDir, outFile: archive })
+  if (manifest !== null) {
+    const dir = join(scratch, 'vscode-extension', 'openclaude-vscode')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'package.json'), manifest)
+  }
+
+  const build = captureSync(process.execPath, ['run', 'scripts/build.ts'], {
+    cwd: scratch,
+    timeout: 120_000,
+  })
+  expect(build.error).toBeUndefined()
+  expect(build.status).toBe(status)
+  expect(build.stderr).toContain(message)
+  expect(existsSync(archive)).toBe(false)
+}, 130_000) // Allow cleanup after the private build deadline.

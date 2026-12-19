@@ -39,9 +39,14 @@ the CLI. It does not install Anthropic's `anthropic.claude-code` extension.
 
 - Disable the automatic install with `autoInstallIdeExtension: false` in
   OpenClaude config, or `OPENCLAUDE_IDE_SKIP_AUTO_INSTALL=1` in the environment.
-- Point the CLI at a locally built archive with
+- Point the CLI at a trusted local build with
   `OPENCLAUDE_VSCODE_EXTENSION_VSIX=/path/to/openclaude-vscode.vsix`.
-- `bun run build` in the repository root writes `dist/openclaude-vscode.vsix`.
+  The CLI checks the manifest's publisher and extension name. These fields
+  do not authenticate the archive's author.
+- `bun run build` in the repository root removes the previous
+  `dist/openclaude-vscode.vsix` and builds a fresh archive. If the extension's
+  `package.json` is absent, the build skips packaging with a warning. A malformed
+  manifest or packaging error fails the build. Neither case leaves a bundled VSIX.
 
 ## Resuming sessions
 

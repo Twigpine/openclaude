@@ -8,7 +8,7 @@
  * - src/ path aliases
  */
 
-import { existsSync, readFileSync } from 'fs'
+import { existsSync, readFileSync, rmSync } from 'fs'
 import { createRequire } from 'module'
 import { dirname, join } from 'path'
 import { noTelemetryPlugin } from './no-telemetry-plugin'
@@ -22,10 +22,9 @@ const version = pkg.version
 // The CLI ships the first-party VS Code extension as a VSIX so it can install
 // OpenClaude's companion extension instead of Anthropic's
 // `anthropic.claude-code` extension. Bake the extension version in for the
-// installed-version comparison. Builds from a trimmed workspace (Docker build
-// stages, private-build test fixtures) may not carry the extension tree; skip
-// packaging there instead of failing the whole build.
+// installed-version comparison. Trimmed workspaces may omit the extension.
 const VSCODE_EXTENSION_DIR = './vscode-extension/openclaude-vscode'
+const VSCODE_EXTENSION_VSIX = './dist/openclaude-vscode.vsix'
 
 type VscodeExtensionManifest =
   | { status: 'ok'; version: string }
@@ -61,6 +60,9 @@ function readVscodeExtensionManifest(): VscodeExtensionManifest {
   return { status: 'ok', version }
 }
 
+// The CLI discovers its companion by filename. Invalidate the previous build
+// before writing a new CLI, even if packaging will be skipped or fail.
+rmSync(VSCODE_EXTENSION_VSIX, { force: true })
 const vscodeExtensionManifest = readVscodeExtensionManifest()
 const vscodeExtensionVersion =
   vscodeExtensionManifest.status === 'ok'
@@ -1055,12 +1057,14 @@ if (result?.success && sdkResult?.success) {
     try {
       const packaged = packageVscodeExtension({
         extensionDir: VSCODE_EXTENSION_DIR,
-        outFile: './dist/openclaude-vscode.vsix',
+        outFile: VSCODE_EXTENSION_VSIX,
       })
       console.log(
         `✓ Packaged ${packaged.id}@${packaged.version} → dist/openclaude-vscode.vsix`,
       )
     } catch (error) {
+      // A failed write can leave a partial archive at the install path.
+      rmSync(VSCODE_EXTENSION_VSIX, { force: true })
       console.error('\n❌ Failed to package the VS Code extension:')
       console.error(error)
       process.exitCode = 1

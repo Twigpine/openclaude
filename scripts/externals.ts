@@ -152,6 +152,7 @@ export const INTENTIONALLY_BUNDLED: string[] = [
   'wrap-ansi',
   // Data formats
   'jsonc-parser',
+  'sax',
   'yaml',
   'marked',
   'turndown',

@@ -8,6 +8,7 @@
 
 import { inflateRawSync } from 'node:zlib'
 import { readFileSync } from 'node:fs'
+import { parser } from 'sax'
 
 const EOCD_SIGNATURE = 0x06054b50
 const CENTRAL_DIRECTORY_SIGNATURE = 0x02014b50
@@ -97,26 +98,43 @@ export type VsixIdentity = {
   version: string
 }
 
-function readAttribute(attributes: string, name: string): string | null {
-  const match = attributes.match(
-    new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]+)"|'([^']+)')`, 'i'),
-  )
-  return match?.[1] ?? match?.[2] ?? null
-}
-
 export function parseVsixManifestIdentity(
   manifest: string,
 ): VsixIdentity | null {
-  // Stay inside the `<Identity ...>` element and accept both quote styles and
-  // optional whitespace around `=`, matching valid XML attribute syntax.
-  const identity = manifest.match(/<Identity\b([^>]*)>/i)
-  if (!identity) return null
-  const attributes = identity[1]!
-  const id = readAttribute(attributes, 'Id')
-  const publisher = readAttribute(attributes, 'Publisher')
-  const version = readAttribute(attributes, 'Version')
-  if (!id || !publisher || !version) return null
-  return { id, publisher, version }
+  // Only element events carry identity. Comments and CDATA can contain
+  // literal examples, and the attribute values may contain XML references.
+  const options = { xmlns: true, strictEntities: true }
+  const xml = parser(true, options)
+  const path: string[] = []
+  let identity: VsixIdentity | null = null
+  xml.onopentag = tag => {
+    if (!('local' in tag)) return
+    path.push(tag.local)
+    if (tag.local !== 'Identity') return
+    // Accept a standalone Identity or the metadata element of a full VSIX.
+    if (
+      path.length > 1 &&
+      path.join('/') !== 'PackageManifest/Metadata/Identity'
+    ) {
+      return
+    }
+    const id = tag.attributes.Id?.value
+    const publisher = tag.attributes.Publisher?.value
+    const version = tag.attributes.Version?.value
+    if (id && publisher && version) identity = { id, publisher, version }
+  }
+  xml.onclosetag = () => {
+    path.pop()
+  }
+  xml.onerror = error => {
+    throw error
+  }
+  try {
+    xml.write(manifest).close()
+    return identity
+  } catch {
+    return null
+  }
 }
 
 export function parseVsixManifestVersion(manifest: string): string | null {

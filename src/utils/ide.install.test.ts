@@ -1,21 +1,21 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
+import { strToU8, zipSync } from 'fflate'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { snapshotEnv } from '../test/envSnapshot.js'
 import { acquireSharedMutationLock, releaseSharedMutationLock } from '../test/sharedMutationLock.js'
 import { withMockMacro } from '../test/mockMacro.js'
 import * as config from './config.js'
 import * as executor from './execFileNoThrow.js'
 import { maybeInstallIDEExtension, OPENCLAUDE_VSCODE_EXTENSION_ID } from './ide.js'
-import * as vsixVersion from './vsixVersion.js'
 
 let scratch: string
 let vsixPath: string
-let originalVsixEnv: string | undefined
+let restoreEnv: () => void
 let listSpy: ReturnType<typeof spyOn<typeof executor, 'execFileNoThrow'>>
 let installSpy: ReturnType<typeof spyOn<typeof executor, 'execFileNoThrowWithCwd'>>
 let configSpy: ReturnType<typeof spyOn<typeof config, 'getGlobalConfig'>>
-let identitySpy: ReturnType<typeof spyOn<typeof vsixVersion, 'readVsixIdentity'>>
 
 const OPENCLAUDE_VSIX_IDENTITY = {
   id: 'openclaude-vscode',
@@ -28,12 +28,29 @@ const MACRO_VALUES = {
   OPENCLAUDE_VSCODE_EXTENSION_VERSION: '0.2.0',
 }
 
+function writeOverride(identity = OPENCLAUDE_VSIX_IDENTITY, example = ''): void {
+  const { id, publisher, version } = identity
+  const manifest = `<PackageManifest><Metadata>
+    ${example}
+    <Identity Id="${id}" Publisher="${publisher}" Version="${version}" />
+  </Metadata></PackageManifest>`
+  writeFileSync(
+    vsixPath,
+    zipSync({
+      'extension.vsixmanifest': strToU8(manifest),
+      'extension/package.json': strToU8(
+        JSON.stringify({ name: id, publisher, version }),
+      ),
+    }),
+  )
+}
+
 beforeEach(async () => {
   await acquireSharedMutationLock('ide.install.test.ts')
   scratch = mkdtempSync(join(tmpdir(), 'ide-install-'))
   vsixPath = join(scratch, 'openclaude-vscode.vsix')
-  writeFileSync(vsixPath, 'vsix')
-  originalVsixEnv = process.env.OPENCLAUDE_VSCODE_EXTENSION_VSIX
+  writeOverride()
+  restoreEnv = snapshotEnv(['OPENCLAUDE_VSCODE_EXTENSION_VSIX'])
   process.env.OPENCLAUDE_VSCODE_EXTENSION_VSIX = vsixPath
   configSpy = spyOn(config, 'getGlobalConfig').mockReturnValue({
     diffTool: 'auto',
@@ -48,21 +65,13 @@ beforeEach(async () => {
     stdout: '',
     stderr: '',
   })
-  identitySpy = spyOn(vsixVersion, 'readVsixIdentity').mockReturnValue(
-    OPENCLAUDE_VSIX_IDENTITY,
-  )
 })
 
 afterEach(() => {
   listSpy.mockRestore()
   installSpy.mockRestore()
   configSpy.mockRestore()
-  identitySpy.mockRestore()
-  if (originalVsixEnv === undefined) {
-    delete process.env.OPENCLAUDE_VSCODE_EXTENSION_VSIX
-  } else {
-    process.env.OPENCLAUDE_VSCODE_EXTENSION_VSIX = originalVsixEnv
-  }
+  restoreEnv()
   rmSync(scratch, { recursive: true, force: true })
   releaseSharedMutationLock()
 })
@@ -127,11 +136,11 @@ test('leaves a current OpenClaude extension alone', async () => {
   expect(installSpy).not.toHaveBeenCalled()
 })
 
-test('uses the selected override VSIX version for updates and results', async () => {
-  identitySpy.mockReturnValue({
-    ...OPENCLAUDE_VSIX_IDENTITY,
-    version: '0.3.0',
-  })
+test('updates from the real override identity after a commented example', async () => {
+  writeOverride(
+    { ...OPENCLAUDE_VSIX_IDENTITY, version: '0.3.0' },
+    '<!-- <Identity Id="old" Publisher="other" Version="0.1.0" /> -->',
+  )
   installedVersions(`${OPENCLAUDE_VSCODE_EXTENSION_ID}@0.2.0\n`)
   installedVersions(`${OPENCLAUDE_VSCODE_EXTENSION_ID}@0.3.0\n`)
 
@@ -150,7 +159,7 @@ test('uses the selected override VSIX version for updates and results', async ()
 })
 
 test('does not reinstall when the override matches the installed version', async () => {
-  identitySpy.mockReturnValue({
+  writeOverride({
     ...OPENCLAUDE_VSIX_IDENTITY,
     version: '0.3.0',
   })
@@ -166,7 +175,7 @@ test('does not reinstall when the override matches the installed version', async
 })
 
 test('keeps an installed extension when the archive version is unknown', async () => {
-  identitySpy.mockReturnValue(null)
+  writeFileSync(vsixPath, 'not a zip')
   installedVersions(`${OPENCLAUDE_VSCODE_EXTENSION_ID}@0.2.0\n`)
 
   const result = await install({
@@ -181,7 +190,7 @@ test('keeps an installed extension when the archive version is unknown', async (
 })
 
 test('does not reinstall an older install when the override version is unreadable', async () => {
-  identitySpy.mockReturnValue(null)
+  writeFileSync(vsixPath, 'not a zip')
   installedVersions(`${OPENCLAUDE_VSCODE_EXTENSION_ID}@0.1.0\n`)
 
   const result = await install()
@@ -194,7 +203,7 @@ test('does not reinstall an older install when the override version is unreadabl
 })
 
 test('does not install an unreadable override', async () => {
-  identitySpy.mockReturnValue(null)
+  writeFileSync(vsixPath, 'not a zip')
 
   const result = await install()
 
@@ -203,7 +212,7 @@ test('does not install an unreadable override', async () => {
 })
 
 test('skips an override archive for a different extension', async () => {
-  identitySpy.mockReturnValue({
+  writeOverride({
     id: 'claude-code',
     publisher: 'anthropic',
     version: '9.9.9',
@@ -219,12 +228,11 @@ test('skips an override archive for a different extension', async () => {
   expect(installSpy).not.toHaveBeenCalled()
 })
 
-test('does not install an override archive for a different extension', async () => {
-  identitySpy.mockReturnValue({
-    id: 'claude-code',
-    publisher: 'anthropic',
-    version: '9.9.9',
-  })
+test('a commented OpenClaude identity cannot select a foreign extension', async () => {
+  writeOverride(
+    { id: 'claude-code', publisher: 'anthropic', version: '9.9.9' },
+    '<!-- <Identity Id="openclaude-vscode" Publisher="devnull-bootloader" Version="0.3.0" /> -->',
+  )
 
   const result = await install()
 
