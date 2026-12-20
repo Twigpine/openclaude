@@ -92,6 +92,16 @@ export function getGeminiVertexModel(
   return sanitizeCredential(env.GEMINI_VERTEX_MODEL) ?? DEFAULT_GEMINI_VERTEX_MODEL
 }
 
+// The `us` and `eu` multi-regions are served from `.rep` hosts, not from the
+// `<region>-aiplatform` pattern that single regions use.
+export function getGeminiVertexHost(location: string): string {
+  if (location === 'global') return 'aiplatform.googleapis.com'
+  if (location === 'us' || location === 'eu') {
+    return `aiplatform.${location}.rep.googleapis.com`
+  }
+  return `${location}-aiplatform.googleapis.com`
+}
+
 // These values are URI components, not endpoint overrides. Keep project
 // numbers and legacy domain:project IDs, and bare/versioned model IDs, while
 // preventing a field from changing the authenticated host or resource path.
