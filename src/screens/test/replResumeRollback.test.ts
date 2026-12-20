@@ -145,7 +145,12 @@ describe('REPL resume rollback wiring', () => {
 
   test('prepares compaction before entering the workspace and restores reported state before releasing resume', () => {
     const body = getResumeBody()
-    expect(body.indexOf("await import('../../services/compact/resumeCompactPrompt.js')")).toBeLessThan(body.indexOf('exitRestoredWorktree()'))
+    // The import is relative to REPL.tsx.
+    const compactImportIndex = body.indexOf(
+      "await import('../services/compact/resumeCompactPrompt.js')",
+    )
+    expect(compactImportIndex).toBeGreaterThan(-1)
+    expect(body.indexOf('exitRestoredWorktree()')).toBeGreaterThan(compactImportIndex)
     expect(body.indexOf('resumeInProgressRef.current = true')).toBeLessThan(body.indexOf('await withCodeModeResumeActivation'))
     const catchBody = getResumeCatchBody()
     expect(catchBody).toContain('restoreWorkspace?.()')

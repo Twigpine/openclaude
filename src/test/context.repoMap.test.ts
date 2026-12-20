@@ -56,7 +56,7 @@ describe('getRepoMapContext', () => {
       )
       writeFileSync(
         join(tempDir, 'utils.ts'),
-        'import { main } from "../main"\nexport function helper(): void { main() }\n',
+        'import { main } from "./main"\nexport function helper(): void { main() }\n',
       )
 
       const result = await buildRepoMap({

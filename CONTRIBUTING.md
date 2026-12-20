@@ -161,7 +161,9 @@ Dependency changes need a clear project benefit — fixing a bug, addressing a s
 - Avoid mixing unrelated cleanup into the same change.
 - Preserve existing repo patterns unless the change is intentionally refactoring them.
 - Add or update tests when the change affects behavior.
-- Put tests in a `test/` directory beside the code they cover, never colocated with production files. A module at `src/utils/foo.ts` is tested by `src/utils/test/foo.test.ts`, not `src/utils/foo.test.ts`. Keep test support files (fixtures, snapshots, `__fixtures__/`) in the same `test/` directory as the tests that use them.
+- Put module tests under `test/` in the module's source directory. For example, test `src/utils/foo.ts` in `src/utils/test/foo.test.ts` and scripts in `scripts/test/`. Keep fixtures, snapshots and `__fixtures__/` with the tests that use them.
+  - Use `src/test/` for modules directly under `src/`, cross-cutting suites and shared helpers such as `envSnapshot.ts`.
+  - Keep the bin, build and SDK suites under `tests/bin/`, `tests/build/` and `tests/sdk/` at the repository root.
 - For vendor/integration catalog tests, cover each vendor with one table-driven test of its registry contract (route resolution, default base URL and model, credential env vars, catalog-to-descriptor linkage, and capability/limit values the runtime uses), plus a small number of behavioral tests such as model-discovery keep/drop parsing or availability windows. Do not copy full curated model lists or cache/refresh settings from vendor definitions into tests.
 - Test files share a process within each run or shard; restore `mock.module` registrations, environment variables, globals, and process state in `afterEach`/`afterAll`.
 - Git discovery honors `GIT_CEILING_DIRECTORIES` in both filesystem lookups and Git subprocesses. Use an explicit ceiling for temporary fixtures that must exclude enclosing repositories; a ceiling prevents ascent into that directory without excluding the starting working directory. Separate multiple absolute ceiling directories with the platform's path-list delimiter.

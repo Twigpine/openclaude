@@ -638,7 +638,7 @@ await Edit({
   old_string: 'const enabled = false',
   new_string: 'const enabled = true',
 })
-const test = await Bash({ command: 'bun test src/utils/test/example.test.ts' })
+const test = await Bash({ command: 'bun test src/test/example.test.ts' })
 return { updated: 'src/example.ts', test }
 ```
 
