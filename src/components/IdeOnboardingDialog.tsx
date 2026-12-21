@@ -13,29 +13,40 @@ interface Props {
   selectedIdeType?: IdeType | null;
 }
 export function IdeOnboardingDialog({ onDone, installationStatus, selectedIdeType }: Props) {
-  const $ = _c(3);
-  let keybindings;
-  if ($[0] !== onDone) {
-    keybindings = {
-      'confirm:yes': onDone,
-      'confirm:no': onDone,
+  const $ = _c(6);
+  const ideType = selectedIdeType ?? installationStatus?.ideType ?? getTerminalIdeType();
+  let acknowledge;
+  if ($[0] !== onDone || $[1] !== ideType) {
+    acknowledge = () => {
+      markDialogAsShown(ideType);
+      onDone();
     };
     $[0] = onDone;
-    $[1] = keybindings;
+    $[1] = ideType;
+    $[2] = acknowledge;
   } else {
-    keybindings = $[1];
+    acknowledge = $[2];
+  }
+  let keybindings;
+  if ($[3] !== acknowledge) {
+    keybindings = {
+      'confirm:yes': acknowledge,
+      'confirm:no': acknowledge,
+    };
+    $[3] = acknowledge;
+    $[4] = keybindings;
+  } else {
+    keybindings = $[4];
   }
   let keybindingOptions;
-  if ($[2] === Symbol.for('react.memo_cache_sentinel')) {
+  if ($[5] === Symbol.for('react.memo_cache_sentinel')) {
     keybindingOptions = { context: 'Confirmation' };
-    $[2] = keybindingOptions;
+    $[5] = keybindingOptions;
   } else {
-    keybindingOptions = $[2];
+    keybindingOptions = $[5];
   }
   useKeybindings(keybindings, keybindingOptions);
 
-  const ideType = selectedIdeType ?? installationStatus?.ideType ?? getTerminalIdeType();
-  markDialogAsShown(ideType);
   const isJetBrains = isJetBrainsIde(ideType);
   const ideName = toIDEDisplayName(ideType);
   const installedVersion = installationStatus?.ideType === ideType
@@ -65,7 +76,7 @@ export function IdeOnboardingDialog({ onDone, installationStatus, selectedIdeTyp
   );
 
   return <>
-    <Dialog title={title} subtitle={subtitle} color="ide" onCancel={onDone} hideInputGuide={true}>{tips}</Dialog>
+    <Dialog title={title} subtitle={subtitle} color="ide" onCancel={acknowledge} hideInputGuide={true}>{tips}</Dialog>
     <Box paddingX={1}><Text dimColor={true} italic={true}>Press Enter to continue</Text></Box>
   </>;
 }
