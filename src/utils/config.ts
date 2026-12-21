@@ -352,7 +352,7 @@ export type GlobalConfig = {
   autoInstallIdeExtension?: boolean // Whether to automatically install IDE extensions when running from within an IDE
 
   // IDE dialogs
-  hasIdeOnboardingBeenShown?: Record<string, boolean> // Map of terminal name to whether IDE onboarding has been shown
+  hasIdeOnboardingBeenShown?: Record<string, boolean> // IDE onboarding state by terminal-specific key
   ideHintShownCount?: number // Number of times the /ide command hint has been shown
   hasIdeAutoConnectDialogBeenShown?: boolean // Whether the auto-connect IDE dialog has been shown
 

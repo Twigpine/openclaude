@@ -1431,12 +1431,13 @@ export async function initializeIdeIntegration(
             if (status?.installed) {
               // If we installed and don't yet have an IDE, search again.
               void findAvailableIDE().then(onIdeDetected)
-            }
 
-            // The bundled OpenClaude extension is a launcher / Control Center
-            // companion. It does not expose the IDE bridge (diffs, selections,
-            // mention shortcut) that the onboarding dialog advertises, so do
-            // not show that dialog after installing it.
+              if (
+                !ideOnboardingDialog().hasIdeOnboardingDialogBeenShown()
+              ) {
+                onShowIdeOnboarding()
+              }
+            }
           })
       } else if (isJetBrainsIde(ideType)) {
         // Always check installation to populate the sync cache used by status notices
