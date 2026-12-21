@@ -317,10 +317,20 @@ test('shows IDE onboarding after installing the VS Code extension', async () => 
 
   let onboardingCalls = 0
   const onboardingIdeTypes: IdeType[] = []
-  const status = await withMockMacro(MACRO_VALUES, () =>
-    new Promise<Awaited<ReturnType<typeof maybeInstallIDEExtension>>>(resolve => {
+  let detectionCount = 0
+  let resolveDetections: (() => void) | undefined
+  const detectionsComplete = new Promise<void>(resolve => {
+    resolveDetections = resolve
+  })
+  const status = await withMockMacro(MACRO_VALUES, async () => {
+    const installationComplete = new Promise<
+      Awaited<ReturnType<typeof maybeInstallIDEExtension>>
+    >(resolve => {
       void initializeIdeIntegration(
-        () => {},
+        () => {
+          detectionCount += 1
+          if (detectionCount === 2) resolveDetections?.()
+        },
         'vscode',
         ideType => {
           onboardingCalls += 1
@@ -328,12 +338,18 @@ test('shows IDE onboarding after installing the VS Code extension', async () => 
         },
         resolve,
       )
-    }),
-  )
+    })
+    const [result] = await Promise.all([
+      installationComplete,
+      detectionsComplete,
+    ])
+    return result
+  })
 
   expect(status).toMatchObject({ installed: true, ideType: 'vscode' })
   expect(onboardingCalls).toBe(1)
   expect(onboardingIdeTypes).toEqual(['vscode'])
+  expect(detectionCount).toBe(2)
 })
 
 test('uses the selected IDE for its onboarding state namespace', () => {

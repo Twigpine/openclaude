@@ -58,7 +58,7 @@ export function IdeOnboardingDialog({ onDone, installationStatus, selectedIdeTyp
   ) : (
     <Box flexDirection="column" gap={1}>
       <Text>• Click the <Text color="suggestion">OpenClaude</Text> icon in the Activity Bar to open Control Center and Chat</Text>
-      <Text>• <Text color="suggestion">OpenClaude: Launch in Terminal</Text> starts from the active file&apos;s directory, falling back to the workspace root</Text>
+      <Text>• <Text color="suggestion">OpenClaude: Launch in Terminal</Text> starts from the active file&apos;s directory; workspace-relative launch commands use the workspace root</Text>
       <Text>• <Text color="suggestion">OpenClaude: Launch in Workspace Root</Text> starts from the workspace root</Text>
       <Text>• Use Control Center to check provider status and settings</Text>
     </Box>
