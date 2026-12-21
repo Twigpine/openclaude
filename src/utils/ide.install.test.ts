@@ -12,12 +12,15 @@ import { join } from 'node:path'
 import { snapshotEnv } from '../test/envSnapshot.js'
 import { acquireSharedMutationLock, releaseSharedMutationLock } from '../test/sharedMutationLock.js'
 import { withMockMacro } from '../test/mockMacro.js'
+import { hasIdeOnboardingDialogBeenShown } from '../components/IdeOnboardingDialog.js'
 import * as config from './config.js'
 import * as executor from './execFileNoThrow.js'
+import { envDynamic } from './envDynamic.js'
 import {
   initializeIdeIntegration,
   maybeInstallIDEExtension,
   OPENCLAUDE_VSCODE_EXTENSION_ID,
+  type IdeType,
 } from './ide.js'
 
 let scratch: string
@@ -313,13 +316,15 @@ test('shows IDE onboarding after installing the VS Code extension', async () => 
   )
 
   let onboardingCalls = 0
+  const onboardingIdeTypes: IdeType[] = []
   const status = await withMockMacro(MACRO_VALUES, () =>
     new Promise<Awaited<ReturnType<typeof maybeInstallIDEExtension>>>(resolve => {
       void initializeIdeIntegration(
         () => {},
         'vscode',
-        () => {
+        ideType => {
           onboardingCalls += 1
+          onboardingIdeTypes.push(ideType)
         },
         resolve,
       )
@@ -328,4 +333,21 @@ test('shows IDE onboarding after installing the VS Code extension', async () => 
 
   expect(status).toMatchObject({ installed: true, ideType: 'vscode' })
   expect(onboardingCalls).toBe(1)
+  expect(onboardingIdeTypes).toEqual(['vscode'])
+})
+
+test('uses the selected IDE for its onboarding state namespace', () => {
+  const originalTerminal = envDynamic.terminal
+  envDynamic.terminal = 'Apple_Terminal'
+  configSpy.mockReturnValue({
+    diffTool: 'auto',
+    hasIdeOnboardingBeenShown: { Apple_Terminal: true },
+  } as unknown as ReturnType<typeof config.getGlobalConfig>)
+
+  try {
+    expect(hasIdeOnboardingDialogBeenShown('vscode')).toBe(false)
+    expect(hasIdeOnboardingDialogBeenShown('intellij')).toBe(true)
+  } finally {
+    envDynamic.terminal = originalTerminal
+  }
 })

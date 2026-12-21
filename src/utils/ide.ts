@@ -1399,7 +1399,7 @@ export async function closeOpenDiffs(
 export async function initializeIdeIntegration(
   onIdeDetected: (ide: DetectedIDEInfo | null) => void,
   ideToInstallExtension: IdeType | null,
-  onShowIdeOnboarding: () => void,
+  onShowIdeOnboarding: (ideType: IdeType) => void,
   onInstallationComplete: (
     status: IDEExtensionInstallationStatus | null,
   ) => void,
@@ -1433,9 +1433,9 @@ export async function initializeIdeIntegration(
               void findAvailableIDE().then(onIdeDetected)
 
               if (
-                !ideOnboardingDialog().hasIdeOnboardingDialogBeenShown()
+                !ideOnboardingDialog().hasIdeOnboardingDialogBeenShown(ideType)
               ) {
-                onShowIdeOnboarding()
+                onShowIdeOnboarding(ideType)
               }
             }
           })
@@ -1444,9 +1444,9 @@ export async function initializeIdeIntegration(
         void isIDEExtensionInstalled(ideType).then(async installed => {
           if (
             installed &&
-            !ideOnboardingDialog().hasIdeOnboardingDialogBeenShown()
+            !ideOnboardingDialog().hasIdeOnboardingDialogBeenShown(ideType)
           ) {
-            onShowIdeOnboarding()
+            onShowIdeOnboarding(ideType)
           }
         })
       }

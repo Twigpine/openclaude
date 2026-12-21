@@ -5,15 +5,15 @@ import { Box, Text } from '../ink.js';
 import { useKeybindings } from '../keybindings/useKeybinding.js';
 import { getGlobalConfig, saveGlobalConfig } from '../utils/config.js';
 import { env } from '../utils/env.js';
-import { getTerminalIdeType, type IDEExtensionInstallationStatus, isJetBrainsIde, isVSCodeIde, toIDEDisplayName } from '../utils/ide.js';
+import { getTerminalIdeType, type IDEExtensionInstallationStatus, type IdeType, isJetBrainsIde, isVSCodeIde, toIDEDisplayName } from '../utils/ide.js';
 import { Dialog } from './design-system/Dialog.js';
 interface Props {
   onDone: () => void;
   installationStatus: IDEExtensionInstallationStatus | null;
+  selectedIdeType?: IdeType | null;
 }
-export function IdeOnboardingDialog({ onDone, installationStatus }: Props) {
+export function IdeOnboardingDialog({ onDone, installationStatus, selectedIdeType }: Props) {
   const $ = _c(3);
-  markDialogAsShown();
   let keybindings;
   if ($[0] !== onDone) {
     keybindings = {
@@ -34,10 +34,13 @@ export function IdeOnboardingDialog({ onDone, installationStatus }: Props) {
   }
   useKeybindings(keybindings, keybindingOptions);
 
-  const ideType = installationStatus?.ideType ?? getTerminalIdeType();
+  const ideType = selectedIdeType ?? installationStatus?.ideType ?? getTerminalIdeType();
+  markDialogAsShown(ideType);
   const isJetBrains = isJetBrainsIde(ideType);
   const ideName = toIDEDisplayName(ideType);
-  const installedVersion = installationStatus?.installedVersion;
+  const installedVersion = installationStatus?.ideType === ideType
+    ? installationStatus.installedVersion
+    : undefined;
   const pluginOrExtension = isJetBrains ? 'plugin' : 'extension';
   const mentionShortcut = env.platform === 'darwin' ? 'Cmd+Option+K' : 'Ctrl+Alt+K';
   const title = <><Text color="claude">✻ </Text><Text>Welcome to OpenClaude for {ideName}</Text></>;
@@ -66,16 +69,18 @@ export function IdeOnboardingDialog({ onDone, installationStatus }: Props) {
     <Box paddingX={1}><Text dimColor={true} italic={true}>Press Enter to continue</Text></Box>
   </>;
 }
-export function hasIdeOnboardingDialogBeenShown(): boolean {
+export function hasIdeOnboardingDialogBeenShown(
+  ideType: IdeType | null = getTerminalIdeType(),
+): boolean {
   const config = getGlobalConfig();
-  const terminal = getOnboardingTerminalKey();
+  const terminal = getOnboardingTerminalKey(ideType);
   return config.hasIdeOnboardingBeenShown?.[terminal] === true;
 }
-function markDialogAsShown(): void {
-  if (hasIdeOnboardingDialogBeenShown()) {
+function markDialogAsShown(ideType: IdeType | null): void {
+  if (hasIdeOnboardingDialogBeenShown(ideType)) {
     return;
   }
-  const terminal = getOnboardingTerminalKey();
+  const terminal = getOnboardingTerminalKey(ideType);
   saveGlobalConfig(current => ({
     ...current,
     hasIdeOnboardingBeenShown: {
@@ -84,7 +89,7 @@ function markDialogAsShown(): void {
     }
   }));
 }
-function getOnboardingTerminalKey(): string {
+function getOnboardingTerminalKey(ideType: IdeType | null): string {
   const terminal = envDynamic.terminal || 'unknown';
-  return isVSCodeIde(getTerminalIdeType()) ? `openclaude-${terminal}` : terminal;
+  return isVSCodeIde(ideType) ? `openclaude-${terminal}` : terminal;
 }
