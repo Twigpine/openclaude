@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 import { strToU8, zipSync } from 'fflate'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { snapshotEnv } from '../test/envSnapshot.js'
@@ -8,7 +14,11 @@ import { acquireSharedMutationLock, releaseSharedMutationLock } from '../test/sh
 import { withMockMacro } from '../test/mockMacro.js'
 import * as config from './config.js'
 import * as executor from './execFileNoThrow.js'
-import { maybeInstallIDEExtension, OPENCLAUDE_VSCODE_EXTENSION_ID } from './ide.js'
+import {
+  initializeIdeIntegration,
+  maybeInstallIDEExtension,
+  OPENCLAUDE_VSCODE_EXTENSION_ID,
+} from './ide.js'
 
 let scratch: string
 let vsixPath: string
@@ -50,7 +60,16 @@ beforeEach(async () => {
   scratch = mkdtempSync(join(tmpdir(), 'ide-install-'))
   vsixPath = join(scratch, 'openclaude-vscode.vsix')
   writeOverride()
-  restoreEnv = snapshotEnv(['OPENCLAUDE_VSCODE_EXTENSION_VSIX'])
+  restoreEnv = snapshotEnv(
+    [
+      'OPENCLAUDE_CONFIG_DIR',
+      'OPENCLAUDE_IDE_SKIP_AUTO_INSTALL',
+      'OPENCLAUDE_IDE_SKIP_VALID_CHECK',
+      'OPENCLAUDE_SSE_PORT',
+      'OPENCLAUDE_VSCODE_EXTENSION_VSIX',
+    ],
+    { clear: true },
+  )
   process.env.OPENCLAUDE_VSCODE_EXTENSION_VSIX = vsixPath
   configSpy = spyOn(config, 'getGlobalConfig').mockReturnValue({
     diffTool: 'auto',
@@ -278,4 +297,35 @@ test('the hard-coded extension id matches the shipped extension package', () => 
   ) as { name: string; publisher: string }
 
   expect(OPENCLAUDE_VSCODE_EXTENSION_ID).toBe(`${pkg.publisher}.${pkg.name}`)
+})
+
+test('shows IDE onboarding after installing the VS Code extension', async () => {
+  process.env.OPENCLAUDE_CONFIG_DIR = scratch
+  const ideDir = join(scratch, 'ide')
+  mkdirSync(ideDir)
+  writeFileSync(
+    join(ideDir, '12345.lock'),
+    JSON.stringify({
+      workspaceFolders: [process.cwd()],
+      pid: process.ppid,
+      ideName: 'VS Code',
+    }),
+  )
+
+  let onboardingCalls = 0
+  const status = await withMockMacro(MACRO_VALUES, () =>
+    new Promise<Awaited<ReturnType<typeof maybeInstallIDEExtension>>>(resolve => {
+      void initializeIdeIntegration(
+        () => {},
+        'vscode',
+        () => {
+          onboardingCalls += 1
+        },
+        resolve,
+      )
+    }),
+  )
+
+  expect(status).toMatchObject({ installed: true, ideType: 'vscode' })
+  expect(onboardingCalls).toBe(1)
 })
