@@ -110,6 +110,7 @@ export type ProviderProfileInput = {
   authHeaderValue?: ProviderProfile['authHeaderValue']
   customHeaders?: ProviderProfile['customHeaders']
   maxContextLength?: ProviderProfile['maxContextLength']
+  compactModel?: ProviderProfile['compactModel']
 }
 
 export type ProviderProfileWriteOptions = {
@@ -481,6 +482,7 @@ function sanitizeProfile(profile: ProviderProfile): ProviderProfile | null {
   const customHeaders = routeSupportsCustomHeaders(capabilityRouteId)
     ? sanitizeProfileCustomHeaders(profile.customHeaders)
     : undefined
+  const compactModel = trimOrUndefined(profile.compactModel)
 
   if (!id || !name || !baseUrl || !model || !provider) {
     return null
@@ -525,6 +527,9 @@ function sanitizeProfile(profile: ProviderProfile): ProviderProfile | null {
   }
   if (maxContextLength !== undefined) {
     sanitized.maxContextLength = maxContextLength
+  }
+  if (compactModel !== undefined) {
+    sanitized.compactModel = compactModel
   }
   return sanitized
 }
@@ -602,6 +607,7 @@ function toProfile(
     authHeaderValue: input.authHeaderValue,
     customHeaders: input.customHeaders,
     maxContextLength: input.maxContextLength,
+    compactModel: input.compactModel,
   })
   return profile ? applyCommandcodeProfileWriteContract(profile, options) : null
 }
