@@ -96,6 +96,7 @@ export function convertNonStreamingResponseToAnthropicMessage(
       if (joined) appendTextOrRecoveredToolCalls(joined)
     } else {
       const thinkFilter = createThinkTagFilter()
+      const refusalFilter = createThinkTagFilter()
       let pendingText: string[] = []
       let pendingRefusal: string[] = []
       const flushText = () => {
@@ -110,9 +111,19 @@ export function convertNonStreamingResponseToAnthropicMessage(
         pendingRefusal = []
         if (refusalText) content.push({ type: 'text', text: refusalText })
       }
+      // Releases what a filter holds back as a possible tag, so that it stays
+      // at its source position. Flushing inside a block would reset its state.
+      const releaseHeld = (filter: typeof thinkFilter, pending: string[]) => {
+        if (filter.isInsideBlock()) return
+        const held = filter.flush()
+        if (!held) return
+        if (pending.length) pending[pending.length - 1] += held
+        else pending.push(held)
+      }
       for (const part of rawContent) {
         if (!part || typeof part !== 'object') continue
         if (part.type === 'text' && typeof part.text === 'string') {
+          releaseHeld(refusalFilter, pendingRefusal)
           flushRefusal()
           const visible = thinkFilter.feed(part.text)
           if (visible) pendingText.push(visible)
@@ -121,20 +132,23 @@ export function convertNonStreamingResponseToAnthropicMessage(
           typeof part.refusal === 'string' &&
           part.refusal.length > 0
         ) {
+          releaseHeld(thinkFilter, pendingText)
           flushText()
-          pendingRefusal.push(part.refusal)
+          const visible = refusalFilter.feed(part.refusal)
+          if (visible) pendingRefusal.push(visible)
         }
       }
-      const tail = thinkFilter.flush()
-      if (tail) pendingText.push(tail)
+      releaseHeld(thinkFilter, pendingText)
       flushText()
+      releaseHeld(refusalFilter, pendingRefusal)
       flushRefusal()
     }
   }
 
   const refusal = choice?.message?.refusal
   if (typeof refusal === 'string' && refusal) {
-    content.push({ type: 'text', text: refusal })
+    const visible = deps.stripThinkTags(refusal)
+    if (visible) content.push({ type: 'text', text: visible })
   }
 
   if (hasStructuredToolCalls && choice?.message?.tool_calls) {

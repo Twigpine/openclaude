@@ -244,7 +244,15 @@ export async function* openaiStreamToAnthropic(
   // remainder in xmlToolCallText, converting it to tool_use blocks at finalize.
   // xmlHoldback retains a trailing partial opener split across deltas.
   let xmlToolCallText: string | null = null
-  let deferredRefusalText = ''
+  // Refusals get their own think-tag state so that an open tag in one channel
+  // never hides text from the other.
+  const refusalFilter = createThinkTagFilter()
+  // Ollama only: tool-call recovery rebuilds the prose from accumulatedText,
+  // which excludes refusals, so they are tracked separately as well.
+  let ollamaRefusalText = ''
+  // Refusal (and any later content) that arrived behind a buffered tool call.
+  // Replayed in arrival order once the call has been emitted.
+  let deferredSegments: Array<{ refusal: boolean; text: string }> = []
   let xmlHoldback = ''
 
   const contentType = response.headers.get('content-type') ?? ''
@@ -424,6 +432,54 @@ export async function* openaiStreamToAnthropic(
     processStreamChunk(streamState, text)
   }
 
+  // Emits text that has already been think-filtered.
+  const emitFilteredText = async function* (text: string) {
+    if (!text) return
+    if (!hasEmittedContentStart) {
+      throwIfStreamAborted(signal)
+      yield {
+        type: 'content_block_start',
+        index: contentBlockIndex,
+        content_block: { type: 'text', text: '' },
+      }
+      hasEmittedContentStart = true
+    }
+    throwIfStreamAborted(signal)
+    yield {
+      type: 'content_block_delta',
+      index: contentBlockIndex,
+      delta: { type: 'text_delta', text },
+    }
+    processStreamChunk(streamState, text)
+  }
+
+  // Releases what a filter is holding back as a possible tag, before text from
+  // the other channel is appended. Inside a reasoning block there is nothing to
+  // release, and flushing would reset the block state.
+  const releaseHeldText = (filter: typeof thinkFilter) =>
+    filter.isInsideBlock() ? '' : filter.flush()
+
+  const emitRefusal = async function* (visible: string) {
+    if (!visible) return
+    if (isOllamaStream) {
+      ollamaTextBuffer += visible
+      ollamaRefusalText += visible
+    } else if (deferredSegments.length > 0) {
+      deferredSegments.push({ refusal: true, text: visible })
+    } else {
+      yield* emitFilteredText(visible)
+    }
+  }
+
+  const emitDeferredSegments = async function* () {
+    const segments = deferredSegments
+    deferredSegments = []
+    for (const segment of segments) {
+      if (segment.refusal) yield* emitFilteredText(segment.text)
+      else yield* emitTextDelta(segment.text)
+    }
+  }
+
   const emitParsedRawToolCalls = async function* (
     toolCalls: ParsedRawToolCall[],
   ) {
@@ -497,8 +553,9 @@ export async function* openaiStreamToAnthropic(
       yield* emitTextDelta(xmlHoldback)
       xmlHoldback = ''
     }
+    yield* emitRefusal(releaseHeldText(refusalFilter))
     if (ollamaTextBuffer) {
-      yield* emitTextDelta(ollamaTextBuffer)
+      yield* emitFilteredText(ollamaTextBuffer)
       ollamaTextBuffer = ''
     }
     if (hasEmittedContentStart) {
@@ -688,7 +745,10 @@ export async function* openaiStreamToAnthropic(
           }
 
           accumulatedText += delta.content
-          if (isOllamaStream) {
+          yield* emitRefusal(releaseHeldText(refusalFilter))
+          if (deferredSegments.length > 0) {
+            deferredSegments.push({ refusal: false, text: delta.content })
+          } else if (isOllamaStream) {
             const visible = thinkFilter.feed(delta.content)
             if (visible) {
               ollamaTextBuffer += visible
@@ -746,34 +806,38 @@ export async function* openaiStreamToAnthropic(
             hasClosedThinking = true
           }
 
-          if (isOllamaStream) {
-            const visibleRefusal = thinkFilter.feed(delta.refusal)
-            if (visibleRefusal) ollamaTextBuffer += visibleRefusal
-          } else {
-            const hasRecoverableXml =
-              xmlToolCallText !== null &&
-              parseXmlToolCalls(xmlToolCallText, allowHy3ToolCalls).calls.length > 0
-            const hasRecoverableRaw =
-              bufferedRawToolCallsText !== null &&
-              parseRawToolCallsRequestedText(bufferedRawToolCallsText) !== null
+          const visibleRefusal = refusalFilter.feed(delta.refusal)
+          const heldContent = releaseHeldText(thinkFilter)
 
-            if (hasRecoverableXml || hasRecoverableRaw) {
-              deferredRefusalText += delta.refusal
-            } else {
-              if (xmlToolCallText !== null) {
-                yield* emitTextDelta(xmlToolCallText)
-                xmlToolCallText = null
-              }
-              if (xmlHoldback) {
-                yield* emitTextDelta(xmlHoldback)
-                xmlHoldback = ''
-              }
-              if (bufferedRawToolCallsText !== null) {
-                yield* emitTextDelta(bufferedRawToolCallsText)
-                bufferedRawToolCallsText = null
-              }
-              yield* emitTextDelta(delta.refusal)
+          if (isOllamaStream) {
+            ollamaTextBuffer += heldContent
+            yield* emitRefusal(visibleRefusal)
+          } else if (
+            deferredSegments.length > 0 ||
+            (xmlToolCallText !== null &&
+              parseXmlToolCalls(xmlToolCallText, allowHy3ToolCalls).calls.length > 0) ||
+            (bufferedRawToolCallsText !== null &&
+              parseRawToolCallsRequestedText(bufferedRawToolCallsText) !== null)
+          ) {
+            if (visibleRefusal) {
+              deferredSegments.push({ refusal: true, text: visibleRefusal })
             }
+          } else {
+            yield* emitFilteredText(heldContent)
+            if (xmlToolCallText !== null) {
+              yield* emitTextDelta(xmlToolCallText)
+              xmlToolCallText = null
+            }
+            if (xmlHoldback) {
+              yield* emitTextDelta(xmlHoldback)
+              xmlHoldback = ''
+            }
+            if (bufferedRawToolCallsText !== null) {
+              yield* emitTextDelta(bufferedRawToolCallsText)
+              bufferedRawToolCallsText = null
+            }
+            yield* emitFilteredText(releaseHeldText(thinkFilter))
+            yield* emitRefusal(visibleRefusal)
           }
         }
 
@@ -802,6 +866,7 @@ export async function* openaiStreamToAnthropic(
             }
             bufferedRawToolCallsText = null
           }
+          yield* emitDeferredSegments()
           for (const tc of delta.tool_calls) {
             if (tc.id && tc.function?.name) {
               // New tool call starting — close any open thinking block first
@@ -936,6 +1001,7 @@ export async function* openaiStreamToAnthropic(
             isOllamaStream
           const originalFinishReason = choice.finish_reason
           let ollamaClosedContentBlock = false
+          yield* emitRefusal(releaseHeldText(refusalFilter))
           if (isTerminalOllamaFinish) {
             let toolCallSource = accumulatedText
             let { calls: textToolCalls, toolCallRanges } = parseTextToolCalls(accumulatedText)
@@ -1024,6 +1090,12 @@ export async function* openaiStreamToAnthropic(
                 }
                 throwIfStreamAborted(signal)
                 yield { type: 'content_block_stop', index: toolBlockIndex }
+              }
+              ollamaTextBuffer = ''
+              if (ollamaRefusalText) {
+                yield* emitFilteredText(ollamaRefusalText)
+                yield* closeActiveContentBlock()
+                ollamaRefusalText = ''
               }
               // Only remap finish_reason to 'tool_calls' for the normal stop case;
               // non-stop terminal reasons keep their original reason.
@@ -1122,9 +1194,8 @@ export async function* openaiStreamToAnthropic(
             bufferedRawToolCallsText = null
           }
 
-          if (deferredRefusalText) {
-            yield* emitTextDelta(deferredRefusalText)
-            deferredRefusalText = ''
+          if (deferredSegments.length > 0) {
+            yield* emitDeferredSegments()
             xmlClosedContentBlock = false
           }
 
