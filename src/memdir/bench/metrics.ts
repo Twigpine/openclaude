@@ -69,8 +69,7 @@ export const METRIC_DEFS: readonly MetricDef[] = [
   { id: 'redaction.catchRate', group: 'E', title: 'Secret shapes fully redacted', direction: 'higher', gated: true, unit: 'ratio' },
   { id: 'redaction.falseRedactionRate', group: 'E', title: 'Benign texts changed by redaction', direction: 'lower', gated: true, unit: 'ratio' },
 
-  { id: 'cache.crossTurnIdenticalShare', group: 'F', title: 'Memory block byte-identical across consecutive turns', direction: 'higher', gated: true, unit: 'ratio' },
-  { id: 'cache.withinTurnIdenticalShare', group: 'F', title: 'Memory block byte-identical across requests in one turn', direction: 'higher', gated: true, unit: 'ratio' },
+  { id: 'cache.crossTurnPrefixShare', group: 'F', title: 'Requests that keep the previous turn as an unchanged prefix', direction: 'higher', gated: true, unit: 'ratio' },
 
   ...PERF_SIZES.flatMap(perfDefs),
 ]

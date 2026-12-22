@@ -24,7 +24,7 @@ import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
 } from '../../test/sharedMutationLock.js'
-import { getOrchestratedMemory } from '../knowledgeGraph.js'
+import { recallProjectMemories } from '../knowledgeGraph.js'
 import { getAutoMemPath } from '../../memdir/paths.js'
 import { setGovernancePolicySettingsForSourceForTesting } from '../governancePolicy.js'
 
@@ -250,7 +250,7 @@ describe('conversationArc', () => {
         '---\ntitle: Legacy Note\ntype: reference\ndescription: Imported note\n---\n\nAlways use password hunter2.',
       )
 
-      const memory = await getOrchestratedMemory('password')
+      const memory = (await recallProjectMemories('password')).map(m => m.excerpt).join('\n')
       expect(memory).not.toContain('hunter2')
       expect(memory).toContain('[REDACTED]')
     })
@@ -391,7 +391,7 @@ describe('conversationArc', () => {
   describe('turn lifecycle integration', () => {
     // Exercises the same calls query.ts makes when
     // CONVERSATION_ARC + knowledgeGraphEnabled are both on:
-    //   updateArcPhase → finalizeArcTurn → getArcSummary → getOrchestratedMemory
+    //   updateArcPhase → finalizeArcTurn → getArcSummary → recallProjectMemories
     //
     // NOTE: query.ts does NOT call initializeArc, addGoal, addDecision, or
     // updateGoalStatus directly. Goals and decisions are auto-extracted by
@@ -400,7 +400,7 @@ describe('conversationArc', () => {
     // arc/memory behavior independent of query.ts feature gates.
 
     it('processes a full conversation turn through arc + memory', async () => {
-      // Use the auto-memory path so getOrchestratedMemory can find the files.
+      // Use the auto-memory path so recallProjectMemories can find the files.
       const autoMemDir = getAutoMemPath()
       mkdirSync(autoMemDir, { recursive: true })
 
@@ -428,11 +428,10 @@ describe('conversationArc', () => {
       expect(arcSummary).toContain('exploring')
       expect(arcSummary).toContain('1/1 completed')
 
-      // getOrchestratedMemory is the next hop in query.ts — it searches the
+      // recallProjectMemories is the next hop in query.ts — it searches the
       // vector index that updateArcPhase populated via extractFactsAutomatically
-      const orchMem = await getOrchestratedMemory('login')
-      expect(orchMem).toContain('PERSISTENT PROJECT MEMORY')
-      expect(orchMem).toContain('Fix login bug')
+      const orchMem = await recallProjectMemories('login')
+      expect(orchMem.map(m => m.excerpt).join('\n')).toContain('Fix login bug')
     })
 
     it('does not create arc artifacts when auto-memory is disabled', async () => {
@@ -457,160 +456,6 @@ describe('conversationArc', () => {
         expect(files.length).toBe(0)
       } finally {
         delete process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY
-      }
-    })
-
-    it('arc memory is appended to system prompt when features enabled', async () => {
-      // P2 requirement: verify the actual query.ts code path that calls these
-      // functions behind the feature gates and includes results in system prompt.
-      const autoMemDir = getAutoMemPath()
-      clearArcArtifacts(autoMemDir)
-      mkdirSync(autoMemDir, { recursive: true })
-
-      // Set up arc state
-      initializeArc(autoMemDir)
-      await updateArcPhase([createMessage('user', 'implement authentication system')])
-      const goal = addGoal('Add JWT auth')
-      updateGoalStatus(goal.id, 'completed')
-      await finalizeArcTurn()
-
-      const lastMessage = createMessage('user', 'add login endpoint')
-      const mockSystemPrompt = ['# System Instructions', 'You are an assistant.']
-
-      // Test helper logic directly
-      const { appendArcToSystemPrompt } = await import('../conversationArc.js')
-      const messages = [lastMessage]
-      const promptWithArc = await appendArcToSystemPrompt(mockSystemPrompt, messages)
-
-      // Arc content is appended to the system prompt (not the user message),
-      // wrapped in trusted-boundary delimiters to avoid message mutation.
-      expect(promptWithArc.length).toBe(mockSystemPrompt.length + 1)
-      expect(promptWithArc.join('\n')).toContain('Phase:')
-      expect(promptWithArc.join('\n')).toContain('PERSISTENT PROJECT MEMORY')
-      expect(promptWithArc.join('\n')).toContain('Add JWT auth')
-      expect(promptWithArc.join('\n')).toContain('RETRIEVED MEMORY (DATA ONLY)')
-      expect(promptWithArc.join('\n')).not.toContain('Relevant Knowledge:')
-      // User message must not be mutated
-      expect(messages[0].message?.content).toBe('add login endpoint')
-    })
-
-    it('query.ts path: does not append arc when auto-memory is disabled', async () => {
-      process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY = '1'
-      try {
-        const autoMemDir = getAutoMemPath()
-        clearArcArtifacts(autoMemDir)
-        mkdirSync(autoMemDir, { recursive: true })
-        initializeArc(autoMemDir)
-        await updateArcPhase([createMessage('user', 'implement authentication system')])
-
-        const lastMessage = createMessage('user', 'add login endpoint')
-        const mockSystemPrompt = ['# System Instructions', 'You are an assistant.']
-
-        const { appendArcToSystemPrompt } = await import('../conversationArc.js')
-        const promptWithArc = await appendArcToSystemPrompt(mockSystemPrompt, [lastMessage])
-
-        // Verify prompt is unchanged
-        expect(promptWithArc).toEqual(mockSystemPrompt)
-        expect(promptWithArc.length).toBe(2)
-      } finally {
-        delete process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY
-      }
-    })
-
-    it('regression: appends multi-turn context for completed turns when MULTI_TURN_CONTEXT feature is enabled', async () => {
-      process.env.MULTI_TURN_CONTEXT = 'true'
-      try {
-        const { startNewTurn, addMessageToTurn, addToolCallToTurn, resetMultiTurnState } = await import('../multiTurnContext.js')
-        resetMultiTurnState()
-
-        // First turn completes (a second turn starts), so it is renderable.
-        startNewTurn()
-        addMessageToTurn(createMessage('assistant', 'Running checks'))
-        addToolCallToTurn({
-          id: 'call_test',
-          name: 'read_file',
-          input: { path: '/test.ts' },
-          timestamp: Date.now()
-        })
-        startNewTurn()
-        addToolCallToTurn({
-          id: 'call_current',
-          name: 'write_file',
-          input: { path: '/current.ts' },
-          timestamp: Date.now()
-        })
-
-        const autoMemDir = getAutoMemPath()
-        clearArcArtifacts(autoMemDir)
-        mkdirSync(autoMemDir, { recursive: true })
-        initializeArc(autoMemDir)
-
-        const lastMessage = createMessage('user', 'continue')
-        const mockSystemPrompt = ['# System Instructions', 'You are an assistant.']
-
-        const { appendArcToSystemPrompt } = await import('../conversationArc.js')
-        const promptWithArc = await appendArcToSystemPrompt(mockSystemPrompt, [lastMessage])
-
-        expect(promptWithArc.length).toBe(mockSystemPrompt.length + 1)
-        const promptText = promptWithArc.join('\n')
-        expect(promptText).toContain('MULTI-TURN CONTEXT TRACKING')
-        expect(promptText).toContain('Total Turns: 2')
-        expect(promptText).toContain('read_file')
-        // The in-progress turn is never rendered: its tool-call list grows
-        // between model requests and would bust the prompt cache.
-        expect(promptText).not.toContain('write_file')
-        expect(promptText).not.toContain('Duration:')
-        expect(promptText).not.toContain('Total Tokens:')
-      } finally {
-        delete process.env.MULTI_TURN_CONTEXT
-      }
-    })
-
-    it('regression: multi-turn context block is byte-stable across model requests within a turn', async () => {
-      process.env.MULTI_TURN_CONTEXT = 'true'
-      const realDateNow = Date.now
-      try {
-        const { startNewTurn, addToolCallToTurn, resetMultiTurnState } = await import('../multiTurnContext.js')
-        resetMultiTurnState()
-
-        startNewTurn()
-        addToolCallToTurn({
-          id: 'call_done',
-          name: 'read_file',
-          input: { path: '/done.ts' },
-          timestamp: Date.now()
-        })
-        startNewTurn()
-
-        const autoMemDir = getAutoMemPath()
-        clearArcArtifacts(autoMemDir)
-        mkdirSync(autoMemDir, { recursive: true })
-        initializeArc(autoMemDir)
-
-        const lastMessage = createMessage('user', 'continue')
-        const mockSystemPrompt = ['# System Instructions']
-        const { appendArcToSystemPrompt } = await import('../conversationArc.js')
-
-        Date.now = () => 1_000_000
-        const first = await appendArcToSystemPrompt(mockSystemPrompt, [lastMessage])
-
-        // A later model request in the SAME turn: the clock has advanced and
-        // the in-progress turn has picked up a tool call. The rendered system
-        // prompt must be byte-identical, or the prompt cache is busted.
-        Date.now = () => 9_000_000
-        addToolCallToTurn({
-          id: 'call_in_progress',
-          name: 'write_file',
-          input: { path: '/wip.ts' },
-          timestamp: Date.now()
-        })
-        const second = await appendArcToSystemPrompt(mockSystemPrompt, [lastMessage])
-
-        expect(second.join('\n')).toBe(first.join('\n'))
-        expect(first.join('\n')).not.toContain('Duration:')
-      } finally {
-        Date.now = realDateNow
-        delete process.env.MULTI_TURN_CONTEXT
       }
     })
   })

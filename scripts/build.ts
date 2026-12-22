@@ -182,7 +182,6 @@ const featureFlags: Record<string, boolean> = {
   PROMPT_CACHE_BREAK_DETECTION: true, // Detect & log unexpected prompt cache invalidations
   HOOK_PROMPTS: true,                 // Allow tools to request interactive user prompts
   CONVERSATION_ARC: true,             // Conversation arc tracking (goals/decisions/phases)
-  MULTI_TURN_CONTEXT: true,           // Multi-turn context tracking across tool cycles
   UNATTENDED_RETRY: true,             // Usage-limit-aware persistent retry for unattended runs; opt-in via OPENCLAUDE_UNATTENDED_RETRY or OPENCLAUDE_RETRY_WATCHDOG at runtime
   TREE_SITTER_BASH: true,             // AST-based bash command analysis (pure-TS parser, no native dep)
   BASH_CLASSIFIER: true,              // Bash(prompt: ...) natural-language permission rules via side-model classifier; opt-out via OPENCLAUDE_DISABLE_BASH_CLASSIFIER

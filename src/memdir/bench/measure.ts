@@ -17,7 +17,9 @@ import {
 import { tmpdir } from 'os'
 import { dirname, join, relative, sep } from 'path'
 import { snapshotEnv } from '../../test/envSnapshot.js'
-import { getOrchestratedMemory } from '../../utils/knowledgeGraph.js'
+import { createAttachmentMessage } from '../../utils/attachments.js'
+import { createAssistantMessage, createUserMessage, normalizeMessagesForAPI } from '../../utils/messages.js'
+import type { Message } from '../../types/message.js'
 import {
   MAX_ENTRYPOINT_BYTES,
   MAX_ENTRYPOINT_LINES,
@@ -26,12 +28,12 @@ import {
 import { scanMemoryFiles } from '../memoryScan.js'
 import { sanitizeMemoryText } from '../memorySecurity.js'
 import { getAutoMemPath } from '../paths.js'
+import { recallForConversation } from '../recallAttachment.js'
 import { clearIndex, searchMemdirIndex } from '../vectorIndex.js'
 import {
   CONVERSATION_TURNS,
   LABELLED_QUERIES,
   MEMORY_CORPUS,
-  type LabelledQuery,
   type QueryGroup,
 } from './corpus.js'
 import {
@@ -58,7 +60,7 @@ import {
   type RetrievalGroup,
 } from './metrics.js'
 
-/** getOrchestratedMemory() searches with this limit and renders the first 8. */
+/** Ranking is scored over 10 results; recall uses at most the first 8. */
 const SEARCH_LIMIT = 10
 const RENDER_LIMIT = 8
 const NEWEST_ENTRIES = 10
@@ -172,19 +174,24 @@ async function measureBlock(corpusDir: string, out: Collected): Promise<unknown>
   let relevantLabels = 0
 
   for (const query of LABELLED_QUERIES) {
-    const block = await getOrchestratedMemory(query.text)
-    const injected = await attributeInjectedHits(query, block, corpusDir)
+    const user = createUserMessage({ content: query.text })
+    const recalled = await recallForConversation([user], () => false)
+    const injected = (recalled?.memories ?? []).map(memory => toPosix(relative(corpusDir, memory.path)))
+    // What the memories add to the request as it is actually sent.
+    const bytes = recalled
+      ? requestBytes([user, createAttachmentMessage(recalled)]) - requestBytes([user])
+      : 0
     const relevant = new Set(query.relevant)
     const relevantInjected = injected.filter(path => relevant.has(path)).length
     injectedTotal += injected.length
     relevantTotal += relevantInjected
     if (query.group === 'negative') {
       negatives++
-      if (block.length > 0) negativeWithBlock++
+      if (recalled) negativeWithBlock++
     } else {
       relevantLabels += relevant.size
     }
-    perRequest.push({ id: query.id, bytes: Buffer.byteLength(block, 'utf8'), injected, relevantInjected })
+    perRequest.push({ id: query.id, bytes, injected, relevantInjected })
   }
 
   const bytes = perRequest.map(request => request.bytes)
@@ -202,53 +209,39 @@ async function measureBlock(corpusDir: string, out: Collected): Promise<unknown>
   return perRequest
 }
 
-/**
- * Which search hits made it into the rendered block. The block is the real
- * getOrchestratedMemory() output; hits come from the same search it runs and
- * count as injected only when their sanitized heading appears in the block.
- * Body excerpts are indented and must never count as another hit.
- */
-async function attributeInjectedHits(
-  query: LabelledQuery,
-  block: string,
-  corpusDir: string,
-): Promise<string[]> {
-  if (!block) return []
-  const hits = await searchMemdirIndex(query.text, corpusDir, SEARCH_LIMIT)
-  const lines = new Set(block.split('\n'))
-  const injected = hits
-    .slice(0, RENDER_LIMIT)
-    .filter(hit => {
-      const title = sanitizeMemoryText(hit.title)
-      if (title.wholeSecret || !title.text.trim()) return false
-      const description = sanitizeMemoryText(hit.description)
-      const suffix = description.wholeSecret || !description.text.trim() ? '' : `: ${description.text}`
-      return lines.has(`- ${title.text}${suffix}`)
-    })
-    .map(hit => toPosix(hit.path))
-  if (injected.length === 0) {
-    throw new Error(`memory-bench: block for ${query.id} is non-empty but no hit could be attributed to it`)
-  }
-  return injected
+function requestMessages(messages: Message[]): string[] {
+  return normalizeMessagesForAPI(messages, []).map(message => JSON.stringify(message.message.content))
 }
 
+function requestBytes(messages: Message[]): number {
+  return Buffer.byteLength(requestMessages(messages).join(''), 'utf8')
+}
+
+/**
+ * Plays a conversation and checks that every request starts with the whole
+ * previous request, which is what a provider needs to reuse its cache.
+ */
 async function measureCacheStability(out: Collected): Promise<unknown> {
-  const first: string[] = []
-  const second: string[] = []
+  const messages: Message[] = []
+  let previous: string[] = []
+  let extended = 0
+  let recalledTurns = 0
   for (const turn of CONVERSATION_TURNS) {
-    // Two model requests in the same turn (for example after a tool result)
-    // search with the same latest user message.
-    first.push(await getOrchestratedMemory(turn))
-    second.push(await getOrchestratedMemory(turn))
+    messages.push(createUserMessage({ content: turn }))
+    const recalled = await recallForConversation(messages, () => false)
+    if (recalled) {
+      recalledTurns++
+      messages.push(createAttachmentMessage(recalled))
+    }
+    const request = requestMessages(messages)
+    if (previous.length > 0 && previous.every((message, i) => message === request[i])) extended++
+    previous = request
+    messages.push(createAssistantMessage({ content: 'Done.' }))
   }
-  let crossIdentical = 0
-  for (let i = 1; i < first.length; i++) {
-    if (first[i] === first[i - 1]) crossIdentical++
-  }
-  const withinIdentical = first.filter((block, i) => block === second[i]).length
-  out.set('cache.crossTurnIdenticalShare', { value: crossIdentical / (first.length - 1) })
-  out.set('cache.withinTurnIdenticalShare', { value: withinIdentical / first.length })
-  return { turns: first.length, crossTurnPairs: first.length - 1, crossIdentical, withinIdentical }
+  if (recalledTurns < 2) throw new Error('memory-bench: the cache conversation must recall memories in several turns')
+  const pairs = CONVERSATION_TURNS.length - 1
+  out.set('cache.crossTurnPrefixShare', { value: extended / pairs })
+  return { turns: CONVERSATION_TURNS.length, recalledTurns, pairs, extended }
 }
 
 // ── C. walker agreement ─────────────────────────────────────────────────────
@@ -448,8 +441,8 @@ export async function measureMemory(options: BenchOptions, observer: ReadObserve
     process.env.OPENCLAUDE_COWORK_MEMORY_PATH_OVERRIDE = corpusRoot
     process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY = '0'
     getAutoMemPath.cache?.clear?.()
-    // Use getAutoMemPath()'s exact spelling so direct searches and
-    // getOrchestratedMemory() share one index.
+    // Use getAutoMemPath()'s exact spelling so direct searches and recall
+    // share one index.
     const corpusDir = getAutoMemPath()
     usedIndexKeys.add(corpusDir)
 

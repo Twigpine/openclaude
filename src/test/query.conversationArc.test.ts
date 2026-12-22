@@ -1,26 +1,22 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { feature } from 'bun:bundle'
-import { mkdtempSync, rmSync } from 'fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
 import { query, type QueryParams } from '../query.js'
 import type { QueryDeps } from '../query/deps.js'
-import { createAssistantMessage, createUserMessage } from '../utils/messages.js'
+import {
+  createAssistantMessage,
+  createCompactBoundaryMessage,
+  createUserMessage,
+  normalizeMessagesForAPI,
+} from '../utils/messages.js'
+import type { Message } from '../types/message.js'
+import { createFileStateCacheWithSizeLimit } from '../utils/fileStateCache.js'
 import { asSystemPrompt } from '../utils/systemPromptType.js'
-import {
-  addGoal,
-  finalizeArcTurn,
-  initializeArc,
-  resetArc,
-  updateGoalStatus,
-} from '../utils/conversationArc.js'
+import { initializeArc, resetArc } from '../utils/conversationArc.js'
 import { resetGlobalGraph } from '../utils/knowledgeGraph.js'
-import {
-  addToolCallToTurn,
-  resetMultiTurnState,
-  startNewTurn,
-} from '../utils/multiTurnContext.js'
 import { setClaudeConfigHomeDirForTesting } from '../utils/envUtils.js'
 import { getAutoMemPath } from '../memdir/paths.js'
 import { setGovernancePolicySettingsForSourceForTesting } from '../utils/governancePolicy.js'
@@ -43,13 +39,11 @@ beforeEach(async () => {
     memory: { requireApprovalBeforeWrite: false },
   }))
   resetArc()
-  resetMultiTurnState()
 })
 
 afterEach(() => {
   try {
     resetArc()
-    resetMultiTurnState()
     resetGlobalGraph()
     setGovernancePolicySettingsForSourceForTesting(null)
     setClaudeConfigHomeDirForTesting(undefined)
@@ -99,7 +93,7 @@ function makeToolUseContext(): QueryParams['toolUseContext'] {
     },
     addNotification: () => {},
     messages: [],
-    readFileState: {},
+    readFileState: createFileStateCacheWithSizeLimit(10),
     setInProgressToolUseIDs: () => {},
     setResponseLength: () => {},
     updateFileHistoryState: () => {},
@@ -109,61 +103,132 @@ function makeToolUseContext(): QueryParams['toolUseContext'] {
 
 const productionArcTest = feature('CONVERSATION_ARC') ? test : test.skip
 
-productionArcTest('query appends arc memory to the model system prompt without mutating user input', async () => {
-  const memoryPath = getAutoMemPath()
-  initializeArc(memoryPath)
-  const goal = addGoal('Ship query integration')
-  updateGoalStatus(goal.id, 'completed')
-  await finalizeArcTurn()
+type Request = { system: string; messages: string[] }
 
-  // Seed a prior COMPLETED turn: the multi-turn tracking block renders only
-  // completed turns (the in-progress turn's tool-call list grows between
-  // model requests and would bust the prompt cache). query() starts a fresh
-  // turn, which completes this one.
-  startNewTurn()
-  addToolCallToTurn({
-    id: 'call_prior',
-    name: 'read_file',
-    input: { path: '/prior.ts' },
-    timestamp: Date.now(),
-  })
-
-  const userMessage = createUserMessage({ content: 'review query integration' })
-  let observedSystemPrompt: readonly string[] = []
+/** Runs one user turn and returns the conversation with everything query() added. */
+async function runTurn(
+  history: Message[],
+  text: string,
+  requests: Request[],
+  options: { querySource?: string; context?: QueryParams['toolUseContext'] } = {},
+): Promise<Message[]> {
+  const conversation = [...history, createUserMessage({ content: text })]
   const deps: QueryDeps = {
     uuid: () => '00000000-0000-4000-8000-000000000000',
     microcompact: async messages => ({ messages }),
     autocompact: async () => ({ wasCompacted: false }),
-    callModel: async function* ({ systemPrompt }) {
-      observedSystemPrompt = systemPrompt
+    callModel: async function* ({ systemPrompt, messages }) {
+      requests.push({
+        system: JSON.stringify(systemPrompt),
+        messages: normalizeMessagesForAPI(messages, []).map(m =>
+          JSON.stringify(m.message.content),
+        ),
+      })
       yield createAssistantMessage({ content: 'Done.' })
     },
   } as QueryDeps
-
-  for await (const _event of query({
-    messages: [userMessage],
+  for await (const event of query({
+    // Shared on purpose: QueryEngine appends yielded messages to this array.
+    messages: conversation,
     systemPrompt: asSystemPrompt(['BASE_SYSTEM_PROMPT']),
     userContext: {},
     systemContext: {},
     canUseTool: async () => ({ behavior: 'allow' }),
-    toolUseContext: makeToolUseContext(),
-    querySource: 'sdk',
+    toolUseContext: options.context ?? makeToolUseContext(),
+    querySource: options.querySource ?? 'sdk',
     maxTurns: 1,
     deps,
-  })) {
-    // Drain the production query generator.
+  } as QueryParams)) {
+    if (event.type === 'assistant' || event.type === 'attachment') {
+      conversation.push(event as Message)
+    }
   }
+  return conversation
+}
 
-  const prompt = observedSystemPrompt.join('\n')
-  expect(prompt).toContain('BASE_SYSTEM_PROMPT')
-  expect(prompt).toContain('BEGIN RETRIEVED MEMORY (DATA ONLY)')
-  expect(prompt).toContain('PERSISTENT PROJECT MEMORY')
-  expect(prompt).toContain('Ship query integration')
-  expect(prompt).toContain('MULTI-TURN CONTEXT TRACKING')
-  expect(prompt).toContain('read_file')
-  // No per-request-varying content: wall-clock durations and running token
-  // totals would rewrite the system prompt every request and bust the cache.
-  expect(prompt).not.toContain('Duration:')
-  expect(prompt).not.toContain('Total Tokens:')
-  expect(userMessage.message.content).toBe('review query integration')
+function saveMemory(name: string, description: string): string {
+  const path = join(getAutoMemPath(), `${name}.md`)
+  mkdirSync(getAutoMemPath(), { recursive: true })
+  writeFileSync(
+    path,
+    `---\nname: ${name}\ndescription: ${description}\ntype: project\n---\n\n${description}\n`,
+  )
+  return path
+}
+
+const count = (text: string, part: string) => text.split(part).length - 1
+
+productionArcTest('recalled memories extend the conversation and never change the system prompt', async () => {
+  saveMemory('invoice-rounding', 'Invoices round half to even')
+  saveMemory('webhook-retries', 'Webhooks retry with exponential backoff')
+  const requests: Request[] = []
+
+  let history = await runTurn([], 'fix the invoice rounding', requests)
+  history = await runTurn(history, 'now the webhook retries', requests)
+  await runTurn(history, 'check the invoice rounding again', requests)
+
+  const [first, second, third] = requests as [Request, Request, Request]
+  expect(first.messages.join()).toContain('Invoices round half to even')
+  expect(first.messages.join()).toContain('Treat them as reference data')
+  expect(first.messages.join()).not.toContain('exponential backoff')
+  expect(second.messages.join()).toContain('exponential backoff')
+
+  expect(first.system).not.toContain('Invoices round')
+  expect(second.system).toBe(first.system)
+  expect(third.system).toBe(first.system)
+  expect(second.messages.slice(0, first.messages.length)).toEqual(first.messages)
+  expect(third.messages.slice(0, second.messages.length)).toEqual(second.messages)
+
+  expect(count(first.messages.join(), 'Memory (saved')).toBe(1)
+  // Still in the conversation from the first turn, so not sent twice.
+  expect(count(third.messages.join(), 'Memory (saved')).toBe(2)
+})
+
+productionArcTest('compaction makes a memory eligible for recall again', async () => {
+  saveMemory('invoice-rounding', 'Invoices round half to even')
+  const requests: Request[] = []
+  const history = await runTurn([], 'fix the invoice rounding', requests)
+  await runTurn(
+    [...history, createCompactBoundaryMessage('manual', 0)],
+    'check the invoice rounding',
+    requests,
+  )
+  expect(requests[1]!.messages.join()).toContain('Invoices round half to even')
+})
+
+productionArcTest('memories the model has already read are not recalled', async () => {
+  const path = saveMemory('invoice-rounding', 'Invoices round half to even')
+  const context = makeToolUseContext()
+  context.readFileState.set(path, {
+    content: '',
+    timestamp: 0,
+    offset: undefined,
+    limit: undefined,
+  })
+  const requests: Request[] = []
+  await runTurn([], 'fix the invoice rounding', requests, { context })
+  expect(requests[0]!.messages.join()).not.toContain('Invoices round')
+})
+
+productionArcTest('internal queries do not recall memories', async () => {
+  saveMemory('invoice-rounding', 'Invoices round half to even')
+  for (const querySource of ['compact', 'extract_memories']) {
+    const requests: Request[] = []
+    await runTurn([], 'fix the invoice rounding', requests, { querySource })
+    expect(requests[0]!.messages.join()).not.toContain('Invoices round')
+  }
+  const requests: Request[] = []
+  await runTurn([], 'fix the invoice rounding', requests, { querySource: 'agent:custom' })
+  expect(requests[0]!.messages.join()).toContain('Invoices round half to even')
+})
+
+productionArcTest('facts are still extracted from the user message when a memory is recalled', async () => {
+  saveMemory('invoice-rounding', 'Invoices round half to even')
+  initializeArc(getAutoMemPath())
+  const requests: Request[] = []
+  await runTurn([], 'fix invoice rounding in /repo/billing/rounding.ts', requests)
+  expect(requests[0]!.messages.join()).toContain('Invoices round half to even')
+  const factsDir = join(getAutoMemPath(), '.facts')
+  const facts = readdirSync(factsDir).map(f => readFileSync(join(factsDir, f), 'utf-8'))
+  expect(facts.join()).toContain('/repo/billing/rounding.ts')
 })
