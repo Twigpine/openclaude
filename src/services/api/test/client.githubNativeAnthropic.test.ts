@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { snapshotEnv } from '../../test/envSnapshot.js'
-import { getAnthropicClient } from './client.js'
+import { snapshotEnv } from '../../../test/envSnapshot.js'
+import { getAnthropicClient } from '../client.js'
 
 const originalMacro = (globalThis as Record<string, unknown>).MACRO
 
