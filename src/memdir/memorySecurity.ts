@@ -79,15 +79,19 @@ function redactCredentialContext(value: string): string {
 // function without its END line, because callers truncate memory bodies before
 // sanitizing them, so the second pass redacts the key lines that follow a lone
 // BEGIN header. Line breaks may be real or JSON-escaped. The negative lookaheads
-// make each run match in full or not at all, which keeps matching linear.
+// make each run match in full or not at all, which keeps matching linear. The
+// two sources below are kept identical to the block passes in
+// src/utils/redaction.ts, which run later through redactLikelySecrets: this
+// pass must not replace a lone header and leave its key lines for that later
+// pass, which no longer sees the header.
 const PEM_HEADER = '-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----'
 const PEM_LINE_BREAK = '(?:\\r?\\n|\\\\r\\\\n|\\\\n)'
 const PEM_BLOCK = new RegExp(
-  `${PEM_HEADER}(?:(?!-----BEGIN)[\\s\\S])*?-----END[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----`,
+  String.raw`${PEM_HEADER}(?:(?!-----BEGIN|")[\s\S])*?-----END[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----`,
   'gi',
 )
 const UNTERMINATED_PEM_BLOCK = new RegExp(
-  `${PEM_HEADER}(?:${PEM_LINE_BREAK}[ \\t]*(?![ \\t])(?:(?:Proc-Type|DEK-Info|Version|Comment): [^\\r\\n\\\\]*|[A-Za-z0-9+/=]*(?![A-Za-z0-9+/=])(?=[ \\t]*(?:["'\\r\\n\\\\]|$))))*`,
+  String.raw`${PEM_HEADER}(?:[ \t]|\\t)*(?:${PEM_LINE_BREAK}(?:[ \t]|\\t)*(?![ \t]|\\t)(?:(?:Proc-Type|DEK-Info|Version|Comment): [^\r\n\\]*|[A-Za-z0-9+/=]*(?![A-Za-z0-9+/=])(?:[ \t]|\\t)*(?:\.\.\.(?=["']?$)|(?=["'\r\n\\]|$))))*`,
   'gi',
 )
 

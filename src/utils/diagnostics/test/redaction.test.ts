@@ -406,6 +406,140 @@ describe("redactSensitiveInfo", () => {
     });
   });
 
+  // A block often arrives after a field or variable name: an environment
+  // dump (`TLS_SECRET=-----BEGIN ...`), a header dump (`x-api-key: -----BEGIN
+  // ...`, `Authorization: Bearer -----BEGIN ...`). The single-line patterns
+  // stop at whitespace, so when they ran before the block passes they took
+  // the opening line and left the key body behind.
+  describe("PEM private key blocks after a field or variable name", () => {
+    const DASHES = "-".repeat(5);
+    const BODY_LINE = "FAKEBAREKEYBODY0123456789abcdefABCDEF/+=\n";
+    const block = `${DASHES}BEGIN PRIVATE KEY${DASHES}\n${BODY_LINE.repeat(2)}${DASHES}END PRIVATE KEY${DASHES}`;
+    const cut = block.slice(0, block.lastIndexOf(`${DASHES}END`));
+
+    test("removes a block that follows a credential variable name", () => {
+      expect(redactSensitiveInfo(`TLS_SECRET=${block}\nafter`)).toBe(
+        "TLS_SECRET=[REDACTED]\nafter",
+      );
+    });
+
+    test("removes a block that follows a provider-prefixed variable name", () => {
+      const out = redactSensitiveInfo(`GOOGLE_PRIVATE_KEY="${block}"\nafter`);
+      expect(out).not.toContain("FAKEBAREKEYBODY");
+      expect(out).not.toContain(DASHES);
+      expect(out.startsWith("GOOGLE_PRIVATE_KEY=")).toBe(true);
+      expect(out.endsWith("after")).toBe(true);
+    });
+
+    test("removes a block that follows x-api-key:", () => {
+      expect(redactSensitiveInfo(`x-api-key: ${block}\nafter`)).toBe(
+        "x-api-key: [REDACTED]\nafter",
+      );
+    });
+
+    test("removes a block that follows Authorization: Bearer", () => {
+      expect(
+        redactSensitiveInfo(`Authorization: Bearer ${block}\nafter`),
+      ).toBe("Authorization: [REDACTED]\nafter");
+    });
+
+    test("removes a cut block that follows a variable name", () => {
+      expect(redactSensitiveInfo(`TLS_SECRET=${cut}after prose`)).toBe(
+        "TLS_SECRET=[REDACTED]\nafter prose",
+      );
+    });
+  });
+
+  // The header line and the key lines can carry trailing spaces or tabs
+  // (pasted key text, padded log lines). The unterminated pass consumes that
+  // whitespace with its line, so the next key line is still reached; a prose
+  // line still ends the block.
+  describe("unterminated PEM blocks with trailing whitespace", () => {
+    const DASHES = "-".repeat(5);
+    const HEADER = `${DASHES}BEGIN PRIVATE KEY${DASHES}`;
+    const BODY = "FAKEBAREKEYBODY0123456789abcdefABCDEF/+=";
+
+    test.each([
+      ["spaces", "   "],
+      ["tabs", "\t"],
+    ])("reaches the key lines after a body line with trailing %s", (_kind, ws) => {
+      expect(
+        redactSensitiveInfo(`${HEADER}\n${BODY}${ws}\n${BODY}\nafter prose`),
+      ).toBe("[REDACTED]\nafter prose");
+    });
+
+    test("reaches the key lines after a header line with trailing spaces", () => {
+      expect(
+        redactSensitiveInfo(`${HEADER}   \n${BODY}\n${BODY}\nafter prose`),
+      ).toBe("[REDACTED]\nafter prose");
+    });
+
+    test("reaches the key lines in a CRLF cut block with a trailing-space line", () => {
+      expect(
+        redactSensitiveInfo(
+          `${HEADER}\r\n${BODY}   \r\n${BODY}\r\nafter prose`,
+        ),
+      ).toBe("[REDACTED]\r\nafter prose");
+    });
+
+    test.each([
+      ["spaces", "   "],
+      ["tabs", "\t"],
+    ])(
+      "reaches the key lines in a JSON-escaped cut block with a trailing-%s line",
+      (_kind, ws) => {
+        expect(
+          redactSensitiveInfo(
+            `content: ${HEADER}\\n${BODY}${ws}\\n${BODY}\\nafter prose`,
+          ),
+        ).toBe("content: [REDACTED]\\nafter prose");
+      },
+    );
+
+    test("redacts escaped tabs in a serialized cut block", () => {
+      const input = JSON.stringify({ message: `${HEADER}\n${BODY}\t\n${BODY}\n` });
+      expect(redactSensitiveInfo(input)).not.toContain(BODY);
+    });
+
+    test("redacts a key fragment followed by a truncation marker", () => {
+      expect(redactSensitiveInfo(`${HEADER}\n${BODY}...`)).toBe("[REDACTED]");
+      expect(redactSensitiveInfo(`${HEADER}\n${BODY}\nordinary prose...`)).toBe(
+        "[REDACTED]\nordinary prose...",
+      );
+    });
+
+    test("still stops at a prose line that has trailing whitespace", () => {
+      expect(
+        redactSensitiveInfo(`${HEADER}\n${BODY}\nunrelated prose line   `),
+      ).toBe("[REDACTED]\nunrelated prose line   ");
+    });
+
+    // Conservative on purpose: a short word after a lone header is shaped
+    // like the last base64 line of a key, so it goes with the block.
+    test("consumes a short base64-shaped word after a lone header", () => {
+      expect(
+        redactSensitiveInfo(`${HEADER}\nAAAA\nDone\nmore prose here`),
+      ).toBe("[REDACTED]\nmore prose here");
+    });
+
+    test("does not cross fields for a labelled cut block", () => {
+      const line = `{"first":"private_key: ${HEADER}\\n${BODY}\\n","second":"${DASHES}END PRIVATE KEY${DASHES}","third":"keep"}`;
+      const parsed = JSON.parse(redactSensitiveInfo(line));
+      expect(parsed.third).toBe("keep");
+      expect(parsed.second).toBe(`${DASHES}END PRIVATE KEY${DASHES}`);
+      expect(parsed.first).not.toContain(BODY);
+    });
+
+    test("keeps the fields after a cut block inside a serialized string", () => {
+      const line =
+        `{"first":"${HEADER}\\n${BODY}\\n${BODY}\\n",` +
+        `"second":"${DASHES}END PRIVATE KEY${DASHES}","third":"keep"}`;
+      expect(redactSensitiveInfo(line)).toBe(
+        `{"first":"[REDACTED]","second":"${DASHES}END PRIVATE KEY${DASHES}","third":"keep"}`,
+      );
+    });
+  });
+
   // Regression: GENERIC_HEADER_FIELD_PATTERN excludes `)`, `}`, `]` from
   // its value capture group so a value like `abc(def)` would match only
   // `abc(def` and leave `)` exposed without the post-processing pass.

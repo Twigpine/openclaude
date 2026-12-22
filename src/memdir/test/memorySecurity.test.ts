@@ -328,6 +328,32 @@ describe('sanitizeMemoryText', () => {
       )
     })
 
+    it('redacts a cut PEM block whose header line has trailing spaces', () => {
+      const lines = pemBlock.split('\n')
+      const cut = [`${lines[0]}   `, lines[1], lines[2]].join('\n')
+      expect(sanitizeMemoryText(`${cut}\nRotate it in March.`).text).toBe(
+        `${REDACTED}\nRotate it in March.`,
+      )
+    })
+
+    it('redacts the key lines after a body line with trailing whitespace', () => {
+      const lines = pemBlock.split('\n')
+      const cut = [lines[0], `${lines[1]}  `, `${lines[2]}\t`, lines[3]].join('\n')
+      expect(sanitizeMemoryText(`Deploy key:\n${cut}\nRotate it in March.`).text).toBe(
+        `Deploy key:\n${REDACTED}\nRotate it in March.`,
+      )
+    })
+
+    it('keeps the fields after a cut block inside a serialized memory value', () => {
+      const lines = pemBlock.split('\n')
+      const end = join('-----END ', 'PRIVATE KEY-----')
+      const value = `{"first":"${lines[0]}\\n${lines[1]}\\n","second":"${end}","third":"keep"}`
+      const parsed = JSON.parse(sanitizeMemoryText(value).text)
+      expect(parsed.first).toBe(REDACTED)
+      expect(parsed.second).toBe(end)
+      expect(parsed.third).toBe('keep')
+    })
+
     it('redacts the headers of a legacy encrypted PEM block with no END line', () => {
       const lines = pemBlock.split('\n')
       const legacy = [lines[0], 'Proc-Type: 4,ENCRYPTED', 'DEK-Info: AES-128-CBC,0A1B', '', lines[1]].join('\n')
