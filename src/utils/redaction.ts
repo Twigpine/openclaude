@@ -171,6 +171,26 @@ function getKnownEnvVarPattern(): RegExp {
   return cachedEnvVarPattern;
 }
 
+// A private key is the whole block, so the generic passes (which stop at
+// whitespace) would leave most of the body behind. A block can also reach
+// redactSensitiveInfo without a `private_key:` label (a key file printed by
+// a command and captured in a tool result, an error, or a debug line) or
+// without its END line (callers slice error and debug text before
+// redacting), so the labelled pass alone does not cover it. Line breaks may
+// be real or JSON-escaped. The shapes mirror redactPrivateKeyBlocks in
+// src/memdir/memorySecurity.ts; the negative lookaheads make each run match
+// in full or not at all, which keeps matching linear.
+const PEM_HEADER = "-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----";
+const PEM_LINE_BREAK = String.raw`(?:\r?\n|\\r\\n|\\n)`;
+const BARE_PEM_BLOCK = new RegExp(
+  String.raw`${PEM_HEADER}(?:(?!-----BEGIN)[\s\S])*?-----END[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----`,
+  "gi",
+);
+const BARE_UNTERMINATED_PEM_BLOCK = new RegExp(
+  String.raw`${PEM_HEADER}(?:${PEM_LINE_BREAK}[ \t]*(?![ \t])(?:(?:Proc-Type|DEK-Info|Version|Comment): [^\r\n\\]*|[A-Za-z0-9+/=]*(?![A-Za-z0-9+/=])(?=[ \t]*(?:["'\r\n\\]|$))))*`,
+  "gi",
+);
+
 /**
  * Reset the cached env-var pattern. Test-only escape hatch; production code
  * should not need this.
@@ -248,6 +268,14 @@ export function redactSensitiveInfo(text: string): string {
     /(["']?private[-_]?key["']?\s*[:=]\s*["']?)-{3,}BEGIN[\s\S]*?-{3,}END\s+(?:\w+\s+)?PRIVATE\s+KEY-{3,}/gi,
     "$1[REDACTED]",
   );
+
+  // Bare blocks: the pass above needs the `private_key` label and the
+  // catch-all below needs a field name, so a block without either used to
+  // survive in full. A block cut before its END line loses the key lines
+  // that follow its header (see the PEM constants above this function).
+  redacted = redacted
+    .replace(BARE_PEM_BLOCK, "[REDACTED]")
+    .replace(BARE_UNTERMINATED_PEM_BLOCK, "[REDACTED]");
 
   // Cookie/Set-Cookie header values — permissive `;`-allowing pass runs
   // before GENERIC_HEADER_FIELD_PATTERN (which stops at `;`) so
