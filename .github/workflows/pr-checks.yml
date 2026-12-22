@@ -150,7 +150,7 @@ jobs:
         run: bun run build
 
       - name: Unit test shard
-        run: bun run scripts/run-tests.ts --shards=8 --shard-index=${{ matrix.shard }} --feature=UNATTENDED_RETRY --max-concurrency=1
+        run: bun run scripts/run-tests.ts --shards=8 --shard-index=${{ matrix.shard }} --feature=UNATTENDED_RETRY --feature=CACHED_MICROCOMPACT --max-concurrency=1
 
   dedicated-tests:
     needs: changes
@@ -193,6 +193,9 @@ jobs:
 
       - name: Feature gate tests
         run: bun run test:feature-gates
+
+      - name: Cached microcompact tests
+        run: bun run test:cached-microcompact
 
   launcher-compatibility:
     needs: changes

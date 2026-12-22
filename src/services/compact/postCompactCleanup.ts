@@ -3,6 +3,7 @@ import type { QuerySource } from '../../constants/querySource.js'
 import { clearSystemPromptSections } from '../../constants/systemPromptSections.js'
 import { getUserContext } from '../../context.js'
 import { clearSpeculativeChecks } from '../../tools/BashTool/bashPermissions.js'
+import { getAgentContext } from '../../utils/agentContext.js'
 import { clearClassifierApprovals } from '../../utils/classifierApprovals.js'
 import { resetGetMemoryFilesCache } from '../../utils/claudemd.js'
 import { clearSessionMessagesCache } from '../../utils/sessionStorage.js'
@@ -33,11 +34,19 @@ export function runPostCompactCleanup(querySource?: QuerySource): void {
   // (context-collapse, memory file cache) for main-thread compacts.
   // Same startsWith pattern as isMainThread (index.ts:188).
   const isMainThreadCompact =
-    querySource === undefined ||
-    querySource.startsWith('repl_main_thread') ||
-    querySource === 'sdk'
+    (querySource === undefined ||
+      querySource.startsWith('repl_main_thread') ||
+      querySource === 'sdk') &&
+    !getAgentContext()
 
-  resetMicrocompactState()
+  if (isMainThreadCompact) {
+    // cachedMCState (registered tools, toolOrder, sentCursor, pinnedEdits)
+    // lives at module scope and is shared across the process. A subagent
+    // compaction must not erase the main thread's cached-microcompact state,
+    // so the reset only runs for main-thread compacts — same guard as the
+    // context-collapse and memory-cache resets below.
+    resetMicrocompactState()
+  }
   if (feature('CONTEXT_COLLAPSE')) {
     if (isMainThreadCompact) {
       /* eslint-disable @typescript-eslint/no-require-imports */
