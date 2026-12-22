@@ -1988,18 +1988,17 @@ async function* queryModel(
       }
     }
 
-    // Cache editing beta: header is latched session-stable; useCachedMC
-    // (controls cache_edits body behavior) stays live so edits stop when
-    // the feature disables but the header doesn't flip.
+    // The beta header stays latched, but new and pinned edits need the same
+    // prompt-caching decision as the cache_reference tags on this attempt.
     const useCachedMC =
+      enablePromptCaching &&
       cachedMCStillEnabled &&
       isCachedMCEnabledFn?.() === true &&
       getAPIProvider() === 'firstParty' &&
       isFirstPartyAnthropicBaseUrl() &&
       isMainThreadQuerySource(options.querySource)
-    // The user can opt out while images are prepared, the client is created or
-    // a retry backs off. The request still goes out, without the deletions;
-    // requeue them so they are not lost if the user opts back in.
+    // Either opt-out can change during preparation or retry backoff. Keep
+    // consumed deletions queued for the next eligible request.
     if (!useCachedMC) {
       mergePendingCacheEdits(consumedCacheEdits, consumedCacheEditsGeneration)
     }

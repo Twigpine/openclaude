@@ -1687,14 +1687,15 @@ describeLifecycle('Claude API lifecycle tracking', () => {
     }
   })
 
-  test.skipIf(!cachedMCFEATURE)('opting out while a request is prepared sends it without cache edits and requeues them', async () => {
+  test.skipIf(!cachedMCFEATURE).each([
+    { key: 'OPENCLAUDE_CACHED_MICROCOMPACT', value: '0', attempt: 'stream' },
+    { key: 'DISABLE_PROMPT_CACHING', value: '1', attempt: 'stream' },
+    { key: 'DISABLE_PROMPT_CACHING', value: '1', attempt: 'retry' },
+    { key: 'DISABLE_PROMPT_CACHING', value: '1', attempt: 'fallback' },
+  ])('changing $key before the $attempt omits and requeues cache edits', async ({ key, value, attempt }) => {
     setClientTestEnv()
-    process.env.OPENCLAUDE_MAX_RETRIES = '0'
+    process.env.OPENCLAUDE_MAX_RETRIES = attempt === 'retry' ? '1' : '0'
     process.env.OPENCLAUDE_CACHED_MICROCOMPACT = '1'
-    delete process.env.DISABLE_PROMPT_CACHING
-    delete process.env.DISABLE_PROMPT_CACHING_HAIKU
-    delete process.env.DISABLE_PROMPT_CACHING_SONNET
-    delete process.env.DISABLE_PROMPT_CACHING_OPUS
     const {
       _test: microCompactTest,
       getPinnedCacheEdits,
@@ -1707,18 +1708,38 @@ describeLifecycle('Claude API lifecycle tracking', () => {
     ]
     microCompactTest.setPendingEdits({ type: 'cache_edits', edits })
 
+    const failFirstStream = attempt !== 'stream'
     let queueAtDispatch: unknown
-    const requestBodies: string[] = []
+    const requests: { stream: boolean; messages: string }[] = []
+    globalThis.fetch = (async (_input, init) => {
+      const body = parseRequestBody(init)
+      const stream = body.stream === true
+      requests.push({ stream, messages: JSON.stringify(body.messages) })
+      if (failFirstStream && requests.length === 1) {
+        const error = makeErrorResponse(attempt === 'retry' ? 500 : 404, 'stream failed')
+        error.headers.set('retry-after', '0')
+        return error
+      }
+      return stream
+        ? makeAnthropicStreamingResponse()
+        : makeJsonResponse(makeBetaMessage())
+    }) as typeof fetch
 
     try {
       const generator = queryModelWithStreaming({
         messages: [
-          {
-            type: 'user',
-            uuid: '00000000-0000-0000-0000-000000000004',
-            timestamp: '2026-06-17T00:00:00.000Z',
-            message: { role: 'user', content: 'hello' },
-          } as Message,
+          createAssistantMessage({
+            content: [
+              { type: 'tool_use', id: 'tool-opted-out', name: 'Read', input: {} },
+            ],
+          }),
+          createUserMessage({
+            content: [
+              { type: 'tool_result', tool_use_id: 'tool-opted-out', content: 'ok' },
+            ],
+          }),
+          createAssistantMessage({ content: 'done' }),
+          createUserMessage({ content: 'next' }),
         ],
         systemPrompt: asSystemPrompt([]),
         thinkingConfig: { type: 'disabled' },
@@ -1728,15 +1749,11 @@ describeLifecycle('Claude API lifecycle tracking', () => {
           ...makeOptions(new QueryLifecycleOperationTracker()),
           model: 'claude-opus-5',
           querySource: 'repl_main_thread',
-          fetchOverride: async (_input, init) => {
-            requestBodies.push(JSON.stringify(parseRequestBody(init)))
-            return makeAnthropicStreamingResponse()
-          },
           onProviderRequestStart: () => {
-            // The edits are already consumed here, so only a check made while
-            // the request is built can keep them out of it.
+            // Let the failed stream pin the edit before disabling its replay.
+            if (failFirstStream && requests.length === 0) return true
             queueAtDispatch = microCompactTest.getPendingEdits()
-            process.env.OPENCLAUDE_CACHED_MICROCOMPACT = '0'
+            process.env[key] = value
             return true
           },
         },
@@ -1744,9 +1761,20 @@ describeLifecycle('Claude API lifecycle tracking', () => {
       await drainGenerator(generator)
 
       expect(queueAtDispatch).toBeNull()
-      expect(requestBodies).toHaveLength(1)
-      expect(requestBodies[0]).not.toContain('cache_edits')
-      expect(getPinnedCacheEdits()).toEqual([])
+      expect(requests.map(r => r.stream)).toEqual(
+        failFirstStream ? [true, attempt === 'retry'] : [true],
+      )
+      if (failFirstStream) {
+        expect(requests[0]!.messages).toContain('cache_control')
+        expect(requests[0]!.messages).toContain('cache_edits')
+      }
+      const last = requests.at(-1)!.messages
+      if (key === 'DISABLE_PROMPT_CACHING') {
+        expect(last).not.toContain('cache_control')
+      }
+      expect(last).not.toContain('cache_edits')
+      expect(last).not.toContain('cache_reference')
+      expect(getPinnedCacheEdits()).toHaveLength(failFirstStream ? 1 : 0)
       expect(microCompactTest.getPendingEdits()?.edits).toEqual(edits)
     } finally {
       microCompactTest.setPendingEdits(null)
