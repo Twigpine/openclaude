@@ -807,10 +807,9 @@ export async function* openaiStreamToAnthropic(
           }
 
           const visibleRefusal = refusalFilter.feed(delta.refusal)
-          const heldContent = releaseHeldText(thinkFilter)
 
           if (isOllamaStream) {
-            ollamaTextBuffer += heldContent
+            ollamaTextBuffer += releaseHeldText(thinkFilter)
             yield* emitRefusal(visibleRefusal)
           } else if (
             deferredSegments.length > 0 ||
@@ -823,7 +822,7 @@ export async function* openaiStreamToAnthropic(
               deferredSegments.push({ refusal: true, text: visibleRefusal })
             }
           } else {
-            yield* emitFilteredText(heldContent)
+            yield* emitFilteredText(releaseHeldText(thinkFilter))
             if (xmlToolCallText !== null) {
               yield* emitTextDelta(xmlToolCallText)
               xmlToolCallText = null
@@ -1194,6 +1193,10 @@ export async function* openaiStreamToAnthropic(
             bufferedRawToolCallsText = null
           }
 
+          if (ollamaTextBuffer) {
+            yield* emitFilteredText(ollamaTextBuffer)
+            ollamaTextBuffer = ''
+          }
           if (deferredSegments.length > 0) {
             yield* emitDeferredSegments()
             xmlClosedContentBlock = false
