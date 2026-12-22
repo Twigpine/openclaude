@@ -17,6 +17,7 @@ import {
   redactDiagnosticUrl,
   redactHomePath,
   redactJsonLines,
+  redactLikelySecrets,
   redactSensitiveInfo,
   summarizeSecretEnvPresence,
   _resetRedactionCacheForTesting,
@@ -311,6 +312,98 @@ describe("redactSensitiveInfo", () => {
     const jsonFormatted = JSON.stringify(redacted);
 
     expect(jsonFormatted).toBe('"private_key: [REDACTED]"');
+  });
+
+  // A key file printed by a command reaches these entry points without a
+  // `private_key:` label: tool results in a shared transcript, error text,
+  // debug lines. The labelled pass above and the generic field pattern both
+  // need the label, so a bare block used to survive redaction in full. The
+  // block shapes mirror `redactPrivateKeyBlocks` in
+  // src/memdir/memorySecurity.ts.
+  describe("bare PEM private key blocks", () => {
+    const DASHES = "-".repeat(5);
+    const BODY_LINE = "FAKEBAREKEYBODY0123456789abcdefABCDEF/+=\n";
+    const pemBlock = (kind: string) =>
+      `${DASHES}BEGIN ${kind}${DASHES}\n${BODY_LINE.repeat(4)}${DASHES}END ${kind}${DASHES}`;
+    const cutBeforeEnd = (block: string) =>
+      block.slice(0, block.lastIndexOf(`${DASHES}END`));
+
+    test.each([
+      "PRIVATE KEY",
+      "RSA PRIVATE KEY",
+      "EC PRIVATE KEY",
+      "OPENSSH PRIVATE KEY",
+      "ENCRYPTED PRIVATE KEY",
+      "PGP PRIVATE KEY BLOCK",
+    ])("redacts a bare %s block and keeps the text around it", (kind) => {
+      const input = `$ cat ~/.ssh/id_test\n${pemBlock(kind)}\nexit 0`;
+      expect(redactSensitiveInfo(input)).toBe(
+        `$ cat ~/.ssh/id_test\n[REDACTED]\nexit 0`,
+      );
+    });
+
+    test("redacts a bare block whose line breaks are JSON-escaped", () => {
+      const escaped = JSON.stringify(pemBlock("PRIVATE KEY")).slice(1, -1);
+      expect(redactSensitiveInfo(`content: ${escaped}`)).toBe(
+        "content: [REDACTED]",
+      );
+    });
+
+    test("redacts a bare block that was cut before its END line", () => {
+      expect(
+        redactSensitiveInfo(`debug: ${cutBeforeEnd(pemBlock("RSA PRIVATE KEY"))}`),
+      ).toBe("debug: [REDACTED]");
+    });
+
+    test("stops an unterminated block at the first non-key line", () => {
+      const input = `${DASHES}BEGIN PRIVATE KEY${DASHES}\n${BODY_LINE.repeat(2)}unrelated prose line`;
+      expect(redactSensitiveInfo(input)).toBe(
+        "[REDACTED]\nunrelated prose line",
+      );
+    });
+
+    test("redactLikelySecrets removes a bare block", () => {
+      expect(redactLikelySecrets(`error: ${pemBlock("PRIVATE KEY")}`)).toBe(
+        "error: [REDACTED]",
+      );
+    });
+
+    test("removes a bare block from a tool result passed through redactJsonLines", () => {
+      const line = JSON.stringify({
+        type: "user",
+        message: {
+          content: [
+            {
+              type: "tool_result",
+              content: `$ cat key\n${pemBlock("OPENSSH PRIVATE KEY")}`,
+            },
+          ],
+        },
+      });
+      const out = redactJsonLines(line);
+      expect(out).not.toContain("FAKEBAREKEYBODY");
+      expect(out).toContain("[REDACTED]");
+    });
+
+    test("removes a bare block from a string value passed through jsonRedactor", () => {
+      expect(
+        JSON.stringify({ message: pemBlock("PRIVATE KEY") }, jsonRedactor),
+      ).toBe('{"message":"[REDACTED]"}');
+    });
+
+    test("leaves bare public key and certificate blocks alone", () => {
+      expect(redactSensitiveInfo(pemBlock("PUBLIC KEY"))).toBe(
+        pemBlock("PUBLIC KEY"),
+      );
+      expect(redactSensitiveInfo(pemBlock("CERTIFICATE"))).toBe(
+        pemBlock("CERTIFICATE"),
+      );
+    });
+
+    test("leaves prose about private keys alone", () => {
+      const prose = "Store every private key in the vault, never in the repo.";
+      expect(redactSensitiveInfo(prose)).toBe(prose);
+    });
   });
 
   // Regression: GENERIC_HEADER_FIELD_PATTERN excludes `)`, `}`, `]` from
@@ -775,5 +868,25 @@ describe("logForDebugging", () => {
     expect(capturedStderr).not.toContain("FAKE_SECRET_BODY");
     expect(capturedStderr).not.toContain("BEGIN RSA PRIVATE KEY");
     expect(capturedStderr).not.toContain("END RSA PRIVATE KEY");
+  });
+
+  test("redacts a bare PEM private key block from debug output", async () => {
+    const debug = await import(`../../debug.js?cache=${DEBUG_CACHE_KEY}`);
+
+    const bare = [
+      "tool output:",
+      "-----BEGIN OPENSSH PRIVATE KEY-----",
+      "FAKEBAREDEBUGKEYBODY0123456789abcdefABCDEF/+=",
+      "FAKEBAREDEBUGKEYBODY0123456789abcdefABCDEF/+=",
+      "-----END OPENSSH PRIVATE KEY-----",
+    ].join("\n");
+
+    debug.logForDebugging(bare);
+
+    expect(capturedStderr).toContain("tool output:");
+    expect(capturedStderr).toContain("[REDACTED]");
+    expect(capturedStderr).not.toContain("FAKEBAREDEBUGKEYBODY");
+    expect(capturedStderr).not.toContain("BEGIN OPENSSH PRIVATE KEY");
+    expect(capturedStderr).not.toContain("END OPENSSH PRIVATE KEY");
   });
 });
