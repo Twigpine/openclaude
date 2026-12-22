@@ -39,6 +39,7 @@ import { findFirstMatch } from '.././bedrock.js'
 import {
   canonicalClaude5ModelId,
   matchesModelIdAtBoundary,
+  modelRejectsDisabledThinking,
   modelRejectsForcedToolChoice,
   modelRejectsSamplingParameters,
 } from '.././modelIdMatch.js'
@@ -104,7 +105,15 @@ test('Claude 5 ids stay distinct from near matches and from each other', () => {
   expect(canonicalClaude5ModelId('claude-opus-5x')).toBeUndefined()
   expect(canonicalClaude5ModelId('custom_claude-opus-5')).toBeUndefined()
   expect(canonicalClaude5ModelId('claude-sonnet-5-5')).toBe('claude-sonnet-5-5')
+  expect(canonicalClaude5ModelId('claude-opus-5-6')).toBe('claude-opus-5-6')
+  expect(canonicalClaude5ModelId('claude-sonnet-5-6')).toBe('claude-sonnet-5-6')
+  expect(canonicalClaude5ModelId('global.anthropic.claude-opus-5-6')).toBe(
+    'claude-opus-5-6',
+  )
   expect(matchesModelIdAtBoundary('claude-opus-5-5', 'claude-opus-5')).toBe(
+    false,
+  )
+  expect(matchesModelIdAtBoundary('claude-opus-5-6', 'claude-opus-5')).toBe(
     false,
   )
   expect(firstPartyNameToCanonical('us.anthropic.claude-sonnet-5')).toBe(
@@ -243,16 +252,22 @@ test('Claude 5 effort, fast mode, advisor, and betas follow the model docs', () 
   expect(isFastModeSupportedByModel('claude-sonnet-5')).toBe(false)
   expect(isFastModeSupportedByModel('claude-sonnet-5-5')).toBe(false)
   expect(isFastModeSupportedByModel('claude-haiku-5-5')).toBe(false)
+  expect(modelRejectsForcedToolChoice('claude-opus-5-6')).toBe(true)
+  expect(modelRejectsForcedToolChoice('claude-sonnet-5-6')).toBe(true)
   expect(modelRejectsForcedToolChoice('claude-opus-5-5')).toBe(true)
   expect(modelRejectsForcedToolChoice('claude-sonnet-5-5')).toBe(true)
   expect(modelRejectsForcedToolChoice('claude-fable-5-2')).toBe(true)
   expect(modelRejectsForcedToolChoice('claude-opus-5')).toBe(false)
   expect(modelRejectsForcedToolChoice('claude-sonnet-5')).toBe(false)
   expect(modelRejectsForcedToolChoice('claude-haiku-5-5')).toBe(false)
+  expect(modelRejectsSamplingParameters('claude-opus-5-6')).toBe(true)
+  expect(modelRejectsSamplingParameters('claude-sonnet-5-6')).toBe(true)
   expect(modelRejectsSamplingParameters('claude-sonnet-5-5')).toBe(true)
   expect(modelRejectsSamplingParameters('claude-haiku-5-5')).toBe(true)
   expect(modelRejectsSamplingParameters('claude-opus-5')).toBe(true)
   expect(modelRejectsSamplingParameters('claude-sonnet-5')).toBe(false)
+  expect(modelRejectsDisabledThinking('claude-opus-5-6')).toBe(true)
+  expect(modelRejectsDisabledThinking('claude-sonnet-5-6')).toBe(true)
   expect(
     getModelPricingString(modelPricedForFastModeToggle('claude-opus-5-5'), {
       speed: 'fast',
@@ -302,15 +317,21 @@ test('first-party picker lists Claude 5 without moving opus or sonnet aliases', 
 
   const opus = getModel('claude-opus-5')
   const sonnet = getModel('claude-sonnet-5-5')
+  const opus56 = getModel('claude-opus-5-6')
+  const sonnet56 = getModel('claude-sonnet-5-6')
   expect(opus?.contextWindow).toBe(1_000_000)
   expect(opus?.maxOutputTokens).toBe(128_000)
   expect(sonnet?.label).toBe('Claude Sonnet 5.5')
+  expect(opus56?.label).toBe('Claude Opus 5.6')
+  expect(sonnet56?.label).toBe('Claude Sonnet 5.6')
   expect(getBrand('claude')?.modelIds).toEqual(
     expect.arrayContaining([
       'claude-opus-5',
       'claude-sonnet-5',
       'claude-opus-5-5',
       'claude-sonnet-5-5',
+      'claude-opus-5-6',
+      'claude-sonnet-5-6',
       'claude-haiku-5-5',
       'claude-fable-5-2',
     ]),

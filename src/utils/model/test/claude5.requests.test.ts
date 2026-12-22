@@ -234,7 +234,9 @@ if (needsChild) {
       for (const model of [
         'claude-opus-5',
         'claude-opus-5-5',
+        'claude-opus-5-6',
         'claude-sonnet-5-5',
+        'claude-sonnet-5-6',
         'claude-fable-5-2',
         'claude-haiku-5-5',
       ]) {
@@ -273,7 +275,9 @@ if (needsChild) {
     test('keeps the configured model and uses json_schema output when forced tool choice is rejected', async () => {
       for (const selected of [
         'claude-opus-5-5',
+        'claude-opus-5-6',
         'claude-sonnet-5-5',
+        'claude-sonnet-5-6',
         'claude-fable-5-2',
       ]) {
         process.env.ANTHROPIC_MODEL = selected
