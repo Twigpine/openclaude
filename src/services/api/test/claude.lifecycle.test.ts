@@ -1783,6 +1783,103 @@ describeLifecycle('Claude API lifecycle tracking', () => {
   })
 
   test.skipIf(!cachedMCFEATURE).each([
+    { change: 'prepend', scenario: 'request-only context added' },
+    { change: 'remove', scenario: 'request-only context removed' },
+    { change: 'replace', scenario: 'pinned UUID no longer present' },
+    { change: 'legacy', scenario: 'pin recorded without a UUID' },
+  ])('places replayed cache edits correctly with $scenario', async ({ change }) => {
+    setClientTestEnv()
+    process.env.OPENCLAUDE_MAX_RETRIES = '0'
+    process.env.OPENCLAUDE_CACHED_MICROCOMPACT = '1'
+    const {
+      _test: microCompactTest,
+      resetMicrocompactState,
+    } = await import('../../compact/microCompact.js')
+    const edit = {
+      type: 'cache_edits' as const,
+      edits: [{ type: 'delete' as const, cache_reference: 'old-read' }],
+    }
+    const history = [
+      createAssistantMessage({
+        content: [{ type: 'tool_use', id: 'old-read', name: 'Read', input: {} }],
+      }),
+      createUserMessage({
+        content: [{ type: 'tool_result', tool_use_id: 'old-read', content: 'ok' }],
+      }),
+      createAssistantMessage({ content: 'done' }),
+    ]
+    const context = createUserMessage({ content: 'request context', isMeta: true })
+    const original = createUserMessage({ content: 'continue' })
+    const before = change === 'remove' ? [context, ...history] : history
+    const after = change === 'prepend' ? [context, ...history] : history
+    const pinnedMessage = {
+      role: 'user',
+      content: [edit, { type: 'text', text: 'continue' }],
+    }
+
+    type WireMessage = { role: string; content: string | { type: string }[] }
+    const send = async (messages: Message[]) => {
+      const requests: WireMessage[][] = []
+      const stream = queryModelWithStreaming({
+        messages,
+        systemPrompt: asSystemPrompt([]),
+        thinkingConfig: { type: 'disabled' },
+        tools: [],
+        signal: new AbortController().signal,
+        options: {
+          ...makeOptions(new QueryLifecycleOperationTracker()),
+          model: 'claude-opus-5',
+          querySource: 'repl_main_thread',
+          fetchOverride: async (_input, init) => {
+            requests.push(parseRequestBody(init).messages as WireMessage[])
+            return makeAnthropicStreamingResponse()
+          },
+        },
+      })
+      await drainGenerator(stream)
+      expect(requests).toHaveLength(1)
+      return requests[0]!
+    }
+
+    await microCompactTest.init()
+    resetMicrocompactState()
+    try {
+      if (change === 'legacy') {
+        // Only pins originally recorded without a UUID may use the index.
+        microCompactTest.seedPinnedEdits(before.length, edit)
+      } else {
+        microCompactTest.queueCacheEdits(edit)
+        const first = await send([...before, original])
+        expect(first[before.length]).toMatchObject(pinnedMessage)
+        expect(microCompactTest.getPendingEdits()).toBeNull()
+      }
+
+      // A replacement has the same text and position, but a different UUID.
+      // A later user turn also rules out always inserting on the last user.
+      const next = await send([
+        ...after,
+        change === 'replace' ? createUserMessage({ content: 'continue' }) : original,
+        createAssistantMessage({ content: 'OK' }),
+        createUserMessage({ content: 'next turn' }),
+      ])
+      const blocks = next.flatMap(({ content }) =>
+        typeof content === 'string'
+          ? []
+          : content.filter(block => block.type === 'cache_edits'),
+      )
+      if (change === 'replace') {
+        expect(blocks).toEqual([])
+        expect(next[after.length]).toEqual({ role: 'user', content: 'continue' })
+      } else {
+        expect(blocks).toEqual([edit])
+        expect(next[after.length]).toMatchObject(pinnedMessage)
+      }
+    } finally {
+      resetMicrocompactState()
+    }
+  })
+
+  test.skipIf(!cachedMCFEATURE).each([
     { optOut: true, deletable: 0 },
     { optOut: false, deletable: 8 },
   ])('non-streaming fallback counts only its own tagged tool results as sent (opt out: $optOut)', async ({ optOut, deletable }) => {
