@@ -74,9 +74,8 @@ export function isAutoMemoryEnabled(): boolean {
     }
   }
   // One-shot non-interactive (-p) runs have no future session to build memory
-  // for: default off to skip the ~3.2k-token memory protocol section, the
-  // per-request arc/RAG system-prompt append (which busts the prompt cache),
-  // and turn-end extraction forks. Still enabled by any explicit provisioning:
+  // for: default off to skip the ~3.2k-token memory protocol section, per-turn
+  // memory recall, and turn-end extraction forks. Still enabled by any explicit provisioning:
   // a settings opt-in, OPENCLAUDE_DISABLE_AUTO_MEMORY=0 (handled above), a
   // Cowork memory-path override, or a mounted remote memory dir — those
   // sessions are non-interactive but deliberately memory-backed.

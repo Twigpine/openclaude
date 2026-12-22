@@ -713,15 +713,6 @@ async function* queryLoop(
 > {
   const { getDoomLoopState } = await import('./utils/doomLoop.js')
 
-  // Start a new turn for multi-turn context tracking
-  if (
-    feature('MULTI_TURN_CONTEXT') &&
-    getGlobalConfig().knowledgeGraphEnabled
-  ) {
-    const { startNewTurn } = await import('./utils/multiTurnContext.js')
-    startNewTurn()
-  }
-
   // Immutable params — never reassigned during the query loop.
   const {
     systemPrompt,
@@ -835,10 +826,29 @@ async function* queryLoop(
     return { reason: 'max_turns', turnCount: state.turnCount }
   }
 
+  if (feature('CONVERSATION_ARC')) {
+    const { getRecalledMemoryAttachment } = await import(
+      './memdir/recallAttachment.js'
+    )
+    const recalled = await getRecalledMemoryAttachment(
+      state.messages,
+      state.toolUseContext,
+      querySource,
+    )
+    if (recalled) {
+      const message = createAttachmentMessage(recalled)
+      // Copy before yielding: callers may append yielded messages to the array
+      // they passed in, which would add this one twice.
+      state.messages = [...state.messages, message]
+      yield message
+    }
+  }
+
   // Fired once per user turn — the prompt is invariant across loop iterations,
   // so per-iteration firing would ask sideQuery the same question N times.
   // Consume point polls settledAt (never blocks). `using` disposes on all
   // generator exit paths — see MemoryPrefetch for dispose/telemetry semantics.
+  // Starts after recall so that it skips the memories recall just added.
   using pendingMemoryPrefetch = startRelevantMemoryPrefetch(
     state.messages,
     state.toolUseContext,
@@ -962,8 +972,13 @@ async function* queryLoop(
       getGlobalConfig().knowledgeGraphEnabled &&
       messagesForQuery.length > 0
     ) {
-      const { updateArcPhase } = await import('./utils/conversationArc.js')
-      await updateArcPhase([messagesForQuery[messagesForQuery.length - 1]])
+      // Attachments, such as recalled memories, follow the message they belong
+      // to and are not something the user or a tool said.
+      const latest = messagesForQuery.findLast(m => m.type !== 'attachment')
+      if (latest) {
+        const { updateArcPhase } = await import('./utils/conversationArc.js')
+        await updateArcPhase([latest])
+      }
     }
 
     let tracking = autoCompactTracking
@@ -1082,16 +1097,11 @@ async function* queryLoop(
       messagesForQuery = collapseResult.messages
     }
 
-    // arcSummary must be a separate array element; concatenating it into a
-    // template string makes [...systemPrompt] spread chars, shredding the prompt.
-    let promptWithArc: readonly string[] = systemPrompt
-    if (feature('CONVERSATION_ARC')) {
-      const { appendArcToSystemPrompt } = await import('./utils/conversationArc.js')
-      promptWithArc = await appendArcToSystemPrompt(systemPrompt, messagesForQuery)
-    }
-
+    // Nothing that changes between requests may be added here: the system
+    // prompt precedes every message, so a change discards the whole cached
+    // conversation. Recalled memories are attachments for this reason.
     const fullSystemPrompt = asSystemPrompt(
-      appendSystemContext(asSystemPrompt(promptWithArc), systemContext),
+      appendSystemContext(systemPrompt, systemContext),
     )
 
     // Force compaction if memory pressure detected or message count exceeded.
@@ -2945,27 +2955,6 @@ async function* queryLoop(
     }
 
     queryCheckpoint('query_tool_execution_end')
-
-    // Track multi-turn context after tool execution
-    if (
-      feature('MULTI_TURN_CONTEXT') &&
-      getGlobalConfig().knowledgeGraphEnabled
-    ) {
-      const { addMessageToTurn, addToolCallToTurn } = await import(
-        './utils/multiTurnContext.js'
-      )
-      for (const assistantMessage of assistantMessages) {
-        addMessageToTurn(assistantMessage)
-      }
-      for (const toolUse of toolUseBlocks) {
-        addToolCallToTurn({
-          id: toolUse.id,
-          name: toolUse.name,
-          input: toolUse.input as Record<string, unknown>,
-          timestamp: Date.now(),
-        })
-      }
-    }
 
     // Update conversation arc phase
     if (

@@ -32,7 +32,6 @@
     "index.lossSignalledShare": 1,
     "redaction.catchRate": 0.9231,
     "redaction.falseRedactionRate": 0.2692,
-    "cache.crossTurnIdenticalShare": 0,
-    "cache.withinTurnIdenticalShare": 1
+    "cache.crossTurnPrefixShare": 1
   }
 }
