@@ -1176,10 +1176,10 @@ test('recovers deferred XML tool calls after an empty refusal boundary without p
     }
   }
   for (const event of events) {
-    if (event.type === 'content_block_start' && event.content_block.type === 'tool_use') {
+    if (event.type === 'content_block_start' && event.content_block?.type === 'tool_use') {
       flush()
       blocks.push(`tool:${event.content_block.name}`)
-    } else if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
+    } else if (event.type === 'content_block_delta' && event.delta?.type === 'text_delta') {
       text += event.delta.text
     }
   }
@@ -1217,3 +1217,160 @@ test.each([null, 'Second.'])(
     ).toEqual(['tool:Bash', `<${content ?? ''}`])
   },
 )
+
+test('flushes literal refusal tail at terminal and incomplete stream ends', async () => {
+  expect(await visibleBlocks([{ refusal: 'No. < ' }])).toEqual(['No. < '])
+
+  const events = await collect(
+    openaiStreamToAnthropic(
+      makeSseResponse([makeOpenAIChunk({ refusal: 'No. < ' }), '[DONE]']),
+      'test-model',
+      undefined,
+      false,
+      undefined,
+      createStreamDependencies(),
+    ),
+  )
+  const text = events
+    .filter(e => e.type === 'content_block_delta' && e.delta?.type === 'text_delta')
+    .map(e => (e.delta?.type === 'text_delta' ? e.delta.text : ''))
+    .join('')
+  expect(text).toBe('No. < ')
+})
+
+test('preserves pending XML tool call split across a refusal boundary', async () => {
+  const BASH_CALL =
+    '<tool_call><function=Bash><parameter=command>ls</parameter></function></tool_call>'
+  const events = await collect(
+    openaiStreamToAnthropic(
+      makeSseResponse([
+        makeOpenAIChunk({ content: BASH_CALL }),
+        makeOpenAIChunk({ refusal: 'First.' }),
+        makeOpenAIChunk({
+          content: '<tool_call><function=Read><parameter=file_path>READ',
+        }),
+        makeOpenAIChunk({ refusal: 'Last.' }),
+        makeOpenAIChunk(
+          { content: 'ME.md</parameter></function></tool_call>' },
+          'stop',
+        ),
+        '[DONE]',
+      ]),
+      'test-model',
+      undefined,
+      false,
+      undefined,
+      createStreamDependencies({
+        ...XML_DEPS,
+        parseXmlToolCalls,
+      }),
+    ),
+  )
+  const toolInputs: Array<{ name: string; json: string }> = []
+  let currentName = ''
+  for (const event of events) {
+    if (event.type === 'content_block_start' && event.content_block?.type === 'tool_use') {
+      currentName = String(event.content_block.name)
+    } else if (
+      event.type === 'content_block_delta' &&
+      event.delta?.type === 'input_json_delta'
+    ) {
+      toolInputs.push({ name: currentName, json: String(event.delta.partial_json) })
+    }
+  }
+  expect(toolInputs).toEqual([
+    { name: 'Bash', json: '{"command":"ls"}' },
+    { name: 'Read', json: '{"file_path":"README.md"}' },
+  ])
+})
+
+test('excludes reasoning-wrapped XML tool calls and unclosed think prose in deferred replay', async () => {
+  const BASH_CALL =
+    '<tool_call><function=Bash><parameter=command>ls</parameter></function></tool_call>'
+  const READ_CALL =
+    '<tool_call><function=Read><parameter=file_path>README.md</parameter></function></tool_call>'
+  const events = await collect(
+    openaiStreamToAnthropic(
+      makeSseResponse([
+        makeOpenAIChunk({ content: BASH_CALL }),
+        makeOpenAIChunk({ refusal: 'No.' }),
+        makeOpenAIChunk({
+          content: `<think>${BASH_CALL}</think>${READ_CALL}prefix <think>secret`,
+        }, 'stop'),
+        '[DONE]',
+      ]),
+      'test-model',
+      undefined,
+      false,
+      undefined,
+      createStreamDependencies({
+        ...XML_DEPS,
+        parseXmlToolCalls,
+      }),
+    ),
+  )
+  const toolNames = events
+    .filter(e => e.type === 'content_block_start' && e.content_block?.type === 'tool_use')
+    .map(e => (e.content_block?.type === 'tool_use' ? e.content_block.name : ''))
+  const text = events
+    .filter(e => e.type === 'content_block_delta' && e.delta?.type === 'text_delta')
+    .map(e => (e.delta?.type === 'text_delta' ? e.delta.text : ''))
+    .join('')
+  expect(toolNames).toEqual(['Bash', 'Read'])
+  expect(text).toContain('No.')
+  expect(text).toContain('prefix')
+  expect(text).not.toContain('secret')
+})
+
+test('keeps replayed deferred XML tool call pending until a terminal reason arrives', async () => {
+  const BASH_CALL =
+    '<tool_call><function=Bash><parameter=command>ls</parameter></function></tool_call>'
+  const READ_CALL =
+    '<tool_call><function=Read><parameter=file_path>README.md</parameter></function></tool_call>'
+  const seen: AnthropicStreamEvent[] = []
+  let caught: Error | undefined
+  try {
+    for await (const event of openaiStreamToAnthropic(
+      makeSseResponse([
+        makeOpenAIChunk({ content: BASH_CALL }),
+        makeOpenAIChunk({ refusal: 'No.' }),
+        makeOpenAIChunk({ content: READ_CALL }),
+        makeOpenAIChunk({
+          tool_calls: [
+            {
+              index: 0,
+              id: 'call-c',
+              type: 'function',
+              function: { name: 'Glob', arguments: '{"pattern":"*"}' },
+            },
+          ],
+        }),
+        '[DONE]',
+      ]),
+      'test-model',
+      undefined,
+      false,
+      undefined,
+      createStreamDependencies({
+        ...XML_DEPS,
+        parseXmlToolCalls,
+      }),
+    )) {
+      seen.push(event)
+    }
+  } catch (err) {
+    caught = err as Error
+  }
+  expect(caught?.message).toContain('before a tool call completed')
+  const readStart = seen.find(
+    e =>
+      e.type === 'content_block_start' &&
+      e.content_block?.type === 'tool_use' &&
+      e.content_block.name === 'Read',
+  )
+  expect(readStart).toBeDefined()
+  const readStopped = seen.some(
+    e => e.type === 'content_block_stop' && e.index === readStart?.index,
+  )
+  expect(readStopped).toBe(false)
+})
