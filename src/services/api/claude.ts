@@ -2033,6 +2033,7 @@ async function* queryModel(
         : (options.temperatureOverride ?? 1)
 
     lastRequestBetas = betasParams
+    dispatchedTaggedToolIds = new Set()
 
     return {
       model: normalizeModelStringForAPI(providerRequestModel),
@@ -2105,7 +2106,8 @@ async function* queryModel(
   // tool results in the marker message never get tagged, so they must not be
   // marked sent/deletable. Populated by addCacheBreakpoints during request
   // construction and consumed by markToolsSentToAPIState after the response.
-  // Reset before each dispatch so retries reflect only the latest payload.
+  // Reset on every request build so retries and non-streaming fallbacks
+  // reflect only the latest payload.
   let dispatchedTaggedToolIds: Set<string> = new Set()
 
   try {
@@ -2159,7 +2161,6 @@ async function* queryModel(
         // Everything below is synchronous until the SDK request is created,
         // so ownership cannot change between this request build and dispatch.
         dispatchAttempted = true
-        dispatchedTaggedToolIds = new Set()
         const params = paramsFromContext(context)
         captureAPIRequest(params, options.querySource) // Capture for bug reports
         maxOutputTokens = params.max_tokens

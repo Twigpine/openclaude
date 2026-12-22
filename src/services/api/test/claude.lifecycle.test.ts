@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { snapshotEnv } from '../../../test/envSnapshot.js'
 import { feature } from 'bun:bundle'
+import { createAssistantMessage, createUserMessage } from '../../../utils/messages.js'
 import type {
   BetaMessage,
   BetaMessageStreamParams,
@@ -1747,6 +1748,104 @@ describeLifecycle('Claude API lifecycle tracking', () => {
       expect(requestBodies[0]).not.toContain('cache_edits')
       expect(getPinnedCacheEdits()).toEqual([])
       expect(microCompactTest.getPendingEdits()?.edits).toEqual(edits)
+    } finally {
+      microCompactTest.setPendingEdits(null)
+      resetMicrocompactState()
+    }
+  })
+
+  test.skipIf(!cachedMCFEATURE).each([
+    { optOut: true, deletable: 0 },
+    { optOut: false, deletable: 8 },
+  ])('non-streaming fallback counts only its own tagged tool results as sent (opt out: $optOut)', async ({ optOut, deletable }) => {
+    setClientTestEnv()
+    process.env.OPENCLAUDE_MAX_RETRIES = '0'
+    process.env.OPENCLAUDE_CACHED_MICROCOMPACT = '1'
+    delete process.env.DISABLE_PROMPT_CACHING
+    delete process.env.DISABLE_PROMPT_CACHING_HAIKU
+    delete process.env.DISABLE_PROMPT_CACHING_SONNET
+    delete process.env.DISABLE_PROMPT_CACHING_OPUS
+    const {
+      _test: microCompactTest,
+      microcompactMessages,
+      resetMicrocompactState,
+    } = await import('../../compact/microCompact.js')
+    await microCompactTest.init()
+    resetMicrocompactState()
+    microCompactTest.setPendingEdits(null)
+
+    const messages: Message[] = [
+      ...Array.from({ length: 12 }, (_, i) => [
+        createAssistantMessage({
+          content: [
+            { type: 'tool_use', id: `tool-${i}`, name: 'Read', input: {} },
+          ] as never,
+        }),
+        createUserMessage({
+          content: [
+            { type: 'tool_result', tool_use_id: `tool-${i}`, content: 'ok' },
+          ],
+        }),
+      ]).flat(),
+      createAssistantMessage({ content: 'done' }),
+      createUserMessage({ content: 'next' }),
+    ]
+    const toolUseContext = {
+      options: { mainLoopModel: 'claude-opus-5' },
+    } as Parameters<typeof microcompactMessages>[1]
+    const compact = () =>
+      microcompactMessages(messages, toolUseContext, 'repl_main_thread')
+
+    let dispatchCalls = 0
+    const requests: { stream: boolean; tagged: number }[] = []
+    globalThis.fetch = (async (_input, init) => {
+      const body = parseRequestBody(init)
+      requests.push({
+        stream: body.stream === true,
+        tagged: JSON.stringify(body).split('"cache_reference"').length - 1,
+      })
+      return body.stream === true
+        ? makeErrorResponse(404, 'streaming unavailable')
+        : makeJsonResponse(makeBetaMessage())
+    }) as typeof fetch
+
+    try {
+      await compact()
+      expect(microCompactTest.getPendingEdits()).toBeNull()
+
+      await drainGenerator(
+        queryModelWithStreaming({
+          messages,
+          systemPrompt: asSystemPrompt([]),
+          thinkingConfig: { type: 'disabled' },
+          tools: [],
+          signal: new AbortController().signal,
+          options: {
+            ...makeOptions(new QueryLifecycleOperationTracker()),
+            model: 'claude-opus-5',
+            querySource: 'repl_main_thread',
+            onProviderRequestStart: () => {
+              dispatchCalls++
+              if (optOut && dispatchCalls === 2) {
+                process.env.OPENCLAUDE_CACHED_MICROCOMPACT = '0'
+              }
+              return true
+            },
+          },
+        }),
+      )
+      expect(requests).toEqual([
+        { stream: true, tagged: 12 },
+        { stream: false, tagged: optOut ? 0 : 12 },
+      ])
+
+      // Opted back in: only results the successful request tagged may be
+      // selected for deletion.
+      process.env.OPENCLAUDE_CACHED_MICROCOMPACT = '1'
+      await compact()
+      expect(microCompactTest.getPendingEdits()?.edits ?? []).toHaveLength(
+        deletable,
+      )
     } finally {
       microCompactTest.setPendingEdits(null)
       resetMicrocompactState()
