@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { acquireSharedMutationLock, releaseSharedMutationLock } from '../../../test/sharedMutationLock.js'
 import {
+  type AnthropicStreamEvent,
   codexStreamToAnthropic,
   convertAnthropicMessagesToResponsesInput,
   convertCodexResponseToAnthropicMessage,
@@ -1651,6 +1652,109 @@ describe('Codex request translation', () => {
 
     // Delta wins; done branches must NOT re-emit and double the JSON.
     expect(await collectToolArgs(responseText)).toBe(args)
+  })
+
+  test('translates Codex SSE refusal events into Anthropic text events', async () => {
+    const responseText = [
+      'event: response.created',
+      'data: {"type":"response.created","response":{"id":"resp_refusal_1","model":"gpt-5.4"}}',
+      '',
+      'event: response.content_part.added',
+      'data: {"type":"response.content_part.added","part":{"type":"refusal","refusal":""}}',
+      '',
+      'event: response.refusal.delta',
+      'data: {"type":"response.refusal.delta","delta":"I cannot "}',
+      '',
+      'event: response.refusal.delta',
+      'data: {"type":"response.refusal.delta","delta":"assist with that."}',
+      '',
+      'event: response.output_item.done',
+      'data: {"type":"response.output_item.done","item":{"type":"message","role":"assistant"}}',
+      '',
+      'event: response.completed',
+      'data: {"type":"response.completed","response":{"id":"resp_refusal_1","model":"gpt-5.4","usage":{"input_tokens":10,"output_tokens":6}}}',
+      '',
+      '',
+    ].join('\n')
+
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(responseText))
+        controller.close()
+      },
+    })
+
+    const events: AnthropicStreamEvent[] = []
+    for await (const event of codexStreamToAnthropic(new Response(stream), 'gpt-5.4')) {
+      events.push(event)
+    }
+
+    const textDeltas = events
+      .filter(event => event.type === 'content_block_delta')
+      .map(event => event.delta?.text)
+      .join('')
+
+    expect(events.map(event => event.type)).toEqual([
+      'message_start',
+      'content_block_start',
+      'content_block_delta',
+      'content_block_delta',
+      'content_block_stop',
+      'message_delta',
+      'message_stop',
+    ])
+    expect(textDeltas).toBe('I cannot assist with that.')
+    expect(events[1]).toMatchObject({
+      content_block: { type: 'text', text: '' },
+    })
+    const deltaIndexes = events
+      .filter(event => event.type === 'content_block_delta')
+      .map(event => event.index)
+    expect(typeof events[1].index).toBe('number')
+    expect(deltaIndexes).toEqual([events[1].index, events[1].index])
+    expect(
+      events.find(event => event.type === 'content_block_stop'),
+    ).toMatchObject({
+      index: events[1].index,
+    })
+    expect(
+      events
+        .filter(event => event.type === 'content_block_delta')
+        .every(event => event.delta?.type === 'text_delta'),
+    ).toBe(true)
+  })
+
+  test('converts completed Codex refusal content parts into Anthropic text blocks', () => {
+    const message = convertCodexResponseToAnthropicMessage(
+      {
+        id: 'resp_refusal_2',
+        model: 'gpt-5.4',
+        output: [
+          {
+            type: 'message',
+            role: 'assistant',
+            content: [
+              {
+                type: 'refusal',
+                refusal: 'I cannot help with that request.',
+              },
+            ],
+          },
+        ],
+        usage: {
+          input_tokens: 12,
+          output_tokens: 8,
+        },
+      },
+      'gpt-5.4',
+    )
+
+    expect(message.content).toEqual([
+      {
+        type: 'text',
+        text: 'I cannot help with that request.',
+      },
+    ])
   })
 })
 
