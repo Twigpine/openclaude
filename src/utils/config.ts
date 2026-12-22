@@ -255,6 +255,15 @@ export type ProviderProfile = {
    * Applied to OpenAI-compatible providers when resolving runtime limits.
    */
   maxContextLength?: number
+  /**
+   * Optional per-profile compaction model. When set, conversation compaction
+   * for this provider uses this model instead of the global `compactModel`
+   * (falling back to the main loop model). Lets a profile route compaction to
+   * a model its endpoint actually serves — e.g. a local endpoint that only
+   * serves one model, or a gateway whose compactor differs from its chat
+   * models — instead of sending a main-loop model the endpoint rejects.
+   */
+  compactModel?: string
 }
 
 export type GlobalConfig = {

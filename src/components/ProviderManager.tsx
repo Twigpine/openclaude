@@ -176,6 +176,7 @@ type Screen =
   | 'select-active'
   | 'select-edit'
   | 'select-delete'
+  | 'select-compact-model'
 
 type CodexOAuthPersistenceResult = { warning?: string }
 type PersistCodexOAuthCredentials = (options?: {
@@ -186,6 +187,7 @@ type DraftField =
   | 'name'
   | 'baseUrl'
   | 'model'
+  | 'compactModel'
   | 'apiKey'
   | 'apiFormat'
   | 'authHeader'
@@ -250,6 +252,13 @@ const FORM_STEPS: Array<{
     helpText: 'Model name(s) to use. Separate multiple with ";" or ","; first is default.',
   },
   {
+    key: 'compactModel',
+    label: 'Compaction model',
+    placeholder: 'Leave empty to use the global compaction model or the default model',
+    helpText: 'Optional. Model used for conversation compaction when this profile is active. Leave empty to use the global compaction model setting.',
+    optional: true,
+  },
+  {
     key: 'apiFormat',
     label: 'API mode',
     placeholder: 'automatic',
@@ -303,6 +312,7 @@ function toDraft(profile: ProviderProfile): ProviderDraft {
     name: profile.name,
     baseUrl: profile.baseUrl,
     model: profile.model,
+    compactModel: profile.compactModel ?? '',
     apiKey: profile.apiKey ?? '',
     apiFormat: profile.apiFormat ?? 'auto',
     authHeader: profile.authHeader ?? '',
@@ -338,6 +348,7 @@ function presetToDraft(preset: ProviderPreset): ProviderDraft {
     name: defaults.name,
     baseUrl: defaults.baseUrl,
     model: defaults.model,
+    compactModel: '',
     apiKey: defaults.apiKey ?? '',
     apiFormat: 'chat_completions',
     authHeader: '',
@@ -1248,6 +1259,12 @@ export function ProviderManager({
         disabled: !hasProfiles,
       },
       {
+        value: 'edit-compact-model',
+        label: 'Set compaction model',
+        description: 'Use a specific model for compaction when this profile is active',
+        disabled: !hasProfiles,
+      },
+      {
         value: 'delete',
         label: 'Delete provider',
         description: 'Remove a provider profile',
@@ -1902,6 +1919,7 @@ export function ProviderManager({
           ? resolveEndpoints().inferenceBaseUrl
           : defaults.baseUrl,
       model: defaults.model,
+      compactModel: '',
       apiKey: defaults.apiKey ?? '',
       apiFormat: preset === 'custom' ? 'auto' : 'chat_completions',
       authHeader: '',
@@ -2000,6 +2018,25 @@ export function ProviderManager({
     setScreen('form')
   }
 
+  function startCompactModelEdit(profileId: string): void {
+    const existing = profiles.find(profile => profile.id === profileId)
+    if (!existing) {
+      return
+    }
+
+    const nextDraft = toDraft(existing)
+    setEditingProfileId(profileId)
+    setDraftProvider(existing.provider ?? 'openai')
+    setDraft(nextDraft)
+    setPresetRequiresApiKey(false)
+    setErrorMessage(undefined)
+    // Jump straight to the compaction model step in the provider form.
+    const compactStepIndex = formSteps.findIndex(step => step.key === 'compactModel')
+    setFormStepIndex(compactStepIndex >= 0 ? compactStepIndex : 0)
+    setCursorOffset(nextDraft.compactModel.length)
+    setScreen('form')
+  }
+
   function persistDraft(
     nextDraft: ProviderDraft = draft,
     provider: ProviderProfile['provider'] = draftProvider,
@@ -2054,6 +2091,7 @@ export function ProviderManager({
       name: nextDraft.name,
       baseUrl: nextDraft.baseUrl,
       model: nextDraft.model,
+      compactModel: nextDraft.compactModel.trim() || undefined,
       apiKey: nextDraft.apiKey,
       apiFormat: selectedApiFormat,
       authHeader:
@@ -4233,6 +4271,11 @@ export function ProviderManager({
                   setScreen('select-edit')
                 }
                 break
+              case 'edit-compact-model':
+                if (hasProfiles) {
+                  setScreen('select-compact-model')
+                }
+                break
               case 'delete':
                 if (hasSelectableProviders) {
                   setScreen('select-delete')
@@ -4436,6 +4479,7 @@ export function ProviderManager({
       name: chatGPTPlan.label,
       baseUrl: chatGPTPlan.defaultBaseUrl,
       model,
+      compactModel: '',
       apiKey: '',
       apiFormat: 'auto',
       authHeader: '',
@@ -4700,6 +4744,15 @@ export function ProviderManager({
         'No providers available. Add one first.',
         profileId => {
           startEditProfile(profileId)
+        },
+      )
+      break
+    case 'select-compact-model':
+      content = renderProfileSelection(
+        'Set compaction model',
+        'No providers available. Add one first.',
+        profileId => {
+          startCompactModelEdit(profileId)
         },
       )
       break
