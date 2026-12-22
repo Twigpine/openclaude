@@ -822,9 +822,9 @@ export async function* openaiStreamToAnthropic(
             (bufferedRawToolCallsText !== null &&
               parseRawToolCallsRequestedText(bufferedRawToolCallsText) !== null)
           ) {
-            if (visibleRefusal) {
-              deferredSegments.push({ refusal: true, text: visibleRefusal })
-            }
+            // Pushed even when empty: a held tail released later must stay
+            // behind the deferred tool call.
+            deferredSegments.push({ refusal: true, text: visibleRefusal })
           } else {
             yield* emitFilteredText(releaseHeldText(thinkFilter))
             if (xmlToolCallText !== null) {
