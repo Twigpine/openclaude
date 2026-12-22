@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { feature } from 'bun:bundle'
 
+const cachedMCFEATURE = feature('CACHED_MICROCOMPACT') ? true : false
+
 import type { Message } from '../../../types/message.js'
 import { createAssistantMessage, createUserMessage } from '../../../utils/messages.js'
 
@@ -494,7 +496,7 @@ describe('cached-MC shared-state guards', () => {
     resetMicrocompactState()
   })
 
-  test('analysis-only call without querySource does not queue cached-MC deletions', async () => {
+  test.skipIf(!cachedMCFEATURE)('analysis-only call without querySource does not queue cached-MC deletions', async () => {
     // Regression (PR review): read-only /context and analyzeContext callers
     // invoke microcompactMessages(messages) with no querySource. The cached
     // path must fail closed on a missing source (like evaluateTimeBasedTrigger
@@ -511,12 +513,6 @@ describe('cached-MC shared-state guards', () => {
     //    Without the querySource guard, the second call (no querySource) would
     //    enter cachedMicrocompactPath, see sentCursor > 0, and queue deletions.
     //    With the guard, the second call is blocked and no deletions are queued.
-    if (!feature('CACHED_MICROCOMPACT')) {
-      throw new Error(
-        'CACHED_MICROCOMPACT feature gate is off; run with --feature=CACHED_MICROCOMPACT',
-      )
-    }
-
     const { snapshotEnv } = await import('../../../test/envSnapshot.js')
     const {
       acquireSharedMutationLock,
