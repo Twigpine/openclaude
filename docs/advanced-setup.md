@@ -638,7 +638,7 @@ await Edit({
   old_string: 'const enabled = false',
   new_string: 'const enabled = true',
 })
-const test = await Bash({ command: 'bun test src/example.test.ts' })
+const test = await Bash({ command: 'bun test src/test/example.test.ts' })
 return { updated: 'src/example.ts', test }
 ```
 
@@ -1326,7 +1326,7 @@ For changes that touch auto-compact, provider request conversion, transcript
 retention, or in-process teammates, run the focused long-session guard checks:
 
 ```bash
-bun test --feature=UNATTENDED_RETRY src/query/autoCompactCooldown.test.ts src/utils/maxActiveMessages.test.ts src/services/api/openaiShim.test.ts
+bun test --feature=UNATTENDED_RETRY src/query/test/autoCompactCooldown.test.ts src/utils/test/maxActiveMessages.test.ts src/services/api/test/openaiShim.test.ts
 ```
 
 These tests cover repeated over-cap turns, auto-compact cooldown blocking,
