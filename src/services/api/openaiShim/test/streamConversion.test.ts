@@ -10,7 +10,7 @@ import {
   type GeminiStreamDependencies,
 } from '../geminiStreamConversion.js'
 import { createProviderStreamTrace } from '../streamControl.js'
-import { parseTextToolCalls } from '../responseAdapters.js'
+import { parseTextToolCalls, parseXmlToolCalls } from '../responseAdapters.js'
 
 function makeSseResponse(frames: unknown[]): Response {
   const encoder = new TextEncoder()
@@ -1122,10 +1122,69 @@ test('preserves held content before a subsequent deferred refusal', async () => 
     await visibleBlocks([
       { content: XML_CALL },
       { refusal: 'First.' },
-      { content: 'Second < ' },
+      { content: 'Second <' },
       { refusal: 'Last.' },
     ]),
-  ).toEqual(['tool:Bash', 'First.Second < Last.'])
+  ).toEqual(['tool:Bash', 'First.Second <Last.'])
+})
+
+test.each([false, true])(
+  'preserves whitespace-only think-tag openers across content/refusal switches (ollama: %p)',
+  async ollama => {
+    expect(
+      await visibleBlocks(
+        [
+          { content: '< ' },
+          { refusal: 'No.' },
+          { content: 'think>hidden</think>Visible' },
+        ],
+        { ollama },
+      ),
+    ).toEqual(['No.Visible'])
+  },
+)
+
+test('recovers deferred XML tool calls after an empty refusal boundary without parsing refusal text', async () => {
+  const BASH_CALL =
+    '<tool_call><function=Bash><parameter=command>ls</parameter></function></tool_call>'
+  const READ_CALL =
+    '<tool_call><function=Read><parameter=file_path>README.md</parameter></function></tool_call>'
+  const events = await collect(
+    openaiStreamToAnthropic(
+      makeSseResponse([
+        makeOpenAIChunk({ content: BASH_CALL }),
+        makeOpenAIChunk({ refusal: '<' }),
+        makeOpenAIChunk({ content: READ_CALL }, 'stop'),
+        '[DONE]',
+      ]),
+      'test-model',
+      undefined,
+      false,
+      undefined,
+      createStreamDependencies({
+        ...XML_DEPS,
+        parseXmlToolCalls,
+      }),
+    ),
+  )
+  const blocks: string[] = []
+  let text = ''
+  const flush = () => {
+    if (text) {
+      blocks.push(text)
+      text = ''
+    }
+  }
+  for (const event of events) {
+    if (event.type === 'content_block_start' && event.content_block.type === 'tool_use') {
+      flush()
+      blocks.push(`tool:${event.content_block.name}`)
+    } else if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
+      text += event.delta.text
+    }
+  }
+  flush()
+  expect(blocks).toEqual(['tool:Bash', '<', 'tool:Read'])
 })
 
 test('emits held refusal text before starting a structured tool call', async () => {

@@ -473,13 +473,63 @@ export async function* openaiStreamToAnthropic(
   const emitDeferredSegments = async function* () {
     const segments = deferredSegments
     deferredSegments = []
-    for (const segment of segments) {
+    let i = 0
+    while (i < segments.length) {
+      const segment = segments[i]!
       if (segment.refusal) {
         const heldContent = releaseHeldText(thinkFilter)
         if (heldContent) yield* emitFilteredText(heldContent)
         yield* emitFilteredText(segment.text)
+        i++
+        continue
+      }
+
+      let contentRun = ''
+      while (i < segments.length && !segments[i]!.refusal) {
+        contentRun += segments[i]!.text
+        i++
+      }
+      const { calls, toolCallRanges } = parseXmlToolCalls(
+        contentRun,
+        allowHy3ToolCalls,
+      )
+      if (calls.length > 0) {
+        const stripped = stripRanges(contentRun, toolCallRanges).trim()
+        const strippedVisible = stripThinkTags(stripped).trim()
+        if (strippedVisible) {
+          yield* emitTextDelta(strippedVisible)
+        }
+        if (hasEmittedContentStart) {
+          yield* closeActiveContentBlock()
+        }
+        for (const tc of calls) {
+          throwIfStreamAborted(signal)
+          const toolBlockIndex = contentBlockIndex
+          yield {
+            type: 'content_block_start',
+            index: toolBlockIndex,
+            content_block: {
+              type: 'tool_use',
+              id: tc.id,
+              name: tc.name,
+              input: {},
+            },
+          }
+          contentBlockIndex++
+          throwIfStreamAborted(signal)
+          yield {
+            type: 'content_block_delta',
+            index: toolBlockIndex,
+            delta: {
+              type: 'input_json_delta',
+              partial_json: JSON.stringify(tc.arguments),
+            },
+          }
+          throwIfStreamAborted(signal)
+          yield { type: 'content_block_stop', index: toolBlockIndex }
+        }
       } else {
-        yield* emitTextDelta(segment.text)
+        yield* emitTextDelta(contentRun)
       }
     }
   }

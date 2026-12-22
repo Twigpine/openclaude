@@ -160,11 +160,9 @@ export function createThinkTagFilter(): ThinkTagFilter {
   }
 
   function flushLiteral(): string {
-    if (inside || !buffer) return ''
-    if (/^<\s*\/?\s*[a-zA-Z_]/.test(buffer)) return ''
-    const held = buffer
+    if (inside || buffer !== '<') return ''
     buffer = ''
-    return held
+    return '<'
   }
 
   return { feed, flush, flushLiteral, isInsideBlock: () => inside }
