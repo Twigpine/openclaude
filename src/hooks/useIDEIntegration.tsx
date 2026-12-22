@@ -9,7 +9,7 @@ type UseIDEIntegrationProps = {
   autoConnectIdeFlag?: boolean;
   ideToInstallExtension: IdeType | null;
   setDynamicMcpConfig: React.Dispatch<React.SetStateAction<Record<string, ScopedMcpServerConfig> | undefined>>;
-  setShowIdeOnboarding: React.Dispatch<React.SetStateAction<boolean>>;
+  onShowIdeOnboarding: (ideType: IdeType) => void;
   setIDEInstallationState: React.Dispatch<React.SetStateAction<IDEExtensionInstallationStatus | null>>;
 };
 export function useIDEIntegration(t0) {
@@ -18,12 +18,12 @@ export function useIDEIntegration(t0) {
     autoConnectIdeFlag,
     ideToInstallExtension,
     setDynamicMcpConfig,
-    setShowIdeOnboarding,
+    onShowIdeOnboarding,
     setIDEInstallationState
   } = t0;
   let t1;
   let t2;
-  if ($[0] !== autoConnectIdeFlag || $[1] !== ideToInstallExtension || $[2] !== setDynamicMcpConfig || $[3] !== setIDEInstallationState || $[4] !== setShowIdeOnboarding) {
+  if ($[0] !== autoConnectIdeFlag || $[1] !== ideToInstallExtension || $[2] !== setDynamicMcpConfig || $[3] !== setIDEInstallationState || $[4] !== onShowIdeOnboarding) {
     t1 = () => {
       const addIde = function addIde(ide) {
         if (!ide) {
@@ -51,14 +51,14 @@ export function useIDEIntegration(t0) {
           };
         });
       };
-      initializeIdeIntegration(addIde, ideToInstallExtension, () => setShowIdeOnboarding(true), status => setIDEInstallationState(status));
+      initializeIdeIntegration(addIde, ideToInstallExtension, onShowIdeOnboarding, status => setIDEInstallationState(status));
     };
-    t2 = [autoConnectIdeFlag, ideToInstallExtension, setDynamicMcpConfig, setShowIdeOnboarding, setIDEInstallationState];
+    t2 = [autoConnectIdeFlag, ideToInstallExtension, setDynamicMcpConfig, onShowIdeOnboarding, setIDEInstallationState];
     $[0] = autoConnectIdeFlag;
     $[1] = ideToInstallExtension;
     $[2] = setDynamicMcpConfig;
     $[3] = setIDEInstallationState;
-    $[4] = setShowIdeOnboarding;
+    $[4] = onShowIdeOnboarding;
     $[5] = t1;
     $[6] = t2;
   } else {

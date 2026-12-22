@@ -1,14 +1,27 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 import { strToU8, zipSync } from 'fflate'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { snapshotEnv } from '../../test/envSnapshot.js'
 import { acquireSharedMutationLock, releaseSharedMutationLock } from '../../test/sharedMutationLock.js'
 import { withMockMacro } from '../../test/mockMacro.js'
+import { hasIdeOnboardingDialogBeenShown } from '../../components/IdeOnboardingDialog.js'
 import * as config from '../config.js'
 import * as executor from '../execFileNoThrow.js'
-import { maybeInstallIDEExtension, OPENCLAUDE_VSCODE_EXTENSION_ID } from '../ide.js'
+import { envDynamic } from '../envDynamic.js'
+import {
+  initializeIdeIntegration,
+  maybeInstallIDEExtension,
+  OPENCLAUDE_VSCODE_EXTENSION_ID,
+  type IdeType,
+} from '../ide.js'
 
 let scratch: string
 let vsixPath: string
@@ -50,7 +63,16 @@ beforeEach(async () => {
   scratch = mkdtempSync(join(tmpdir(), 'ide-install-'))
   vsixPath = join(scratch, 'openclaude-vscode.vsix')
   writeOverride()
-  restoreEnv = snapshotEnv(['OPENCLAUDE_VSCODE_EXTENSION_VSIX'])
+  restoreEnv = snapshotEnv(
+    [
+      'OPENCLAUDE_CONFIG_DIR',
+      'OPENCLAUDE_IDE_SKIP_AUTO_INSTALL',
+      'OPENCLAUDE_IDE_SKIP_VALID_CHECK',
+      'OPENCLAUDE_SSE_PORT',
+      'OPENCLAUDE_VSCODE_EXTENSION_VSIX',
+    ],
+    { clear: true },
+  )
   process.env.OPENCLAUDE_VSCODE_EXTENSION_VSIX = vsixPath
   configSpy = spyOn(config, 'getGlobalConfig').mockReturnValue({
     diffTool: 'auto',
@@ -278,4 +300,70 @@ test('the hard-coded extension id matches the shipped extension package', () => 
   ) as { name: string; publisher: string }
 
   expect(OPENCLAUDE_VSCODE_EXTENSION_ID).toBe(`${pkg.publisher}.${pkg.name}`)
+})
+
+test('shows IDE onboarding after installing the VS Code extension', async () => {
+  process.env.OPENCLAUDE_CONFIG_DIR = scratch
+  const ideDir = join(scratch, 'ide')
+  mkdirSync(ideDir)
+  writeFileSync(
+    join(ideDir, '12345.lock'),
+    JSON.stringify({
+      workspaceFolders: [process.cwd()],
+      pid: process.ppid,
+      ideName: 'VS Code',
+    }),
+  )
+
+  let onboardingCalls = 0
+  const onboardingIdeTypes: IdeType[] = []
+  let detectionCount = 0
+  let resolveDetections: (() => void) | undefined
+  const detectionsComplete = new Promise<void>(resolve => {
+    resolveDetections = resolve
+  })
+  const status = await withMockMacro(MACRO_VALUES, async () => {
+    const installationComplete = new Promise<
+      Awaited<ReturnType<typeof maybeInstallIDEExtension>>
+    >(resolve => {
+      void initializeIdeIntegration(
+        () => {
+          detectionCount += 1
+          if (detectionCount === 2) resolveDetections?.()
+        },
+        'vscode',
+        ideType => {
+          onboardingCalls += 1
+          onboardingIdeTypes.push(ideType)
+        },
+        resolve,
+      )
+    })
+    const [result] = await Promise.all([
+      installationComplete,
+      detectionsComplete,
+    ])
+    return result
+  })
+
+  expect(status).toMatchObject({ installed: true, ideType: 'vscode' })
+  expect(onboardingCalls).toBe(1)
+  expect(onboardingIdeTypes).toEqual(['vscode'])
+  expect(detectionCount).toBe(2)
+})
+
+test('uses the selected IDE for its onboarding state namespace', () => {
+  const originalTerminal = envDynamic.terminal
+  envDynamic.terminal = 'Apple_Terminal'
+  configSpy.mockReturnValue({
+    diffTool: 'auto',
+    hasIdeOnboardingBeenShown: { Apple_Terminal: true },
+  } as unknown as ReturnType<typeof config.getGlobalConfig>)
+
+  try {
+    expect(hasIdeOnboardingDialogBeenShown('vscode')).toBe(false)
+    expect(hasIdeOnboardingDialogBeenShown('intellij')).toBe(true)
+  } finally {
+    envDynamic.terminal = originalTerminal
+  }
 })
