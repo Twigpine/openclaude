@@ -1967,7 +1967,7 @@ export function REPL({
     return queryGuard.setTimeoutHandler(abortTimedOutQuery);
   }, [abortTimedOutQuery, queryGuard]);
 
-  const showSpinner = (!toolJSX || toolJSX.showSpinner === true) && activeToolUseConfirmQueue.length === 0 && promptQueue.length === 0 && (
+  const showSpinner = !isShuttingDown() && (!toolJSX || toolJSX.showSpinner === true) && activeToolUseConfirmQueue.length === 0 && promptQueue.length === 0 && (
     // Show spinner during input processing, API call, while teammates are running,
     // or while pending task notifications are queued (prevents spinner bounce between consecutive notifications)
     isLoading || userInputOnProcessing || hasRunningTeammates ||

@@ -10,13 +10,14 @@
     "bin/openclaude",
     "src/**/*.test.{ts,tsx}",
     "src/**/*.fixture.ts",
-    "src/**/__tests__/**/*.{ts,tsx}",
-    "tests/**/*.test.ts"
+    "src/**/__snapshots__/**/*.snap",
+    "tests/**/*.test.ts",
+    "scripts/test/**/*.ts"
   ],
   "project": ["src/**/*.{ts,tsx}", "scripts/**/*.ts"],
   "ignore": [
     "src/integrations/generated/**",
-    "src/context/repoMap/__fixtures__/**",
+    "src/context/repoMap/test/__fixtures__/**",
     "src/services/internalLogging.ts",
     "src/types/generated/**",
     "src/test/fixtures/**",

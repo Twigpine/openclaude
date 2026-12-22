@@ -2,7 +2,7 @@ import { APIConnectionError, APIConnectionTimeoutError, APIError, APIUserAbortEr
 import type { MessageCreateParamsBase } from '@anthropic-ai/sdk/resources/messages/messages'
 import { raceAbort, throwIfAborted } from '../../utils/boundedAsync.js'
 import { createCombinedAbortSignal } from '../../utils/combinedAbortSignal.js'
-import { getGeminiVertexEndpointError } from '../../utils/geminiAuth.js'
+import { getGeminiVertexEndpointError, getGeminiVertexHost } from '../../utils/geminiAuth.js'
 
 type AccessTokenProvider = () => Promise<string>
 
@@ -659,9 +659,7 @@ export function createGeminiVertexClient(options: GeminiVertexClientOptions) {
       const model = options.model
       const token = await options.getAccessToken()
       throwIfAborted(signal)
-      const host = options.location === 'global'
-        ? 'aiplatform.googleapis.com'
-        : `${options.location}-aiplatform.googleapis.com`
+      const host = getGeminiVertexHost(options.location)
       const url = `https://${host}/v1/projects/${options.project}/locations/${options.location}/publishers/google/models/${model}:generateContent`
 
       const thinking = isThinkingModel(model)
