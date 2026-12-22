@@ -55,6 +55,7 @@ import {
   resolveEnvOnlyProviderRouteId,
 } from '../../integrations/routeMetadata.js'
 import { resolveOpenAIShimRuntimeContext } from '../../integrations/runtimeMetadata.js'
+import { getOpenRouterAttributionHeaders } from '../../integrations/openrouterAttribution.js'
 import {
   DEFAULT_GEMINI_VERTEX_MODEL,
   getGeminiVertexEndpointError,
@@ -1056,6 +1057,13 @@ export async function getAnthropicClient({
         ? { baseURL: process.env.ANTHROPIC_BASE_URL.replace(/\/v1\/?$/i, '') }
         : {}),
     ...ARGS,
+    defaultHeaders: {
+      ...getOpenRouterAttributionHeaders(
+        process.env.ANTHROPIC_BASE_URL,
+        defaultHeaders,
+      ),
+      ...defaultHeaders,
+    },
     ...(isDebugToStdErr() && { logger: createStderrLogger() }),
   }
 

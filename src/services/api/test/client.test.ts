@@ -654,6 +654,44 @@ test('routes a custom Anthropic endpoint with native x-api-key authentication', 
   expect(capturedHeaders?.get('x-tenant')).toBe('tenant-a')
 })
 
+test.each([
+  ['https://openrouter.ai/api', 'https://openclaude.twigpine.com', 'OpenClaude'],
+  ['https://anthropic.example/api', null, null],
+])('native Anthropic requests to %s send OpenRouter attribution only to OpenRouter', async (baseUrl, referer, title) => {
+  let capturedHeaders: Headers | undefined
+  delete process.env.OPENCLAUDE_USE_OPENAI
+  delete process.env.OPENCLAUDE_USE_GEMINI
+  delete process.env.GEMINI_API_KEY
+  delete process.env.GEMINI_MODEL
+  delete process.env.GEMINI_BASE_URL
+  delete process.env.ANTHROPIC_AUTH_TOKEN
+  process.env.ANTHROPIC_API_KEY = 'native-test-key'
+  process.env.ANTHROPIC_BASE_URL = baseUrl
+  globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
+    capturedHeaders = new Headers(init?.headers)
+    return Response.json({
+      id: 'msg_1',
+      type: 'message',
+      role: 'assistant',
+      model: 'claude-sonnet-4-6',
+      content: [{ type: 'text', text: 'ok' }],
+      stop_reason: 'end_turn',
+      stop_sequence: null,
+      usage: { input_tokens: 1, output_tokens: 1 },
+    })
+  }) as unknown as FetchType
+
+  const client = await getAnthropicClient({ maxRetries: 0, model: 'claude-sonnet-4-6' })
+  await client.beta.messages.create({
+    model: 'claude-sonnet-4-6',
+    messages: [{ role: 'user', content: 'hello' }],
+    max_tokens: 16,
+  })
+
+  expect(capturedHeaders?.get('HTTP-Referer')).toBe(referer)
+  expect(capturedHeaders?.get('X-OpenRouter-Title')).toBe(title)
+})
+
 test('routes Gemini provider requests through the OpenAI-compatible shim', async () => {
   let capturedUrl: string | undefined
   let capturedHeaders: Headers | undefined
