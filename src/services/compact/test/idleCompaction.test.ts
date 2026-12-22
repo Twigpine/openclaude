@@ -22,6 +22,7 @@ function setKnownBaseline(): void {
 }
 
 function restoreIsolation(): void {
+  mock.restore()
   saveGlobalConfig(current => ({ ...current, idleCompaction: savedIdleCompaction }))
   for (const [key, value] of [
     ['OPENCLAUDE_IDLE_COMPACT_MIN_TOKENS', savedEnv.minTokens],
