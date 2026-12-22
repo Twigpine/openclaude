@@ -179,15 +179,19 @@ function getKnownEnvVarPattern(): RegExp {
 // redacting), so the labelled pass alone does not cover it. Line breaks may
 // be real or JSON-escaped. The shapes mirror redactPrivateKeyBlocks in
 // src/memdir/memorySecurity.ts; the negative lookaheads make each run match
-// in full or not at all, which keeps matching linear.
+// in full or not at all, which keeps matching linear. Trailing spaces or
+// tabs after the header and after a key line are consumed with that line, so
+// the next key line is still reached. The terminated pass also stops at a
+// double quote, so a block cut inside one serialized string cannot run on
+// into the fields after it; the unterminated pass covers that cut block.
 const PEM_HEADER = "-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----";
 const PEM_LINE_BREAK = String.raw`(?:\r?\n|\\r\\n|\\n)`;
 const BARE_PEM_BLOCK = new RegExp(
-  String.raw`${PEM_HEADER}(?:(?!-----BEGIN)[\s\S])*?-----END[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----`,
+  String.raw`${PEM_HEADER}(?:(?!-----BEGIN|")[\s\S])*?-----END[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----`,
   "gi",
 );
 const BARE_UNTERMINATED_PEM_BLOCK = new RegExp(
-  String.raw`${PEM_HEADER}(?:${PEM_LINE_BREAK}[ \t]*(?![ \t])(?:(?:Proc-Type|DEK-Info|Version|Comment): [^\r\n\\]*|[A-Za-z0-9+/=]*(?![A-Za-z0-9+/=])(?=[ \t]*(?:["'\r\n\\]|$))))*`,
+  String.raw`${PEM_HEADER}(?:[ \t]|\\t)*(?:${PEM_LINE_BREAK}(?:[ \t]|\\t)*(?![ \t]|\\t)(?:(?:Proc-Type|DEK-Info|Version|Comment): [^\r\n\\]*|[A-Za-z0-9+/=]*(?![A-Za-z0-9+/=])(?:[ \t]|\\t)*(?:\.\.\.(?=["']?$)|(?=["'\r\n\\]|$))))*`,
   "gi",
 );
 
@@ -210,6 +214,24 @@ export function _resetRedactionCacheForTesting(): void {
  */
 export function redactSensitiveInfo(text: string): string {
   let redacted = text;
+
+  // PEM private keys run first. A private key is the whole block, and the
+  // single-line patterns below stop at whitespace, so a block that follows a
+  // field or variable name (`private_key: -----BEGIN ...`,
+  // `x-api-key: -----BEGIN ...`, `TLS_SECRET=-----BEGIN ...`) would lose its
+  // opening line to them and keep its key body.
+  redacted = redacted.replace(
+    /(["']?private[-_]?key["']?\s*[:=]\s*["']?)-{3,}BEGIN(?:(?!-{3,}BEGIN|")[\s\S])*?-{3,}END\s+(?:\w+\s+)?PRIVATE\s+KEY-{3,}/gi,
+    "$1[REDACTED]",
+  );
+
+  // Bare blocks: the labelled pass needs the `private_key` label and the
+  // catch-all below needs a field name, so a block without either used to
+  // survive in full. A block cut before its END line loses the key lines
+  // that follow its header (see the PEM constants above this function).
+  redacted = redacted
+    .replace(BARE_PEM_BLOCK, "[REDACTED]")
+    .replace(BARE_UNTERMINATED_PEM_BLOCK, "[REDACTED]");
 
   // Anthropic API keys (sk-ant...)
   redacted = redacted.replace(ANTHROPIC_KEY_PATTERN, "[REDACTED_API_KEY]");
@@ -258,24 +280,6 @@ export function redactSensitiveInfo(text: string): string {
 
   // Generic *_API_KEY / *_SECRET / *_TOKEN / *_PASSWORD env vars
   redacted = redacted.replace(GENERIC_CREDENTIAL_ENV_PATTERN, "$1[REDACTED]");
-
-  // PEM private keys — the generic header-field pattern below only captures
-  // up to the first whitespace, so a value like
-  // `private_key: -----BEGIN RSA PRIVATE KEY-----\n...` would redact only
-  // the `-----BEGIN` prefix and leak the rest. This pass consumes the full
-  // multi-line PEM block before the generic regex touches it.
-  redacted = redacted.replace(
-    /(["']?private[-_]?key["']?\s*[:=]\s*["']?)-{3,}BEGIN[\s\S]*?-{3,}END\s+(?:\w+\s+)?PRIVATE\s+KEY-{3,}/gi,
-    "$1[REDACTED]",
-  );
-
-  // Bare blocks: the pass above needs the `private_key` label and the
-  // catch-all below needs a field name, so a block without either used to
-  // survive in full. A block cut before its END line loses the key lines
-  // that follow its header (see the PEM constants above this function).
-  redacted = redacted
-    .replace(BARE_PEM_BLOCK, "[REDACTED]")
-    .replace(BARE_UNTERMINATED_PEM_BLOCK, "[REDACTED]");
 
   // Cookie/Set-Cookie header values — permissive `;`-allowing pass runs
   // before GENERIC_HEADER_FIELD_PATTERN (which stops at `;`) so
