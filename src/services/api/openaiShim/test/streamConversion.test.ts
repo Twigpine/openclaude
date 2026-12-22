@@ -1056,3 +1056,36 @@ test('keeps the Ollama refusal when a text tool call is recovered', async () => 
   expect(blocks).toContain('tool:Bash')
   expect(blocks).toContain('No.')
 })
+
+test.each(['tool_calls', 'stop'])(
+  'keeps Ollama refusal received after a structured tool starts (finish: %s)',
+  async finish => {
+    const blocks = await visibleBlocks(
+      [
+        {
+          tool_calls: [
+            {
+              index: 0,
+              id: 'call-1',
+              type: 'function',
+              function: { name: 'Bash', arguments: '{"command":"ls"}' },
+            },
+          ],
+        },
+        { refusal: 'No.' },
+      ],
+      { ollama: true, finish },
+    )
+
+    expect(blocks).toEqual(['tool:Bash', 'No.'])
+  },
+)
+
+test('keeps held content before a tool call deferred ahead of a refusal', async () => {
+  expect(
+    await visibleBlocks([
+      { content: 'a < ' + XML_CALL },
+      { refusal: 'No.' },
+    ]),
+  ).toEqual(['a < ', 'tool:Bash', 'No.'])
+})
