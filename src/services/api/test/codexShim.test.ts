@@ -1704,6 +1704,13 @@ describe('Codex request translation', () => {
       'message_stop',
     ])
     expect(textDeltas).toBe('I cannot assist with that.')
+    expect(events[1]).toMatchObject({
+      content_block: { type: 'text', text: '' },
+    })
+    const deltaIndexes = events
+      .filter(event => event.type === 'content_block_delta')
+      .map(event => event.index)
+    expect(deltaIndexes).toEqual([events[1].index, events[1].index])
   })
 
   test('converts completed Codex refusal content parts into Anthropic text blocks', () => {
