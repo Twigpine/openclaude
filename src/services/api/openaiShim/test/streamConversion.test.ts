@@ -1374,3 +1374,59 @@ test('keeps replayed deferred XML tool call pending until a terminal reason arri
   )
   expect(readStopped).toBe(false)
 })
+
+test('preserves visible XML tool calls whose arguments contain think tags', async () => {
+  const cases = [
+    {
+      xml: '<tool_call><function=Bash><parameter=command>grep "<think>" src</parameter></function></tool_call>',
+      name: 'Bash',
+      expectedInput: { command: 'grep "<think>" src' },
+    },
+    {
+      xml: '<tool_call><function=Write><parameter=file_path>notes.txt</parameter><parameter=content>a <think>b</think> c</parameter></function></tool_call>',
+      name: 'Write',
+      expectedInput: { file_path: 'notes.txt', content: 'a <think>b</think> c' },
+    },
+  ]
+
+  for (const { xml, name, expectedInput } of cases) {
+    const events = await collect(
+      openaiStreamToAnthropic(
+        makeSseResponse([
+          makeOpenAIChunk({ content: xml }, 'stop'),
+          '[DONE]',
+        ]),
+        'test-model',
+        undefined,
+        false,
+        undefined,
+        createStreamDependencies({
+          ...XML_DEPS,
+          parseXmlToolCalls,
+        }),
+      ),
+    )
+    const toolStarts = events.filter(
+      e => e.type === 'content_block_start' && e.content_block?.type === 'tool_use',
+    )
+    expect(toolStarts).toHaveLength(1)
+    expect(
+      toolStarts[0]?.content_block?.type === 'tool_use'
+        ? toolStarts[0].content_block.name
+        : undefined,
+    ).toBe(name)
+    const inputJson = events
+      .filter(
+        e => e.type === 'content_block_delta' && e.delta?.type === 'input_json_delta',
+      )
+      .map(e => (e.delta?.type === 'input_json_delta' ? e.delta.partial_json : ''))
+      .join('')
+    expect(JSON.parse(inputJson)).toEqual(expectedInput)
+    const messageDelta = events.find(e => e.type === 'message_delta')
+    expect(
+      messageDelta?.type === 'message_delta'
+        ? messageDelta.delta?.stop_reason
+        : undefined,
+    ).toBe('tool_use')
+  }
+})

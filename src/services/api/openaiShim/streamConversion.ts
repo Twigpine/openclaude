@@ -137,6 +137,7 @@ function visibleTextKeepingToolCallBlocks(
   text: string,
   blockRanges: Array<[number, number]>,
   initiallyInside = false,
+  checkReasoningMarkup = true,
 ): string | null {
   const filter = createThinkTagFilter()
   if (initiallyInside) {
@@ -150,7 +151,7 @@ function visibleTextKeepingToolCallBlocks(
       continue
     }
     const block = text.slice(start, end)
-    if (reasoningMarkupTouchesBlock(text, start, block)) return null
+    if (checkReasoningMarkup && reasoningMarkupTouchesBlock(text, start, block)) return null
     const before = filter.feed(text.slice(position, start) + TOOL_CALL_BLOCK_BOUNDARY)
     if (filter.isInsideBlock()) {
       visible += before
@@ -485,6 +486,7 @@ export async function* openaiStreamToAnthropic(
       source,
       findXmlToolCallBlockRanges(source, allowHy3ToolCalls),
       thinkFilter.isInsideBlock(),
+      false,
     )
     const callKey = (tc: ParsedTextToolCall) =>
       `${tc.name}\0${JSON.stringify(tc.arguments)}`
