@@ -14,6 +14,7 @@ The installed CLI runs on Node.js `>=24.22.1` (Node 26 recommended/default). Bun
 - Prefer existing patterns in the file or nearby module.
 - Avoid unrelated formatting, renames, dependency changes, or broad rewrites.
 - Add or update tests when behavior changes.
+- Put module tests under `test/` in the module's source directory. For example, test `src/utils/foo.ts` in `src/utils/test/foo.test.ts` and scripts in `scripts/test/`. Use `src/test/` for top-level source modules, cross-cutting suites and shared helpers. Keep bin, build and SDK suites under the root `tests/` directory. Keep fixtures and snapshots with their tests.
 - Update docs when setup, commands, provider behavior, or user-facing behavior changes.
 - For new features, larger refactors, dependencies, or runtime changes, follow the issue-first guidance in [CONTRIBUTING.md](CONTRIBUTING.md).
 - Keep PR branches mergeable using [CONTRIBUTING.md § Keep Your Branch Current](CONTRIBUTING.md#keep-your-branch-current). Rebase for conflicts or a specific maintainer-requested upstream dependency, not routinely for every follow-up. Never overwrite remote PR-head updates with an unguarded force-push.
