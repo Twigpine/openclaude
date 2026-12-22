@@ -6,10 +6,11 @@
 import { createHash } from 'crypto'
 import { readFileSync, existsSync, writeFileSync, readdirSync, statSync, Dirent } from 'fs'
 import { join, relative } from 'path'
-import { create, insert, search, type Orama as OramaDb } from '@orama/orama'
+import { count, create, insert, search, type Orama as OramaDb } from '@orama/orama'
 import { persist, restore } from '@orama/plugin-data-persistence'
 import { parseFrontmatter } from '../utils/frontmatterParser.js'
 import { isMemoryWriteApprovalRequired } from '../utils/governancePolicy.js'
+import { rankMemories } from './memoryRanking.js'
 import { classifyMemoryEntry } from './memoryTraversal.js'
 import { isAutoMemoryEnabled } from './paths.js'
 
@@ -345,19 +346,18 @@ export async function searchMemdirIndex(
   if (!state.db) return []
 
   try {
-    const results = await search(state.db, { term: query, limit })
-    return results.hits.map(hit => {
-      const doc = hit.document
-      return {
-        path: doc.path,
-        filename: doc.filename,
-        title: doc.title,
-        type: doc.type,
-        description: doc.description,
-        content: doc.content ?? '',
-        score: hit.score || 0,
-      }
-    })
+    // An empty term returns every document. Ranking happens in rankMemories()
+    // because the index's own scoring counts common words and word prefixes.
+    const all = await search(state.db, { term: '', limit: count(state.db) })
+    return rankMemories(query, all.hits.map(hit => hit.document), limit).map(({ memory: doc, score }) => ({
+      path: doc.path,
+      filename: doc.filename,
+      title: doc.title,
+      type: doc.type,
+      description: doc.description,
+      content: doc.content ?? '',
+      score,
+    }))
   } catch {
     return []
   }
