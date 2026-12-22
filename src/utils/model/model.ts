@@ -784,10 +784,14 @@ export function getPublicModelDisplayName(model: ModelName): string | null {
   switch (canonicalClaude5ModelId(model)) {
     case 'claude-fable-5-2':
       return 'Fable 5.2'
+    case 'claude-opus-5-6':
+      return 'Opus 5.6'
     case 'claude-opus-5-5':
       return 'Opus 5.5'
     case 'claude-opus-5':
       return 'Opus 5'
+    case 'claude-sonnet-5-6':
+      return 'Sonnet 5.6'
     case 'claude-sonnet-5-5':
       return 'Sonnet 5.5'
     case 'claude-sonnet-5':
@@ -1131,10 +1135,14 @@ export function getMarketingNameForModel(modelId: string): string | undefined {
   switch (canonicalClaude5ModelId(canonical)) {
     case 'claude-fable-5-2':
       return 'Fable 5.2'
+    case 'claude-opus-5-6':
+      return 'Opus 5.6'
     case 'claude-opus-5-5':
       return 'Opus 5.5'
     case 'claude-opus-5':
       return 'Opus 5'
+    case 'claude-sonnet-5-6':
+      return 'Sonnet 5.6'
     case 'claude-sonnet-5-5':
       return 'Sonnet 5.5'
     case 'claude-sonnet-5':

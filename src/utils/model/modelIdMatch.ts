@@ -39,6 +39,8 @@ export function matchesModelIdAtBoundary(name: string, id: string): boolean {
 /** Longer ids first so `claude-opus-5-5` is not read as `claude-opus-5`. */
 export const CLAUDE_5_MODEL_IDS = [
   'claude-fable-5-2',
+  'claude-opus-5-6',
+  'claude-sonnet-5-6',
   'claude-opus-5-5',
   'claude-sonnet-5-5',
   'claude-haiku-5-5',
@@ -72,12 +74,15 @@ export function isClaudeFable52ModelId(name: string): boolean {
 }
 
 /**
- * Opus 5.5, Sonnet 5.5, and Fable 5.2 return HTTP 400 for `tool_choice`
- * `tool` and `any`. Opus 5, Sonnet 5, and Haiku 5.5 still accept them.
+ * Opus 5.6, Sonnet 5.6, Opus 5.5, Sonnet 5.5, and Fable 5.2 return HTTP 400
+ * for `tool_choice` `tool` and `any`. Opus 5, Sonnet 5, and Haiku 5.5 still
+ * accept them.
  */
 export function modelRejectsForcedToolChoice(name: string): boolean {
   const id = canonicalClaude5ModelId(name)
   return (
+    id === 'claude-opus-5-6' ||
+    id === 'claude-sonnet-5-6' ||
     id === 'claude-opus-5-5' ||
     id === 'claude-sonnet-5-5' ||
     id === 'claude-fable-5-2'
@@ -93,19 +98,23 @@ export function modelRejectsSamplingParameters(name: string): boolean {
   return (
     id === 'claude-opus-5' ||
     id === 'claude-opus-5-5' ||
+    id === 'claude-opus-5-6' ||
     id === 'claude-sonnet-5-5' ||
+    id === 'claude-sonnet-5-6' ||
     id === 'claude-fable-5-2' ||
     id === 'claude-haiku-5-5'
   )
 }
 
 /**
- * Opus 5.5, Sonnet 5.5, and Fable 5.2 run adaptive thinking by default and
- * return HTTP 400 for `thinking: { type: 'disabled' }`.
+ * Opus 5.6, Sonnet 5.6, Opus 5.5, Sonnet 5.5, and Fable 5.2 run adaptive
+ * thinking by default and return HTTP 400 for `thinking: { type: 'disabled' }`.
  */
 export function modelRejectsDisabledThinking(name: string): boolean {
   const id = canonicalClaude5ModelId(name)
   return (
+    id === 'claude-opus-5-6' ||
+    id === 'claude-sonnet-5-6' ||
     id === 'claude-opus-5-5' ||
     id === 'claude-sonnet-5-5' ||
     id === 'claude-fable-5-2'
