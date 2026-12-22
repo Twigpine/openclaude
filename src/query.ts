@@ -826,15 +826,6 @@ async function* queryLoop(
     return { reason: 'max_turns', turnCount: state.turnCount }
   }
 
-  // Fired once per user turn — the prompt is invariant across loop iterations,
-  // so per-iteration firing would ask sideQuery the same question N times.
-  // Consume point polls settledAt (never blocks). `using` disposes on all
-  // generator exit paths — see MemoryPrefetch for dispose/telemetry semantics.
-  using pendingMemoryPrefetch = startRelevantMemoryPrefetch(
-    state.messages,
-    state.toolUseContext,
-  )
-
   if (feature('CONVERSATION_ARC')) {
     const { getRecalledMemoryAttachment } = await import(
       './memdir/recallAttachment.js'
@@ -852,6 +843,16 @@ async function* queryLoop(
       yield message
     }
   }
+
+  // Fired once per user turn — the prompt is invariant across loop iterations,
+  // so per-iteration firing would ask sideQuery the same question N times.
+  // Consume point polls settledAt (never blocks). `using` disposes on all
+  // generator exit paths — see MemoryPrefetch for dispose/telemetry semantics.
+  // Starts after recall so that it skips the memories recall just added.
+  using pendingMemoryPrefetch = startRelevantMemoryPrefetch(
+    state.messages,
+    state.toolUseContext,
+  )
 
   const activeGoal = state.toolUseContext.getAppState().goal
   if (
