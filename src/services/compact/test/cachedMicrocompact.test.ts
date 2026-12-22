@@ -1,5 +1,5 @@
 
-import { describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
 import {
   createCachedMCState,
@@ -21,19 +21,32 @@ import {
 
 const ENV_KEY = 'OPENCLAUDE_CACHED_MICROCOMPACT'
 
-// Mutates OPENCLAUDE_CACHED_MICROCOMPACT, which other suites (e.g. the
-// claude.lifecycle suite) also touch under the shared mutation lock. Hold the
-// lock across baseline capture, mutation, and restoration so concurrent suites
-// cannot observe or restore each other's value.
-async function withEnvOptIn<T>(run: () => T): Promise<T> {
+let restoreEnv: (() => void) | undefined
+
+// Every test starts opted out, even when the developer's shell opts in. Other
+// suites (e.g. the claude.lifecycle suite) also touch this key under the shared
+// mutation lock, so hold it from baseline capture to restoration.
+beforeEach(async () => {
   await acquireSharedMutationLock('cachedMicrocompact.test.ts')
-  const restore = snapshotEnv([ENV_KEY], { clear: false })
+  restoreEnv = snapshotEnv([ENV_KEY], { clear: true })
+})
+
+afterEach(() => {
+  try {
+    restoreEnv?.()
+    restoreEnv = undefined
+  } finally {
+    releaseSharedMutationLock()
+  }
+})
+
+async function withEnvOptIn<T>(run: () => T): Promise<T> {
+  const restore = snapshotEnv([ENV_KEY])
   process.env[ENV_KEY] = '1'
   try {
     return run()
   } finally {
     restore()
-    releaseSharedMutationLock()
   }
 }
 
