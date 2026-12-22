@@ -1685,4 +1685,71 @@ describeLifecycle('Claude API lifecycle tracking', () => {
       resetMicrocompactState()
     }
   })
+
+  test.skipIf(!cachedMCFEATURE)('opting out while a request is prepared sends it without cache edits and requeues them', async () => {
+    setClientTestEnv()
+    process.env.OPENCLAUDE_MAX_RETRIES = '0'
+    process.env.OPENCLAUDE_CACHED_MICROCOMPACT = '1'
+    delete process.env.DISABLE_PROMPT_CACHING
+    delete process.env.DISABLE_PROMPT_CACHING_HAIKU
+    delete process.env.DISABLE_PROMPT_CACHING_SONNET
+    delete process.env.DISABLE_PROMPT_CACHING_OPUS
+    const {
+      _test: microCompactTest,
+      getPinnedCacheEdits,
+      resetMicrocompactState,
+    } = await import('../../compact/microCompact.js')
+
+    await microCompactTest.init()
+    const edits = [
+      { type: 'delete' as const, cache_reference: 'tool-opted-out' },
+    ]
+    microCompactTest.setPendingEdits({ type: 'cache_edits', edits })
+
+    let queueAtDispatch: unknown
+    const requestBodies: string[] = []
+
+    try {
+      const generator = queryModelWithStreaming({
+        messages: [
+          {
+            type: 'user',
+            uuid: '00000000-0000-0000-0000-000000000004',
+            timestamp: '2026-06-17T00:00:00.000Z',
+            message: { role: 'user', content: 'hello' },
+          } as Message,
+        ],
+        systemPrompt: asSystemPrompt([]),
+        thinkingConfig: { type: 'disabled' },
+        tools: [],
+        signal: new AbortController().signal,
+        options: {
+          ...makeOptions(new QueryLifecycleOperationTracker()),
+          model: 'claude-opus-5',
+          querySource: 'repl_main_thread',
+          fetchOverride: async (_input, init) => {
+            requestBodies.push(JSON.stringify(parseRequestBody(init)))
+            return makeAnthropicStreamingResponse()
+          },
+          onProviderRequestStart: () => {
+            // The edits are already consumed here, so only a check made while
+            // the request is built can keep them out of it.
+            queueAtDispatch = microCompactTest.getPendingEdits()
+            process.env.OPENCLAUDE_CACHED_MICROCOMPACT = '0'
+            return true
+          },
+        },
+      })
+      await drainGenerator(generator)
+
+      expect(queueAtDispatch).toBeNull()
+      expect(requestBodies).toHaveLength(1)
+      expect(requestBodies[0]).not.toContain('cache_edits')
+      expect(getPinnedCacheEdits()).toEqual([])
+      expect(microCompactTest.getPendingEdits()?.edits).toEqual(edits)
+    } finally {
+      microCompactTest.setPendingEdits(null)
+      resetMicrocompactState()
+    }
+  })
 })

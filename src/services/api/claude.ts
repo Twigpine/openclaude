@@ -1992,10 +1992,17 @@ async function* queryModel(
     // (controls cache_edits body behavior) stays live so edits stop when
     // the feature disables but the header doesn't flip.
     const useCachedMC =
-      cachedMCEnabled &&
+      cachedMCStillEnabled &&
+      isCachedMCEnabledFn?.() === true &&
       getAPIProvider() === 'firstParty' &&
       isFirstPartyAnthropicBaseUrl() &&
       isMainThreadQuerySource(options.querySource)
+    // The user can opt out while images are prepared, the client is created or
+    // a retry backs off. The request still goes out, without the deletions;
+    // requeue them so they are not lost if the user opts back in.
+    if (!useCachedMC) {
+      mergePendingCacheEdits(consumedCacheEdits, consumedCacheEditsGeneration)
+    }
     if (
       cacheEditingHeaderLatched &&
       getAPIProvider() === 'firstParty' &&
