@@ -249,6 +249,8 @@ test('Claude 5 effort, fast mode, advisor, and betas follow the model docs', () 
   expect(getMarketingNameForModel('claude-fable-5-2')).toBe('Fable 5.2')
   expect(isFastModeSupportedByModel('claude-opus-5')).toBe(true)
   expect(isFastModeSupportedByModel('claude-opus-5-5')).toBe(true)
+  // Opus 5.6 has no fast mode on the Claude API, only on Google Cloud.
+  expect(isFastModeSupportedByModel('claude-opus-5-6')).toBe(false)
   expect(isFastModeSupportedByModel('claude-sonnet-5')).toBe(false)
   expect(isFastModeSupportedByModel('claude-sonnet-5-5')).toBe(false)
   expect(isFastModeSupportedByModel('claude-haiku-5-5')).toBe(false)

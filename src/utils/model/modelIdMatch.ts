@@ -62,11 +62,7 @@ export function isClaude5ModelId(name: string): boolean {
 
 export function isClaude5OpusModelId(name: string): boolean {
   const id = canonicalClaude5ModelId(name)
-  return (
-    id === 'claude-opus-5-6' ||
-    id === 'claude-opus-5-5' ||
-    id === 'claude-opus-5'
-  )
+  return id === 'claude-opus-5-5' || id === 'claude-opus-5'
 }
 
 export function isClaude5HaikuModelId(name: string): boolean {
