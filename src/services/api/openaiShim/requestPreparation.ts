@@ -7,6 +7,11 @@ import {
   resolveOpenAIShimRuntimeContext,
 } from '../../../integrations/runtimeMetadata.js'
 import { isVeniceBaseUrl } from '../../../integrations/routeMetadata.js'
+import {
+  isOpenRouterClaudeModel,
+  requestsPromptCaching,
+} from '../../../integrations/openrouterPromptCaching.js'
+import { getSessionId } from '../../../bootstrap/state.js'
 import { compressToolHistory } from '../compressToolHistory.js'
 import {
   convertAnthropicMessagesToResponsesInput,
@@ -205,11 +210,17 @@ export function prepareOpenAIRequest({
     runtimeShimContext.routeId,
     request.baseUrl,
   )
+  const useOpenRouterPromptCache =
+    effectiveTransport === 'chat_completions' &&
+    isOpenRouterClaudeModel(request.baseUrl, request.resolvedModel) &&
+    requestsPromptCaching(params)
   const compressedMessages =
     effectiveTransport === 'chat_completions' ||
     effectiveTransport === 'responses' ||
     effectiveTransport === 'responses_compat'
-      ? fastPath.skipToolHistoryCompression || skipCompressionForPrefixCache
+      ? fastPath.skipToolHistoryCompression ||
+        skipCompressionForPrefixCache ||
+        useOpenRouterPromptCache
         ? rawMessages
         : compressToolHistory(rawMessages, runtimeModel, {
           textBlockSeparator:
@@ -294,6 +305,15 @@ export function prepareOpenAIRequest({
   }
   if (params.stream) {
     body.stream_options = { include_usage: true }
+  }
+  if (useOpenRouterPromptCache) {
+    // OpenRouter places the breakpoint on the last cacheable block, so it moves
+    // forward with the conversation. session_id asks OpenRouter to prefer the
+    // upstream provider that already holds the cache.
+    // Forks (skipCacheWrite) use the same field: they pay the write premium on
+    // their short tail, but without it they would not read the shared prefix.
+    body.cache_control = { type: 'ephemeral' }
+    body.session_id = getSessionId()
   }
 
   const isGithub = isGithubModelsMode()

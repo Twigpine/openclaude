@@ -19,7 +19,7 @@ const ATTRIBUTION_HEADER_NAMES = new Set([
   'x-title',
 ])
 
-function isOpenRouterUrl(value: string | undefined): boolean {
+export function isOpenRouterUrl(value: string | undefined): boolean {
   if (!value) return false
   try {
     const url = new URL(value.trim())

@@ -43,6 +43,7 @@ import {
   type Tools,
   toolMatchesName,
 } from '../../Tool.js'
+import { isOpenRouterClaudeModel } from '../../integrations/openrouterPromptCaching.js'
 import type { AgentDefinition } from '../../tools/AgentTool/loadAgentsDir.js'
 import {
   type ConnectorTextBlock,
@@ -357,7 +358,10 @@ export function getExtraBodyParams(betaHeaders?: string[]): JsonObject {
   return result
 }
 
-export function getPromptCachingEnabled(model: string): boolean {
+export function getPromptCachingEnabled(
+  model: string,
+  providerOverride?: Options['providerOverride'],
+): boolean {
   // Prompt caching is an Anthropic-specific feature. Third-party providers
   // do not understand cache_control blocks and strict backends (e.g. Azure
   // Foundry) reject or flag requests that contain them.
@@ -365,36 +369,59 @@ export function getPromptCachingEnabled(model: string): boolean {
   // Exception: when the GitHub provider is configured in native Anthropic API
   // mode (OPENCLAUDE_GITHUB_ANTHROPIC_API=1), requests are sent in Anthropic
   // format, so cache_control blocks are supported.
+  //
+  // Exception: Claude models on OpenRouter. The OpenAI shim translates the
+  // markers into OpenRouter's own cache_control field.
   const provider = getAPIProvider()
   const isNativeGithub = isGithubNativeAnthropicMode(model)
+  const isOpenRouterClaude = providerOverride
+    ? isOpenRouterClaudeModel(providerOverride.baseURL, providerOverride.model)
+    : provider === 'openai' &&
+      isOpenRouterClaudeModel(
+        process.env.OPENAI_BASE_URL || process.env.OPENAI_API_BASE,
+        model,
+      )
   if (
     (provider !== 'firstParty' || !isFirstPartyAnthropicBaseUrl()) &&
     provider !== 'bedrock' &&
     provider !== 'vertex' &&
-    !isNativeGithub
+    !isNativeGithub &&
+    !isOpenRouterClaude
   ) {
     return false
   }
 
+  // The opt-outs apply to the model that is actually sent. On OpenRouter they
+  // match the family in the model ID, because the per-family defaults may use
+  // another ID format or all resolve to OPENAI_MODEL.
+  const effectiveModel = providerOverride?.model ?? model
+  const isFamily = (family: string, getDefaultModel: () => string) =>
+    isOpenRouterClaude
+      ? effectiveModel.toLowerCase().includes(family)
+      : effectiveModel === getDefaultModel()
+
   // Global disable takes precedence
   if (isEnvTruthy(process.env.DISABLE_PROMPT_CACHING)) return false
 
-  // Check if we should disable for small/fast model
-  if (isEnvTruthy(process.env.DISABLE_PROMPT_CACHING_HAIKU)) {
-    const smallFastModel = getSmallFastModel()
-    if (model === smallFastModel) return false
+  if (
+    isEnvTruthy(process.env.DISABLE_PROMPT_CACHING_HAIKU) &&
+    isFamily('haiku', getSmallFastModel)
+  ) {
+    return false
   }
 
-  // Check if we should disable for default Sonnet
-  if (isEnvTruthy(process.env.DISABLE_PROMPT_CACHING_SONNET)) {
-    const defaultSonnet = getDefaultSonnetModel()
-    if (model === defaultSonnet) return false
+  if (
+    isEnvTruthy(process.env.DISABLE_PROMPT_CACHING_SONNET) &&
+    isFamily('sonnet', getDefaultSonnetModel)
+  ) {
+    return false
   }
 
-  // Check if we should disable for default Opus
-  if (isEnvTruthy(process.env.DISABLE_PROMPT_CACHING_OPUS)) {
-    const defaultOpus = getDefaultOpusModel()
-    if (model === defaultOpus) return false
+  if (
+    isEnvTruthy(process.env.DISABLE_PROMPT_CACHING_OPUS) &&
+    isFamily('opus', getDefaultOpusModel)
+  ) {
+    return false
   }
 
   return true
@@ -1819,8 +1846,11 @@ async function* queryModel(
       clearAllThinking: thinkingClearLatched,
     })
 
+    // Callers can opt a request out of caching, but not past the user's opt-outs
+    // or onto a provider that does not support it.
     const enablePromptCaching =
-      options.enablePromptCaching ?? getPromptCachingEnabled(retryContext.model)
+      options.enablePromptCaching !== false &&
+      getPromptCachingEnabled(retryContext.model, options.providerOverride)
     const attributionPolicy = resolveCurrentAnthropicAttributionPolicy({
       attributionEnabled,
       providerOverride: options.providerOverride,

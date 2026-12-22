@@ -98,6 +98,22 @@ describe('openrouter gateway live model mapping', () => {
     })
   })
 
+  test('drops models that have no chat endpoint, such as batch variants', () => {
+    const map = (id: string, endpoints?: string[]) =>
+      mapOpenRouterModel({ id, name: id, endpoints })
+
+    expect(
+      map('anthropic/claude-opus-5.5:batch', ['/api/v1/batches']),
+    ).toBeNull()
+    expect(
+      map('anthropic/claude-opus-5.5', [
+        '/api/v1/chat/completions',
+        '/api/v1/messages',
+      ])?.id,
+    ).toBe('anthropic/claude-opus-5.5')
+    expect(map('vendor/no-endpoint-list')?.id).toBe('vendor/no-endpoint-list')
+  })
+
   test('detects reasoning from the reasoning object', () => {
     expect(
       mapOpenRouterModel({

@@ -337,3 +337,20 @@ describe('regression guards — bug reproducers', () => {
     expect(shimmed.cache_read_input_tokens).toBe(1_500)
   })
 })
+
+describe('OpenRouter cache writes', () => {
+  test('splits cache reads and writes out of the prompt count', () => {
+    expect(
+      buildAnthropicUsageFromRawUsage({
+        prompt_tokens: 1_000,
+        completion_tokens: 20,
+        prompt_tokens_details: { cached_tokens: 600, cache_write_tokens: 300 },
+      }),
+    ).toEqual({
+      input_tokens: 100,
+      output_tokens: 20,
+      cache_creation_input_tokens: 300,
+      cache_read_input_tokens: 600,
+    })
+  })
+})
