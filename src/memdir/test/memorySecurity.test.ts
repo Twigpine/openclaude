@@ -298,9 +298,65 @@ describe('sanitizeMemoryText', () => {
       expect(result.text).toEndWith('. Done.')
     })
 
-    // Known gap, see the PR description: only a PEM block that follows a
-    // `private_key:` label is redacted. A bare block passes through unchanged.
-    it.todo('redacts a PEM private key block that has no private_key label')
+    it.each(['', 'RSA ', 'EC ', 'OPENSSH ', 'ENCRYPTED '])(
+      'redacts a bare %sPEM private key block and keeps the text around it',
+      kind => {
+        const block = pemBlock.replaceAll('PRIVATE KEY', join(kind, 'PRIVATE KEY'))
+        const result = sanitizeMemoryText(`Deploy key:\n${block}\nRotate it in March.`)
+        expect(result.text).toBe(`Deploy key:\n${REDACTED}\nRotate it in March.`)
+        expect(result.changed).toBe(true)
+      },
+    )
+
+    it('redacts a PEM block whose line breaks are JSON-escaped', () => {
+      const escaped = pemBlock.replaceAll('\n', '\\n')
+      expect(sanitizeMemoryText(`{"key": "${escaped}"}`).text).toBe(
+        `{"key": "${REDACTED}"}`,
+      )
+    })
+
+    it('redacts a PEM block that was truncated before its END line', () => {
+      const truncated = `Deploy key:\n${pemBlock}`.slice(0, 180)
+      expect(truncated).not.toContain('-----END')
+      expect(sanitizeMemoryText(truncated).text).toBe(`Deploy key:\n${REDACTED}`)
+    })
+
+    it('keeps the sentence after a PEM block that has no END line', () => {
+      const unterminated = pemBlock.slice(0, pemBlock.indexOf('\n-----END'))
+      expect(sanitizeMemoryText(`${unterminated}\nRotate it in March.`).text).toBe(
+        `${REDACTED}\nRotate it in March.`,
+      )
+    })
+
+    it('redacts the headers of a legacy encrypted PEM block with no END line', () => {
+      const lines = pemBlock.split('\n')
+      const legacy = [lines[0], 'Proc-Type: 4,ENCRYPTED', 'DEK-Info: AES-128-CBC,0A1B', '', lines[1]].join('\n')
+      expect(sanitizeMemoryText(legacy).text).toBe(REDACTED)
+    })
+
+    it('stays fast on a long whitespace run after a PEM header', () => {
+      const header = pemBlock.split('\n')[0]
+      const spaces = ' '.repeat(50_000)
+      for (const end of ['\n', '!']) {
+        const start = performance.now()
+        expect(sanitizeMemoryText(`${header}\n${spaces}${end}`).text).toStartWith(REDACTED)
+        expect(performance.now() - start).toBeLessThan(1_000)
+      }
+    })
+
+    it('redacts two PEM blocks without swallowing the text between them', () => {
+      expect(sanitizeMemoryText(`${pemBlock}\nand then\n${pemBlock}`).text).toBe(
+        `${REDACTED}\nand then\n${REDACTED}`,
+      )
+    })
+
+    it('leaves a PEM public key and prose about private keys alone', () => {
+      const publicKey = pemBlock.replaceAll('PRIVATE KEY', 'PUBLIC KEY')
+      const publicHeader = join('-----BEGIN ', 'PUBLIC KEY-----')
+      expect(sanitizeMemoryText(publicKey).text).toContain(publicHeader)
+      const prose = 'Store every private key in the vault, never in the repo.'
+      expect(sanitizeMemoryText(prose)).toEqual({ text: prose, changed: false, wholeSecret: false })
+    })
   })
 
   describe('values configured in the environment', () => {
