@@ -237,7 +237,7 @@ ${body}`
       const outsideDir = mkdtempSync(join(tmpdir(), 'vector-index-outside-file-'))
       try {
         const outsideFilePath = join(outsideDir, 'outside.md')
-        writeFileSync(outsideFilePath, '---\ntitle: Outside File\ntype: reference\ndescription: Outside file\n---\n\nOUTSIDE_FILE_CONTENT', 'utf-8')
+        writeFileSync(outsideFilePath, '---\ntitle: Outside File\ntype: reference\ndescription: Outside file\n---\n\nOUTSIDE_FILE_CONTENT quokkasecret', 'utf-8')
 
         try {
           symlinkSync(outsideFilePath, join(memDir, 'outside.md'), 'file')
@@ -249,8 +249,11 @@ ${body}`
         await initMemdirIndex(memDir)
 
         // The symlinked file must NOT be indexed
+        expect(await searchMemdirIndex('quokkasecret', memDir)).toEqual([])
+        // Shares the word "content" with the legitimate file, and only that
+        // file may come back for it.
         const r = await searchMemdirIndex('OUTSIDE_FILE_CONTENT', memDir)
-        expect(r.length).toBe(0)
+        expect(r.map(hit => hit.path)).toEqual(['legit.md'])
 
         // Legitimate files are still indexed
         const r2 = await searchMemdirIndex('Inside', memDir)

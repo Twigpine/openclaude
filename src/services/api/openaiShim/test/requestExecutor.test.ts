@@ -1,5 +1,6 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import { APIError } from '@anthropic-ai/sdk'
+import { resetModelStringsForTestingOnly } from '../../../../bootstrap/state.js'
 import { snapshotEnv } from '../../../../test/envSnapshot.js'
 import { CannotRetryError, withRetry } from '../../withRetry.js'
 import { afterEach, beforeEach, expect, jest, mock, test } from 'bun:test'
@@ -233,6 +234,8 @@ beforeEach(async () => {
 afterEach(() => {
   try {
     mock.restore()
+    // These tests cache OpenAI model names, which would leak into later files.
+    resetModelStringsForTestingOnly()
     jest.useRealTimers()
     restoreEnv('OPENAI_BASE_URL', originalEnv.OPENAI_BASE_URL)
     restoreEnv('OPENAI_API_BASE', originalEnv.OPENAI_API_BASE)
