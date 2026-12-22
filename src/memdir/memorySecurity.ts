@@ -74,6 +74,29 @@ function redactCredentialContext(value: string): string {
   return redacted
 }
 
+// A private key is the whole block, so the generic passes (which stop at
+// whitespace) would leave most of the body behind. A block can also reach this
+// function without its END line, because callers truncate memory bodies before
+// sanitizing them, so the second pass redacts the key lines that follow a lone
+// BEGIN header. Line breaks may be real or JSON-escaped. The negative lookaheads
+// make each run match in full or not at all, which keeps matching linear.
+const PEM_HEADER = '-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----'
+const PEM_LINE_BREAK = '(?:\\r?\\n|\\\\r\\\\n|\\\\n)'
+const PEM_BLOCK = new RegExp(
+  `${PEM_HEADER}(?:(?!-----BEGIN)[\\s\\S])*?-----END[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----`,
+  'gi',
+)
+const UNTERMINATED_PEM_BLOCK = new RegExp(
+  `${PEM_HEADER}(?:${PEM_LINE_BREAK}[ \\t]*(?![ \\t])(?:(?:Proc-Type|DEK-Info|Version|Comment): [^\\r\\n\\\\]*|[A-Za-z0-9+/=]*(?![A-Za-z0-9+/=])(?=[ \\t]*(?:["'\\r\\n\\\\]|$))))*`,
+  'gi',
+)
+
+function redactPrivateKeyBlocks(value: string): string {
+  return value
+    .replace(PEM_BLOCK, REDACTED_VALUE)
+    .replace(UNTERMINATED_PEM_BLOCK, REDACTED_VALUE)
+}
+
 function redactOpaqueBase64Tokens(value: string): string {
   return value.replace(
     /(?<![A-Za-z0-9+/_=-])[A-Za-z0-9+_-]{8,}\/[A-Za-z0-9+/_=-]{8,}(?![A-Za-z0-9+/_=-])/g,
@@ -133,7 +156,7 @@ export function sanitizeMemoryText(value: unknown): SanitizedMemoryText {
     return { text: REDACTED_VALUE, changed: true, wholeSecret: true }
   }
 
-  const protectedUrls = protectUrls(input)
+  const protectedUrls = protectUrls(redactPrivateKeyBlocks(input))
   let text = redactSecretSubstringsForDisplay(protectedUrls.text, process.env) ?? protectedUrls.text
   text = redactLikelySecrets(text)
   text = redactCredentialContext(text)

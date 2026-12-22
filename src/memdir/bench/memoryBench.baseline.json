@@ -30,7 +30,7 @@
     "walkers.outsideRootFilesRead": 0,
     "index.newest10Survival.mean": 0.6,
     "index.lossSignalledShare": 1,
-    "redaction.catchRate": 0.7692,
+    "redaction.catchRate": 0.9231,
     "redaction.falseRedactionRate": 0.2692,
     "cache.crossTurnIdenticalShare": 0,
     "cache.withinTurnIdenticalShare": 1
