@@ -1,4 +1,5 @@
 import { afterAll, describe, test, expect, beforeEach, afterEach, mock } from 'bun:test'
+import { resetModelStringsForTestingOnly } from '../../../bootstrap/state.js'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
@@ -93,6 +94,8 @@ async function importAgentModule(): Promise<typeof import('../agent.js')> {
 describe('getAgentModel provider-aware fallback', () => {
   beforeEach(async () => {
     await acquireSharedMutationLock('utils/model/agent.test.ts')
+    // Model names are cached per process for the first provider that asks.
+    resetModelStringsForTestingOnly()
     delete process.env.OPENCLAUDE_SUBAGENT_MODEL
     delete process.env.OPENAI_MODEL
     for (const key of Object.keys(originalDefaultModelEnv)) {
@@ -561,6 +564,8 @@ describe('getAgentModel provider-aware fallback', () => {
 describe('getAgentModelOptions', () => {
   beforeEach(async () => {
     await acquireSharedMutationLock('utils/model/agent.test.ts')
+    // Model names are cached per process for the first provider that asks.
+    resetModelStringsForTestingOnly()
   })
 
   afterEach(() => {
