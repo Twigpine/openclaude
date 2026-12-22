@@ -2,6 +2,7 @@ import type { CredentialLease, CredentialPool } from '../credentialPool.js'
 import type { OpenAICompatibilityFailure } from '../openaiErrorClassification.js'
 import type { OpenAIShimRuntimeContext } from '../../../integrations/runtimeMetadata.js'
 import { getCommandcodeChatCompletionsModelError } from '../../../integrations/gateways/commandcode.js'
+import { getOpenRouterAttributionHeaders } from '../../../integrations/openrouterAttribution.js'
 import {
   redactEncodedSecretSubstringsForDisplay,
   redactSecretSubstringsForDisplay,
@@ -276,11 +277,20 @@ export async function executeOpenAIRequest(
         ([name]) => !unsupportedCustomHeaderNames?.has(name.toLowerCase()),
       ),
     )
+  const clientHeaders = filterUnsupportedCustomHeaders(defaultHeaders)
+  const perRequestHeaders = filterUnsupportedCustomHeaders(
+    filterAnthropicHeaders(options?.headers),
+  )
   const baseHeaders: Record<string, string> = {
     'Content-Type': 'application/json',
     ...filterAnthropicHeaders(shimConfig.headers),
-    ...filterUnsupportedCustomHeaders(defaultHeaders),
-    ...filterUnsupportedCustomHeaders(filterAnthropicHeaders(options?.headers)),
+    ...getOpenRouterAttributionHeaders(
+      request.baseUrl,
+      clientHeaders,
+      perRequestHeaders,
+    ),
+    ...clientHeaders,
+    ...perRequestHeaders,
   }
 
   const isGemini = isGeminiMode()

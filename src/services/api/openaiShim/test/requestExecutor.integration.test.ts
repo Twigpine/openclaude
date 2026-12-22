@@ -855,6 +855,61 @@ test('applies descriptor static headers before client and request headers', asyn
   expect(capturedHeaders?.get('x-override-header')).toBe('from-request')
 })
 
+async function captureOpenRouterChatHeaders(
+  baseUrl: string,
+  defaultHeaders?: Record<string, string>,
+): Promise<Headers | undefined> {
+  let capturedHeaders: Headers | undefined
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
+  process.env.OPENAI_BASE_URL = baseUrl
+  process.env.OPENAI_API_KEY = 'openrouter-test-key'
+  process.env.OPENAI_MODEL = 'openai/gpt-5-mini'
+  globalThis.fetch = asMockFetch(mock(async (_input: unknown, init?: RequestInit) => {
+    capturedHeaders = new Headers(init?.headers)
+    return Response.json({
+      id: 'chatcmpl-1',
+      model: 'openai/gpt-5-mini',
+      choices: [
+        { message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' },
+      ],
+    })
+  }))
+  const client = createOpenAIShimClient({ defaultHeaders }) as OpenAIShimClient
+  await client.beta.messages.create({
+    model: 'openai/gpt-5-mini',
+    messages: [{ role: 'user', content: 'hello' }],
+    max_tokens: 64,
+    stream: false,
+  })
+  return capturedHeaders
+}
+
+test('identifies OpenClaude to OpenRouter on chat requests', async () => {
+  const headers = await captureOpenRouterChatHeaders('https://openrouter.ai/api/v1')
+
+  expect(headers?.get('HTTP-Referer')).toBe('https://openclaude.twigpine.com')
+  expect(headers?.get('X-OpenRouter-Title')).toBe('OpenClaude')
+  expect(headers?.get('X-OpenRouter-Categories')).toBe('cli-agent,programming-app')
+})
+
+test('lets a caller attribute OpenRouter chat requests to its own app', async () => {
+  const headers = await captureOpenRouterChatHeaders(
+    'https://openrouter.ai/api/v1',
+    { 'http-referer': 'https://my-app.example' },
+  )
+
+  expect(headers?.get('HTTP-Referer')).toBe('https://my-app.example')
+  expect(headers?.get('X-OpenRouter-Title')).toBeNull()
+  expect(headers?.get('X-OpenRouter-Categories')).toBeNull()
+})
+
+test('does not send OpenRouter attribution to other hosts', async () => {
+  const headers = await captureOpenRouterChatHeaders('https://proxy.example/v1')
+
+  expect(headers?.get('HTTP-Referer')).toBeNull()
+  expect(headers?.get('X-OpenRouter-Title')).toBeNull()
+})
+
 test('opengateway sends Accept-Encoding: identity header on chat requests', async () => {
   let capturedHeaders: Headers | undefined
 

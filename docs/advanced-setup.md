@@ -228,6 +228,8 @@ export OPENAI_MODEL=google/gemini-2.5-pro
 
 OpenRouter model availability changes over time. If a model stops working, try another current OpenRouter model before assuming the integration is broken.
 
+When the configured base URL is on `openrouter.ai`, model requests carry OpenRouter's [app attribution headers](https://openrouter.ai/docs/app-attribution) (`HTTP-Referer`, `X-OpenRouter-Title` and `X-OpenRouter-Categories`), so usage shows up as OpenClaude in your OpenRouter activity and counts toward OpenClaude's public app ranking. They name the app only, and OpenClaude does not add them for any other base URL. To attribute usage to your own app instead, set your own `HTTP-Referer` in `ANTHROPIC_CUSTOM_HEADERS`; OpenClaude then sends none of its own.
+
 ### Ollama
 
 ```bash
