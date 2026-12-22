@@ -366,3 +366,41 @@ test('keeps a held-back "<" at its position around a refusal part', () => {
     { type: 'text', text: ' suffix' },
   ])
 })
+
+test('preserves incomplete think tags across text/refusal part switches', () => {
+  const textAroundRefusal = convert({
+    choices: [{
+      message: {
+        role: 'assistant',
+        content: [
+          { type: 'text', text: '<think' },
+          { type: 'refusal', refusal: 'No.' },
+          { type: 'text', text: '>secret</think>Safe' },
+        ],
+      },
+      finish_reason: 'stop',
+    }],
+  })
+  expect(textAroundRefusal.content).toEqual([
+    { type: 'text', text: 'No.' },
+    { type: 'text', text: 'Safe' },
+  ])
+
+  const refusalAroundText = convert({
+    choices: [{
+      message: {
+        role: 'assistant',
+        content: [
+          { type: 'refusal', refusal: '<think' },
+          { type: 'text', text: 'Safe' },
+          { type: 'refusal', refusal: '>secret</think>No.' },
+        ],
+      },
+      finish_reason: 'stop',
+    }],
+  })
+  expect(refusalAroundText.content).toEqual([
+    { type: 'text', text: 'Safe' },
+    { type: 'text', text: 'No.' },
+  ])
+})
