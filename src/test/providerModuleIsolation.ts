@@ -95,12 +95,23 @@ export async function attributionModulesNeedIsolation(): Promise<boolean> {
 
 export async function runTestFileWithRealProviders(
   testFile: string,
+  featureArgs: string[] = [],
 ): Promise<void> {
   const reportDir = await mkdtemp(join(tmpdir(), 'openclaude-test-report-'))
   const reportPath = join(reportDir, 'results.xml')
+  // Bun consumes `--feature=` arguments under `bun test`, so they are absent
+  // from process.argv. Callers that exercise feature-gated paths must pass
+  // the flags explicitly so the isolated child runs with identical state.
   try {
     const child = Bun.spawn({
-      cmd: [process.execPath, 'test', testFile, '--reporter=junit', `--reporter-outfile=${reportPath}`],
+      cmd: [
+        process.execPath,
+        'test',
+        testFile,
+        ...featureArgs,
+        '--reporter=junit',
+        `--reporter-outfile=${reportPath}`,
+      ],
       cwd: process.cwd(),
       env: {
         ...process.env,

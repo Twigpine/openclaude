@@ -57,6 +57,7 @@ export const settingOptions: SettingOption[] = [
   { key: 'agentModels', description: 'Map of route key to provider connection info (base_url, api_key, model) for cross-provider agent routing.' },
   { key: 'agentRouting', description: 'Map of agent identifier to a model name from agentModels; use the "default" key as fallback.' },
   { key: 'advisorModel', description: 'Advisor model for the server-side advisor tool.' },
+  { key: 'cachedMicrocompactEnabled', description: 'Opt-in: delete old tool results from the cached prompt prefix via the cache-editing beta without busting the cache. Default off. Only Claude 5+ models on the first-party Anthropic API are supported. Lives in the global config (~/.openclaude.json), not settings.json; set OPENCLAUDE_CACHED_MICROCOMPACT=1 for a per-session override.' },
 ]
 
 export interface EnvVar {
@@ -98,4 +99,5 @@ export const envVars: EnvVar[] = [
   { name: 'OPENCLAUDE_SMART_ROUTING', description: 'Set to 1/true to enable smart auto-routing as a startup default (settings.smartRouting overrides it).' },
   { name: 'OPENCLAUDE_SMART_ROUTING_SIMPLE', description: 'agentModels key or model id used for turns classified "simple".' },
   { name: 'OPENCLAUDE_SMART_ROUTING_STRONG', description: 'agentModels key or model id used for "strong" turns and as the routed-error fallback.' },
+  { name: 'OPENCLAUDE_CACHED_MICROCOMPACT', description: 'Set to 1/true to enable cached microcompact (cache-editing beta) for this session, overriding the global cachedMicrocompactEnabled config. Default off. Only Claude 5+ models on the first-party Anthropic API are supported.' },
 ]

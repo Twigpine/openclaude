@@ -17,6 +17,9 @@ const SYNC_START = '\x1B[?2026h'
 const SYNC_END = '\x1B[?2026l'
 
 // The bundler normally injects MACRO; the OAuth step's header reads it.
+// Shards run without --isolate, so save the prior value and restore it in
+// afterAll; otherwise this global leaks into later test files in the shard.
+const savedMacro = (globalThis as Record<string, unknown>).MACRO
 ;(globalThis as Record<string, unknown>).MACRO = {
   ...((globalThis as Record<string, unknown>).MACRO as object | undefined),
   VERSION: 'test-version',
@@ -173,6 +176,7 @@ afterAll(() => {
   try {
     mock.restore()
   } finally {
+    ;(globalThis as Record<string, unknown>).MACRO = savedMacro
     releaseSharedMutationLock()
   }
 })
