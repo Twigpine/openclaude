@@ -1,4 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { snapshotEnv } from '../../../test/envSnapshot.js'
+import { feature } from 'bun:bundle'
+import { createAssistantMessage, createUserMessage } from '../../../utils/messages.js'
 import type {
   BetaMessage,
   BetaMessageStreamParams,
@@ -101,10 +104,17 @@ const envKeys = [
   'OPENCLAUDE_CONFIG_DIR',
   'OPENCLAUDE_INTERRUPT_TRACE',
   'OPENCLAUDE_MAX_RETRIES',
+  'OPENCLAUDE_CACHED_MICROCOMPACT',
+  'DISABLE_PROMPT_CACHING',
+  'DISABLE_PROMPT_CACHING_HAIKU',
+  'DISABLE_PROMPT_CACHING_SONNET',
+  'DISABLE_PROMPT_CACHING_OPUS',
   'VCR_RECORD',
 ] as const
-const originalEnv = { ...process.env }
 const originalFetch = globalThis.fetch
+// Captured under the per-test lock (see beforeEach) so restoration never
+// overwrites a value another suite wrote while this suite held the lock.
+let envRestore: (() => void) | undefined
 const hadSavedMacro = Object.hasOwn(globalThis, 'MACRO')
 const savedMacro = (globalThis as Record<string, unknown>).MACRO
 const originalNodeEnv = process.env.NODE_ENV
@@ -461,6 +471,15 @@ function setTestMacro(): void {
   }
 }
 
+async function cachedMCState(): Promise<{
+  isCachedMicrocompactEnabled: () => boolean
+  isModelSupportedForCacheEditing: (model: string) => boolean
+  isCacheEditingTransportEnabled: () => boolean
+  isPromptCachingActive: (model: string) => boolean
+}> {
+  return await import('../../compact/cachedMicrocompact.js')
+}
+
 function setClientTestEnv(): void {
   setTestMacro()
   fixturesRoot = mkdtempSync(join(tmpdir(), 'claude-lifecycle-vcr-'))
@@ -491,6 +510,13 @@ function setIgnoredApiKeyHelper(): void {
 
 beforeEach(async () => {
   await acquireSharedMutationLock('claude.lifecycle.test.ts')
+  // Capture the env baseline under the lock so restoration is relative to the
+  // current state, not the module-load snapshot (which can be stale when a
+  // concurrent writer flips a value before this suite acquires the lock).
+  // Reset any prior restore first so it cannot resurrect keys this test's
+  // beforeEach deleted (setClientTestEnv) after the restore was captured.
+  envRestore?.()
+  envRestore = snapshotEnv(envKeys)
   resetModelStringsForTestingOnly()
   setFlagSettingsPath(undefined)
   setFlagSettingsInline(null)
@@ -515,13 +541,7 @@ afterEach(async () => {
       if (trace.length > 0) unexpectedInterruptionTraces.push(trace)
     }
     __resetInterruptionTraceForTests()
-    for (const key of envKeys) {
-      if (originalEnv[key] === undefined) {
-        delete process.env[key]
-      } else {
-        process.env[key] = originalEnv[key]
-      }
-    }
+    envRestore?.()
     if (hadSavedMacro) {
       ;(globalThis as Record<string, unknown>).MACRO = savedMacro
     } else {
@@ -556,9 +576,13 @@ afterAll(() => {
 
 if (runInProviderIsolatedChild) {
   test('runs Claude lifecycle cases with the real provider module', async () => {
-    await runTestFileWithRealProviders(import.meta.path)
+    await runTestFileWithRealProviders(import.meta.path, [
+      '--feature=CACHED_MICROCOMPACT',
+    ])
   }, { timeout: REAL_PROVIDER_TEST_TIMEOUT_MS + 5_000 })
 }
+
+const cachedMCFEATURE = feature('CACHED_MICROCOMPACT') ? true : false
 
 const describeLifecycle = runInProviderIsolatedChild
   ? describe.skip
@@ -960,6 +984,113 @@ describeLifecycle('Claude API lifecycle tracking', () => {
     expect(await drainGenerator(generator)).toBeUndefined()
     expect(events).toEqual(['ownership-check'])
     expect(permissionContextReads).toBe(0)
+  })
+
+  test.skipIf(!cachedMCFEATURE)('rejected dispatch restores consumed pending cache edits', async () => {
+    // This test exercises the consume/restore path, which is inside the
+    // feature('CACHED_MICROCOMPACT') gate. Without the build flag the gate
+    // is false, nothing is ever consumed, and the final-queue assertion
+    // would pass without touching the restore at all. Fail fast instead so
+    // the test can never silently degrade into a no-op. Run with
+    // --feature=CACHED_MICROCOMPACT (see package.json test scripts) when
+    // exercising this path.
+    setClientTestEnv()
+    process.env.OPENCLAUDE_MAX_RETRIES = '0'
+    process.env.OPENCLAUDE_CACHED_MICROCOMPACT = '1'
+    // Prompt caching must be active for the consume/restore path to run
+    // (cachedMCEnabled folds in isPromptCachingActive). A disabled cache in
+    // the ambient environment would skip consumption and leave both the
+    // consumption and restore assertions passing vacuously.
+    delete process.env.DISABLE_PROMPT_CACHING
+    delete process.env.DISABLE_PROMPT_CACHING_HAIKU
+    delete process.env.DISABLE_PROMPT_CACHING_SONNET
+    delete process.env.DISABLE_PROMPT_CACHING_OPUS
+    const queryLifecycle = new QueryLifecycleOperationTracker()
+    const {
+      _test: microCompactTest,
+      resetMicrocompactState,
+    } = await import('../../compact/microCompact.js')
+
+    await microCompactTest.init()
+    microCompactTest.setPendingEdits({
+      type: 'cache_edits',
+      edits: [{ type: 'delete', cache_reference: 'tool-cancelled' }],
+    })
+    expect(microCompactTest.getPendingEdits()).not.toBeNull()
+
+    // Gate predicates must all hold, otherwise consumption never runs and
+    // the restore assertions below would pass without consuming anything.
+    const cachedMC = await cachedMCState()
+    expect(cachedMC.isCachedMicrocompactEnabled()).toBe(true)
+    expect(cachedMC.isModelSupportedForCacheEditing('claude-opus-5')).toBe(true)
+    expect(cachedMC.isCacheEditingTransportEnabled()).toBe(true)
+    expect(cachedMC.isPromptCachingActive('claude-opus-5')).toBe(true)
+
+    let fetchCalls = 0
+    let dispatchCalls = 0
+    // The pending queue must be empty at dispatch time: consumption happens
+    // before onProviderRequestStart. This distinguishes a real restore from
+    // "nothing was ever consumed" — if consumption were skipped, this
+    // assertion fails even though the final queue still holds the seed.
+    let queueAtDispatch: unknown = null
+
+    try {
+      const generator = queryModelWithStreaming({
+        messages: [
+          {
+            type: 'user',
+            uuid: '00000000-0000-0000-0000-000000000002',
+            timestamp: '2026-06-17T00:00:00.000Z',
+            message: { role: 'user', content: 'hello' },
+          } as Message,
+        ],
+        systemPrompt: asSystemPrompt([]),
+        thinkingConfig: { type: 'disabled' },
+        tools: [],
+        signal: new AbortController().signal,
+        options: {
+          ...makeOptions(queryLifecycle),
+          model: 'claude-opus-5',
+          querySource: 'repl_main_thread',
+          fetchOverride: async () => {
+            fetchCalls++
+            throw new Error('dispatch was rejected; fetch must not be called')
+          },
+          onProviderRequestStart: () => {
+            dispatchCalls++
+            queueAtDispatch = microCompactTest.getPendingEdits()
+            return false
+          },
+        },
+      })
+
+      // The query exits (generator done) without dispatching.
+      expect(await drainGenerator(generator)).toBeUndefined()
+      // Dispatch was rejected at the ownership check, so fetch must never
+      // run — independent of whether the thrown error is handled.
+      expect(fetchCalls).toBe(0)
+      expect(dispatchCalls).toBe(1)
+      // Consumption happened before the ownership check rejected dispatch:
+      // the queue was emptied at dispatch time.
+      expect(queueAtDispatch).toBeNull()
+
+      // The consumed edits must be restored so a later request can consume
+      // them — deletedRefs already excludes them from re-selection, so
+      // without the restore the reclamation would be lost until the next
+      // reset. Assert the exact restored block, not merely non-null: a
+      // restore that dropped the edits or queued a different block would
+      // still pass the non-null check.
+      const restored = microCompactTest.getPendingEdits()
+      expect(restored).not.toBeNull()
+      expect(restored!.edits).toEqual([
+        { type: 'delete', cache_reference: 'tool-cancelled' },
+      ])
+    } finally {
+      // Restore clean state for subsequent tests even when an assertion
+      // fails, so the seeded shared module state never leaks.
+      microCompactTest.setPendingEdits(null)
+      resetMicrocompactState()
+    }
   })
 
   test('ends a failed streaming dispatch before retry backoff is reported', async () => {
@@ -1457,5 +1588,392 @@ describeLifecycle('Claude API lifecycle tracking', () => {
     expect(requestSnapshots).toHaveLength(1)
     expect(requestSnapshots[0]?.apiCalls).toHaveLength(1)
     expect(queryLifecycle.snapshot().apiCalls).toEqual([])
+  })
+
+  test.skipIf(!cachedMCFEATURE)('non-streaming fallback rejected dispatch restores consumed pending cache edits', async () => {
+    // Regression (PR review P2): when the streaming request hits the 404
+    // stream-creation error and falls back to non-streaming, the fallback
+    // attempt's ownership check must restore consumed pending cache edits
+    // too — not just the streaming prep path. Without the restore, the
+    // consumed edits never re-enter the pending queue and the reclamation
+    // is lost until the next resetMicrocompactState.
+    setClientTestEnv()
+    process.env.OPENCLAUDE_MAX_RETRIES = '0'
+    process.env.OPENCLAUDE_CACHED_MICROCOMPACT = '1'
+    // Prompt caching must be active for the consume path to run.
+    delete process.env.DISABLE_PROMPT_CACHING
+    delete process.env.DISABLE_PROMPT_CACHING_HAIKU
+    delete process.env.DISABLE_PROMPT_CACHING_SONNET
+    delete process.env.DISABLE_PROMPT_CACHING_OPUS
+    const queryLifecycle = new QueryLifecycleOperationTracker()
+    const {
+      _test: microCompactTest,
+      resetMicrocompactState,
+    } = await import('../../compact/microCompact.js')
+
+    await microCompactTest.init()
+    microCompactTest.setPendingEdits({
+      type: 'cache_edits',
+      edits: [{ type: 'delete', cache_reference: 'tool-fallback-rejected' }],
+    })
+
+    const cachedMC = await cachedMCState()
+    expect(cachedMC.isCachedMicrocompactEnabled()).toBe(true)
+    expect(cachedMC.isModelSupportedForCacheEditing('claude-opus-5')).toBe(true)
+    expect(cachedMC.isCacheEditingTransportEnabled()).toBe(true)
+    expect(cachedMC.isPromptCachingActive('claude-opus-5')).toBe(true)
+
+    let dispatchCalls = 0
+    let fetchCalls = 0
+    globalThis.fetch = (async (input, init) => {
+      fetchCalls++
+      const body = parseRequestBody(init)
+      if (body.stream === true) {
+        // Streaming creation 404 triggers the non-streaming fallback.
+        return makeErrorResponse(404, 'streaming unavailable')
+      }
+      // Non-streaming fallback reached fetch — should never happen when the
+      // fallback dispatch is rejected at the ownership check.
+      throw new Error('non-streaming fallback dispatch must be rejected')
+    }) as typeof fetch
+
+    try {
+      const generator = queryModelWithStreaming({
+        messages: [
+          {
+            type: 'user',
+            uuid: '00000000-0000-0000-0000-000000000003',
+            timestamp: '2026-06-17T00:00:00.000Z',
+            message: { role: 'user', content: 'hello' },
+          } as Message,
+        ],
+        systemPrompt: asSystemPrompt([]),
+        thinkingConfig: { type: 'disabled' },
+        tools: [],
+        signal: new AbortController().signal,
+        options: {
+          ...makeOptions(queryLifecycle),
+          model: 'claude-opus-5',
+          querySource: 'repl_main_thread',
+          onProviderRequestStart: () => {
+            dispatchCalls++
+            // First call: streaming prep — accept. Second call: fallback
+            // attempt — reject before the request goes out.
+            return dispatchCalls === 1
+          },
+        },
+      })
+
+      const messages: unknown[] = []
+      for await (const message of generator) {
+        messages.push(message)
+      }
+
+      // Both dispatch points were reached (streaming prep + fallback), and
+      // the fallback was rejected at the ownership check: the consumed
+      // edits are restored into the pending queue.
+      expect(dispatchCalls).toBeGreaterThanOrEqual(2)
+      // Only the streaming 404 fetch runs; the non-streaming fallback must
+      // never reach fetch — the ownership check rejects dispatch before it.
+      expect(fetchCalls).toBe(1)
+      const restored = microCompactTest.getPendingEdits()
+      expect(restored).not.toBeNull()
+      expect(restored!.edits).toEqual([
+        { type: 'delete', cache_reference: 'tool-fallback-rejected' },
+      ])
+    } finally {
+      microCompactTest.setPendingEdits(null)
+      resetMicrocompactState()
+    }
+  })
+
+  test.skipIf(!cachedMCFEATURE).each([
+    { key: 'OPENCLAUDE_CACHED_MICROCOMPACT', value: '0', attempt: 'stream' },
+    { key: 'DISABLE_PROMPT_CACHING', value: '1', attempt: 'stream' },
+    { key: 'DISABLE_PROMPT_CACHING', value: '1', attempt: 'retry' },
+    { key: 'DISABLE_PROMPT_CACHING', value: '1', attempt: 'fallback' },
+  ])('changing $key before the $attempt omits and requeues cache edits', async ({ key, value, attempt }) => {
+    setClientTestEnv()
+    process.env.OPENCLAUDE_MAX_RETRIES = attempt === 'retry' ? '1' : '0'
+    process.env.OPENCLAUDE_CACHED_MICROCOMPACT = '1'
+    const {
+      _test: microCompactTest,
+      getPinnedCacheEdits,
+      resetMicrocompactState,
+    } = await import('../../compact/microCompact.js')
+
+    await microCompactTest.init()
+    const edits = [
+      { type: 'delete' as const, cache_reference: 'tool-opted-out' },
+    ]
+    microCompactTest.setPendingEdits({ type: 'cache_edits', edits })
+
+    const failFirstStream = attempt !== 'stream'
+    let queueAtDispatch: unknown
+    const requests: { stream: boolean; messages: string }[] = []
+    globalThis.fetch = (async (_input, init) => {
+      const body = parseRequestBody(init)
+      const stream = body.stream === true
+      requests.push({ stream, messages: JSON.stringify(body.messages) })
+      if (failFirstStream && requests.length === 1) {
+        const error = makeErrorResponse(attempt === 'retry' ? 500 : 404, 'stream failed')
+        error.headers.set('retry-after', '0')
+        return error
+      }
+      return stream
+        ? makeAnthropicStreamingResponse()
+        : makeJsonResponse(makeBetaMessage())
+    }) as typeof fetch
+
+    try {
+      const generator = queryModelWithStreaming({
+        messages: [
+          createAssistantMessage({
+            content: [
+              { type: 'tool_use', id: 'tool-opted-out', name: 'Read', input: {} },
+            ],
+          }),
+          createUserMessage({
+            content: [
+              { type: 'tool_result', tool_use_id: 'tool-opted-out', content: 'ok' },
+            ],
+          }),
+          createAssistantMessage({ content: 'done' }),
+          createUserMessage({ content: 'next' }),
+        ],
+        systemPrompt: asSystemPrompt([]),
+        thinkingConfig: { type: 'disabled' },
+        tools: [],
+        signal: new AbortController().signal,
+        options: {
+          ...makeOptions(new QueryLifecycleOperationTracker()),
+          model: 'claude-opus-5',
+          querySource: 'repl_main_thread',
+          onProviderRequestStart: () => {
+            // Let the failed stream pin the edit before disabling its replay.
+            if (failFirstStream && requests.length === 0) return true
+            queueAtDispatch = microCompactTest.getPendingEdits()
+            process.env[key] = value
+            return true
+          },
+        },
+      })
+      await drainGenerator(generator)
+
+      expect(queueAtDispatch).toBeNull()
+      expect(requests.map(r => r.stream)).toEqual(
+        failFirstStream ? [true, attempt === 'retry'] : [true],
+      )
+      if (failFirstStream) {
+        expect(requests[0]!.messages).toContain('cache_control')
+        expect(requests[0]!.messages).toContain('cache_edits')
+      }
+      const last = requests.at(-1)!.messages
+      if (key === 'DISABLE_PROMPT_CACHING') {
+        expect(last).not.toContain('cache_control')
+      }
+      expect(last).not.toContain('cache_edits')
+      expect(last).not.toContain('cache_reference')
+      expect(getPinnedCacheEdits()).toHaveLength(failFirstStream ? 1 : 0)
+      expect(microCompactTest.getPendingEdits()?.edits).toEqual(edits)
+    } finally {
+      microCompactTest.setPendingEdits(null)
+      resetMicrocompactState()
+    }
+  })
+
+  test.skipIf(!cachedMCFEATURE).each([
+    { change: 'prepend', scenario: 'request-only context added' },
+    { change: 'remove', scenario: 'request-only context removed' },
+    { change: 'replace', scenario: 'pinned UUID no longer present' },
+    { change: 'legacy', scenario: 'pin recorded without a UUID' },
+  ])('places replayed cache edits correctly with $scenario', async ({ change }) => {
+    setClientTestEnv()
+    process.env.OPENCLAUDE_MAX_RETRIES = '0'
+    process.env.OPENCLAUDE_CACHED_MICROCOMPACT = '1'
+    const {
+      _test: microCompactTest,
+      resetMicrocompactState,
+    } = await import('../../compact/microCompact.js')
+    const edit = {
+      type: 'cache_edits' as const,
+      edits: [{ type: 'delete' as const, cache_reference: 'old-read' }],
+    }
+    const history = [
+      createAssistantMessage({
+        content: [{ type: 'tool_use', id: 'old-read', name: 'Read', input: {} }],
+      }),
+      createUserMessage({
+        content: [{ type: 'tool_result', tool_use_id: 'old-read', content: 'ok' }],
+      }),
+      createAssistantMessage({ content: 'done' }),
+    ]
+    const context = createUserMessage({ content: 'request context', isMeta: true })
+    const original = createUserMessage({ content: 'continue' })
+    const before = change === 'remove' ? [context, ...history] : history
+    const after = change === 'prepend' ? [context, ...history] : history
+    const pinnedMessage = {
+      role: 'user',
+      content: [edit, { type: 'text', text: 'continue' }],
+    }
+
+    type WireMessage = { role: string; content: string | { type: string }[] }
+    const send = async (messages: Message[]) => {
+      const requests: WireMessage[][] = []
+      const stream = queryModelWithStreaming({
+        messages,
+        systemPrompt: asSystemPrompt([]),
+        thinkingConfig: { type: 'disabled' },
+        tools: [],
+        signal: new AbortController().signal,
+        options: {
+          ...makeOptions(new QueryLifecycleOperationTracker()),
+          model: 'claude-opus-5',
+          querySource: 'repl_main_thread',
+          fetchOverride: async (_input, init) => {
+            requests.push(parseRequestBody(init).messages as WireMessage[])
+            return makeAnthropicStreamingResponse()
+          },
+        },
+      })
+      await drainGenerator(stream)
+      expect(requests).toHaveLength(1)
+      return requests[0]!
+    }
+
+    await microCompactTest.init()
+    resetMicrocompactState()
+    try {
+      if (change === 'legacy') {
+        // Only pins originally recorded without a UUID may use the index.
+        microCompactTest.seedPinnedEdits(before.length, edit)
+      } else {
+        microCompactTest.queueCacheEdits(edit)
+        const first = await send([...before, original])
+        expect(first[before.length]).toMatchObject(pinnedMessage)
+        expect(microCompactTest.getPendingEdits()).toBeNull()
+      }
+
+      // A replacement has the same text and position, but a different UUID.
+      // A later user turn also rules out always inserting on the last user.
+      const next = await send([
+        ...after,
+        change === 'replace' ? createUserMessage({ content: 'continue' }) : original,
+        createAssistantMessage({ content: 'OK' }),
+        createUserMessage({ content: 'next turn' }),
+      ])
+      const blocks = next.flatMap(({ content }) =>
+        typeof content === 'string'
+          ? []
+          : content.filter(block => block.type === 'cache_edits'),
+      )
+      if (change === 'replace') {
+        expect(blocks).toEqual([])
+        expect(next[after.length]).toEqual({ role: 'user', content: 'continue' })
+      } else {
+        expect(blocks).toEqual([edit])
+        expect(next[after.length]).toMatchObject(pinnedMessage)
+      }
+    } finally {
+      resetMicrocompactState()
+    }
+  })
+
+  test.skipIf(!cachedMCFEATURE).each([
+    { optOut: true, deletable: 0 },
+    { optOut: false, deletable: 8 },
+  ])('non-streaming fallback counts only its own tagged tool results as sent (opt out: $optOut)', async ({ optOut, deletable }) => {
+    setClientTestEnv()
+    process.env.OPENCLAUDE_MAX_RETRIES = '0'
+    process.env.OPENCLAUDE_CACHED_MICROCOMPACT = '1'
+    delete process.env.DISABLE_PROMPT_CACHING
+    delete process.env.DISABLE_PROMPT_CACHING_HAIKU
+    delete process.env.DISABLE_PROMPT_CACHING_SONNET
+    delete process.env.DISABLE_PROMPT_CACHING_OPUS
+    const {
+      _test: microCompactTest,
+      microcompactMessages,
+      resetMicrocompactState,
+    } = await import('../../compact/microCompact.js')
+    await microCompactTest.init()
+    resetMicrocompactState()
+    microCompactTest.setPendingEdits(null)
+
+    const messages: Message[] = [
+      ...Array.from({ length: 12 }, (_, i) => [
+        createAssistantMessage({
+          content: [
+            { type: 'tool_use', id: `tool-${i}`, name: 'Read', input: {} },
+          ] as never,
+        }),
+        createUserMessage({
+          content: [
+            { type: 'tool_result', tool_use_id: `tool-${i}`, content: 'ok' },
+          ],
+        }),
+      ]).flat(),
+      createAssistantMessage({ content: 'done' }),
+      createUserMessage({ content: 'next' }),
+    ]
+    const toolUseContext = {
+      options: { mainLoopModel: 'claude-opus-5' },
+    } as Parameters<typeof microcompactMessages>[1]
+    const compact = () =>
+      microcompactMessages(messages, toolUseContext, 'repl_main_thread')
+
+    let dispatchCalls = 0
+    const requests: { stream: boolean; tagged: number }[] = []
+    globalThis.fetch = (async (_input, init) => {
+      const body = parseRequestBody(init)
+      requests.push({
+        stream: body.stream === true,
+        tagged: JSON.stringify(body).split('"cache_reference"').length - 1,
+      })
+      return body.stream === true
+        ? makeErrorResponse(404, 'streaming unavailable')
+        : makeJsonResponse(makeBetaMessage())
+    }) as typeof fetch
+
+    try {
+      await compact()
+      expect(microCompactTest.getPendingEdits()).toBeNull()
+
+      await drainGenerator(
+        queryModelWithStreaming({
+          messages,
+          systemPrompt: asSystemPrompt([]),
+          thinkingConfig: { type: 'disabled' },
+          tools: [],
+          signal: new AbortController().signal,
+          options: {
+            ...makeOptions(new QueryLifecycleOperationTracker()),
+            model: 'claude-opus-5',
+            querySource: 'repl_main_thread',
+            onProviderRequestStart: () => {
+              dispatchCalls++
+              if (optOut && dispatchCalls === 2) {
+                process.env.OPENCLAUDE_CACHED_MICROCOMPACT = '0'
+              }
+              return true
+            },
+          },
+        }),
+      )
+      expect(requests).toEqual([
+        { stream: true, tagged: 12 },
+        { stream: false, tagged: optOut ? 0 : 12 },
+      ])
+
+      // Opted back in: only results the successful request tagged may be
+      // selected for deletion.
+      process.env.OPENCLAUDE_CACHED_MICROCOMPACT = '1'
+      await compact()
+      expect(microCompactTest.getPendingEdits()?.edits ?? []).toHaveLength(
+        deletable,
+      )
+    } finally {
+      microCompactTest.setPendingEdits(null)
+      resetMicrocompactState()
+    }
   })
 })

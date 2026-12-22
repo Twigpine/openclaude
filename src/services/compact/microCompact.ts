@@ -3,6 +3,7 @@ import type { ToolResultBlockParam } from '@anthropic-ai/sdk/resources/index.mjs
 import type { QuerySource } from '../../constants/querySource.js'
 import type { ToolUseContext } from '../../Tool.js'
 import type { Message } from '../../types/message.js'
+import { getAgentContext } from '../../utils/agentContext.js'
 import { logForDebugging } from '../../utils/debug.js'
 import { getMainLoopModel } from '../../utils/model/model.js'
 import { SHELL_TOOL_NAMES } from '../../utils/shell/shellToolUtils.js'
@@ -55,7 +56,7 @@ export function isCompactableTool(name: string): boolean {
 let cachedMCModule: typeof import('./cachedMicrocompact.js') | null = null
 let cachedMCState: import('./cachedMicrocompact.js').CachedMCState | null = null
 let pendingCacheEdits:
-  | import('./cachedMicrocompact.js').CacheEditsBlock
+  | import('./cachedMicrocompact.js').PendingCacheEditsBlock
   | null = null
 
 async function getCachedMCModule(): Promise<
@@ -87,9 +88,73 @@ function ensureCachedMCState(): import('./cachedMicrocompact.js').CachedMCState 
 export function consumePendingCacheEdits():
   | import('./cachedMicrocompact.js').CacheEditsBlock
   | null {
-  const edits = pendingCacheEdits
+  const pending = pendingCacheEdits
   pendingCacheEdits = null
-  return edits
+  return pending?.block ?? null
+}
+
+/**
+ * Consume pending cache edits and their captured generation. The generation
+ * is the state generation at consumption time; restore paths must pass it to
+ * mergePendingCacheEdits so a reset between consumption and restoration
+ * rejects the stale restore.
+ */
+export function consumePendingCacheEditsWithGeneration(): {
+  block: import('./cachedMicrocompact.js').CacheEditsBlock
+  generation: number
+} | null {
+  const pending = pendingCacheEdits
+  pendingCacheEdits = null
+  if (!pending) return null
+  return { block: pending.block, generation: pending.generation }
+}
+
+/**
+ * Queue a cache_edits block for the next API request.
+ *
+ * - A fresh selection (queued by the cached path) always queues, carrying the
+ *   current state generation.
+ * - A restore of a consumed block (from a rejected dispatch) is validated
+ *   against the block's own captured generation: a reset that bumped the
+ *   state generation since consumption rejects the restore, because the
+ *   pinned/deleted state it referenced is already gone.
+ *
+ * Adopted blocks are deep-copied so a later merge into pending state never
+ * mutates the block already pinned for replay.
+ */
+export function mergePendingCacheEdits(
+  block: import('./cachedMicrocompact.js').CacheEditsBlock | null,
+  generation?: number,
+): void {
+  if (!block || block.edits.length === 0) {
+    return
+  }
+  const currentGeneration = cachedMCState?.generation ?? 0
+  const blockGeneration = generation ?? currentGeneration
+  // A restore of a consumed block from an older generation is rejected: the
+  // reset that bumped the generation cleared the pinned/deleted state the
+  // block referenced, so re-queuing it would resurrect lost deletions.
+  // A fresh selection (blockGeneration === currentGeneration) is always queued.
+  if (blockGeneration !== currentGeneration) {
+    return
+  }
+  // Deep-copy the block and its edits so pending state never shares the
+  // object already pinned for replay — a later merge would otherwise mutate
+  // the pinned block's edits array.
+  const copiedBlock: import('./cachedMicrocompact.js').CacheEditsBlock = {
+    type: 'cache_edits',
+    edits: block.edits.map(edit => ({ ...edit })),
+  }
+  if (!pendingCacheEdits) {
+    pendingCacheEdits = { block: copiedBlock, generation: blockGeneration }
+    return
+  }
+  const seen = new Set(pendingCacheEdits.block.edits.map(e => e.cache_reference))
+  for (const edit of copiedBlock.edits) {
+    if (!seen.has(edit.cache_reference)) {
+      pendingCacheEdits.block.edits.push(edit)
+    }
+  }
 }
 
 /**
@@ -110,9 +175,14 @@ export function getPinnedCacheEdits(): import('./cachedMicrocompact.js').PinnedC
 export function pinCacheEdits(
   userMessageIndex: number,
   block: import('./cachedMicrocompact.js').CacheEditsBlock,
+  messageUuid?: string,
 ): void {
   if (cachedMCState) {
-    cachedMCState.pinnedEdits.push({ userMessageIndex, block })
+    cachedMCState.pinnedEdits.push({
+      userMessageIndex,
+      block,
+      ...(messageUuid !== undefined ? { messageUuid } : {}),
+    })
   }
 }
 
@@ -120,9 +190,9 @@ export function pinCacheEdits(
  * Marks all registered tools as sent to the API.
  * Called after a successful API response.
  */
-export function markToolsSentToAPIState(): void {
+export function markToolsSentToAPIState(dispatchedToolIds?: string[]): void {
   if (cachedMCState && cachedMCModule) {
-    cachedMCModule.markToolsSentToAPI(cachedMCState)
+    cachedMCModule.markToolsSentToAPI(cachedMCState, dispatchedToolIds)
   }
 }
 
@@ -131,6 +201,39 @@ export function resetMicrocompactState(): void {
     cachedMCModule.resetCachedMCState(cachedMCState)
   }
   pendingCacheEdits = null
+}
+
+// Test-only surface for seeding module state in postCompactCleanup tests.
+// Not exported from the public API; only used by tests to verify the reset
+// contract with nonempty pinnedEdits.
+export const _test = {
+  /** Force-initialize the cached MC state so tests can seed pinnedEdits. */
+  async init(): Promise<void> {
+    await getCachedMCModule()
+    ensureCachedMCState()
+  },
+  /** Seed pinnedEdits with a nonempty block for reset-contract tests. */
+  seedPinnedEdits(userMessageIndex: number, block: import('./cachedMicrocompact.js').CacheEditsBlock, messageUuid?: string): void {
+    pinCacheEdits(userMessageIndex, block, messageUuid)
+  },
+  /** Read the current pending cache edits (for test assertions). */
+  getPendingEdits(): import('./cachedMicrocompact.js').CacheEditsBlock | null {
+    return pendingCacheEdits?.block ?? null
+  },
+  /** Read the current state generation (restore-path tests capture it). */
+  getCurrentGeneration(): number {
+    return cachedMCState?.generation ?? 0
+  },
+  /** Set pending cache edits for test assertions. */
+  setPendingEdits(block: import('./cachedMicrocompact.js').CacheEditsBlock | null): void {
+    pendingCacheEdits = block
+      ? { block, generation: cachedMCState?.generation ?? 0 }
+      : null
+  },
+  /** Merge a block into the pending queue (exercises mergePendingCacheEdits). */
+  queueCacheEdits(block: import('./cachedMicrocompact.js').CacheEditsBlock): void {
+    mergePendingCacheEdits(block, cachedMCState?.generation ?? 0)
+  },
 }
 
 // Helper to calculate tool result tokens
@@ -284,7 +387,22 @@ export async function microcompactMessages(
     if (
       mod.isCachedMicrocompactEnabled() &&
       mod.isModelSupportedForCacheEditing(model) &&
-      isMainThreadSource(querySource)
+      mod.isCacheEditingTransportEnabled() &&
+      mod.isPromptCachingActive(model) &&
+      // Require an explicit main-thread querySource, matching
+      // evaluateTimeBasedTrigger: isMainThreadSource treats undefined as
+      // main-thread, but analysis-only callers (/context, analyzeContext)
+      // invoke microcompactMessages without a source and must not enter
+      // the cached path, which would queue real deletions into shared
+      // module state outside the query.ts → API pipeline.
+      querySource &&
+      isMainThreadSource(querySource) &&
+      !getAgentContext() &&
+      // A per-agent providerOverride routes the eventual request through
+      // the OpenAI-compatible shim, which cannot apply Anthropic cache
+      // edits. Such a query must not register shared main-thread tool IDs
+      // or queue deletions that the shim never sends.
+      !toolUseContext?.options.providerOverride
     ) {
       return await cachedMicrocompactPath(messages, querySource)
     }
@@ -350,7 +468,12 @@ async function cachedMicrocompactPath(
     // Create and queue the cache_edits block for the API layer
     const cacheEdits = mod.createCacheEditsBlock(state, toolsToDelete)
     if (cacheEdits) {
-      pendingCacheEdits = cacheEdits
+      // Merge instead of replace: if an earlier selection was queued but not
+      // consumed (e.g. the runtime opt-in flipped off between selection and
+      // the next consumption, then back on), its references are already in
+      // deletedRefs — replacing the block would strand them. The API layer
+      // dedups repeated references.
+      mergePendingCacheEdits(cacheEdits)
     }
 
     logForDebugging(
@@ -536,8 +659,15 @@ export function maybeTimeBasedMicrocompact(
   // We just content-cleared some of those tools AND invalidated the server
   // cache by changing prompt content. If cached-MC runs next turn with the
   // stale state, it would try to cache_edit tools whose server-side entries
-  // no longer exist. Reset it.
-  resetMicrocompactState()
+  // no longer exist. Reset it — but only when this call runs on the
+  // foreground main thread. Background sessions (agent contexts, including
+  // LocalMainSessionTask's 'main-session' subagent) share this module-level
+  // state; a background time-based compact must not erase the foreground's
+  // registered tools, pending edits, or pinned edits. Same guard as
+  // postCompactCleanup's reset and the cached-MC gate above.
+  if (!getAgentContext()) {
+    resetMicrocompactState()
+  }
   // We just changed the prompt content — the next response's cache read will
   // be low, but that's us, not a break. Tell the detector to expect a drop.
   // notifyCacheDeletion (not notifyCompaction) because it's already imported
