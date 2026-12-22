@@ -59,6 +59,16 @@ describe('rankMemories', () => {
     expect(names(query, [memory('x.md', title, 'x')])).toEqual(['x.md'])
   })
 
+  it.each(['things', 'uses', 'needs', 'shows', 'using'])('ignores the inflected common word %s', word => {
+    expect(getQueryTerms(word)).toEqual([])
+    expect(names(word, [memory('x.md', 'Thing use need show', 'x')])).toEqual([])
+  })
+
+  it('keeps a word that only shares its stem with a common word', () => {
+    expect(names('news', [memory('x.md', 'News feed', 'x')])).toEqual(['x.md'])
+    expect(getQueryTerms('go')).toEqual(['go'])
+  })
+
   it('keeps Go searchable as a language name', () => {
     expect(names('How do I use Go?', [memory('go.md', 'Go toolchain', 'x')])).toEqual(['go.md'])
   })

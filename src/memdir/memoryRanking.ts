@@ -23,6 +23,8 @@ const HEADLINE_WEIGHT = 3
 const MIN_SHARE_OF_TOP_SCORE = 0.15
 
 // "go", "c" and "r" are left out on purpose: they are programming languages.
+// Inflected forms are listed because queries are checked before stemming:
+// comparing stems instead would also drop "news", which shares one with "new".
 const COMMON_WORDS = new Set(
   (
     'a about after again all also am an and any are as at be been before but by can could did do does doing done ' +
@@ -31,6 +33,8 @@ const COMMON_WORDS = new Set(
     'should show so some something such take than thank thanks that the their them then there these they thing ' +
     'this those to too up us use very want was way we were what when where which while who why will with would ' +
     'yes you your ' +
+    'gets getting gives giving given gave lets likes liked makes making made needs needed needing ones others ' +
+    'shows showed showing shown takes taking taken took thanked thanking things uses used using wants wanted wanting ways ' +
     'aren couldn didn doesn don hadn hasn haven i isn shouldn wasn weren won wouldn'
   ).split(' '),
 )
