@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { getGlobalConfig, saveGlobalConfig } from '../../../utils/config.js'
+import { getSessionId } from '../../../bootstrap/state.js'
 import { acquireSharedMutationLock, releaseSharedMutationLock } from '../../../test/sharedMutationLock.js'
 import { setToolHistoryCompressionEnabledOverrideForTest } from '../compressToolHistory.js'
 import { __test, createOpenAIShimClient } from '../openaiShim.js'
@@ -578,6 +579,59 @@ test('implicit-prefix-caching host (api.deepseek.com) skips tool-history compres
     expect(m.content).not.toContain('chars omitted')
     expect(m.content).not.toContain('[…truncated')
   }
+})
+
+function withCacheMarkerOnLastMessage(
+  messages: Array<{ role: string; content: unknown }>,
+) {
+  return messages.map((message, index) =>
+    index === messages.length - 1
+      ? {
+          ...message,
+          content: (message.content as Array<Record<string, unknown>>).map(
+            block => ({ ...block, cache_control: { type: 'ephemeral' } }),
+          ),
+        }
+      : message,
+  )
+}
+
+test('OpenRouter Claude requests ask for caching and keep tool history stable', async () => {
+  mockState.enabled = true
+  mockState.effectiveWindow = 100_000
+  process.env.OPENAI_BASE_URL = 'https://openrouter.ai/api/v1'
+  const messages = withCacheMarkerOnLastMessage(buildLongConversation(30, 5_000))
+
+  const body = await captureRequestBody(messages, 'anthropic/claude-sonnet-5.6')
+
+  expect(body.cache_control).toEqual({ type: 'ephemeral' })
+  expect(body.session_id).toBe(getSessionId())
+  expect(JSON.stringify(body.messages)).not.toContain('cache_control')
+  const toolMessages = getToolMessages(body)
+  expect(toolMessages).toHaveLength(30)
+  for (const m of toolMessages) {
+    expect(m.content.length).toBe(5_000)
+  }
+})
+
+test.each([
+  ['no cache marker', 'https://openrouter.ai/api/v1', 'anthropic/claude-sonnet-5.6', false],
+  ['another model family', 'https://openrouter.ai/api/v1', 'openai/gpt-5-mini', true],
+  ['another host', 'http://example.test/v1', 'anthropic/claude-sonnet-5.6', true],
+])('sends no OpenRouter cache fields and still compresses with %s', async (_name, baseUrl, model, marked) => {
+  mockState.enabled = true
+  mockState.effectiveWindow = 100_000
+  process.env.OPENAI_BASE_URL = baseUrl
+  const conversation = buildLongConversation(30, 5_000)
+
+  const body = await captureRequestBody(
+    marked ? withCacheMarkerOnLastMessage(conversation) : conversation,
+    model,
+  )
+
+  expect(body).not.toHaveProperty('cache_control')
+  expect(body).not.toHaveProperty('session_id')
+  expect(getToolMessages(body)[0].content).toContain('chars omitted')
 })
 
 test('non-caching custom endpoint still compresses tool history', async () => {

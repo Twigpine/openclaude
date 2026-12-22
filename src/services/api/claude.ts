@@ -43,6 +43,7 @@ import {
   type Tools,
   toolMatchesName,
 } from '../../Tool.js'
+import { isOpenRouterClaudeModel } from '../../integrations/openrouterPromptCaching.js'
 import type { AgentDefinition } from '../../tools/AgentTool/loadAgentsDir.js'
 import {
   type ConnectorTextBlock,
@@ -357,7 +358,10 @@ export function getExtraBodyParams(betaHeaders?: string[]): JsonObject {
   return result
 }
 
-export function getPromptCachingEnabled(model: string): boolean {
+export function getPromptCachingEnabled(
+  model: string,
+  providerOverride?: Options['providerOverride'],
+): boolean {
   // Prompt caching is an Anthropic-specific feature. Third-party providers
   // do not understand cache_control blocks and strict backends (e.g. Azure
   // Foundry) reject or flag requests that contain them.
@@ -365,13 +369,24 @@ export function getPromptCachingEnabled(model: string): boolean {
   // Exception: when the GitHub provider is configured in native Anthropic API
   // mode (OPENCLAUDE_GITHUB_ANTHROPIC_API=1), requests are sent in Anthropic
   // format, so cache_control blocks are supported.
+  //
+  // Exception: Claude models on OpenRouter. The OpenAI shim translates the
+  // markers into OpenRouter's own cache_control field.
   const provider = getAPIProvider()
   const isNativeGithub = isGithubNativeAnthropicMode(model)
+  const isOpenRouterClaude = providerOverride
+    ? isOpenRouterClaudeModel(providerOverride.baseURL, providerOverride.model)
+    : provider === 'openai' &&
+      isOpenRouterClaudeModel(
+        process.env.OPENAI_BASE_URL || process.env.OPENAI_API_BASE,
+        model,
+      )
   if (
     (provider !== 'firstParty' || !isFirstPartyAnthropicBaseUrl()) &&
     provider !== 'bedrock' &&
     provider !== 'vertex' &&
-    !isNativeGithub
+    !isNativeGithub &&
+    !isOpenRouterClaude
   ) {
     return false
   }
@@ -1820,7 +1835,8 @@ async function* queryModel(
     })
 
     const enablePromptCaching =
-      options.enablePromptCaching ?? getPromptCachingEnabled(retryContext.model)
+      options.enablePromptCaching ??
+      getPromptCachingEnabled(retryContext.model, options.providerOverride)
     const attributionPolicy = resolveCurrentAnthropicAttributionPolicy({
       attributionEnabled,
       providerOverride: options.providerOverride,

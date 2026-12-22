@@ -230,6 +230,8 @@ OpenRouter model availability changes over time. If a model stops working, try a
 
 When the configured base URL is on `openrouter.ai`, model requests carry OpenRouter's [app attribution headers](https://openrouter.ai/docs/app-attribution) (`HTTP-Referer`, `X-OpenRouter-Title` and `X-OpenRouter-Categories`), so usage shows up as OpenClaude in your OpenRouter activity and counts toward OpenClaude's public app ranking. They name the app only, and OpenClaude does not add them for any other base URL. To attribute usage to your own app instead, set your own `HTTP-Referer` in `ANTHROPIC_CUSTOM_HEADERS`; OpenClaude then sends none of its own.
 
+For Claude models (`anthropic/claude-*`) on chat completions, OpenClaude also turns on OpenRouter's [prompt caching](https://openrouter.ai/docs/features/prompt-caching), so turns that reuse the cache read the repeated prompt at a cheaper price. The cache expires after five minutes without use, and writing it costs more than normal input (1.25x), so sessions with long pauses save less. These requests include OpenClaude's session ID as `session_id`, which asks OpenRouter to prefer the same upstream provider for the whole session (it can still fall back to another) and groups the session's requests in your OpenRouter logs. Set `DISABLE_PROMPT_CACHING=1` to turn this off.
+
 ### Ollama
 
 ```bash

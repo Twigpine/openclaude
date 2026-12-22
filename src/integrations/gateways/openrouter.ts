@@ -52,8 +52,21 @@ function supportsReasoning(raw: Record<string, unknown>): boolean {
 }
 
 /**
+ * True when the payload lists the model's endpoints and chat completions is not
+ * one of them, as for `:batch` variants that only work with the Batch API.
+ */
+function lacksChatEndpoint(raw: Record<string, unknown>): boolean {
+  return (
+    Array.isArray(raw.endpoints) &&
+    raw.endpoints.length > 0 &&
+    !raw.endpoints.includes('/api/v1/chat/completions')
+  )
+}
+
+/**
  * Map OpenRouter's public GET /api/v1/models payload into a catalog entry.
- * Keeps coding-capable chat models and drops embeddings/image/audio routes.
+ * Keeps coding-capable chat models and drops embeddings/image/audio routes and
+ * models without a chat endpoint.
  */
 export function mapOpenRouterModel(raw: unknown): ModelCatalogEntry | null {
   if (!isRecord(raw)) {
@@ -61,7 +74,7 @@ export function mapOpenRouterModel(raw: unknown): ModelCatalogEntry | null {
   }
 
   const id = getTrimmedString(raw, 'id')
-  if (!id || isKnownNonCodingModelId(id)) {
+  if (!id || isKnownNonCodingModelId(id) || lacksChatEndpoint(raw)) {
     return null
   }
 

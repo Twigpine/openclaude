@@ -326,6 +326,18 @@ export function extractCacheReadFromRawUsage(usage: RawUsage): number {
 }
 
 /**
+ * Read the cache-write count from a RAW provider usage object. OpenRouter
+ * reports it next to `cached_tokens` for models with explicit caching. Like
+ * `cached_tokens`, it is a subset of the prompt count.
+ */
+function extractCacheWriteFromRawUsage(usage: RawUsage): number {
+  return (
+    asNumber(pickPath(usage, ['prompt_tokens_details', 'cache_write_tokens'])) ||
+    asNumber(pickPath(usage, ['input_tokens_details', 'cache_write_tokens']))
+  )
+}
+
+/**
  * Shape produced by the shim layer — matches the Anthropic BetaUsage
  * fields that every downstream caller (cost-tracker, REPL, /cache-stats)
  * consumes. Keeping it in this module lets the shim and the integration
@@ -351,12 +363,12 @@ export type NormalizedShimUsage = {
  *   - `cache_read_input_tokens` comes from `extractCacheReadFromRawUsage`
  *     (provider-aware extraction).
  *   - `input_tokens` is rewritten to Anthropic convention: FRESH only,
- *     with `cache_read` subtracted from the raw prompt count if the
- *     provider included it there (OpenAI family does; Anthropic native
+ *     with cache reads and writes subtracted from the raw prompt count if
+ *     the provider included them there (OpenAI family does; Anthropic native
  *     already excludes it).
- *   - `cache_creation_input_tokens` is always 0 at the shim boundary —
- *     only Anthropic native emits a non-zero creation count, and it
- *     doesn't flow through these shims.
+ *   - `cache_creation_input_tokens` comes from `cache_write_tokens`, which
+ *     OpenRouter reports for Claude models. Providers without that field
+ *     yield 0.
  *   - Output token count accepts both `output_tokens` (Codex/Responses)
  *     and `completion_tokens` (Chat Completions).
  *
@@ -398,16 +410,18 @@ export function buildAnthropicUsageFromRawUsage(
   raw: RawUsage,
 ): NormalizedShimUsage {
   const cacheRead = extractCacheReadFromRawUsage(raw)
+  const cacheWrite = extractCacheWriteFromRawUsage(raw)
+  const cached = cacheRead + cacheWrite
   const u = (raw ?? {}) as Record<string, unknown>
   const rawInput =
     asNumber(u.input_tokens) || asNumber(u.prompt_tokens)
-  const fresh = rawInput >= cacheRead ? rawInput - cacheRead : rawInput
+  const fresh = rawInput >= cached ? rawInput - cached : rawInput
   const output =
     asNumber(u.output_tokens) || asNumber(u.completion_tokens)
   return {
     input_tokens: fresh,
     output_tokens: output,
-    cache_creation_input_tokens: 0,
+    cache_creation_input_tokens: cacheWrite,
     cache_read_input_tokens: cacheRead,
   }
 }
