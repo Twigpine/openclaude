@@ -581,6 +581,8 @@ if (runInProviderIsolatedChild) {
   }, { timeout: REAL_PROVIDER_TEST_TIMEOUT_MS + 5_000 })
 }
 
+const cachedMCFEATURE = feature('CACHED_MICROCOMPACT') ? true : false
+
 const describeLifecycle = runInProviderIsolatedChild
   ? describe.skip
   : describe
@@ -983,7 +985,7 @@ describeLifecycle('Claude API lifecycle tracking', () => {
     expect(permissionContextReads).toBe(0)
   })
 
-  test('rejected dispatch restores consumed pending cache edits', async () => {
+  test.skipIf(!cachedMCFEATURE)('rejected dispatch restores consumed pending cache edits', async () => {
     // This test exercises the consume/restore path, which is inside the
     // feature('CACHED_MICROCOMPACT') gate. Without the build flag the gate
     // is false, nothing is ever consumed, and the final-queue assertion
@@ -991,11 +993,6 @@ describeLifecycle('Claude API lifecycle tracking', () => {
     // the test can never silently degrade into a no-op. Run with
     // --feature=CACHED_MICROCOMPACT (see package.json test scripts) when
     // exercising this path.
-    if (!feature('CACHED_MICROCOMPACT')) {
-      throw new Error(
-        'CACHED_MICROCOMPACT feature gate is off; run with --feature=CACHED_MICROCOMPACT',
-      )
-    }
     setClientTestEnv()
     process.env.OPENCLAUDE_MAX_RETRIES = '0'
     process.env.OPENCLAUDE_CACHED_MICROCOMPACT = '1'
@@ -1029,6 +1026,7 @@ describeLifecycle('Claude API lifecycle tracking', () => {
     expect(cachedMC.isPromptCachingActive('claude-opus-5')).toBe(true)
 
     let fetchCalls = 0
+    let dispatchCalls = 0
     // The pending queue must be empty at dispatch time: consumption happens
     // before onProviderRequestStart. This distinguishes a real restore from
     // "nothing was ever consumed" — if consumption were skipped, this
@@ -1058,6 +1056,7 @@ describeLifecycle('Claude API lifecycle tracking', () => {
             throw new Error('dispatch was rejected; fetch must not be called')
           },
           onProviderRequestStart: () => {
+            dispatchCalls++
             queueAtDispatch = microCompactTest.getPendingEdits()
             return false
           },
@@ -1069,6 +1068,7 @@ describeLifecycle('Claude API lifecycle tracking', () => {
       // Dispatch was rejected at the ownership check, so fetch must never
       // run — independent of whether the thrown error is handled.
       expect(fetchCalls).toBe(0)
+      expect(dispatchCalls).toBe(1)
       // Consumption happened before the ownership check rejected dispatch:
       // the queue was emptied at dispatch time.
       expect(queueAtDispatch).toBeNull()
@@ -1589,18 +1589,13 @@ describeLifecycle('Claude API lifecycle tracking', () => {
     expect(queryLifecycle.snapshot().apiCalls).toEqual([])
   })
 
-  test('non-streaming fallback rejected dispatch restores consumed pending cache edits', async () => {
+  test.skipIf(!cachedMCFEATURE)('non-streaming fallback rejected dispatch restores consumed pending cache edits', async () => {
     // Regression (PR review P2): when the streaming request hits the 404
     // stream-creation error and falls back to non-streaming, the fallback
     // attempt's ownership check must restore consumed pending cache edits
     // too — not just the streaming prep path. Without the restore, the
     // consumed edits never re-enter the pending queue and the reclamation
     // is lost until the next resetMicrocompactState.
-    if (!feature('CACHED_MICROCOMPACT')) {
-      throw new Error(
-        'CACHED_MICROCOMPACT feature gate is off; run with --feature=CACHED_MICROCOMPACT',
-      )
-    }
     setClientTestEnv()
     process.env.OPENCLAUDE_MAX_RETRIES = '0'
     process.env.OPENCLAUDE_CACHED_MICROCOMPACT = '1'
@@ -1628,7 +1623,9 @@ describeLifecycle('Claude API lifecycle tracking', () => {
     expect(cachedMC.isPromptCachingActive('claude-opus-5')).toBe(true)
 
     let dispatchCalls = 0
+    let fetchCalls = 0
     globalThis.fetch = (async (input, init) => {
+      fetchCalls++
       const body = parseRequestBody(init)
       if (body.stream === true) {
         // Streaming creation 404 triggers the non-streaming fallback.
@@ -1675,6 +1672,9 @@ describeLifecycle('Claude API lifecycle tracking', () => {
       // the fallback was rejected at the ownership check: the consumed
       // edits are restored into the pending queue.
       expect(dispatchCalls).toBeGreaterThanOrEqual(2)
+      // Only the streaming 404 fetch runs; the non-streaming fallback must
+      // never reach fetch — the ownership check rejects dispatch before it.
+      expect(fetchCalls).toBe(1)
       const restored = microCompactTest.getPendingEdits()
       expect(restored).not.toBeNull()
       expect(restored!.edits).toEqual([

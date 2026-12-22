@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
-import { runPostCompactCleanup } from './postCompactCleanup.js'
+import { runPostCompactCleanup } from '../postCompactCleanup.js'
 import {
   getPinnedCacheEdits,
   resetMicrocompactState,
   _test as microCompactTest,
-} from './microCompact.js'
-import { getSystemPromptSectionCache } from '../../bootstrap/state.js'
-import { runWithAgentContext } from '../../utils/agentContext.js'
+} from '../microCompact.js'
+import { getSystemPromptSectionCache } from '../../../bootstrap/state.js'
+import { runWithAgentContext } from '../../../utils/agentContext.js'
 
 // runPostCompactCleanup resets module-level cached-microcompact state.
 // Subagent compacts share that state with the main thread, so only
