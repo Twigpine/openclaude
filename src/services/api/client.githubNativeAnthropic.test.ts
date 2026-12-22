@@ -11,8 +11,17 @@ describe('GitHub native Anthropic mode env fallback', () => {
     restoreEnv = snapshotEnv(
       [
         'OPENCLAUDE_USE_GITHUB',
+        'OPENCLAUDE_USE_OPENAI',
         'OPENAI_BASE_URL',
+        'OPENAI_API_BASE',
+        'OPENAI_API_FORMAT',
+        'OPENAI_AZURE_STYLE',
+        'OPENAI_AUTH_HEADER',
+        'OPENAI_AUTH_HEADER_VALUE',
+        'OPENAI_AUTH_SCHEME',
         'OPENAI_MODEL',
+        'ANTHROPIC_BASE_URL',
+        'ANTHROPIC_API_KEY',
         'ANTHROPIC_MODEL',
         'MINIMAX_API_KEY',
         'GITHUB_TOKEN',
