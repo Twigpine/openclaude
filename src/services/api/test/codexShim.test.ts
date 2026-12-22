@@ -1710,7 +1710,18 @@ describe('Codex request translation', () => {
     const deltaIndexes = events
       .filter(event => event.type === 'content_block_delta')
       .map(event => event.index)
+    expect(typeof events[1].index).toBe('number')
     expect(deltaIndexes).toEqual([events[1].index, events[1].index])
+    expect(
+      events.find(event => event.type === 'content_block_stop'),
+    ).toMatchObject({
+      index: events[1].index,
+    })
+    expect(
+      events
+        .filter(event => event.type === 'content_block_delta')
+        .every(event => event.delta?.type === 'text_delta'),
+    ).toBe(true)
   })
 
   test('converts completed Codex refusal content parts into Anthropic text blocks', () => {
