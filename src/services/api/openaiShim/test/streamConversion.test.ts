@@ -1430,3 +1430,83 @@ test('preserves visible XML tool calls whose arguments contain think tags', asyn
     ).toBe('tool_use')
   }
 })
+
+test('executes visible XML tool calls after reasoning mentions a <tool_call> opener', async () => {
+  const cases = [
+    '<think>I will use a <tool_call> block</think> <tool_call><function=Bash><parameter=command>ls</parameter></function></tool_call>',
+    '<think>I will use a <tool_call> block</think> <tool_call>{"name":"Bash","arguments":{"command":"ls"}}</tool_call>',
+  ]
+
+  for (const content of cases) {
+    const events = await collect(
+      openaiStreamToAnthropic(
+        makeSseResponse([
+          makeOpenAIChunk({ content }, 'stop'),
+          '[DONE]',
+        ]),
+        'test-model',
+        undefined,
+        false,
+        undefined,
+        createStreamDependencies({
+          ...XML_DEPS,
+          parseXmlToolCalls,
+        }),
+      ),
+    )
+    const toolStarts = events.filter(
+      e => e.type === 'content_block_start' && e.content_block?.type === 'tool_use',
+    )
+    expect(toolStarts).toHaveLength(1)
+    expect(
+      toolStarts[0]?.content_block?.type === 'tool_use'
+        ? toolStarts[0].content_block.name
+        : undefined,
+    ).toBe('Bash')
+    const inputJson = events
+      .filter(
+        e => e.type === 'content_block_delta' && e.delta?.type === 'input_json_delta',
+      )
+      .map(e => (e.delta?.type === 'input_json_delta' ? e.delta.partial_json : ''))
+      .join('')
+    expect(JSON.parse(inputJson)).toEqual({ command: 'ls' })
+    const messageDelta = events.find(e => e.type === 'message_delta')
+    expect(
+      messageDelta?.type === 'message_delta'
+        ? messageDelta.delta?.stop_reason
+        : undefined,
+    ).toBe('tool_use')
+  }
+})
+
+test('preserves trailing < in stripped prose for terminal XML tool calls', async () => {
+  const events = await collect(
+    openaiStreamToAnthropic(
+      makeSseResponse([
+        makeOpenAIChunk(
+          {
+            content:
+              '<tool_call><function=Bash><parameter=command>ls</parameter></function></tool_call> a <',
+          },
+          'stop',
+        ),
+        '[DONE]',
+      ]),
+      'test-model',
+      undefined,
+      false,
+      undefined,
+      createStreamDependencies({
+        ...XML_DEPS,
+        parseXmlToolCalls,
+      }),
+    ),
+  )
+  const text = events
+    .filter(
+      e => e.type === 'content_block_delta' && e.delta?.type === 'text_delta',
+    )
+    .map(e => (e.delta?.type === 'text_delta' ? e.delta.text : ''))
+    .join('')
+  expect(text).toBe('a <')
+})
