@@ -73,6 +73,7 @@ export function stripThinkTags(text: string): string {
 export interface ThinkTagFilter {
   feed(chunk: string): string
   flush(): string
+  flushLiteral(): string
   isInsideBlock(): boolean
 }
 
@@ -158,5 +159,13 @@ export function createThinkTagFilter(): ThinkTagFilter {
     return held
   }
 
-  return { feed, flush, isInsideBlock: () => inside }
+  function flushLiteral(): string {
+    if (inside || !buffer) return ''
+    if (/^<\s*\/?\s*[a-zA-Z_]/.test(buffer)) return ''
+    const held = buffer
+    buffer = ''
+    return held
+  }
+
+  return { feed, flush, flushLiteral, isInsideBlock: () => inside }
 }

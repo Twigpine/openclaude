@@ -453,11 +453,10 @@ export async function* openaiStreamToAnthropic(
     processStreamChunk(streamState, text)
   }
 
-  // Releases what a filter is holding back as a possible tag, before text from
-  // the other channel is appended. Inside a reasoning block there is nothing to
-  // release, and flushing would reset the block state.
-  const releaseHeldText = (filter: typeof thinkFilter) =>
-    filter.isInsideBlock() ? '' : filter.flush()
+  // Releases held literal text (e.g. a lone '<') before text from the other
+  // channel is appended, while preserving any partial tag opener or active
+  // reasoning block state so later chunks on the same channel still match.
+  const releaseHeldText = (filter: typeof thinkFilter) => filter.flushLiteral()
 
   const emitRefusal = async function* (visible: string) {
     if (!visible) return
@@ -475,8 +474,13 @@ export async function* openaiStreamToAnthropic(
     const segments = deferredSegments
     deferredSegments = []
     for (const segment of segments) {
-      if (segment.refusal) yield* emitFilteredText(segment.text)
-      else yield* emitTextDelta(segment.text)
+      if (segment.refusal) {
+        const heldContent = releaseHeldText(thinkFilter)
+        if (heldContent) yield* emitFilteredText(heldContent)
+        yield* emitFilteredText(segment.text)
+      } else {
+        yield* emitTextDelta(segment.text)
+      }
     }
   }
 
@@ -866,6 +870,7 @@ export async function* openaiStreamToAnthropic(
             bufferedRawToolCallsText = null
           }
           yield* emitDeferredSegments()
+          yield* emitRefusal(releaseHeldText(refusalFilter))
           for (const tc of delta.tool_calls) {
             if (tc.id && tc.function?.name) {
               // New tool call starting — close any open thinking block first

@@ -1089,3 +1089,59 @@ test('keeps held content before a tool call deferred ahead of a refusal', async 
     ]),
   ).toEqual(['a < ', 'tool:Bash', 'No.'])
 })
+
+test.each([false, true])(
+  'preserves incomplete think tags across content/refusal switches (ollama: %p)',
+  async ollama => {
+    expect(
+      await visibleBlocks(
+        [
+          { content: '<thi' },
+          { refusal: 'No.' },
+          { content: 'nk>hidden</think>Visible' },
+        ],
+        { ollama },
+      ),
+    ).toEqual(['No.Visible'])
+
+    expect(
+      await visibleBlocks(
+        [
+          { refusal: '<thi' },
+          { content: 'Visible' },
+          { refusal: 'nk>hidden</think>No.' },
+        ],
+        { ollama },
+      ),
+    ).toEqual(['VisibleNo.'])
+  },
+)
+
+test('preserves held content before a subsequent deferred refusal', async () => {
+  expect(
+    await visibleBlocks([
+      { content: XML_CALL },
+      { refusal: 'First.' },
+      { content: 'Second < ' },
+      { refusal: 'Last.' },
+    ]),
+  ).toEqual(['tool:Bash', 'First.Second < Last.'])
+})
+
+test('emits held refusal text before starting a structured tool call', async () => {
+  expect(
+    await visibleBlocks([
+      { refusal: '<' },
+      {
+        tool_calls: [
+          {
+            index: 0,
+            id: 'call-1',
+            type: 'function',
+            function: { name: 'Bash', arguments: '{"command":"ls"}' },
+          },
+        ],
+      },
+    ]),
+  ).toEqual(['<', 'tool:Bash'])
+})

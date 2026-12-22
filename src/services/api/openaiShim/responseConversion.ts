@@ -111,11 +111,10 @@ export function convertNonStreamingResponseToAnthropicMessage(
         pendingRefusal = []
         if (refusalText) content.push({ type: 'text', text: refusalText })
       }
-      // Releases what a filter holds back as a possible tag, so that it stays
-      // at its source position. Flushing inside a block would reset its state.
+      // Releases held literal text so it stays at its source position, while
+      // preserving partial tag openers and active reasoning block state.
       const releaseHeld = (filter: typeof thinkFilter, pending: string[]) => {
-        if (filter.isInsideBlock()) return
-        const held = filter.flush()
+        const held = filter.flushLiteral()
         if (!held) return
         if (pending.length) pending[pending.length - 1] += held
         else pending.push(held)
