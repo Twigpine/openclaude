@@ -331,3 +331,38 @@ test('strips think tags spanning across a refusal part in array content', () => 
     { type: 'text', text: 'Safe answer.' },
   ])
 })
+
+test.each([
+  { content: null, refusal: '<think>x</think>No.' },
+  { content: [{ type: 'refusal', refusal: '<think>x</think>No.' }] },
+] as Array<{ content: any; refusal?: string }>)('strips think tags from non-streaming refusals', message => {
+  expect(
+    convert({
+      choices: [
+        { message: { role: 'assistant', ...message }, finish_reason: 'stop' },
+      ],
+    }).content,
+  ).toEqual([{ type: 'text', text: 'No.' }])
+})
+
+test('keeps a held-back "<" at its position around a refusal part', () => {
+  const message = convert({
+    choices: [{
+      message: {
+        role: 'assistant',
+        content: [
+          { type: 'text', text: 'prefix <' },
+          { type: 'refusal', refusal: 'No.' },
+          { type: 'text', text: ' suffix' },
+        ],
+      },
+      finish_reason: 'stop',
+    }],
+  })
+
+  expect(message.content).toEqual([
+    { type: 'text', text: 'prefix <' },
+    { type: 'text', text: 'No.' },
+    { type: 'text', text: ' suffix' },
+  ])
+})

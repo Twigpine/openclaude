@@ -961,3 +961,98 @@ test('preserves complete buffered XML tool call when followed by delta.refusal',
   expect(toolStarts).toHaveLength(1)
   expect(text).toBe('Additional note.')
 })
+
+const XML_CALL =
+  '<tool_call>{"name":"Bash","arguments":{"command":"ls"}}</tool_call>'
+
+const XML_DEPS: Partial<StreamConversionDependencies> = {
+  findXmlToolCallOpener: text => text.indexOf('<tool_call>'),
+  parseXmlToolCalls: text => {
+    const match = text.match(/<tool_call>([\s\S]*?)<\/tool_call>/)
+    if (!match) return { calls: [], toolCallRanges: [] }
+    const parsed = JSON.parse(match[1]!)
+    return {
+      calls: [{ id: 'xml-1', name: parsed.name, arguments: parsed.arguments }],
+      toolCallRanges: [[match.index!, match.index! + match[0].length]],
+    }
+  },
+  stripRanges: (text, ranges) =>
+    ranges.reduceRight((out, [a, b]) => out.slice(0, a) + out.slice(b), text),
+}
+
+async function visibleBlocks(
+  deltas: Array<Record<string, unknown>>,
+  options: { ollama?: boolean; finish?: string | null } = {},
+): Promise<string[]> {
+  const finish = options.finish === undefined ? 'stop' : options.finish
+  const events = await collect(
+    openaiStreamToAnthropic(
+      makeSseResponse([
+        ...deltas.map((delta, i) =>
+          makeOpenAIChunk(delta, i === deltas.length - 1 ? finish : null),
+        ),
+        '[DONE]',
+      ]),
+      'test-model',
+      undefined,
+      options.ollama ?? false,
+      undefined,
+      createStreamDependencies(options.ollama ? { parseTextToolCalls } : XML_DEPS),
+    ),
+  )
+  const blocks: string[] = []
+  for (const event of events as any[]) {
+    if (event.type === 'content_block_start') {
+      blocks[event.index] =
+        event.content_block.type === 'tool_use'
+          ? `tool:${event.content_block.name}`
+          : ''
+    } else if (event.delta?.type === 'text_delta') {
+      blocks[event.index] += event.delta.text
+    }
+  }
+  return blocks
+}
+
+test.each([false, true])(
+  'content think tags do not hide a later refusal (ollama: %p)',
+  async ollama => {
+    expect(
+      await visibleBlocks([{ content: '<think>plan' }, { refusal: 'No.' }], {
+        ollama,
+      }),
+    ).toEqual(['No.'])
+  },
+)
+
+test('keeps refusal text when Ollama ends without a finish reason', async () => {
+  expect(
+    await visibleBlocks([{ refusal: 'No.<think>hidden' }], {
+      ollama: true,
+      finish: null,
+    }),
+  ).toEqual(['No.'])
+})
+
+test('keeps content that follows a refusal deferred behind a tool call in order', async () => {
+  expect(
+    await visibleBlocks([
+      { content: XML_CALL },
+      { refusal: 'First.' },
+      { content: 'Second.' },
+    ]),
+  ).toEqual(['tool:Bash', 'First.Second.'])
+})
+
+test('keeps the Ollama refusal when a text tool call is recovered', async () => {
+  const blocks = await visibleBlocks(
+    [
+      { content: '{"name":"Bash","arguments":{"command":"ls"}}' },
+      { refusal: 'No.' },
+    ],
+    { ollama: true },
+  )
+
+  expect(blocks).toContain('tool:Bash')
+  expect(blocks).toContain('No.')
+})
