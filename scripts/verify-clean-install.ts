@@ -605,6 +605,7 @@ const REQUIRED_TARBALL_ENTRIES = [
   'package/bin/heap-limit.mjs',
   'package/dist/cli.mjs',
   'package/dist/sdk.mjs',
+  'package/dist/openclaude-vscode.vsix',
   'package/src/entrypoints/sdk.d.ts',
 ] as const
 const FORBIDDEN_TARBALL_ENTRIES = ['package/dist/cli.js'] as const

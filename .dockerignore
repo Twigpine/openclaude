@@ -8,10 +8,10 @@ web
 !.env.example
 coverage
 reports
-vscode-extension
 python
 docs
 *.md
 !README.md
+!vscode-extension/openclaude-vscode/README.md
 .github
 .tsbuildinfo

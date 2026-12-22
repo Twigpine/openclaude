@@ -45,7 +45,7 @@ jobs:
             install:
               - 'package.json'
               - 'bun.lock'
-              - 'src/utils/imageResizer.native.test.ts'
+              - 'src/utils/test/imageResizer.native.test.ts'
               - '.github/workflows/install-hygiene.yml'
 
   verify-published-install:
@@ -79,7 +79,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Verify native image processing
-        run: bun test src/utils/imageResizer.native.test.ts
+        run: bun test src/utils/test/imageResizer.native.test.ts
 
       - name: Verify published package installs clean
         run: bun run scripts/verify-clean-install.ts --published

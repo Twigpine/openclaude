@@ -37,9 +37,9 @@ if (scenario === 'early-exit') {
     }))
   }
   if (scenario === 'suite-sideQuery') {
-    await import('../../utils/sideQuery.attribution.test.js')
+    await import('../../utils/test/sideQuery.attribution.test.js')
   } else {
-    await import('../../services/api/authRouting.attribution.test.js')
+    await import('../../services/api/test/authRouting.attribution.test.js')
   }
 } else {
   if (scenario === 'auth') {

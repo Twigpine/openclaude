@@ -20,7 +20,7 @@ agent otherwise solved. The harness is built for small effects:
 This does not test the memory machinery itself (recall, extraction, indexing).
 That has its own deterministic benchmark. **It spends real money when run
 without `--dry-run` or a fake agent, and it never runs in CI.** Only the unit
-tests (`*.test.ts` here) run in CI.
+tests (`test/*.test.ts`) run in CI.
 
 v1 is deliberately small: enough to run a first pilot and trust its numbers.
 Runs go one at a time on macOS or Linux, and a stopped benchmark is simply run
