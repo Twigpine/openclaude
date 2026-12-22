@@ -136,13 +136,8 @@ function reasoningMarkupTouchesBlock(text: string, start: number, block: string)
 function visibleTextKeepingToolCallBlocks(
   text: string,
   blockRanges: Array<[number, number]>,
-  initiallyInside = false,
-  checkReasoningMarkup = true,
 ): string | null {
   const filter = createThinkTagFilter()
-  if (initiallyInside) {
-    filter.feed('<think>')
-  }
   let visible = ''
   let position = 0
   for (const [start, end] of blockRanges) {
@@ -151,7 +146,7 @@ function visibleTextKeepingToolCallBlocks(
       continue
     }
     const block = text.slice(start, end)
-    if (checkReasoningMarkup && reasoningMarkupTouchesBlock(text, start, block)) return null
+    if (reasoningMarkupTouchesBlock(text, start, block)) return null
     const before = filter.feed(text.slice(position, start) + TOOL_CALL_BLOCK_BOUNDARY)
     if (filter.isInsideBlock()) {
       visible += before
@@ -482,27 +477,37 @@ export async function* openaiStreamToAnthropic(
     if (calls.length === 0) {
       return { calls, toolCallRanges, toolCallSource: source }
     }
-    const visibleSource = visibleTextKeepingToolCallBlocks(
-      source,
-      findXmlToolCallBlockRanges(source, allowHy3ToolCalls),
-      thinkFilter.isInsideBlock(),
-      false,
-    )
+    const filter = createThinkTagFilter()
+    if (thinkFilter.isInsideBlock()) filter.feed('<think>')
+    let visibleSource = ''
+    let rest = source
+    for (;;) {
+      const range = findXmlToolCallBlockRanges(rest, allowHy3ToolCalls)[0]
+      if (!range) break
+      const [start, end] = range
+      const before = filter.feed(rest.slice(0, start) + TOOL_CALL_BLOCK_BOUNDARY)
+      if (filter.isInsideBlock()) {
+        // Only the opener is skipped: reasoning may end before the block does.
+        visibleSource += before
+        rest = rest.slice(rest.indexOf('>', start) + 1)
+      } else {
+        visibleSource += before.slice(0, -1) + rest.slice(start, end)
+        rest = rest.slice(end)
+      }
+    }
+    visibleSource += filter.feed(rest) + filter.flush()
     const callKey = (tc: ParsedTextToolCall) =>
       `${tc.name}\0${JSON.stringify(tc.arguments)}`
     const rawCallKeys = new Set(calls.map(callKey))
     let toolCallSource = source
-    if (visibleSource !== null && visibleSource !== source) {
+    if (visibleSource !== source) {
       toolCallSource = visibleSource
       ;({ calls, toolCallRanges } = parseXmlToolCalls(
         toolCallSource,
         allowHy3ToolCalls,
       ))
     }
-    if (
-      visibleSource === null ||
-      calls.some(tc => !rawCallKeys.has(callKey(tc)))
-    ) {
+    if (calls.some(tc => !rawCallKeys.has(callKey(tc)))) {
       return {
         calls: [] as ParsedTextToolCall[],
         toolCallRanges: [] as Array<[number, number]>,
@@ -515,10 +520,12 @@ export async function* openaiStreamToAnthropic(
   const emitStrippedXmlProse = async function* (
     toolCallSource: string,
     toolCallRanges: Array<[number, number]>,
+    isTerminal: boolean,
   ) {
     const stripped = stripRanges(toolCallSource, toolCallRanges).trim()
     if (!stripped) return
-    const filtered = thinkFilter.feed(stripped)
+    const filtered =
+      thinkFilter.feed(stripped) + (isTerminal ? thinkFilter.flush() : '')
     const strippedVisible = stripThinkTags(filtered).trim()
     if (strippedVisible) {
       yield* emitFilteredText(strippedVisible)
@@ -550,7 +557,7 @@ export async function* openaiStreamToAnthropic(
       const { calls, toolCallRanges, toolCallSource } =
         parseVisibleXmlToolCalls(contentRun)
       if (calls.length > 0) {
-        yield* emitStrippedXmlProse(toolCallSource, toolCallRanges)
+        yield* emitStrippedXmlProse(toolCallSource, toolCallRanges, isTerminal)
         if (hasEmittedContentStart) {
           yield* closeActiveContentBlock()
         }
@@ -1275,7 +1282,7 @@ export async function* openaiStreamToAnthropic(
             const { calls, toolCallRanges, toolCallSource } =
               parseVisibleXmlToolCalls(buffered)
             if (calls.length > 0) {
-              yield* emitStrippedXmlProse(toolCallSource, toolCallRanges)
+              yield* emitStrippedXmlProse(toolCallSource, toolCallRanges, true)
               if (hasEmittedContentStart) {
                 yield* closeActiveContentBlock()
                 xmlClosedContentBlock = true
