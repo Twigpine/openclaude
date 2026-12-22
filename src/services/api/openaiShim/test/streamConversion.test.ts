@@ -1145,3 +1145,16 @@ test('emits held refusal text before starting a structured tool call', async () 
     ]),
   ).toEqual(['<', 'tool:Bash'])
 })
+
+test.each([null, 'Second.'])(
+  'keeps a held refusal tail behind a deferred tool call (then: %p)',
+  async content => {
+    expect(
+      await visibleBlocks([
+        { content: XML_CALL },
+        { refusal: '<' },
+        ...(content ? [{ content }] : [{}]),
+      ]),
+    ).toEqual(['tool:Bash', `<${content ?? ''}`])
+  },
+)
