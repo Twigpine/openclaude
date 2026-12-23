@@ -425,7 +425,8 @@ Advanced and source-build guides:
 - [Headless gRPC Server](docs/grpc-server.md)
 - [Repo Map (codebase intelligence)](docs/repo-map.md)
 - [Skills](docs/skills.md)
-- [Android Install](ANDROID_INSTALL.md)
+- [Android Install](docs/android-install.md)
+- [Local Agent Playbook (Ollama)](docs/playbook.md)
 
 ## Supported Providers
 
@@ -664,11 +665,14 @@ Before opening or updating a PR, run the authoritative [local pre-push validatio
 ## Repository Structure
 
 - `src/` - core CLI/runtime
-- `scripts/` - build, verification, and maintenance scripts
+- `scripts/` - build, verification, and maintenance scripts and tests
+- `tests/` - bin, build, and SDK suites
 - `docs/` - setup, contributor, and project documentation
+- `web/` - documentation website
 - `vscode-extension/openclaude-vscode/` - VS Code extension
 - `.github/` - repo automation, templates, and CI configuration
 - `bin/` - CLI launcher entrypoints
+- `vendor/` - vendored runtime shims
 
 ## VS Code Extension
 

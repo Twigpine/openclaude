@@ -51,6 +51,6 @@ To start the source build from another project or a new Termux session, run
 
 ## Set up a provider
 
-Inside OpenClaude, run `/provider` to choose a [supported provider](README.md#supported-providers)
-such as OpenRouter and save your profile. See [Quick Start](README.md#quick-start)
+Inside OpenClaude, run `/provider` to choose a [supported provider](../README.md#supported-providers)
+such as OpenRouter and save your profile. See [Quick Start](../README.md#quick-start)
 for more setup options.
