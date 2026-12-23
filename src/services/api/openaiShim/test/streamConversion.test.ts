@@ -1001,14 +1001,15 @@ async function visibleBlocks(
     ),
   )
   const blocks: string[] = []
-  for (const event of events as any[]) {
+  for (const event of events) {
+    const index = event.index ?? 0
     if (event.type === 'content_block_start') {
-      blocks[event.index] =
-        event.content_block.type === 'tool_use'
+      blocks[index] =
+        event.content_block?.type === 'tool_use'
           ? `tool:${event.content_block.name}`
           : ''
     } else if (event.delta?.type === 'text_delta') {
-      blocks[event.index] += event.delta.text
+      blocks[index] += String(event.delta.text)
     }
   }
   return blocks
