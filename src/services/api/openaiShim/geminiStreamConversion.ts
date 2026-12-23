@@ -57,6 +57,7 @@ export async function* geminiSseToAnthropic(
   let contentBlockIndex = 0
   let hasEmittedStart = false
   let hasEmittedTextStart = false
+  let hasEmittedThinkingStart = false
   let hasEmittedCurrentTool = false
   let hasToolUse = false
   let usage: Partial<AnthropicUsage> | undefined
@@ -95,6 +96,12 @@ export async function* geminiSseToAnthropic(
       (finishReason !== 'SAFETY' && finishReason !== 'RECITATION')
     ) {
       return
+    }
+    if (hasEmittedThinkingStart) {
+      throwIfStreamAborted(signal)
+      yield { type: 'content_block_stop' as const, index: contentBlockIndex }
+      contentBlockIndex++
+      hasEmittedThinkingStart = false
     }
     if (!hasEmittedTextStart) {
       throwIfStreamAborted(signal)
@@ -172,7 +179,7 @@ export async function* geminiSseToAnthropic(
           protocolComplete = true
           yield* emitMessageStart()
           yield* emitBlockedNotice()
-          if (hasEmittedTextStart || hasEmittedCurrentTool) {
+          if (hasEmittedTextStart || hasEmittedThinkingStart || hasEmittedCurrentTool) {
             throwIfStreamAborted(signal)
             yield { type: 'content_block_stop', index: contentBlockIndex }
           }
@@ -241,11 +248,37 @@ export async function* geminiSseToAnthropic(
             | { name?: string; args?: unknown }
             | undefined
 
-          if (text) {
-            if (hasEmittedCurrentTool) {
+          if (text && part.thought === true) {
+            // Thought summaries are reasoning, not reply text: emit them as a
+            // thinking block, like `reasoning_content` on the OpenAI path.
+            if (hasEmittedTextStart || hasEmittedCurrentTool) {
               throwIfStreamAborted(signal)
               yield { type: 'content_block_stop', index: contentBlockIndex }
               contentBlockIndex++
+              hasEmittedTextStart = false
+              hasEmittedCurrentTool = false
+            }
+            if (!hasEmittedThinkingStart) {
+              throwIfStreamAborted(signal)
+              yield {
+                type: 'content_block_start',
+                index: contentBlockIndex,
+                content_block: { type: 'thinking', thinking: '' },
+              }
+              hasEmittedThinkingStart = true
+            }
+            throwIfStreamAborted(signal)
+            yield {
+              type: 'content_block_delta',
+              index: contentBlockIndex,
+              delta: { type: 'thinking_delta', thinking: text },
+            }
+          } else if (text) {
+            if (hasEmittedThinkingStart || hasEmittedCurrentTool) {
+              throwIfStreamAborted(signal)
+              yield { type: 'content_block_stop', index: contentBlockIndex }
+              contentBlockIndex++
+              hasEmittedThinkingStart = false
               hasEmittedCurrentTool = false
             }
             if (!hasEmittedTextStart) {
@@ -264,11 +297,12 @@ export async function* geminiSseToAnthropic(
               delta: { type: 'text_delta', text },
             }
           } else if (functionCall?.name) {
-            if (hasEmittedTextStart) {
+            if (hasEmittedTextStart || hasEmittedThinkingStart) {
               throwIfStreamAborted(signal)
               yield { type: 'content_block_stop', index: contentBlockIndex }
               contentBlockIndex++
               hasEmittedTextStart = false
+              hasEmittedThinkingStart = false
             }
             if (hasEmittedCurrentTool) {
               throwIfStreamAborted(signal)
@@ -313,7 +347,7 @@ export async function* geminiSseToAnthropic(
 
     yield* emitMessageStart()
     yield* emitBlockedNotice()
-    if (hasEmittedTextStart || hasEmittedCurrentTool) {
+    if (hasEmittedTextStart || hasEmittedThinkingStart || hasEmittedCurrentTool) {
       throwIfStreamAborted(signal)
       yield { type: 'content_block_stop', index: contentBlockIndex }
     }
