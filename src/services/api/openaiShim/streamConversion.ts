@@ -219,7 +219,7 @@ export async function* openaiStreamToAnthropic(
   let hasEmittedContentStart = false
   let hasEmittedThinkingStart = false
   let hasClosedThinking = false
-  const thinkFilter = createThinkTagFilter()
+  let thinkFilter = createThinkTagFilter()
   let lastStopReason: 'tool_use' | 'max_tokens' | 'end_turn' | null = null
   let hasEmittedFinalUsage = false
   // Most recent non-empty usage seen on any chunk; used when the terminal
@@ -492,11 +492,12 @@ export async function* openaiStreamToAnthropic(
 
   const parseVisibleXmlToolCalls = (source: string, isLast = true) => {
     let { calls, toolCallRanges } = parseXmlToolCalls(source, allowHy3ToolCalls)
-    if (calls.length === 0) {
-      return { calls, toolCallRanges, toolCallSource: source, endsInsideBlock: false }
-    }
-    const filter = createThinkTagFilter()
-    if (thinkFilter.isInsideBlock()) filter.feed('<think>')
+    if (calls.length === 0) return null
+    // A refusal can interrupt a closing tag. Preview from the full reasoning
+    // state and leave the live filter untouched if we fall back to plain text.
+    const filter = thinkFilter.isInsideBlock()
+      ? thinkFilter.clone()
+      : createThinkTagFilter()
     let visibleSource = ''
     let rest = source
     for (;;) {
@@ -525,28 +526,19 @@ export async function* openaiStreamToAnthropic(
         allowHy3ToolCalls,
       ))
     }
-    if (calls.some(tc => !rawCallKeys.has(callKey(tc)))) {
-      return {
-        calls: [] as ParsedTextToolCall[],
-        toolCallRanges: [] as Array<[number, number]>,
-        toolCallSource: source,
-        endsInsideBlock: false,
-      }
-    }
-    return { calls, toolCallRanges, toolCallSource, endsInsideBlock: filter.isInsideBlock() }
+    if (calls.length === 0 || calls.some(tc => !rawCallKeys.has(callKey(tc)))) return null
+    return { calls, prose: stripRanges(toolCallSource, toolCallRanges), filter }
   }
 
-  const emitStrippedXmlProse = async function* (
-    toolCallSource: string,
-    toolCallRanges: Array<[number, number]>,
-  ) {
-    const stripped = stripRanges(toolCallSource, toolCallRanges).trim()
+  const emitStrippedXmlProse = async function* (prose: string) {
+    const stripped = prose.trim()
     if (!stripped) return
-    const filtered = thinkFilter.feed(stripped) + thinkFilter.flush()
-    const strippedVisible = stripThinkTags(filtered).trim()
-    if (strippedVisible) {
-      yield* emitFilteredText(strippedVisible)
-    }
+    // The XML pass consumed the closing tag of any open reasoning block.
+    // A visible prefix held before the XML can still continue in the prose.
+    const visible = thinkFilter.isInsideBlock()
+      ? stripped
+      : thinkFilter.feed(stripped) + thinkFilter.flush()
+    yield* emitFilteredText(stripThinkTags(visible).trim())
   }
 
   const emitParsedRawToolCalls = async function* (
@@ -605,15 +597,12 @@ export async function* openaiStreamToAnthropic(
       const parsed = segment.refusal
         ? null
         : parseVisibleXmlToolCalls(segment.text, segment.isLast)
-      if (!parsed?.calls.length) {
+      if (!parsed) {
         yield* emitFilteredText(filterDeferredSegment(segment))
         continue
       }
       recoveredToolCalls = true
-      // toolCallSource is already think-filtered.
-      const prose = stripThinkTags(
-        stripRanges(parsed.toolCallSource, parsed.toolCallRanges),
-      )
+      const prose = stripThinkTags(parsed.prose)
       if (prose.trim()) yield* emitFilteredText(prose)
       yield* emitParsedRawToolCalls(
         parsed.calls.map(({ id, name, arguments: input }) => ({
@@ -622,8 +611,7 @@ export async function* openaiStreamToAnthropic(
           argumentsJson: JSON.stringify(input),
         })),
       )
-      thinkFilter.flush()
-      if (parsed.endsInsideBlock) thinkFilter.feed('<think>')
+      thinkFilter = parsed.filter
     }
     return recoveredToolCalls
   }
@@ -1234,15 +1222,14 @@ export async function* openaiStreamToAnthropic(
           if (!isOllamaStream && xmlToolCallText !== null) {
             const buffered = xmlToolCallText
             xmlToolCallText = null
-            const { calls, toolCallRanges, toolCallSource } =
-              parseVisibleXmlToolCalls(buffered)
-            if (calls.length > 0) {
-              yield* emitStrippedXmlProse(toolCallSource, toolCallRanges)
+            const parsed = parseVisibleXmlToolCalls(buffered)
+            if (parsed) {
+              yield* emitStrippedXmlProse(parsed.prose)
               if (hasEmittedContentStart) {
                 yield* closeActiveContentBlock()
                 xmlClosedContentBlock = true
               }
-              for (const tc of calls) {
+              for (const tc of parsed.calls) {
                 throwIfStreamAborted(signal)
                 const toolBlockIndex = contentBlockIndex
                 yield {

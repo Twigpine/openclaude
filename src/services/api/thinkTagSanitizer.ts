@@ -76,6 +76,7 @@ export function stripThinkTags(text: string): string {
 }
 
 export interface ThinkTagFilter {
+  clone(): ThinkTagFilter
   feed(chunk: string): string
   flush(): string
   flushLiteral(): string
@@ -106,11 +107,11 @@ function findPartialTagStart(s: string): number {
  * whenever the current buffer ends with what looks like a partial tag.
  */
 export function createThinkTagFilter(): ThinkTagFilter {
-  let inside = false
-  let buffer = ''
-  // Length of the start of the buffer that flushLiteral() has already shown.
-  let shown = 0
+  return makeFilter(false, '', 0)
+}
 
+function makeFilter(inside: boolean, buffer: string, shown: number): ThinkTagFilter {
+  // `shown` is the length of the prefix that flushLiteral() has already shown.
   // Removes the buffer up to `end` and returns the part not shown yet.
   function take(end: number): string {
     const text = buffer.slice(shown, end)
@@ -185,6 +186,7 @@ export function createThinkTagFilter(): ThinkTagFilter {
   }
 
   return {
+    clone: () => makeFilter(inside, buffer, shown),
     feed,
     flush,
     flushLiteral,

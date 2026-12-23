@@ -1429,6 +1429,27 @@ async function readReply(
   return { blocks, closed, stopReason, error }
 }
 
+test('keeps a visible XML call when held refusal text interrupts a closing think tag', async () => {
+  expect(
+    await readReply([
+      { content: '<think>hidden</thi' },
+      { refusal: 'No. <' },
+      { content: 'nk>Visible.' + READ_CALL },
+    ]),
+  ).toEqual({
+    blocks: ['No. <Visible.', 'tool:Read {"file_path":"README.md"}'],
+    closed: [0, 1],
+    stopReason: 'tool_use',
+    error: '',
+  })
+})
+
+test('keeps visible prose between a reasoning example and a real XML call', async () => {
+  const content = `<think>Example: ${BASH_CALL}</think>Visible.${READ_CALL}`
+  const { blocks } = await readReply([{ refusal: 'No.' }, { content }])
+  expect(blocks).toEqual(['No.Visible.', 'tool:Read {"file_path":"README.md"}'])
+})
+
 test('shows XML calls around refusals as text when a structured call arrives', async () => {
   expect(
     await readReply(
