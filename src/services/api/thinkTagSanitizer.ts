@@ -83,6 +83,22 @@ export interface ThinkTagFilter {
   isInsideBlock(): boolean
 }
 
+/** Start of an unfinished tag at the end of the text, or -1. */
+function findPartialTagStart(s: string): number {
+  const lastLt = s.lastIndexOf('<')
+  if (lastLt === -1) return -1
+  if (s.indexOf('>', lastLt) !== -1) return -1
+  const tail = s.slice(lastLt)
+  if (tail.length > MAX_PARTIAL_TAG) return -1
+
+  const m = /^<\s*\/?\s*([a-zA-Z_]\w*)?\s*$/.exec(tail)
+  if (!m) return -1
+  const partialName = (m[1] ?? '').toLowerCase()
+  if (!partialName) return lastLt
+  if (TAG_NAMES.some(name => name.startsWith(partialName))) return lastLt
+  return -1
+}
+
 /**
  * Streaming state machine. Feed deltas, emits visible (non-reasoning) text.
  * Handles tags split across chunk boundaries by holding back a short tail buffer
@@ -91,20 +107,15 @@ export interface ThinkTagFilter {
 export function createThinkTagFilter(): ThinkTagFilter {
   let inside = false
   let buffer = ''
+  // Length of the start of the buffer that flushLiteral() has already shown.
+  let shown = 0
 
-  function findPartialTagStart(s: string): number {
-    const lastLt = s.lastIndexOf('<')
-    if (lastLt === -1) return -1
-    if (s.indexOf('>', lastLt) !== -1) return -1
-    const tail = s.slice(lastLt)
-    if (tail.length > MAX_PARTIAL_TAG) return -1
-
-    const m = /^<\s*\/?\s*([a-zA-Z_]\w*)?\s*$/.exec(tail)
-    if (!m) return -1
-    const partialName = (m[1] ?? '').toLowerCase()
-    if (!partialName) return lastLt
-    if (TAG_NAMES.some(name => name.startsWith(partialName))) return lastLt
-    return -1
+  // Removes the buffer up to `end` and returns the part not shown yet.
+  function take(end: number): string {
+    const text = buffer.slice(shown, end)
+    buffer = buffer.slice(end)
+    if (end > 0) shown = 0
+    return text
   }
 
   function feed(chunk: string): string {
@@ -116,20 +127,15 @@ export function createThinkTagFilter(): ThinkTagFilter {
       if (!inside) {
         const open = OPEN_TAG_RE.exec(buffer)
         if (open) {
-          out += buffer.slice(0, open.index)
-          buffer = buffer.slice(open.index + open[0].length)
+          out += take(open.index)
+          buffer = buffer.slice(open[0].length)
+          shown = 0
           inside = true
           continue
         }
 
         const partialStart = findPartialTagStart(buffer)
-        if (partialStart === -1) {
-          out += buffer
-          buffer = ''
-        } else {
-          out += buffer.slice(0, partialStart)
-          buffer = buffer.slice(partialStart)
-        }
+        out += take(partialStart === -1 ? buffer.length : partialStart)
         return out
       }
 
@@ -153,29 +159,25 @@ export function createThinkTagFilter(): ThinkTagFilter {
   }
 
   function flush(): string {
-    const held = buffer
-    const wasInside = inside
-    buffer = ''
+    const hidden = inside || NAMED_TAG_PREFIX_RE.test(buffer)
+    const held = take(buffer.length)
     inside = false
-
-    if (wasInside) return ''
-    if (!held) return ''
-
-    if (NAMED_TAG_PREFIX_RE.test(held)) return ''
-    return held
+    return hidden ? '' : held
   }
 
-  // Releases held literal text but keeps an unfinished named tag or open block.
+  // Shows held text such as '<' now, but remembers it: a later chunk can still
+  // complete the tag. Unfinished named tags and open blocks stay hidden.
   function flushLiteral(): string {
-    return NAMED_TAG_PREFIX_RE.test(buffer) ? '' : takeHeld()
+    if (inside || NAMED_TAG_PREFIX_RE.test(buffer)) return ''
+    const held = buffer.slice(shown)
+    shown = buffer.length
+    return held
   }
 
-  // Hands back visible text held as a possible tag so it can be fed again later.
+  // Hands back text held as a possible tag so it can be fed again later. Text
+  // that was already shown cannot be fed twice, so it stays held.
   function takeHeld(): string {
-    if (inside) return ''
-    const held = buffer
-    buffer = ''
-    return held
+    return inside || shown > 0 ? '' : take(buffer.length)
   }
 
   return { feed, flush, flushLiteral, takeHeld, isInsideBlock: () => inside }
@@ -202,6 +204,8 @@ export function completeSplitSegments(
     const ranges = [...text.matchAll(ANY_TAG_RE_G)].map(
       (tag): [number, number] => [tag.index, tag.index + tag[0].length],
     )
+    const unfinishedTag = findPartialTagStart(text)
+    if (unfinishedTag !== -1) ranges.push([unfinishedTag, text.length])
     if (!refusal) ranges.push(...findToolCalls(text))
     ranges.sort((left, right) => left[0] - right[0])
     return { text, ranges, arrived: 0, taken: 0 }
@@ -233,7 +237,5 @@ export function filterSegment(
   filter: ThinkTagFilter,
   { text, isLast }: Pick<CompleteReplySegment, 'text' | 'isLast'>,
 ): string {
-  const visible = filter.feed(text)
-  if (filter.isInsideBlock()) return visible
-  return visible + (isLast ? filter.flush() : filter.takeHeld())
+  return filter.feed(text) + (isLast ? filter.flushLiteral() : filter.takeHeld())
 }

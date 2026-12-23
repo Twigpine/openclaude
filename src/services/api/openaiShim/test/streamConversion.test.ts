@@ -1215,6 +1215,42 @@ test.each([
   ).toEqual([visible, 'tool:Bash'])
 })
 
+test.each([
+  { name: 'whole', tail: '<', rest: [{ refusal: 'think>hidden</think>End.' }], after: 'End.' },
+  { name: 'space', tail: '< ', rest: [{ refusal: 'think>hidden</think>End.' }], after: 'End.' },
+  { name: 'newline', tail: '<\n', rest: [{ refusal: 'think>hidden</think>End.' }], after: 'End.' },
+  {
+    name: 'in pieces around content',
+    tail: '<',
+    rest: [{ refusal: 'thi' }, { content: 'Text.' }, { refusal: 'nk>hidden</think>End.' }],
+    after: 'Text.End.',
+  },
+  { name: 'literal', tail: '<', rest: [{ refusal: ' b < c' }], after: ' b < c' },
+])(
+  'keeps refusal reasoning hidden when a tool call splits its tag ($name)',
+  async ({ tail, rest, after }) => {
+    const { blocks } = await readReply(
+      [{ refusal: `No. ${tail}` }, GLOB_DELTA, ...rest],
+      'tool_calls',
+    )
+    expect(blocks).toEqual([`No. ${tail}`, 'tool:Glob {"pattern":"*"}', after])
+  },
+)
+
+test('keeps refusal reasoning hidden when content and a tool call split its tag', async () => {
+  const { blocks } = await readReply(
+    [
+      { refusal: 'No.<th' },
+      { content: 'Text.' },
+      { refusal: 'in' },
+      GLOB_DELTA,
+      { refusal: 'k>hidden</think>End.' },
+    ],
+    'tool_calls',
+  )
+  expect(blocks).toEqual(['No.Text.', 'tool:Glob {"pattern":"*"}', 'End.'])
+})
+
 test.each([null, 'Second.'])(
   'keeps a held refusal tail behind a deferred tool call (then: %p)',
   async content => {
