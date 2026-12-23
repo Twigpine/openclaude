@@ -540,6 +540,86 @@ describe("redactSensitiveInfo", () => {
     });
   });
 
+  // After a real line break a double quote is text. In a serialized string
+  // `\"` is text and a bare `"` ends the string.
+  describe("PEM blocks with quotes, `...` cuts or a missing header", () => {
+    const DASHES = "-".repeat(5);
+    const HEADER = `${DASHES}BEGIN PRIVATE KEY${DASHES}`;
+    const FOOTER = `${DASHES}END PRIVATE KEY${DASHES}`;
+    const PGP_HEADER = `${DASHES}BEGIN PGP PRIVATE KEY BLOCK${DASHES}`;
+    const PGP_FOOTER = `${DASHES}END PGP PRIVATE KEY BLOCK${DASHES}`;
+    const BODY = "FAKEBAREKEYBODY0123456789abcdefABCDEF/+=";
+    const quoted = `${PGP_HEADER}\nComment: "backup"\n\n${BODY}\n${BODY}`;
+
+    test("redacts a block with a quoted comment in plain text", () => {
+      expect(redactSensitiveInfo(`a\n${quoted}\n${PGP_FOOTER}\nb "c"`)).toBe(
+        'a\n[REDACTED]\nb "c"',
+      );
+    });
+
+    test.each([
+      ["complete", `${quoted}\n${PGP_FOOTER}`, "[REDACTED]"],
+      ["cut", quoted, "[REDACTED]"],
+      [
+        "labelled",
+        `private_key: ${quoted}\n${PGP_FOOTER}`,
+        "private_key: [REDACTED]",
+      ],
+      // Four dashes: only the labelled pass knows this header.
+      [
+        "labelled, with a nonstandard header",
+        `private_key: ${HEADER.slice(1, -1)}\nComment: "backup"\n${BODY}\n${FOOTER.slice(1, -1)}`,
+        "private_key: [REDACTED]",
+      ],
+      ["ending in a comment", `${HEADER}   \nComment: deployment`, "[REDACTED]"],
+      [
+        "with CRLF header fields",
+        `${HEADER}\r\nProc-Type: 4,ENCRYPTED\r\n\r\n${BODY}`,
+        "[REDACTED]",
+      ],
+      ["ending in `...`", `${HEADER}\n${BODY}...`, "[REDACTED]"],
+      ["ending in ` ...`", `${HEADER}\n${BODY} \t...`, "[REDACTED]"],
+      ["with a `...` line", `${HEADER}\n${BODY}...\nb c`, "[REDACTED]\nb c"],
+    ])("keeps a serialized block in its own field: %s", (_name, first, out) => {
+      expect(
+        redactSensitiveInfo(JSON.stringify({ first, second: "keep" })),
+      ).toBe(JSON.stringify({ first: out, second: "keep" }));
+    });
+
+    test.each([
+      ["LF", `${BODY}...\n${BODY}`, "\n"],
+      ["CRLF", `${BODY}...\r\n${BODY}`, "\r\n"],
+      ["the rest of the line", `${BODY}...${BODY}`, "\n"],
+    ])("redacts a key line cut by `...` before %s", (_name, body, eol) => {
+      expect(redactSensitiveInfo(`${HEADER}${eol}${body}${eol}b c`)).toBe(
+        `[REDACTED]${eol}b c`,
+      );
+    });
+
+    test("redacts the rest of a key that continues in the next field", () => {
+      const line = JSON.stringify({
+        first: `${HEADER}\n${BODY}\n`,
+        second: `b c\n${BODY}\n${BODY}\n${FOOTER}`,
+        third: "keep",
+      });
+      const expected = JSON.stringify({
+        first: "[REDACTED]",
+        second: "b c\n[REDACTED]",
+        third: "keep",
+      });
+      expect(redactSensitiveInfo(line)).toBe(expected);
+    });
+
+    test("redacts the end of a key without a header, but not a certificate", () => {
+      const tail = `${BODY}\n${BODY}\nabcd\n=AbCd\n`;
+      expect(redactSensitiveInfo(`b c\n${tail}${PGP_FOOTER}\nd`)).toBe(
+        "b c\n[REDACTED]\nd",
+      );
+      const cert = `${tail}${DASHES}END CERTIFICATE${DASHES}`;
+      expect(redactSensitiveInfo(cert)).toBe(cert);
+    });
+  });
+
   // Regression: GENERIC_HEADER_FIELD_PATTERN excludes `)`, `}`, `]` from
   // its value capture group so a value like `abc(def)` would match only
   // `abc(def` and leave `)` exposed without the post-processing pass.

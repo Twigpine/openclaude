@@ -181,17 +181,33 @@ function getKnownEnvVarPattern(): RegExp {
 // src/memdir/memorySecurity.ts; the negative lookaheads make each run match
 // in full or not at all, which keeps matching linear. Trailing spaces or
 // tabs after the header and after a key line are consumed with that line, so
-// the next key line is still reached. The terminated pass also stops at a
-// double quote, so a block cut inside one serialized string cannot run on
-// into the fields after it; the unterminated pass covers that cut block.
+// the next key line is still reached.
+//
+// What a double quote means depends on the line breaks. After a real line
+// break it is text (`Comment: "backup"`). In a serialized string, where line
+// breaks are escaped, `\"` is text and a bare `"` ends the string, so a cut
+// block must stop there instead of running on into the next field.
 const PEM_HEADER = "-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----";
+const PEM_FOOTER = "-----END[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----";
+const PEM_BLANK = String.raw`(?:[ \t]|\\t)*`;
 const PEM_LINE_BREAK = String.raw`(?:\r?\n|\\r\\n|\\n)`;
+const PEM_FIELD = "(?:Proc-Type|DEK-Info|Version|Comment): ";
 const BARE_PEM_BLOCK = new RegExp(
-  String.raw`${PEM_HEADER}(?:(?!-----BEGIN|")[\s\S])*?-----END[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----`,
+  String.raw`${PEM_HEADER}(?:[ \t]*\r?\n(?:(?!-----BEGIN)[\s\S])*?|(?:(?!-----BEGIN)(?:\\[\s\S]|[^"\\]))*?)${PEM_FOOTER}`,
   "gi",
 );
+// A key line may be cut by `...`, at its end or in the middle.
 const BARE_UNTERMINATED_PEM_BLOCK = new RegExp(
-  String.raw`${PEM_HEADER}(?:[ \t]|\\t)*(?:${PEM_LINE_BREAK}(?:[ \t]|\\t)*(?![ \t]|\\t)(?:(?:Proc-Type|DEK-Info|Version|Comment): [^\r\n\\]*|[A-Za-z0-9+/=]*(?![A-Za-z0-9+/=])(?:[ \t]|\\t)*(?:\.\.\.(?=["']?$)|(?=["'\r\n\\]|$))))*`,
+  String.raw`${PEM_HEADER}${PEM_BLANK}(?:\r?\n${PEM_BLANK}${PEM_FIELD}[^\r\n]*|(?:\\r)?\\n${PEM_BLANK}${PEM_FIELD}(?:\\(?![rn])[^\r\n]|[^"\\\r\n])*|${PEM_LINE_BREAK}${PEM_BLANK}(?![ \t]|\\t)[A-Za-z0-9+/=]*(?:${PEM_BLANK}\.{3}[A-Za-z0-9+/=]*)?(?![A-Za-z0-9+/=])${PEM_BLANK}(?=["'\r\n\\]|$))*`,
+  "gi",
+);
+// The end of a block whose header is missing, because the header went into
+// another field or was cut off. Real key lines are 64 characters or longer
+// except for the last one and the PGP checksum, so a run of long lines marks
+// it. The last lookbehind only lets a match start at the first line of a run,
+// which keeps matching linear.
+const BARE_HEADLESS_PEM_BLOCK = new RegExp(
+  String.raw`(?=[A-Za-z0-9+/=]{16})(?<=^|\\[nrt]|[^A-Za-z0-9+/=\\])(?<![A-Za-z0-9+/=]{16}${PEM_BLANK}${PEM_LINE_BREAK}${PEM_BLANK})(?:[A-Za-z0-9+/=]{16,}${PEM_BLANK}${PEM_LINE_BREAK}${PEM_BLANK})+(?:[A-Za-z0-9+/=]+${PEM_BLANK}${PEM_LINE_BREAK}${PEM_BLANK}){0,2}${PEM_FOOTER}`,
   "gi",
 );
 
@@ -221,17 +237,19 @@ export function redactSensitiveInfo(text: string): string {
   // `x-api-key: -----BEGIN ...`, `TLS_SECRET=-----BEGIN ...`) would lose its
   // opening line to them and keep its key body.
   redacted = redacted.replace(
-    /(["']?private[-_]?key["']?\s*[:=]\s*["']?)-{3,}BEGIN(?:(?!-{3,}BEGIN|")[\s\S])*?-{3,}END\s+(?:\w+\s+)?PRIVATE\s+KEY-{3,}/gi,
+    /(["']?private[-_]?key["']?\s*[:=]\s*["']?)-{3,}BEGIN(?:[^\r\n"\\]*\r?\n(?:(?!-{3,}BEGIN)[\s\S])*?|(?:(?!-{3,}BEGIN)(?:\\[\s\S]|[^"\\]))*?)-{3,}END\s+(?:\w+\s+)?PRIVATE\s+KEY-{3,}/gi,
     "$1[REDACTED]",
   );
 
   // Bare blocks: the labelled pass needs the `private_key` label and the
   // catch-all below needs a field name, so a block without either used to
   // survive in full. A block cut before its END line loses the key lines
-  // that follow its header (see the PEM constants above this function).
+  // that follow its header, and a block without its header loses the key
+  // lines before its END line (see the PEM constants above this function).
   redacted = redacted
     .replace(BARE_PEM_BLOCK, "[REDACTED]")
-    .replace(BARE_UNTERMINATED_PEM_BLOCK, "[REDACTED]");
+    .replace(BARE_UNTERMINATED_PEM_BLOCK, "[REDACTED]")
+    .replace(BARE_HEADLESS_PEM_BLOCK, "[REDACTED]");
 
   // Anthropic API keys (sk-ant...)
   redacted = redacted.replace(ANTHROPIC_KEY_PATTERN, "[REDACTED_API_KEY]");

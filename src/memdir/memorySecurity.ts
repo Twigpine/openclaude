@@ -80,18 +80,25 @@ function redactCredentialContext(value: string): string {
 // sanitizing them, so the second pass redacts the key lines that follow a lone
 // BEGIN header. Line breaks may be real or JSON-escaped. The negative lookaheads
 // make each run match in full or not at all, which keeps matching linear. The
-// two sources below are kept identical to the block passes in
-// src/utils/redaction.ts, which run later through redactLikelySecrets: this
-// pass must not replace a lone header and leave its key lines for that later
-// pass, which no longer sees the header.
+// three sources below are kept identical to the block passes in
+// src/utils/redaction.ts (see the notes there), which run later through
+// redactLikelySecrets: this pass must not replace a lone header and leave its
+// key lines for that later pass, which no longer sees the header.
 const PEM_HEADER = '-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----'
-const PEM_LINE_BREAK = '(?:\\r?\\n|\\\\r\\\\n|\\\\n)'
+const PEM_FOOTER = '-----END[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----'
+const PEM_BLANK = String.raw`(?:[ \t]|\\t)*`
+const PEM_LINE_BREAK = String.raw`(?:\r?\n|\\r\\n|\\n)`
+const PEM_FIELD = '(?:Proc-Type|DEK-Info|Version|Comment): '
 const PEM_BLOCK = new RegExp(
-  String.raw`${PEM_HEADER}(?:(?!-----BEGIN|")[\s\S])*?-----END[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----`,
+  String.raw`${PEM_HEADER}(?:[ \t]*\r?\n(?:(?!-----BEGIN)[\s\S])*?|(?:(?!-----BEGIN)(?:\\[\s\S]|[^"\\]))*?)${PEM_FOOTER}`,
   'gi',
 )
 const UNTERMINATED_PEM_BLOCK = new RegExp(
-  String.raw`${PEM_HEADER}(?:[ \t]|\\t)*(?:${PEM_LINE_BREAK}(?:[ \t]|\\t)*(?![ \t]|\\t)(?:(?:Proc-Type|DEK-Info|Version|Comment): [^\r\n\\]*|[A-Za-z0-9+/=]*(?![A-Za-z0-9+/=])(?:[ \t]|\\t)*(?:\.\.\.(?=["']?$)|(?=["'\r\n\\]|$))))*`,
+  String.raw`${PEM_HEADER}${PEM_BLANK}(?:\r?\n${PEM_BLANK}${PEM_FIELD}[^\r\n]*|(?:\\r)?\\n${PEM_BLANK}${PEM_FIELD}(?:\\(?![rn])[^\r\n]|[^"\\\r\n])*|${PEM_LINE_BREAK}${PEM_BLANK}(?![ \t]|\\t)[A-Za-z0-9+/=]*(?:${PEM_BLANK}\.{3}[A-Za-z0-9+/=]*)?(?![A-Za-z0-9+/=])${PEM_BLANK}(?=["'\r\n\\]|$))*`,
+  'gi',
+)
+const HEADLESS_PEM_BLOCK = new RegExp(
+  String.raw`(?=[A-Za-z0-9+/=]{16})(?<=^|\\[nrt]|[^A-Za-z0-9+/=\\])(?<![A-Za-z0-9+/=]{16}${PEM_BLANK}${PEM_LINE_BREAK}${PEM_BLANK})(?:[A-Za-z0-9+/=]{16,}${PEM_BLANK}${PEM_LINE_BREAK}${PEM_BLANK})+(?:[A-Za-z0-9+/=]+${PEM_BLANK}${PEM_LINE_BREAK}${PEM_BLANK}){0,2}${PEM_FOOTER}`,
   'gi',
 )
 
@@ -99,6 +106,7 @@ function redactPrivateKeyBlocks(value: string): string {
   return value
     .replace(PEM_BLOCK, REDACTED_VALUE)
     .replace(UNTERMINATED_PEM_BLOCK, REDACTED_VALUE)
+    .replace(HEADLESS_PEM_BLOCK, REDACTED_VALUE)
 }
 
 function redactOpaqueBase64Tokens(value: string): string {

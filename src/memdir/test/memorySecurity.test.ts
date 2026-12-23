@@ -354,6 +354,35 @@ describe('sanitizeMemoryText', () => {
       expect(parsed.third).toBe('keep')
     })
 
+    it('keeps a serialized PEM block in its own field', () => {
+      const [header, body, ...rest] = pemBlock.split('\n')
+      const blocks = [
+        [header, 'Comment: "backup"', body, ...rest],
+        [header, 'Comment: "backup"', body],
+        [`${header}   `, 'Comment: deployment'],
+        [header, `${body}...`],
+      ]
+      for (const block of blocks) {
+        const value = JSON.stringify({ first: block.join('\n'), second: 'keep' })
+        expect(sanitizeMemoryText(value).text).toBe(
+          JSON.stringify({ first: REDACTED, second: 'keep' }),
+        )
+      }
+    })
+
+    it('redacts the end of a PEM block that has no header', () => {
+      const tail = pemBlock.split('\n').slice(2).join('\n')
+      expect(sanitizeMemoryText(`Deploy key:\n${tail}\nRotate it in March.`).text).toBe(
+        `Deploy key:\n${REDACTED}\nRotate it in March.`,
+      )
+    })
+
+    it('stays fast on many key lines without a PEM footer', () => {
+      const start = performance.now()
+      sanitizeMemoryText(`${mixed(64)}\n`.repeat(3_000))
+      expect(performance.now() - start).toBeLessThan(1_000)
+    })
+
     it('redacts the headers of a legacy encrypted PEM block with no END line', () => {
       const lines = pemBlock.split('\n')
       const legacy = [lines[0], 'Proc-Type: 4,ENCRYPTED', 'DEK-Info: AES-128-CBC,0A1B', '', lines[1]].join('\n')
