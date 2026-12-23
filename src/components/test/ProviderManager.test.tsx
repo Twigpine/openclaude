@@ -250,8 +250,11 @@ function mockProviderProfilesModule(options?: {
   getProviderProfiles?: () => unknown[]
   updateProviderProfile?: (...args: Parameters<typeof realProviderProfiles.updateProviderProfile>) => unknown
   setActiveProviderProfile?: (...args: Parameters<typeof realProviderProfiles.setActiveProviderProfile>) => unknown
+  setProviderProfileCompactModel?: typeof realProviderProfiles.setProviderProfileCompactModel
 }): void {
   mock.module('../../utils/providerProfiles.js', () => ({
+    setProviderProfileCompactModel:
+      options?.setProviderProfileCompactModel ?? (() => null),
     addProviderProfile: options?.addProviderProfile ?? (() => null),
     applyActiveProviderProfileFromConfig: () => {},
     disconnectChatGPTPlan: options?.disconnectChatGPTPlan,
@@ -427,6 +430,7 @@ function mockProviderManagerDependencies(
     codexAsyncRead?: () => Promise<unknown>
     updateProviderProfile?: (...args: Parameters<typeof realProviderProfiles.updateProviderProfile>) => unknown
     setActiveProviderProfile?: (...args: Parameters<typeof realProviderProfiles.setActiveProviderProfile>) => unknown
+    setProviderProfileCompactModel?: typeof realProviderProfiles.setProviderProfileCompactModel
     provisionAimlapiKey?: (...args: Parameters<typeof realProviderManagerAimlapi.provisionAimlapiKey>) => Promise<unknown>
     topUpAimlapiByApiKey?: (...args: Parameters<typeof realProviderManagerAimlapi.topUpAimlapiByApiKey>) => Promise<unknown>
     beginAimlapiEmailOnboarding?: (...args: Parameters<typeof realProviderManagerAimlapi.beginAimlapiEmailOnboarding>) => Promise<unknown>
@@ -483,6 +487,7 @@ function mockProviderManagerDependencies(
     getProviderProfiles: options?.getProviderProfiles,
     updateProviderProfile: options?.updateProviderProfile,
     setActiveProviderProfile: options?.setActiveProviderProfile,
+    setProviderProfileCompactModel: options?.setProviderProfileCompactModel,
   })
 
   mock.module('../../utils/providerDiscovery.js', () => ({
@@ -1058,6 +1063,10 @@ test('ProviderManager shows API mode picker for custom OpenAI-compatible provide
       frame.includes('Default model'),
     )
     mounted.stdin.write('\r')
+    await waitForFrameOutput(mounted.getOutput, frame =>
+      frame.includes('Compaction model'),
+    )
+    mounted.stdin.write('\r')
 
     const output = await waitForFrameOutput(mounted.getOutput, frame =>
       frame.includes('API mode') && frame.includes('Automatic'),
@@ -1090,6 +1099,8 @@ test('ProviderManager offers a token field for custom Anthropic-compatible provi
     await waitForFrameOutput(mounted.getOutput, frame => frame.includes('Base URL'))
     mounted.stdin.write('\r')
     await waitForFrameOutput(mounted.getOutput, frame => frame.includes('Default model'))
+    mounted.stdin.write('\r')
+    await waitForFrameOutput(mounted.getOutput, frame => frame.includes('Compaction model'))
     mounted.stdin.write('\r')
 
     const output = await waitForFrameOutput(mounted.getOutput, frame =>
@@ -1233,7 +1244,7 @@ test('ChatGPT plan disconnect shows the error and reloads profiles after partial
   const mounted = await mountProviderManager(ProviderManager)
   try {
     await waitForFrameOutput(mounted.getOutput, frame => frame.includes('Disconnect ChatGPT plan'))
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 5; i++) {
       mounted.stdin.write('j')
       await Bun.sleep(25)
     }
@@ -1554,7 +1565,7 @@ test('ProviderManager edits query-bearing LLMTR endpoints with generic proxy con
 
     mounted.stdin.write('\r')
     const editOutput = await waitForFrameOutput(mounted.getOutput, frame =>
-      frame.includes('Edit provider profile') && frame.includes('Step 1 of 8'),
+      frame.includes('Edit provider profile') && frame.includes('Step 1 of 9'),
     )
 
     expect(editOutput).toContain('Advanced: this provider supports custom request headers')
@@ -4809,10 +4820,10 @@ test('ProviderManager edit flow keeps MiniMax on Anthropic-compatible provider p
     expect(editOutput).not.toContain('Auth header')
     expect(editOutput).not.toContain('Custom headers')
 
-    for (let step = 2; step <= 4; step++) {
+    for (let step = 2; step <= 5; step++) {
       mounted.stdin.write('\r')
       await waitForFrameOutput(mounted.getOutput, frame =>
-        frame.includes(`Step ${step} of 4`),
+        frame.includes(`Step ${step} of 5`),
       )
     }
     mounted.stdin.write('\r')
@@ -4948,13 +4959,13 @@ test('ProviderManager clears hidden Hicap auth fields when editing', async () =>
     mounted.stdin.write('\r')
     await waitForFrameOutput(mounted.getOutput, frame =>
       frame.includes('Edit provider profile') &&
-      frame.includes('Step 1 of 6'),
+      frame.includes('Step 1 of 7'),
     )
 
-    for (let step = 2; step <= 6; step++) {
+    for (let step = 2; step <= 7; step++) {
       mounted.stdin.write('\r')
       await waitForFrameOutput(mounted.getOutput, frame =>
-        frame.includes(`Step ${step} of 6`),
+        frame.includes(`Step ${step} of 7`),
       )
     }
     mounted.stdin.write('\r')
@@ -5024,25 +5035,31 @@ test('ProviderManager skips advanced fields for legacy Kimi Code profiles', asyn
     await waitForFrameOutput(mounted.getOutput, frame =>
       frame.includes('Edit provider profile') &&
       frame.includes('Provider name') &&
-      frame.includes('Step 1 of 4'),
+      frame.includes('Step 1 of 5'),
     )
 
     mounted.stdin.write('\r')
     await waitForFrameOutput(mounted.getOutput, frame =>
       frame.includes('Base URL') &&
-      frame.includes('Step 2 of 4'),
+      frame.includes('Step 2 of 5'),
     )
 
     mounted.stdin.write('\r')
     await waitForFrameOutput(mounted.getOutput, frame =>
       frame.includes('Default model') &&
-      frame.includes('Step 3 of 4'),
+      frame.includes('Step 3 of 5'),
+    )
+
+    mounted.stdin.write('\r')
+    await waitForFrameOutput(mounted.getOutput, frame =>
+      frame.includes('Compaction model') &&
+      frame.includes('Step 4 of 5'),
     )
 
     mounted.stdin.write('\r')
     const output = await waitForFrameOutput(mounted.getOutput, frame =>
       frame.includes('API key') &&
-      frame.includes('Step 4 of 4'),
+      frame.includes('Step 5 of 5'),
     )
 
     expect(output).not.toContain('API mode')
@@ -6154,49 +6171,55 @@ test('ProviderManager editing an active multi-model provider keeps app state on 
     mounted.getOutput,
     frame =>
       frame.includes('Edit provider profile') &&
-      frame.includes('Step 1 of 8'),
+      frame.includes('Step 1 of 9'),
   )
 
   mounted.stdin.write('\r')
   await waitForFrameOutput(
     mounted.getOutput,
-    frame => frame.includes('Step 2 of 8'),
+    frame => frame.includes('Step 2 of 9'),
   )
 
   mounted.stdin.write('\r')
   await waitForFrameOutput(
     mounted.getOutput,
-    frame => frame.includes('Step 3 of 8'),
+    frame => frame.includes('Step 3 of 9'),
   )
 
   mounted.stdin.write('\r')
   await waitForFrameOutput(
     mounted.getOutput,
-    frame => frame.includes('Step 4 of 8'),
+    frame => frame.includes('Step 4 of 9'),
   )
 
   mounted.stdin.write('\r')
   await waitForFrameOutput(
     mounted.getOutput,
-    frame => frame.includes('Step 5 of 8'),
+    frame => frame.includes('Step 5 of 9'),
   )
 
   mounted.stdin.write('\r')
   await waitForFrameOutput(
     mounted.getOutput,
-    frame => frame.includes('Step 6 of 8'),
+    frame => frame.includes('Step 6 of 9'),
   )
 
   mounted.stdin.write('\r')
   await waitForFrameOutput(
     mounted.getOutput,
-    frame => frame.includes('Step 7 of 8'),
+    frame => frame.includes('Step 7 of 9'),
   )
 
   mounted.stdin.write('\r')
   await waitForFrameOutput(
     mounted.getOutput,
-    frame => frame.includes('Step 8 of 8'),
+    frame => frame.includes('Step 8 of 9'),
+  )
+
+  mounted.stdin.write('\r')
+  await waitForFrameOutput(
+    mounted.getOutput,
+    frame => frame.includes('Step 9 of 9'),
   )
 
   mounted.stdin.write('\r')
@@ -6230,6 +6253,170 @@ test('ProviderManager editing an active multi-model provider keeps app state on 
   ).toBe(false)
 
   await mounted.dispose()
+})
+
+test('ProviderManager compaction action changes only the compaction model', async () => {
+  const profile = {
+    id: 'provider_gateway',
+    provider: 'openai',
+    name: 'Gateway',
+    baseUrl: 'https://gateway.example/v1',
+    model: 'chat-large; chat-small',
+    apiKey: 'sk-test',
+    azureStyle: true,
+    maxContextLength: 64_000,
+  }
+  const { getGlobalConfig, saveGlobalConfig } = await import('../../utils/config.js')
+  const { providerProfiles, activeProviderProfileId } = getGlobalConfig()
+  saveGlobalConfig(config => ({
+    ...config,
+    providerProfiles: [profile],
+    activeProviderProfileId: profile.id,
+  }))
+  const updateProviderProfile = mock(() => null)
+  const sessionModels: unknown[] = []
+  // Save and read through the real profile store, so the assertion below sees
+  // what a later compaction would.
+  mockProviderManagerDependencies(() => undefined, async () => undefined, {
+    getProviderProfiles: () => realProviderProfiles.getProviderProfiles(),
+    getActiveProviderProfile: () => realProviderProfiles.getActiveProviderProfile(),
+    setProviderProfileCompactModel: realProviderProfiles.setProviderProfileCompactModel,
+    updateProviderProfile,
+  })
+  const { ProviderManager } = await import(`.././ProviderManager.js?ts=${Date.now()}-${Math.random()}`)
+  const mounted = await mountProviderManager(ProviderManager, {
+    onChangeAppState: ({ newState, oldState }) => {
+      const next = (newState as AppState).mainLoopModel
+      if (next !== (oldState as AppState).mainLoopModel) sessionModels.push(next)
+    },
+  })
+  try {
+    await waitForFrameOutput(mounted.getOutput, frame =>
+      frame.includes('Provider manager') && frame.includes('Set compaction model'),
+    )
+    for (let i = 0; i < 3; i++) {
+      mounted.stdin.write('j')
+      await Bun.sleep(25)
+    }
+    mounted.stdin.write('\r')
+    await waitForFrameOutput(mounted.getOutput, frame =>
+      frame.includes('Gateway') && !frame.includes('Provider manager'),
+    )
+    mounted.stdin.write('\r')
+    await waitForFrameOutput(mounted.getOutput, frame =>
+      frame.includes('Set compaction model: Gateway') && frame.includes('Step 1 of 1'),
+    )
+    mounted.stdin.write('chat-compact')
+    await waitForFrameOutput(mounted.getOutput, frame => frame.includes('chat-compact'))
+    mounted.stdin.write('\r')
+    await waitForFrameOutput(mounted.getOutput, frame =>
+      frame.includes('Compaction model for Gateway: chat-compact'),
+    )
+
+    expect(realProviderProfiles.getProviderProfiles()).toEqual([
+      { ...profile, compactModel: 'chat-compact' },
+    ])
+    expect(updateProviderProfile).not.toHaveBeenCalled()
+    expect(sessionModels).toEqual([])
+  } finally {
+    await mounted.dispose()
+    saveGlobalConfig(config => ({ ...config, providerProfiles, activeProviderProfileId }))
+  }
+})
+
+test('ProviderManager keeps the compaction model when the ChatGPT plan model changes', async () => {
+  const plan = {
+    id: 'plan',
+    provider: 'chatgpt-plan',
+    name: 'ChatGPT plan',
+    baseUrl: 'https://api.openai.com/v1',
+    model: 'old-model',
+    compactModel: 'plan-compact',
+  }
+  const updateProviderProfile = mock((id: string, input: ProviderProfileInput) => ({ id, ...input }))
+  mockProviderManagerDependencies(() => undefined, async () => undefined, {
+    getProviderProfiles: () => [plan],
+    getActiveProviderProfile: () => plan,
+    updateProviderProfile,
+  })
+  mock.module('../../services/api/chatgptPlan.js', () => ({
+    ...realChatGPTPlan,
+    chatGPTPlanLoginError: async () => null,
+    listChatGPTPlanModels: async () => [{ apiName: 'preview', label: 'Plan preview' }],
+  }))
+  const { ProviderManager } = await import(`.././ProviderManager.js?ts=${Date.now()}-${Math.random()}`)
+  const mounted = await mountProviderManager(ProviderManager)
+  try {
+    await waitForFrameOutput(mounted.getOutput, frame => frame.includes('Provider manager'))
+    for (let i = 0; i < 2; i++) {
+      mounted.stdin.write('j')
+      await Bun.sleep(25)
+    }
+    mounted.stdin.write('\r')
+    await waitForFrameOutput(mounted.getOutput, frame =>
+      frame.includes('ChatGPT plan') && !frame.includes('Provider manager'),
+    )
+    mounted.stdin.write('\r')
+    await waitForFrameOutput(mounted.getOutput, frame => frame.includes('Plan preview'))
+    mounted.stdin.write('\r')
+    await waitForCondition(() => updateProviderProfile.mock.calls.length > 0)
+    expect(updateProviderProfile).toHaveBeenCalledWith(
+      'plan',
+      expect.objectContaining({ model: 'preview', compactModel: 'plan-compact' }),
+    )
+  } finally {
+    await mounted.dispose()
+  }
+})
+
+test('ProviderManager keeps the compaction model when Codex OAuth signs in again', async () => {
+  const codexProfile = {
+    id: 'provider_codex_oauth',
+    provider: 'openai',
+    name: 'Codex OAuth',
+    baseUrl: 'https://chatgpt.com/backend-api/codex',
+    model: 'codexplan',
+    apiKey: '',
+    compactModel: 'codex-compact',
+  }
+  const updateProviderProfile = mock((id: string, input: ProviderProfileInput) => ({ id, ...input }))
+  const onDone = mock(() => {})
+  mockProviderManagerDependencies(() => undefined, async () => undefined, {
+    getProviderProfiles: () => [codexProfile],
+    codexAsyncRead: async () => ({
+      accessToken: 'stored-token',
+      accountId: 'acct_oauth',
+      profileId: codexProfile.id,
+    }),
+    setActiveProviderProfile: () => codexProfile,
+    updateProviderProfile,
+    useCodexOAuthFlow: ({ onAuthenticated }) => {
+      React.useEffect(() => {
+        void onAuthenticated({
+          accessToken: 'oauth-access-token',
+          refreshToken: 'oauth-refresh-token',
+          accountId: 'acct_oauth',
+        }, () => {})
+      }, [onAuthenticated])
+      return { state: 'waiting', authUrl: 'https://chatgpt.com/codex', browserOpened: true }
+    },
+  })
+  const { ProviderManager } = await import(`.././ProviderManager.js?ts=${Date.now()}-${Math.random()}`)
+  const mounted = await mountProviderManager(ProviderManager, { mode: 'first-run', onDone })
+  try {
+    await waitForFrameOutput(mounted.getOutput, frame =>
+      frame.includes('Select your third-party provider below:'),
+    )
+    await searchToPreset(mounted.stdin, mounted.getOutput, 'Codex OAuth')
+    mounted.stdin.write('\r')
+    await waitForCondition(() => onDone.mock.calls.length > 0)
+    expect(updateProviderProfile).toHaveBeenCalledWith(
+      codexProfile.id,
+      expect.objectContaining({ compactModel: 'codex-compact' }),
+    )
+  } finally {
+    await mounted.dispose()
+  }
 })
 
 test('ProviderManager set-active list uses descriptor-backed provider type labels', async () => {
@@ -6579,8 +6766,10 @@ test('ProviderManager deleting the GitHub provider reverts the hydrated credenti
         frame.includes('Delete provider'),
     )
 
-    // Menu order is [Add, Set active, Edit, Delete, ...]; move to "Delete
-    // provider" and open it.
+    // Menu order is [Add, Set active, Edit, Set compaction model, Delete, ...];
+    // move to "Delete provider" and open it.
+    mounted.stdin.write('j')
+    await Bun.sleep(25)
     mounted.stdin.write('j')
     await Bun.sleep(25)
     mounted.stdin.write('j')

@@ -4001,6 +4001,77 @@ describe('applyActiveProviderProfileFromConfig', () => {
   })
 })
 
+describe('per-profile compactModel', () => {
+  test.each(['openai', 'chatgpt-plan'])('sets and clears it on a %s profile without touching the session', async provider => {
+    const { getProviderProfiles, setProviderProfileCompactModel } =
+      await importFreshProviderProfileModules()
+    const profile = buildProfile({ provider, baseUrl: 'https://api.openai.com/v1' })
+    saveMockGlobalConfig(current => ({
+      ...current,
+      providerProfiles: [profile],
+      activeProviderProfileId: profile.id,
+    }))
+    const [before] = getProviderProfiles()
+    const envBefore = { ...process.env }
+
+    setProviderProfileCompactModel(profile.id, ' compactor ')
+    expect(getProviderProfiles()).toEqual([{ ...before, compactModel: 'compactor' }])
+
+    setProviderProfileCompactModel(profile.id, undefined)
+    expect(getProviderProfiles()).toEqual([before])
+    expect(process.env).toEqual(envBefore)
+  })
+
+  test('getSessionProviderProfile returns the profile that supplies the session', async () => {
+    const { getSessionProviderProfile, setActiveProviderProfile } =
+      await importFreshProviderProfileModules()
+    const profile = buildProfile({ id: 'saved', baseUrl: 'https://saved.example/v1' })
+    const other = buildProfile({ id: 'other', baseUrl: 'https://other.example/v1' })
+    saveMockGlobalConfig(current => ({
+      ...current,
+      providerProfiles: [profile, other],
+      activeProviderProfileId: profile.id,
+    }))
+
+    // Explicit startup env for another endpoint.
+    expect(getSessionProviderProfile({
+      OPENCLAUDE_USE_OPENAI: '1',
+      OPENAI_BASE_URL: 'http://localhost:11434/v1',
+    })).toBeUndefined()
+
+    setActiveProviderProfile(profile.id, { configDir: testConfigDir ?? undefined })
+    expect(getSessionProviderProfile()?.id).toBe('saved')
+    // Another session switches the shared active id; this one keeps its profile.
+    saveMockGlobalConfig(current => ({ ...current, activeProviderProfileId: 'other' }))
+    expect(getSessionProviderProfile()?.id).toBe('saved')
+  })
+
+  test('getSessionProviderProfile still finds a Codex OAuth profile after its session activation', async () => {
+    const { getSessionProviderProfile, setActiveProviderProfile } =
+      await importFreshProviderProfileModules()
+    const profile = buildProfile({
+      id: 'codex',
+      baseUrl: 'https://chatgpt.com/backend-api/codex',
+      model: 'codexplan',
+      apiKey: '',
+    })
+    saveMockGlobalConfig(current => ({ ...current, providerProfiles: [profile] }))
+    setActiveProviderProfile(profile.id, { configDir: testConfigDir ?? undefined })
+    const { applySavedProfileToCurrentSession, buildCodexOAuthProfileEnv, createProfileFile } =
+      await import(`../providerProfile.js?ts=${Date.now()}-${Math.random()}`)
+
+    await applySavedProfileToCurrentSession({
+      profileFile: createProfileFile('codex', buildCodexOAuthProfileEnv({
+        accessToken: 'token',
+        accountId: 'acct_test',
+      })),
+    })
+
+    expect(process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED).toBeUndefined()
+    expect(getSessionProviderProfile()?.id).toBe('codex')
+  })
+})
+
 describe('persistActiveProviderProfileModel', () => {
   // The runtime active-model selection is owned by mainLoopModelOverride
   // (set by onChangeAppState before this helper is called). This helper

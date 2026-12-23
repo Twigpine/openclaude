@@ -489,7 +489,14 @@ function sanitizeProfile(profile: ProviderProfile): ProviderProfile | null {
   }
 
   if (provider === 'chatgpt-plan') {
-    return { id, name, provider, model, baseUrl: getRouteDefaultBaseUrl(provider)! }
+    return {
+      id,
+      name,
+      provider,
+      model,
+      baseUrl: getRouteDefaultBaseUrl(provider)!,
+      ...(compactModel !== undefined ? { compactModel } : {}),
+    }
   }
 
   const maxContextLength =
@@ -1216,6 +1223,27 @@ export function getActiveProviderProfile(
 }
 
 /**
+ * The saved profile this session sends requests to, if any. It can differ from
+ * the active profile in config: explicit startup env can select another
+ * provider, and another session can switch the shared active id. xAI and Codex
+ * OAuth activation rebuilds the env and drops the applied markers, so an
+ * unmarked env is matched to the active profile by endpoint.
+ */
+export function getSessionProviderProfile(
+  processEnv: NodeJS.ProcessEnv = process.env,
+): ProviderProfile | undefined {
+  if (processEnv[PROFILE_ENV_APPLIED_FLAG] === '1') {
+    const appliedId = trimOrUndefined(processEnv[PROFILE_ENV_APPLIED_ID])
+    return getProviderProfiles().find(profile => profile.id === appliedId)
+  }
+  const activeProfile = getActiveProviderProfile()
+  return isEnvTruthy(processEnv.OPENCLAUDE_USE_OPENAI) &&
+    normalizeBaseUrl(processEnv.OPENAI_BASE_URL ?? '') === activeProfile?.baseUrl
+    ? activeProfile
+    : undefined
+}
+
+/**
  * Switch back to built-in Anthropic while keeping saved provider profiles.
  * Clears the managed env this session (so the switch takes effect without a
  * restart), records the Anthropic sentinel as the active id (so startup no
@@ -1849,6 +1877,36 @@ export function updateProviderProfile(
   }
 
   return updatedProfile
+}
+
+/**
+ * Change only a saved profile's compaction model. Compaction reads it from
+ * config on each run, so unlike updateProviderProfile this does not re-apply
+ * the active profile to the running session.
+ */
+export function setProviderProfileCompactModel(
+  profileId: string,
+  compactModel: string | undefined,
+): ProviderProfile | null {
+  let saved: ProviderProfile | null = null
+
+  saveGlobalConfig(current => {
+    const profiles = getProviderProfiles(current)
+    const existing = profiles.find(profile => profile.id === profileId)
+    const updated = existing && sanitizeProfile({ ...existing, compactModel })
+    if (!updated) {
+      return current
+    }
+    saved = updated
+    return {
+      ...current,
+      providerProfiles: profiles.map(profile =>
+        profile.id === profileId ? updated : profile,
+      ),
+    }
+  })
+
+  return saved
 }
 
 export function persistActiveProviderProfileModel(

@@ -1224,6 +1224,26 @@ and are hidden from inline pickers (such as the prompt hotkey or Settings),
 which cannot switch the active profile. Simply having multiple profiles
 configured without the env workflow active does not surface them.
 
+### Provider Profile Compaction Model
+
+Each saved provider profile can name the model that summarizes the conversation
+during compaction. Use this when a profile's endpoint does not serve the global
+**Compaction model** from `/config`.
+
+Run `/provider`, choose **Set compaction model**, pick a profile and enter a
+model ID that its endpoint serves. The same field is in **Edit provider** and in
+the custom provider setup form.
+
+OpenClaude picks the compaction model in this order:
+
+1. the compaction model of the provider profile the session is using
+2. the global compaction model from `/config`
+3. the session's main model
+
+Submit an empty value to clear a profile's setting and return to the global one.
+A profile's setting does not apply when startup flags or environment variables
+point the session at a different endpoint.
+
 Use `--provider ollama` when you want a local-only path. Auto mode falls back to OpenAI when no viable local chat model is installed.
 
 Use `--provider atomic-chat` when you want Atomic Chat as the local Apple Silicon provider.

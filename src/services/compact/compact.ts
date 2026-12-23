@@ -42,7 +42,7 @@ import {
   getMcpInstructionsDeltaAttachment,
 } from '../../utils/attachments.js'
 import { getGlobalConfig, getMemoryPath } from '../../utils/config.js'
-import { getActiveProviderProfile } from '../../utils/providerProfiles.js'
+import { getSessionProviderProfile } from '../../utils/providerProfiles.js'
 import { COMPACT_MAX_OUTPUT_TOKENS } from '../../utils/context.js'
 import { createChildAbortController } from '../../utils/abortController.js'
 import {
@@ -147,18 +147,19 @@ const COMPACT_TIMEOUT_MS = 120_000
 /**
  * Resolve the raw model name used for conversation compaction.
  *
- * Precedence: the active provider profile's per-profile `compactModel` wins
+ * Precedence: this session's provider profile `compactModel` wins
  * over the global `compactModel`, which falls back to undefined (callers then
- * use the main loop model). The profile-level setting exists because the
- * active profile's endpoint only serves its own model set — a global
+ * use the main loop model). The profile-level setting exists because a
+ * profile's endpoint only serves its own model set — a global
  * compactModel naming a model that endpoint does not serve makes every
  * compaction call fail with a provider 400 (e.g. a local endpoint serving
  * one model, or a gateway whose compactor differs from its chat models).
+ * For the same reason a saved profile that this session does not use is ignored.
  */
 function resolveCompactModelOverride(): string | undefined {
-  const profileCompactModel = getActiveProviderProfile()?.compactModel
-  const rawCompactModel = getGlobalConfig().compactModel
-  return profileCompactModel ?? rawCompactModel
+  return (
+    getSessionProviderProfile()?.compactModel ?? getGlobalConfig().compactModel
+  )
 }
 
 function requestCompactTimeoutAbort(controller: AbortController): void {
