@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
+import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
 import { feature } from 'bun:bundle'
 import { mkdtemp, mkdir, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
@@ -26,6 +26,11 @@ const loadPluginAgentsSpy = mock(() => Promise.resolve([]))
 const realSnapshot = {
   ...(await import(`../agentMemorySnapshot.js?real=${Date.now()}`)),
 }
+const realLoadPluginAgents = {
+  ...(await import(
+    `../../../utils/plugins/loadPluginAgents.js?real=${Date.now()}`
+  )),
+}
 mock.module('../agentMemorySnapshot.js', () => ({
   ...realSnapshot,
   checkAgentMemorySnapshot: checkSnapshotSpy,
@@ -34,6 +39,16 @@ mock.module('../agentMemorySnapshot.js', () => ({
 mock.module('../../../utils/plugins/loadPluginAgents.js', () => ({
   loadPluginAgents: loadPluginAgentsSpy,
 }))
+
+// Module mocks outlive this file, so later files in the same shard would get
+// the stubs.
+afterAll(() => {
+  mock.module('../agentMemorySnapshot.js', () => realSnapshot)
+  mock.module(
+    '../../../utils/plugins/loadPluginAgents.js',
+    () => realLoadPluginAgents,
+  )
+})
 
 const originalEnv = {
   HOME: process.env.HOME,

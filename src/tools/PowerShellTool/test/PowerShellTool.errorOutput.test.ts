@@ -141,7 +141,7 @@ describe('PowerShellTool persisted error output', () => {
   test('caps the destination copy and leaves the rolled-output source intact', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'powershell-persist-source-'))
     const source = join(dir, 'roll.txt')
-    const body = 'x'.repeat(4096)
+    const body = `${'x'.repeat(31)}\n`.repeat(128)
     writeFileSync(source, body)
     const cap = 1024
     let dest: string | undefined
@@ -165,7 +165,8 @@ describe('PowerShellTool persisted error output', () => {
     const dir = mkdtempSync(join(tmpdir(), 'powershell-persist-head-'))
     const source = join(dir, 'roll.txt')
     const cap = 2048
-    const head = 'A'.repeat(cap)
+    // The cap falls on a line break: a partial last line would be dropped.
+    const head = 'A\n'.repeat(cap / 2)
     const tail = 'B'.repeat(cap)
     writeFileSync(source, head + tail)
     let dest: string | undefined
