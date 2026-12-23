@@ -128,6 +128,7 @@ function createMockConfigState(): MockConfigState {
 }
 
 let mockConfigState: MockConfigState = createMockConfigState()
+let mockConfigWritesFail = false
 let testConfigDir: string | null = null
 
 function saveMockGlobalConfig(
@@ -160,6 +161,7 @@ afterEach(() => {
     mock.module('../config.js', () => realConfig)
     globalThis.fetch = originalFetch
     mockConfigState = createMockConfigState()
+    mockConfigWritesFail = false
     process.chdir(originalCwd)
     if (testConfigDir) {
       rmSync(testConfigDir, { recursive: true, force: true })
@@ -188,7 +190,9 @@ async function importFreshProviderProfileModules() {
     saveGlobalConfig: (
       updater: (current: MockConfigState) => MockConfigState,
     ) => {
-      mockConfigState = updater(mockConfigState)
+      const next = updater(mockConfigState)
+      // The real function only logs a permission error, after running the updater.
+      if (!mockConfigWritesFail) mockConfigState = next
     },
   }))
   const nonce = `${Date.now()}-${Math.random()}`
@@ -3998,6 +4002,168 @@ describe('applyActiveProviderProfileFromConfig', () => {
         }
       }
     }
+  })
+})
+
+describe('per-profile compactModel', () => {
+  test.each(['openai', 'chatgpt-plan'])('sets and clears it on a %s profile without touching the session', async provider => {
+    const { getProviderProfiles, setProviderProfileCompactModel } =
+      await importFreshProviderProfileModules()
+    const profile = buildProfile({ provider, baseUrl: 'https://api.openai.com/v1' })
+    saveMockGlobalConfig(current => ({
+      ...current,
+      providerProfiles: [profile],
+      activeProviderProfileId: profile.id,
+    }))
+    const [before] = getProviderProfiles()
+    const envBefore = { ...process.env }
+
+    setProviderProfileCompactModel(profile.id, ' compactor ')
+    expect(getProviderProfiles()).toEqual([{ ...before, compactModel: 'compactor' }])
+
+    setProviderProfileCompactModel(profile.id, undefined)
+    expect(getProviderProfiles()).toEqual([before])
+    expect(process.env).toEqual(envBefore)
+  })
+
+  test('reports a failure when the config could not be written', async () => {
+    const { getProviderProfiles, setProviderProfileCompactModel } =
+      await importFreshProviderProfileModules()
+    const profile = buildProfile({ compactModel: 'old' })
+    saveMockGlobalConfig(current => ({ ...current, providerProfiles: [profile] }))
+    mockConfigWritesFail = true
+
+    expect(setProviderProfileCompactModel(profile.id, 'new')).toBeNull()
+    expect(setProviderProfileCompactModel(profile.id, undefined)).toBeNull()
+    expect(getProviderProfiles()[0]?.compactModel).toBe('old')
+
+    mockConfigWritesFail = false
+    expect(setProviderProfileCompactModel(profile.id, 'new')?.compactModel).toBe('new')
+    expect(setProviderProfileCompactModel('missing', undefined)).toBeNull()
+  })
+
+  test('getSessionProviderProfile returns the profile that supplies the session', async () => {
+    const { getSessionProviderProfile, setActiveProviderProfile } =
+      await importFreshProviderProfileModules()
+    const profile = buildProfile({ id: 'saved', baseUrl: 'https://saved.example/v1' })
+    const other = buildProfile({ id: 'other', baseUrl: 'https://other.example/v1' })
+    saveMockGlobalConfig(current => ({
+      ...current,
+      providerProfiles: [profile, other],
+      activeProviderProfileId: profile.id,
+    }))
+
+    // Explicit startup env for another endpoint.
+    expect(getSessionProviderProfile({
+      OPENCLAUDE_USE_OPENAI: '1',
+      OPENAI_BASE_URL: 'http://localhost:11434/v1',
+    })).toBeUndefined()
+
+    setActiveProviderProfile(profile.id, { configDir: testConfigDir ?? undefined })
+    expect(getSessionProviderProfile()?.id).toBe('saved')
+    // Another session switches the shared active id; this one keeps its profile.
+    saveMockGlobalConfig(current => ({ ...current, activeProviderProfileId: 'other' }))
+    expect(getSessionProviderProfile()?.id).toBe('saved')
+  })
+
+  test.each(['anthropic', 'gemini'])('getSessionProviderProfile ignores the saved profile under --provider %s', async provider => {
+    const { applyActiveProviderProfileFromConfig, getSessionProviderProfile } =
+      await importFreshProviderProfileModules()
+    const { applyProviderFlag } = await import('../providerFlag.js')
+    const profile = buildProfile({ baseUrl: 'https://saved.example/v1' })
+    saveMockGlobalConfig(current => ({
+      ...current,
+      providerProfiles: [profile],
+      activeProviderProfileId: profile.id,
+    }))
+
+    // Startup order: the flag, then the saved profile, then the flag again.
+    applyProviderFlag(provider, [])
+    applyActiveProviderProfileFromConfig()
+    expect(getSessionProviderProfile()?.id).toBe(profile.id)
+    applyProviderFlag(provider, [])
+
+    expect(process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID).toBe(profile.id)
+    expect(getSessionProviderProfile()).toBeUndefined()
+  })
+
+  test('getSessionProviderProfile ignores the saved profile when another provider flag is also set', async () => {
+    const { getSessionProviderProfile } = await importFreshProviderProfileModules()
+    const { PROVIDER_SELECTION_FLAGS } = await import('../providerSelectionFlags.js')
+    const profile = buildProfile({ baseUrl: 'https://saved.example/v1' })
+    saveMockGlobalConfig(current => ({ ...current, providerProfiles: [profile] }))
+    const env = { OPENCLAUDE_USE_OPENAI: '1', OPENAI_BASE_URL: profile.baseUrl }
+    expect(getSessionProviderProfile(env)?.id).toBe(profile.id)
+
+    for (const flag of PROVIDER_SELECTION_FLAGS) {
+      if (flag === 'OPENCLAUDE_USE_OPENAI') continue
+      expect([flag, getSessionProviderProfile({ ...env, [flag]: '1' })]).toEqual([flag, undefined])
+    }
+  })
+
+  test('getSessionProviderProfile finds an applied profile of every preset', async () => {
+    const {
+      applyProviderProfileToProcessEnv,
+      getProviderPresetDefaults,
+      getProviderProfiles,
+      getSessionProviderProfile,
+    } = await importFreshProviderProfileModules()
+    const { ORDERED_PROVIDER_PRESETS } = await import('../../integrations/index.js')
+    const missed: string[] = []
+
+    for (const preset of ORDERED_PROVIDER_PRESETS) {
+      const defaults = getProviderPresetDefaults(preset)
+      saveMockGlobalConfig(current => ({
+        ...current,
+        providerProfiles: [buildProfile({
+          id: preset,
+          provider: defaults.provider,
+          baseUrl: defaults.baseUrl || 'https://custom.example/v1',
+          model: defaults.model || 'custom-model',
+          apiKey: 'test-key',
+        })],
+      }))
+      applyProviderProfileToProcessEnv(getProviderProfiles()[0]!)
+      if (getSessionProviderProfile()?.id !== preset) missed.push(preset)
+    }
+
+    expect(missed).toEqual([])
+  })
+
+  test('getSessionProviderProfile still finds a Codex OAuth profile after its session activation', async () => {
+    const { getSessionProviderProfile, setActiveProviderProfile } =
+      await importFreshProviderProfileModules()
+    const profile = buildProfile({
+      id: 'codex',
+      baseUrl: 'https://chatgpt.com/backend-api/codex',
+      model: 'codexplan',
+      apiKey: '',
+    })
+    saveMockGlobalConfig(current => ({ ...current, providerProfiles: [profile] }))
+    setActiveProviderProfile(profile.id, { configDir: testConfigDir ?? undefined })
+    const { applySavedProfileToCurrentSession, buildCodexOAuthProfileEnv, createProfileFile } =
+      await import(`../providerProfile.js?ts=${Date.now()}-${Math.random()}`)
+
+    await applySavedProfileToCurrentSession({
+      profileFile: createProfileFile('codex', buildCodexOAuthProfileEnv({
+        accessToken: 'token',
+        accountId: 'acct_test',
+      })),
+    })
+
+    expect(process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED).toBeUndefined()
+    expect(getSessionProviderProfile()?.id).toBe('codex')
+
+    // The provider manager keeps the id, so another session switching the
+    // shared active profile does not lose it.
+    process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = profile.id
+    const other = buildProfile({ id: 'other', baseUrl: 'https://other.example/v1' })
+    saveMockGlobalConfig(current => ({
+      ...current,
+      providerProfiles: [profile, other],
+      activeProviderProfileId: other.id,
+    }))
+    expect(getSessionProviderProfile()?.id).toBe('codex')
   })
 })
 
