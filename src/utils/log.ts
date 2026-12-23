@@ -100,6 +100,25 @@ const errorQueue: QueuedErrorEvent[] = []
 // Sink - initialized during app startup
 let errorLogSink: ErrorLogSink | null = null
 
+function queueOrDispatchErrorEvent(event: QueuedErrorEvent): void {
+  if (errorLogSink === null) {
+    errorQueue.push(event)
+    return
+  }
+
+  switch (event.type) {
+    case 'error':
+      errorLogSink.logError(event.error)
+      break
+    case 'mcpError':
+      errorLogSink.logMCPError(event.serverName, event.error)
+      break
+    case 'mcpDebug':
+      errorLogSink.logMCPDebug(event.serverName, event.message)
+      break
+  }
+}
+
 /**
  * Attach the error log sink that will receive all error events.
  * Queued events are drained immediately to ensure no errors are lost.
@@ -120,17 +139,7 @@ export function attachErrorLogSink(newSink: ErrorLogSink): void {
     errorQueue.length = 0
 
     for (const event of queuedEvents) {
-      switch (event.type) {
-        case 'error':
-          errorLogSink.logError(event.error)
-          break
-        case 'mcpError':
-          errorLogSink.logMCPError(event.serverName, event.error)
-          break
-        case 'mcpDebug':
-          errorLogSink.logMCPDebug(event.serverName, event.message)
-          break
-      }
+      queueOrDispatchErrorEvent(event)
     }
   }
 }
@@ -191,13 +200,7 @@ export function logError(error: unknown): void {
     // Always add to in-memory log (no dependencies needed)
     addToInMemoryErrorLog(errorInfo)
 
-    // If sink not attached, queue the event
-    if (errorLogSink === null) {
-      errorQueue.push({ type: 'error', error: sanitizedErr })
-      return
-    }
-
-    errorLogSink.logError(sanitizedErr)
+    queueOrDispatchErrorEvent({ type: 'error', error: sanitizedErr })
   } catch {
     // pass
   }
@@ -346,13 +349,7 @@ function parseISOString(s: string): Date {
 
 export function logMCPError(serverName: string, error: unknown): void {
   try {
-    // If sink not attached, queue the event
-    if (errorLogSink === null) {
-      errorQueue.push({ type: 'mcpError', serverName, error })
-      return
-    }
-
-    errorLogSink.logMCPError(serverName, error)
+    queueOrDispatchErrorEvent({ type: 'mcpError', serverName, error })
   } catch {
     // Silently fail
   }
@@ -360,13 +357,7 @@ export function logMCPError(serverName: string, error: unknown): void {
 
 export function logMCPDebug(serverName: string, message: string): void {
   try {
-    // If sink not attached, queue the event
-    if (errorLogSink === null) {
-      errorQueue.push({ type: 'mcpDebug', serverName, message })
-      return
-    }
-
-    errorLogSink.logMCPDebug(serverName, message)
+    queueOrDispatchErrorEvent({ type: 'mcpDebug', serverName, message })
   } catch {
     // Silently fail
   }
