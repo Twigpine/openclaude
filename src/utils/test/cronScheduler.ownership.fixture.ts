@@ -14,7 +14,11 @@ const now = Date.now()
 const overdue: cronTasks.CronTask = {
   id: 'missed-task', cron: '* * * * *', prompt: 'missed prompt', createdAt: now - 120_000,
 }
-let tasks = takeover ? [] : [overdue]
+// Keep an overdue cached task that disappears from disk before takeover.
+// Without the owned-reload guard it would execute while the refresh is pending.
+let tasks = takeover
+  ? [{ ...overdue, id: 'stale-task', prompt: 'stale prompt' }]
+  : [overdue]
 let owned = mode === 'owner' || mode === 'filtered'
 let readCalls = 0
 let resolveFirstRead!: () => void
