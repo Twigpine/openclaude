@@ -777,14 +777,14 @@ test('keeps tool calls that reuse the same index in separate blocks', async () =
         }],
       }),
       makeOpenAIChunk({
-        tool_calls: [{ index: 0, function: { arguments: '"a.ts"}' } }],
-      }),
-      makeOpenAIChunk({
         tool_calls: [{
           index: 0,
           id: 'call_b',
           function: { name: 'Read', arguments: '{"file_path":' },
         }],
+      }),
+      makeOpenAIChunk({
+        tool_calls: [{ index: 0, id: 'call_a', function: { arguments: '"a.ts"}' } }],
       }),
       makeOpenAIChunk({
         tool_calls: [{ index: 0, function: { arguments: '"b.ts"}' } }],
@@ -814,4 +814,33 @@ test('keeps tool calls that reuse the same index in separate blocks', async () =
         .join(''),
     ),
   ).toEqual(['{"file_path":"a.ts"}', '{"file_path":"b.ts"}'])
+})
+
+test('continues a tool call whose chunks repeat its id and name', async () => {
+  const chunk = (args: string) => makeOpenAIChunk({
+    tool_calls: [{
+      index: 0,
+      id: 'call_a',
+      function: { name: 'Read', arguments: args },
+    }],
+  })
+  const events = await collect(openaiStreamToAnthropic(
+    makeSseResponse([
+      chunk('{"file_path":'),
+      chunk('"a.ts"}'),
+      makeOpenAIChunk({}, 'tool_calls'),
+      '[DONE]',
+    ]),
+    'test-model',
+    undefined,
+    false,
+    undefined,
+    createStreamDependencies(),
+  )) as Array<{ type: string; delta?: { partial_json?: string } }>
+
+  expect(events.filter(e => e.type === 'content_block_start')).toHaveLength(1)
+  expect(events.filter(e => e.type === 'content_block_stop')).toHaveLength(1)
+  expect(events.map(e => e.delta?.partial_json ?? '').join('')).toBe(
+    '{"file_path":"a.ts"}',
+  )
 })

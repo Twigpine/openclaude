@@ -764,7 +764,13 @@ export async function* openaiStreamToAnthropic(
             bufferedRawToolCallsText = null
           }
           for (const tc of delta.tool_calls) {
-            if (tc.id && tc.function?.name) {
+            // A repeated id and name on the same index continues that call: a second
+            // block would leave the first without content_block_stop.
+            if (
+              tc.id &&
+              tc.function?.name &&
+              !startedToolCalls.has(`${tc.index}:${tc.id}`)
+            ) {
               // New tool call starting — close any open thinking block first
               if (hasEmittedThinkingStart && !hasClosedThinking) {
                 throwIfStreamAborted(signal)
@@ -850,8 +856,9 @@ export async function* openaiStreamToAnthropic(
             } else if (tc.function?.arguments) {
               // Continuation of existing tool call
               const active =
-                startedToolCalls.get(`${tc.index}:${tc.id}`) ??
-                activeToolCalls.get(tc.index)
+                (tc.id
+                  ? startedToolCalls.get(`${tc.index}:${tc.id}`)
+                  : undefined) ?? activeToolCalls.get(tc.index)
               if (active) {
                 if (tc.function.arguments) {
                   active.jsonBuffer += tc.function.arguments
