@@ -80,6 +80,42 @@ test('recovers a non-streaming Gemini raw tool call without exposing provider te
   })
 })
 
+test('keeps complete raw tool calls on either side of an array refusal', () => {
+  const first = 'Tool calls requested:\n- Read({"file_path":"README.md"}) [id: a]'
+  const second = '- Grep({"pattern":"hello"}) [id: b]'
+  const refusal = '- Glob({"pattern":"*"}) [id: ignored]'
+  const read = (tail: string) => convert({
+    choices: [{
+      message: {
+        content: [
+          { type: 'text', text: first },
+          { type: 'refusal', refusal },
+          { type: 'text', text: tail },
+        ],
+      },
+      finish_reason: 'stop',
+    }],
+  })
+
+  const complete = read(second)
+  expect(complete.content).toEqual([
+    { type: 'tool_use', id: 'a', name: 'Read', input: { file_path: 'README.md' } },
+    { type: 'text', text: refusal },
+    { type: 'tool_use', id: 'b', name: 'Grep', input: { pattern: 'hello' } },
+  ])
+  expect(complete.stop_reason).toBe('tool_use')
+
+  for (const tail of [second.slice(0, -1), 'malformed']) {
+    const incomplete = read(tail)
+    expect(incomplete.content).toEqual([
+      { type: 'text', text: first },
+      { type: 'text', text: refusal },
+      { type: 'text', text: tail },
+    ])
+    expect(incomplete.stop_reason).toBe('end_turn')
+  }
+})
+
 test('emits reasoning_content as thinking when content is null', () => {
   const message = convert({
     choices: [{

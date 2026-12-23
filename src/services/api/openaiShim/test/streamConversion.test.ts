@@ -1429,6 +1429,66 @@ async function readReply(
   return { blocks, closed, stopReason, error }
 }
 
+test('validates the whole raw tool list before emitting calls around a refusal', async () => {
+  const first = 'Tool calls requested:\n- Read({"file_path":"README.md"}) [id: a]'
+  const second = '\n- Grep({"pattern":"hello"}) [id: b]'
+  const deltas = [
+    { content: first },
+    { refusal: '<think>hidden</think>No.' },
+    { content: second.slice(0, 5) },
+    { content: second.slice(5) },
+  ]
+  expect(await readReply(deltas)).toEqual({
+    blocks: ['tool:Read {"file_path":"README.md"}', 'No.', 'tool:Grep {"pattern":"hello"}'],
+    closed: [0, 1, 2],
+    stopReason: 'tool_use',
+    error: '',
+  })
+  for (const tail of [second.slice(0, 5), second.slice(1), '\nmalformed']) {
+    const incomplete = await readReply([
+      { content: first },
+      { refusal: 'No.' },
+      { content: tail },
+    ])
+    expect(incomplete.blocks).toEqual([first + 'No.' + tail])
+    expect(incomplete.stopReason).toBe('end_turn')
+  }
+  const interrupted = await readReply(deltas, null)
+  expect(interrupted.blocks).toEqual([])
+  expect(interrupted.error).toContain('before a tool call completed')
+})
+
+test('keeps a raw list intact when two refusals surround the line break', async () => {
+  const reply = await readReply([
+    { content: 'Tool calls requested:\n- Read({"file_path":"a"}) [id: a]' },
+    { refusal: 'No.' },
+    { content: '\n' },
+    { refusal: ' Sorry.' },
+    { content: '- Read({"file_path":"b"}) [id: b]' },
+  ])
+  expect(reply.blocks).toEqual(['tool:Read {"file_path":"a"}', 'No. Sorry.', 'tool:Read {"file_path":"b"}'])
+  expect(reply.stopReason).toBe('tool_use')
+})
+
+test('keeps XML examples inside unfinished reasoning inert without a refusal', async () => {
+  expect(await readReply([
+    { content: 'Please confirm. <think>I could call ' },
+    { content: BASH_CALL },
+  ])).toEqual({
+    blocks: ['Please confirm. '],
+    closed: [0],
+    stopReason: 'end_turn',
+    error: '',
+  })
+  const closed = await readReply([
+    { content: 'Please confirm. <think>I could call ' },
+    { content: BASH_CALL },
+    { content: '</think>' + READ_CALL },
+  ])
+  expect(closed.blocks).toEqual(['Please confirm. ', 'tool:Read {"file_path":"README.md"}'])
+  expect(closed.stopReason).toBe('tool_use')
+})
+
 test('keeps a visible XML call when held refusal text interrupts a closing think tag', async () => {
   expect(
     await readReply([
