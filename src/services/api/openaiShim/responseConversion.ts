@@ -81,7 +81,8 @@ export function convertNonStreamingResponseToAnthropicMessage(
     } else if (!echoedMarkerOnly) content.push({ type: 'text', text: stripped })
   }
 
-  const appendRefusal = (visible: string) => {
+  const appendRefusal = (refusalText: string) => {
+    const visible = deps.stripThinkTags(refusalText)
     const text = stripEchoedToolResultsMarker(visible)
     // As above: a marker-only echo is dropped.
     if (text.trim() || (text && text === visible)) content.push({ type: 'text', text })
@@ -130,9 +131,7 @@ export function convertNonStreamingResponseToAnthropicMessage(
   }
 
   const refusal = choice?.message?.refusal
-  if (typeof refusal === 'string' && refusal) {
-    appendRefusal(deps.stripThinkTags(refusal))
-  }
+  if (typeof refusal === 'string' && refusal) appendRefusal(refusal)
 
   if (hasStructuredToolCalls && choice?.message?.tool_calls) {
     for (const toolCall of choice.message.tool_calls) {

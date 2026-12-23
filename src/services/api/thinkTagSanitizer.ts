@@ -50,6 +50,9 @@ const ORPHAN_TAG_RE_G = new RegExp(
   'gi',
 )
 
+// Held text that may be an unfinished named tag, unlike a literal '<' or '</'.
+const NAMED_TAG_PREFIX_RE = /^<\s*\/?\s*[a-zA-Z_]/
+
 const MAX_PARTIAL_TAG = 64
 
 /**
@@ -158,14 +161,13 @@ export function createThinkTagFilter(): ThinkTagFilter {
     if (wasInside) return ''
     if (!held) return ''
 
-    if (/^<\s*\/?\s*[a-zA-Z_]/.test(held)) return ''
+    if (NAMED_TAG_PREFIX_RE.test(held)) return ''
     return held
   }
 
+  // Releases held literal text but keeps an unfinished named tag or open block.
   function flushLiteral(): string {
-    if (inside || buffer !== '<') return ''
-    buffer = ''
-    return '<'
+    return NAMED_TAG_PREFIX_RE.test(buffer) ? '' : takeHeld()
   }
 
   // Hands back visible text held as a possible tag so it can be fed again later.

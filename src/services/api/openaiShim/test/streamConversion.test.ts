@@ -1192,10 +1192,15 @@ test('recovers deferred XML tool calls after an empty refusal boundary without p
   expect(blocks).toEqual(['tool:Bash', '<', 'tool:Read'])
 })
 
-test('emits held refusal text before starting a structured tool call', async () => {
+test.each([
+  ['<', '<'],
+  ['No. < ', 'No. < '],
+  ['No. </', 'No. </'],
+  ['No. <thi', 'No. '],
+])('emits held refusal text before starting a structured tool call (%p)', async (refusal, visible) => {
   expect(
     await visibleBlocks([
-      { refusal: '<' },
+      { refusal },
       {
         tool_calls: [
           {
@@ -1207,7 +1212,7 @@ test('emits held refusal text before starting a structured tool call', async () 
         ],
       },
     ]),
-  ).toEqual(['<', 'tool:Bash'])
+  ).toEqual([visible, 'tool:Bash'])
 })
 
 test.each([null, 'Second.'])(

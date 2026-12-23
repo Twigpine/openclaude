@@ -335,6 +335,8 @@ test('strips think tags spanning across a refusal part in array content', () => 
 test.each([
   { content: null, refusal: '<think>x</think>No.' },
   { content: [{ type: 'refusal', refusal: '<think>x</think>No.' }] },
+  { content: null, refusal: '</think>No.' },
+  { content: [{ type: 'refusal', refusal: '</think>No.' }] },
 ] as Array<NonNullable<NonStreamingOpenAIResponse['choices']>[number]['message']>)('strips think tags from non-streaming refusals', message => {
   expect(
     convert({
