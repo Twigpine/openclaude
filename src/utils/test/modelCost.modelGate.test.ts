@@ -98,14 +98,31 @@ test('fast-mode Opus 4.8 is charged the elevated fast-mode tier, normal otherwis
     ...realFastModeSnapshot,
     isFastModeEnabled: () => true,
   }))
-  const { getModelCosts, COST_TIER_30_150, COST_TIER_5_25 } =
+  const {
+    calculateUSDCost,
+    getModelCosts,
+    COST_TIER_30_150,
+    COST_TIER_5_25,
+  } =
     await importFreshModelCost()
 
   const fast = { speed: 'fast' as const }
   const standard = { speed: 'standard' as const }
+  const fastUsage = {
+    input_tokens: 1_000_000,
+    output_tokens: 1_000_000,
+    speed: 'fast',
+  } satisfies Parameters<typeof calculateUSDCost>[1]
+  const standardUsage = {
+    input_tokens: 1_000_000,
+    output_tokens: 1_000_000,
+    speed: 'standard',
+  } satisfies Parameters<typeof calculateUSDCost>[1]
 
   expect(getModelCosts('claude-opus-4-8', fast)).toEqual(COST_TIER_30_150)
   expect(getModelCosts('claude-opus-4-8', standard)).toEqual(COST_TIER_5_25)
+  expect(calculateUSDCost('claude-opus-4-8', fastUsage)).toBe(180)
+  expect(calculateUSDCost('claude-opus-4-8', standardUsage)).toBe(30)
 })
 
 // MODEL_COSTS is a plain object, so a bare `MODEL_COSTS[shortName]` lookup

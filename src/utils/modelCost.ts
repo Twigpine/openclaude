@@ -244,7 +244,9 @@ export type TokenUsage = Pick<Usage, 'input_tokens' | 'output_tokens'> &
       Usage,
       'cache_creation_input_tokens' | 'cache_read_input_tokens' | 'server_tool_use'
     >
-  >
+  > & {
+    speed?: Usage['speed']
+  }
 
 /**
  * Calculates the USD cost based on token usage and model cost configuration
