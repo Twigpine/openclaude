@@ -181,7 +181,7 @@ function usesBuiltInSearch(nativeSearchAvailable: boolean): boolean {
 
 /** The npm package does not ship docs/, so point at the published page. */
 const AIMLAPI_SETUP_DOCS_URL =
-  'https://github.com/Twigpine/openclaude/blob/main/docs/setup/aimlapi-setup.md'
+  'https://github.com/Twigpine/openclaude/blob/main/docs/aimlapi-setup.md'
 
 /**
  * Where a backend that reuses a model-provider key gets it. Never names the
