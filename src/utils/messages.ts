@@ -395,17 +395,20 @@ export function isToolUseResultMessage(
 
 // Re-order, to move result messages to be after their tool use messages
 export function reorderMessagesInUI(
-  messages: any[],  // eslint-disable-line @typescript-eslint/no-explicit-any
+  messages: Exclude<NormalizedMessage, ProgressMessage>[],
   syntheticStreamingToolUseMessages: NormalizedAssistantMessage[],
-): any[] {  // eslint-disable-line @typescript-eslint/no-explicit-any
-  // Boolean wrappers to avoid type-predicate narrowing (all message types are `any` stubs,
-  // so `Exclude<any, any>` = `never` after type guards)
-  const isToolUse = (m: any): boolean => isToolUseRequestMessage(m) // eslint-disable-line @typescript-eslint/no-explicit-any
-  const isHook = (m: any): boolean => isHookAttachmentMessage(m) // eslint-disable-line @typescript-eslint/no-explicit-any
-
+): Exclude<NormalizedMessage, ProgressMessage>[]
+export function reorderMessagesInUI(
+  messages: Message[],
+  syntheticStreamingToolUseMessages: NormalizedAssistantMessage[],
+): Message[]
+export function reorderMessagesInUI(
+  messages: Message[],
+  syntheticStreamingToolUseMessages: NormalizedAssistantMessage[],
+): Message[] {
   const replToolUseIds = new Set<string>()
   for (const message of messages) {
-    if (isToolUse(message)) {
+    if (isToolUseRequestMessage(message)) {
       const block = message.message.content[0]
       if (block?.name === 'REPL' && typeof block.id === 'string') {
         replToolUseIds.add(block.id)
@@ -419,16 +422,15 @@ export function reorderMessagesInUI(
     {
       toolUse: ToolUseRequestMessage | null
       preHooks: AttachmentMessage[]
-      toolResult: NormalizedUserMessage | null
+      toolResult: UserMessage | null
       postHooks: AttachmentMessage[]
     }
   >()
 
   // First pass: group messages by tool use ID
-  for (const _msg of messages) {
-    const message: any = _msg // eslint-disable-line @typescript-eslint/no-explicit-any
+  for (const message of messages) {
     // Handle tool use messages
-    if (isToolUse(message)) {
+    if (isToolUseRequestMessage(message)) {
       const toolUseID = message.message.content[0]?.id
       if (toolUseID) {
         if (!toolUseGroups.has(toolUseID)) {
@@ -446,7 +448,7 @@ export function reorderMessagesInUI(
 
     // Handle pre-tool-use hooks
     if (
-      isHook(message) &&
+      isHookAttachmentMessage(message) &&
       message.attachment.hookEvent === 'PreToolUse'
     ) {
       const toolUseID = message.attachment.toolUseID
@@ -465,6 +467,7 @@ export function reorderMessagesInUI(
     // Handle tool results
     if (
       message.type === 'user' &&
+      Array.isArray(message.message.content) &&
       message.message.content[0]?.type === 'tool_result'
     ) {
       const toolUseID = message.message.content[0].tool_use_id
@@ -484,7 +487,7 @@ export function reorderMessagesInUI(
 
     // Handle post-tool-use hooks
     if (
-      isHook(message) &&
+      isHookAttachmentMessage(message) &&
       message.attachment.hookEvent === 'PostToolUse'
     ) {
       const toolUseID = message.attachment.toolUseID
@@ -502,13 +505,12 @@ export function reorderMessagesInUI(
   }
 
   // Second pass: reconstruct the message list in the correct order
-  const result: any[] = [] // eslint-disable-line @typescript-eslint/no-explicit-any
+  const result: Message[] = []
   const processedToolUses = new Set<string>()
 
-  for (const _msg of messages) {
-    const message: any = _msg // eslint-disable-line @typescript-eslint/no-explicit-any
+  for (const message of messages) {
     // Check if this is a tool use
-    if (isToolUse(message)) {
+    if (isToolUseRequestMessage(message)) {
       const toolUseID = message.message.content[0]?.id
       if (toolUseID && replToolUseIds.has(toolUseID)) {
         result.push(message)
@@ -532,7 +534,7 @@ export function reorderMessagesInUI(
 
     // Check if this message is part of a tool use group
     if (
-      isHook(message) &&
+      isHookAttachmentMessage(message) &&
       (message.attachment.hookEvent === 'PreToolUse' ||
         message.attachment.hookEvent === 'PostToolUse')
     ) {
@@ -547,6 +549,7 @@ export function reorderMessagesInUI(
 
     if (
       message.type === 'user' &&
+      Array.isArray(message.message.content) &&
       message.message.content[0]?.type === 'tool_result'
     ) {
       if (replToolUseIds.has(message.message.content[0].tool_use_id)) {

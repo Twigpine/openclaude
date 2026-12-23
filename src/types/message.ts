@@ -21,14 +21,22 @@
 
 import type { APIError } from '@anthropic-ai/sdk'
 import type {
+  BetaContainer,
   BetaContentBlock,
+  BetaContextManagementResponse,
   BetaRawMessageStreamEvent,
+  BetaStopReason,
   BetaToolUseBlock,
   BetaUsage,
 } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
 import type { ContentBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import type { UUID } from 'crypto'
 import type { Progress } from '../Tool.js'
+import type {
+  BranchAction,
+  CommitKind,
+  PrAction,
+} from '../tools/shared/gitOperationTracking.js'
 import type { Attachment } from '../utils/attachments.js'
 import type { HookProgress } from './hooks.js'
 import type { PermissionMode } from './permissions.js'
@@ -55,6 +63,15 @@ export type MessageOrigin =
 
 /** Direction for partial /compact: summarize up to or from a pivot message. */
 export type PartialCompactDirection = 'up_to' | 'from'
+
+export type AssistantMessageError =
+  | 'authentication_failed'
+  | 'billing_error'
+  | 'rate_limit'
+  | 'invalid_request'
+  | 'server_error'
+  | 'unknown'
+  | 'max_output_tokens'
 
 export type CompactMetadata = {
   trigger: 'manual' | 'auto'
@@ -165,10 +182,10 @@ export type AssistantMessageContent<T = BetaContentBlock> = {
   model: string
   usage: BetaUsage
   type?: 'message'
-  stop_reason?: any
-  stop_sequence?: any
-  container?: any
-  context_management?: any
+  stop_reason?: BetaStopReason | null
+  stop_sequence?: string | null
+  container?: BetaContainer | null
+  context_management?: BetaContextManagementResponse | null
   [key: string]: any
 }
 
@@ -182,8 +199,7 @@ export interface AssistantMessage<T = BetaContentBlock> {
   requestId?: string
   /** Coarse error tag, e.g. 'max_output_tokens' | 'max_tokens_too_high'. */
   apiError?: string
-  /** SDKAssistantMessageError — kept permissive to avoid an entrypoint dep. */
-  error?: any
+  error?: AssistantMessageError
   errorDetails?: string
   isApiErrorMessage?: boolean
   isVirtual?: boolean
@@ -514,10 +530,10 @@ export interface CollapsedReadSearchGroup {
   mcpServerNames?: string[]
   bashCount?: number
   gitOpBashCount?: number
-  commits?: { sha: string; kind: any }[]
+  commits?: { sha: string; kind: CommitKind }[]
   pushes?: { branch: string }[]
-  branches?: { ref: string; action: any }[]
-  prs?: { number: number; url?: string; action: any }[]
+  branches?: { ref: string; action: BranchAction }[]
+  prs?: { number: number; url?: string; action: PrAction }[]
   hookTotalMs?: number
   hookCount?: number
   hookInfos?: StopHookInfo[]

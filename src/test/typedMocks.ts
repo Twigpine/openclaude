@@ -1,15 +1,17 @@
 import type { Mock } from 'bun:test'
 
+type MockFetch = (
+  input: RequestInfo,
+  init?: Omit<RequestInit, 'signal'> & { signal?: AbortSignal },
+) => Promise<Response>
+
 /**
  * Cast a bun:test mock to `typeof fetch` for injection into code under
  * test. bun's Mock<T> lacks fetch's `preconnect` property, so a direct
  * `as typeof fetch` fails TS2352; tests don't exercise preconnect, making
  * the double cast safe and intentional here, in one audited place.
  */
-export function asMockFetch(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  mockFn: Mock<(...args: any[]) => any>,
-): typeof fetch {
+export function asMockFetch<T extends MockFetch>(mockFn: Mock<T>): typeof fetch {
   return mockFn as unknown as typeof fetch
 }
 
@@ -19,9 +21,8 @@ export function asMockFetch(
  * which collapses to `[]` for argless signatures even when the code under
  * test passes arguments.
  */
-export function callArgs(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  mockFn: Mock<(...args: any[]) => any>,
+export function callArgs<T extends (...args: never[]) => unknown>(
+  mockFn: Mock<T>,
   callIndex = 0,
 ): unknown[] {
   return (mockFn.mock.calls as unknown[][])[callIndex] ?? []

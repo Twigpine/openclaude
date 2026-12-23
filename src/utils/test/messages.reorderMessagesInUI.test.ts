@@ -5,6 +5,7 @@ import { createAttachmentMessage } from '../attachments.js'
 import {
   createAssistantMessage,
   createUserMessage,
+  isToolUseRequestMessage,
   reorderMessagesInUI,
 } from '../messages.js'
 
@@ -49,14 +50,25 @@ function hookAttachment(
 
 function messageOrder(messages: Message[]): string[] {
   return reorderMessagesInUI(messages, []).map(message => {
-    if (message.type === 'assistant') {
+    if (isToolUseRequestMessage(message)) {
       return `tool:${message.message.content[0].id}`
     }
-    if (message.type === 'user') {
+    if (
+      message.type === 'user' &&
+      Array.isArray(message.message.content) &&
+      message.message.content[0]?.type === 'tool_result'
+    ) {
       return `result:${message.message.content[0].tool_use_id}`
     }
     if (message.type === 'attachment') {
-      return `${message.attachment.hookEvent}:${message.attachment.content}`
+      if (
+        'hookEvent' in message.attachment &&
+        'content' in message.attachment &&
+        typeof message.attachment.hookEvent === 'string' &&
+        typeof message.attachment.content === 'string'
+      ) {
+        return `${message.attachment.hookEvent}:${message.attachment.content}`
+      }
     }
     return message.type
   })
