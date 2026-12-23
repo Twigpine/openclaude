@@ -9,7 +9,8 @@ import * as debug from '../debug.js'
 import { createCronScheduler } from '../cronScheduler.js'
 
 const mode = process.argv[2]
-const takeover = mode === 'takeover' || mode === 'stopped-takeover'
+const overlapping = mode === 'overlapping-takeover'
+const takeover = mode === 'takeover' || mode === 'stopped-takeover' || overlapping
 const now = Date.now()
 const overdue: cronTasks.CronTask = {
   id: 'missed-task', cron: '* * * * *', prompt: 'missed prompt', createdAt: now - 120_000,
@@ -21,6 +22,8 @@ let tasks = takeover
   : [overdue]
 let owned = mode === 'owner' || mode === 'filtered'
 let readCalls = 0
+let lockCalls = 0
+const pendingProbes: Array<(owned: boolean) => void> = []
 let resolveFirstRead!: () => void
 const firstRead = new Promise<void>(resolve => { resolveFirstRead = resolve })
 let releaseReload!: () => void
@@ -33,7 +36,13 @@ const spies = [
   spyOn(chokidar, 'watch').mockReturnValue(watcher as unknown as FSWatcher),
   spyOn(analytics, 'logEvent').mockImplementation(() => {}),
   spyOn(debug, 'logForDebugging').mockImplementation(() => {}),
-  spyOn(locks, 'tryAcquireSchedulerLock').mockImplementation(async () => owned),
+  spyOn(locks, 'tryAcquireSchedulerLock').mockImplementation(async () => {
+    lockCalls++
+    if (overlapping && lockCalls > 1) {
+      return new Promise<boolean>(resolve => { pendingProbes.push(resolve) })
+    }
+    return owned
+  }),
   spyOn(locks, 'releaseSchedulerLock').mockImplementation(async () => {}),
   spyOn(cronTasks, 'hasCronTasksSync').mockReturnValue(true),
   spyOn(cronTasks, 'readCronTasks').mockImplementation(async () => {
@@ -81,6 +90,16 @@ try {
     owned = true
     jest.advanceTimersByTime(5000)
     await flushContinuations()
+    if (overlapping) {
+      assert.equal(pendingProbes.length, 1)
+      jest.advanceTimersByTime(5000)
+      await flushContinuations()
+      assert.equal(pendingProbes.length, 2)
+      pendingProbes[0]!(true)
+      await flushContinuations()
+      pendingProbes[1]!(true)
+      await flushContinuations()
+    }
     assert.equal(readCalls, 2, 'takeover must reload tasks under the acquired lease')
     jest.advanceTimersByTime(1000)
     await flushContinuations()
@@ -89,8 +108,8 @@ try {
     if (mode === 'stopped-takeover') scheduler.stop()
     releaseReload()
     await flushContinuations()
-    assert.deepEqual(missed, mode === 'takeover' ? [[overdue]] : [])
-    assert.deepEqual(removed, mode === 'takeover' ? ['missed-task'] : [])
+    assert.deepEqual(missed, mode === 'takeover' || overlapping ? [[overdue]] : [])
+    assert.deepEqual(removed, mode === 'takeover' || overlapping ? ['missed-task'] : [])
   }
 
   jest.advanceTimersByTime(2000)

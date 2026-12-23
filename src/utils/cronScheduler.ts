@@ -433,7 +433,7 @@ export function createCronScheduler(
               if (owned) void releaseSchedulerLock(lockOpts)
               return
             }
-            if (owned) {
+            if (owned && !isOwner) {
               isOwner = true
               // Refresh under the lease before firing anything. The prior
               // owner's changes may not have produced a watcher event here.
