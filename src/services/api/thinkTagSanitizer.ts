@@ -80,6 +80,7 @@ export interface ThinkTagFilter {
   flush(): string
   flushLiteral(): string
   takeHeld(): string
+  shownPrefix(): string
   isInsideBlock(): boolean
 }
 
@@ -174,13 +175,23 @@ export function createThinkTagFilter(): ThinkTagFilter {
     return held
   }
 
-  // Hands back text held as a possible tag so it can be fed again later. Text
-  // that was already shown cannot be fed twice, so it stays held.
+  // Hands back text held as a possible tag so it can be fed again later. The
+  // part that was already shown stays, because it may be the start of the tag.
   function takeHeld(): string {
-    return inside || shown > 0 ? '' : take(buffer.length)
+    if (inside) return ''
+    const held = buffer.slice(shown)
+    buffer = buffer.slice(0, shown)
+    return held
   }
 
-  return { feed, flush, flushLiteral, takeHeld, isInsideBlock: () => inside }
+  return {
+    feed,
+    flush,
+    flushLiteral,
+    takeHeld,
+    shownPrefix: () => buffer.slice(0, shown),
+    isInsideBlock: () => inside,
+  }
 }
 
 /** Reply text in arrival order. Content and refusals are separate channels. */
@@ -191,16 +202,18 @@ export type CompleteReplySegment = ReplySegment & { isLast: boolean }
  * A refusal can arrive in the middle of a reasoning tag or a tool call. Moves
  * the rest of that tag or call in front of whatever interrupted it, so each
  * segment can be read on its own. `isLast` marks the end of a channel's text.
+ * `shownRefusal` is refusal text already shown that may start a tag.
  */
 export function completeSplitSegments(
   segments: ReplySegment[],
   findToolCalls: (content: string) => Array<[number, number]> = () => [],
+  shownRefusal = '',
 ): CompleteReplySegment[] {
   const readChannel = (refusal: boolean) => {
+    const before = refusal ? shownRefusal : ''
     const text = segments
       .filter(segment => segment.refusal === refusal)
-      .map(segment => segment.text)
-      .join('')
+      .reduce((joined, segment) => joined + segment.text, before)
     const ranges = [...text.matchAll(ANY_TAG_RE_G)].map(
       (tag): [number, number] => [tag.index, tag.index + tag[0].length],
     )
@@ -208,7 +221,7 @@ export function completeSplitSegments(
     if (unfinishedTag !== -1) ranges.push([unfinishedTag, text.length])
     if (!refusal) ranges.push(...findToolCalls(text))
     ranges.sort((left, right) => left[0] - right[0])
-    return { text, ranges, arrived: 0, taken: 0 }
+    return { text, ranges, arrived: before.length, taken: before.length }
   }
   const content = readChannel(false)
   const refusals = readChannel(true)

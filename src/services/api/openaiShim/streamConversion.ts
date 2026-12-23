@@ -479,7 +479,11 @@ export async function* openaiStreamToAnthropic(
 
   // Emits the deferred segments as text, without looking for tool calls.
   const emitDeferredText = async function* () {
-    const segments = completeSplitSegments(deferredSegments)
+    const segments = completeSplitSegments(
+      deferredSegments,
+      undefined,
+      refusalFilter.shownPrefix(),
+    )
     deferredSegments = []
     const visible = segments.map(filterDeferredSegment).join('')
     if (isOllamaStream) ollamaTextBuffer += visible
@@ -593,6 +597,7 @@ export async function* openaiStreamToAnthropic(
     const segments = completeSplitSegments(
       deferredSegments,
       text => parseXmlToolCalls(text, allowHy3ToolCalls).toolCallRanges,
+      refusalFilter.shownPrefix(),
     )
     deferredSegments = []
     let recoveredToolCalls = false

@@ -1226,8 +1226,14 @@ test.each([
     after: 'Text.End.',
   },
   { name: 'literal', tail: '<', rest: [{ refusal: ' b < c' }], after: ' b < c' },
+  {
+    name: 'literal around content',
+    tail: '<',
+    rest: [{ refusal: 'thi' }, { content: 'Text.' }, { refusal: 'mble>' }],
+    after: 'thiText.mble>',
+  },
 ])(
-  'keeps refusal reasoning hidden when a tool call splits its tag ($name)',
+  'hides reasoning and keeps order when a tool call splits a refusal tag ($name)',
   async ({ tail, rest, after }) => {
     const { blocks } = await readReply(
       [{ refusal: `No. ${tail}` }, GLOB_DELTA, ...rest],
