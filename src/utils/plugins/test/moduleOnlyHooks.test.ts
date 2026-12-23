@@ -32,6 +32,29 @@ test('explains that module-based hooks are unsupported (#2636)', async () => {
   expect(getErrorGuidance(error)).toContain('plugin author')
 })
 
+test('only describes the module file when the plugin has other hooks', async () => {
+  const hooks = { Stop: [{ hooks: [{ type: 'command', command: 'true' }] }] }
+  await writeFile(
+    join(root, '.claude-plugin', 'plugin.json'),
+    JSON.stringify({
+      name: 'module-hooks',
+      version: '1.0.0',
+      hooks: './extra-hooks.json',
+    }),
+  )
+  await writeFile(join(root, 'extra-hooks.json'), JSON.stringify({ hooks }))
+
+  const { plugin, errors } = await load({ modules: ['./register.tsx'] })
+  expect(plugin.hooksConfig).toEqual(hooks as never)
+  expect(errors).toHaveLength(1)
+  const error = errors[0]!
+  if (error.type !== 'hook-load-failed') throw new Error(error.type)
+  expect(error.hookPath).toEndWith(join('hooks', 'hooks.json'))
+  expect(error.reason).toBe(
+    'This hooks file registers hooks through script modules ("modules"), which OpenClaude does not support. The modules in this file will not run.',
+  )
+})
+
 test('plugin validation reports the same problem', async () => {
   await load({ modules: ['./register.tsx'] })
   const results = await validatePluginContents(root)

@@ -392,7 +392,7 @@ export function describeModuleOnlyHooks(rawHooksConfig: unknown): string | null 
   ) {
     return null
   }
-  return 'This plugin registers its hooks through script modules ("modules"), which OpenClaude does not support. None of its hooks will run.'
+  return 'This hooks file registers hooks through script modules ("modules"), which OpenClaude does not support. The modules in this file will not run.'
 }
 
 /**
