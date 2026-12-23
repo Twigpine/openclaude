@@ -257,6 +257,14 @@ export function formatLogMetadata(log: {
   return parts.join(' · ')
 }
 
+function formatResetTimeLabel(value: string, showTimezone: boolean): string {
+  const normalized = value.replace(
+    / ([AP]M)/i,
+    (_match, ampm: string) => ampm.toLowerCase(),
+  )
+  return normalized + (showTimezone ? ` (${getTimeZone()})` : '')
+}
+
 export function formatResetTime(
   timestampInSeconds: number | undefined,
   showTimezone: boolean = false,
@@ -289,11 +297,7 @@ export function formatResetTime(
 
     const dateString = date.toLocaleString('en-US', dateOptions)
 
-    // Remove the space before AM/PM and make it lowercase
-    return (
-      dateString.replace(/ ([AP]M)/i, (_match, ampm) => ampm.toLowerCase()) +
-      (showTimezone ? ` (${getTimeZone()})` : '')
-    )
+    return formatResetTimeLabel(dateString, showTimezone)
   }
 
   // For resets within 24 hours, show just the time (existing behavior)
@@ -303,11 +307,7 @@ export function formatResetTime(
     hour12: true,
   })
 
-  // Remove the space before AM/PM and make it lowercase, then add timezone
-  return (
-    timeString.replace(/ ([AP]M)/i, (_match, ampm) => ampm.toLowerCase()) +
-    (showTimezone ? ` (${getTimeZone()})` : '')
-  )
+  return formatResetTimeLabel(timeString, showTimezone)
 }
 
 export function formatResetText(

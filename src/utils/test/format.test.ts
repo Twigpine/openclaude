@@ -1,5 +1,11 @@
 import { expect, test } from 'bun:test'
-import { formatDuration, formatFileSize, formatSecondsShort } from '../format.js'
+import {
+  formatDuration,
+  formatFileSize,
+  formatResetTime,
+  formatSecondsShort,
+} from '../format.js'
+import { getTimeZone } from '../intl.js'
 
 test('formats sub-second durations with one decimal place', () => {
   // Regression: the < 1s branch was guarded by `ms < 1` (1 millisecond), so
@@ -62,4 +68,23 @@ test('rolls MB over to GB when the rounded value reaches 1024', () => {
 test('formats normal MB and GB sizes', () => {
   expect(formatFileSize(1024 * 1024 * 2.5)).toBe('2.5MB')
   expect(formatFileSize(1024 * 1024 * 1024 * 3)).toBe('3GB')
+})
+
+test('formats rate-limit reset meridiem consistently for time and date displays', () => {
+  const now = Date.now()
+  const timeOnly = formatResetTime(Math.floor((now + 2 * 60 * 60 * 1000) / 1000))
+  const dateAndTime = formatResetTime(
+    Math.floor((now + 26 * 60 * 60 * 1000) / 1000),
+  )
+  const timeWithTimezone = formatResetTime(
+    Math.floor((now + 2 * 60 * 60 * 1000) / 1000),
+    true,
+  )
+  const timezoneSuffix = ` (${getTimeZone()})`
+
+  expect(timeOnly).toMatch(/(?:am|pm)/)
+  expect(timeOnly).not.toMatch(/(?:AM|PM)/)
+  expect(dateAndTime).toMatch(/(?:am|pm)/)
+  expect(dateAndTime).not.toMatch(/(?:AM|PM)/)
+  expect(timeWithTimezone?.endsWith(timezoneSuffix)).toBe(true)
 })
