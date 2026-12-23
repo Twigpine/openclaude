@@ -11,6 +11,7 @@ import {
   setInlinePlugins,
   setIsInteractive,
 } from '../../../bootstrap/state.js'
+import { HOOK_EVENTS } from '../../../entrypoints/agentSdkTypes.js'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
@@ -559,6 +560,9 @@ test('plugin hooks receive unsaved defaults in commands and the environment', as
     clearPluginHookCache()
     loadPluginOptions.cache.set(id, {})
     await loadPluginHooks()
+    expect(Object.keys(getRegisteredHooks() ?? {}).sort()).toEqual(
+      [...HOOK_EVENTS].sort(),
+    )
     expect(getUnconfiguredOptions(plugin)).toEqual({})
     const run = () => executePreCompactHooks({ trigger: 'manual', customInstructions: null }, undefined, 3000)
     expect((await run()).newCustomInstructions).toBe('5m 0')
