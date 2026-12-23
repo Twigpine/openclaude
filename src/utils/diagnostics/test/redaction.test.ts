@@ -318,8 +318,7 @@ describe("redactSensitiveInfo", () => {
   // `private_key:` label: tool results in a shared transcript, error text,
   // debug lines. The labelled pass above and the generic field pattern both
   // need the label, so a bare block used to survive redaction in full. The
-  // block shapes mirror `redactPrivateKeyBlocks` in
-  // src/memdir/memorySecurity.ts.
+  // memory sanitizer uses the same block pass.
   describe("bare PEM private key blocks", () => {
     const DASHES = "-".repeat(5);
     const BODY_LINE = "FAKEBAREKEYBODY0123456789abcdefABCDEF/+=\n";
@@ -625,16 +624,18 @@ describe("redactSensitiveInfo", () => {
       ])("redacts each key line %s", (_name, wrap) => {
         const body = [BODY, `${BODY}...`, "abcd"].map(wrap);
         const input = records("log", [HEADER, ...body, FOOTER]);
-        expect(redactSensitiveInfo(input)).toBe(
-          records("log", ["[REDACTED]", ...body.map(() => "[REDACTED]"), FOOTER]),
-        );
+        const expected = records("log", ["[REDACTED]", ...body.map(() => "[REDACTED]"), FOOTER]);
+        expect(redactSensitiveInfo(input)).toBe(expected);
+        const parse = (raw: string) => raw.split("\n").map(line => JSON.parse(line));
+        expect(parse(redactJsonLines(input))).toEqual(parse(expected));
+        expect(JSON.parse(JSON.stringify(parse(input), jsonRedactor))).toEqual(parse(expected));
       });
 
       test("keeps unrelated data alongside a split key and its short tail", () => {
         const line = JSON.stringify({
           first: HEADER,
           note: "keep this text",
-          lines: [BODY, "abcd"],
+          lines: [BODY, "abcd", "keep this prose"],
           tail: "abcd==",
           count: 3,
           active: true,
@@ -643,12 +644,65 @@ describe("redactSensitiveInfo", () => {
         expect(JSON.parse(redactSensitiveInfo(line))).toEqual({
           first: "[REDACTED]",
           note: "keep this text",
-          lines: ["[REDACTED]", "[REDACTED]"],
+          lines: ["[REDACTED]", "[REDACTED]", "keep this prose"],
           tail: "[REDACTED]",
           count: 3,
           active: true,
           last: FOOTER,
         });
+      });
+
+      test.each([
+        ["only short lines", ["a1B2c3D4e5F6", "g7H8i9J0"]],
+        ["a short line before a long one", ["a1B2c3D4e5F6", BODY]],
+      ] as const)("tracks the opening field for %s", (_name, body) => {
+        const input = records("log", [`private_key: ${HEADER}`, ...body, FOOTER]);
+        expect(redactSensitiveInfo(input)).toBe(
+          records("log", ["private_key: [REDACTED]", "[REDACTED]", "[REDACTED]", FOOTER]),
+        );
+      });
+
+      test("redacts split raw and structured transcripts before the final text pass", () => {
+        const rows = [HEADER, "Comment: backup copy", "a1B2c3D4e5F6", BODY, "abcd", FOOTER, "after"]
+          .map((log) => ({ log, note: "keep", auth: { value: "hidden" } }));
+        const raw = rows.map(row => JSON.stringify(row)).join("\n");
+        const data = {
+          rawTranscriptJsonl: redactJsonLines(raw),
+          transcript: rows,
+          tool: { first: HEADER, lines: [BODY, "abcd", "keep this prose"], last: FOOTER },
+          lines: [HEADER, BODY, FOOTER],
+        };
+        const serialized = JSON.stringify(data, jsonRedactor);
+        const expected = [...Array<string>(5).fill("[REDACTED]"), FOOTER, "after"]
+          .map((log) => ({ log, note: "keep", auth: "[REDACTED]" }));
+        expect(JSON.parse(redactSensitiveInfo(serialized))).toEqual({
+          rawTranscriptJsonl: expected.map(row => JSON.stringify(row)).join("\n"),
+          transcript: expected,
+          tool: { first: "[REDACTED]", lines: ["[REDACTED]", "[REDACTED]", "keep this prose"], last: FOOTER },
+          lines: ["[REDACTED]", "[REDACTED]", FOOTER],
+        });
+        expect(serialized).not.toContain(BODY);
+        expect(rows[3]?.log).toBe(BODY);
+      });
+
+      test("keeps cut key context local to one serialization", () => {
+        const data = { first: HEADER, second: `${BODY}\n${BODY}\n`, third: "keep" };
+        expect(JSON.parse(JSON.stringify(data, jsonRedactor))).toEqual({
+          first: "[REDACTED]", second: "[REDACTED]", third: "keep",
+        });
+        const other = JSON.stringify({ second: BODY });
+        const prose = JSON.stringify({ second: "The next tool ran successfully." });
+        const raw = [JSON.stringify(data), prose, other].join("\n");
+        expect(redactJsonLines(raw).split("\n").slice(1)).toEqual([prose, other]);
+        expect(redactJsonLines(other)).toBe(other);
+        expect(JSON.stringify({ second: BODY }, jsonRedactor)).toBe(other);
+      });
+
+      test("keeps array structure and masks short lines up to the footer", () => {
+        const input = JSON.stringify({ lines: [HEADER, BODY, `abcd\n${FOOTER}`, "keep this prose"] });
+        const expected = { lines: ["[REDACTED]", "[REDACTED]", "[REDACTED]", "keep this prose"] };
+        expect(JSON.parse(redactSensitiveInfo(input))).toEqual(expected);
+        expect(JSON.parse(redactJsonLines(input))).toEqual(expected);
       });
 
       test("redacts a labelled key with a nonstandard header", () => {

@@ -405,6 +405,22 @@ describe('sanitizeMemoryText', () => {
       )
     })
 
+    it('tracks short lines from the opening record and keeps unrelated array prose', () => {
+      const [header, body] = pemBlock.split('\n')
+      const footer = pemBlock.split('\n').at(-1)
+      for (const [label, line] of [['private_key: ', mixed(8)], ['', body]]) {
+        const rows = [`${label}${header}`, mixed(12), line, footer].map(log => ({ log, note: 'keep' }))
+        const raw = rows.map(row => JSON.stringify(row)).join('\n')
+        expect(sanitizeMemoryText(raw).text.split('\n').map(row => JSON.parse(row))).toEqual(
+          [`${label}${REDACTED}`, REDACTED, REDACTED, footer].map(log => ({ log, note: 'keep' })),
+        )
+      }
+      const raw = JSON.stringify({ first: header, lines: [body, 'abcd', 'keep this prose'], last: footer })
+      expect(JSON.parse(sanitizeMemoryText(raw).text)).toEqual({
+        first: REDACTED, lines: [REDACTED, REDACTED, 'keep this prose'], last: footer,
+      })
+    })
+
     it('stays fast on many key lines without a PEM footer', () => {
       const start = performance.now()
       sanitizeMemoryText(`${mixed(64)}\n`.repeat(3_000))

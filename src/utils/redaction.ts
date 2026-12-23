@@ -177,8 +177,7 @@ function getKnownEnvVarPattern(): RegExp {
 // a command and captured in a tool result, an error, or a debug line) or
 // without its END line (callers slice error and debug text before
 // redacting), so the labelled pass alone does not cover it. Line breaks may
-// be real or JSON-escaped. The shapes mirror redactPrivateKeyBlocks in
-// src/memdir/memorySecurity.ts; the negative lookaheads make each run match
+// be real or JSON-escaped. The negative lookaheads make each run match
 // in full or not at all, which keeps matching linear. Trailing spaces or
 // tabs after the header and after a key line are consumed with that line, so
 // the next key line is still reached.
@@ -200,8 +199,16 @@ const BARE_PEM_BLOCK = new RegExp(
 // A closing quote is preceded by an even number of backslashes. Only treat
 // it as a field boundary before a closing brace, bracket or another property.
 const JSON_FIELD_END = /(?<!\\)(?:\\\\)*"(?=\s*(?:[}\]]|,\s*"(?:[^"\\]|\\[\s\S])*"\s*:))/;
+// In JSON arrays a comma also separates values. Outside JSON a comma can
+// instead separate source literals that must be masked as a single block.
+const JSON_VALUE_END = /(?<!\\)(?:\\\\)*"(?=\s*[,}\]])/;
+// Look back from the banner only for split blocks. The property and its
+// opening quote are outside the match, even for a labelled key in a log.
+const PEM_OPENING_FIELD = /(?<="((?:[^"\\]|\\.)*)"\s*:\s*"(?:[^"\\]|\\.)*)/y;
 const PEM_KEY_RUN = /[A-Za-z0-9+/=]{16}/;
 const PEM_SHORT_LINE = /(?:^|\\[nrt]|\s)(?:[A-Za-z0-9+/]{2,}={1,2}|=[A-Za-z0-9+/]{4})(?=$|\\[nrt]|\s)/;
+const PEM_BODY_LINE = /(?:^|[\r\n]|\\[rn])(?:[ \t]|\\t)*[A-Za-z0-9+/=]+(?:\.{3})?(?:[ \t]|\\t)*(?=$|[\r\n]|\\[rn])/;
+const PEM_BOUNDARY = new RegExp(`(${PEM_HEADER})|${PEM_FOOTER}`, "gi");
 // The match ends at the PEM footer, before the last string's closing quote.
 // A colon distinguishes property names from values, including array elements.
 const PEM_RECORD_TOKEN = /"((?:[^"\\]|\\[\s\S])*)("|$)(\s*:\s*)?|[^\s"[\]{},:]+/g;
@@ -234,16 +241,54 @@ export function _resetRedactionCacheForTesting(): void {
   cachedEnvVarPattern = null;
 }
 
+// A field carrying the header or a long line can carry short fragments too.
+// Array indices are not field names. Require a key-shaped line before
+// treating another array element as a continuation.
+type PemFields = Set<string | undefined>;
+
+function redactPemContinuation(
+  fields: PemFields,
+  name: string | undefined,
+  value: string,
+  placeholder: string,
+  streaming = false,
+): string {
+  if (PEM_KEY_RUN.test(value)) {
+    fields.add(name);
+  } else if (!PEM_SHORT_LINE.test(value)) {
+    if (!fields.has(name) || /^\s*-----END/i.test(value)) return value;
+    if (!PEM_BODY_LINE.test(value)) {
+      if (name === undefined) return value;
+      // An unterminated stream can return to prose in the same field.
+      // A PEM metadata line or a decorated log line is still part of the key.
+      if (streaming && /^\s*\p{L}+(?:[ \t]+\p{L}+)+[.!?]?\s*$/u.test(value)) {
+        fields.clear();
+        return value;
+      }
+    }
+  }
+  // Retain any prose preceding a recognizable tail in the final field.
+  const tail = value.replace(BARE_HEADLESS_PEM_BLOCK, placeholder);
+  return tail !== value && !PEM_KEY_RUN.test(tail) ? tail : placeholder;
+}
+
 // Complete blocks can span several quoted literals. Only split the match at
 // JSON field boundaries. In a log with one record per line the final key line
 // can be short, so remember which field held the key. Leave other fields and
 // a standalone END marker alone. Fall back to masking the entire block if
 // key material also appears outside the string fields.
-function redactPemBlock(block: string, placeholder: string): string {
-  const fieldEnd = JSON_FIELD_END.exec(block);
+function redactPemBlock(
+  block: string,
+  placeholder: string,
+  offset: number,
+  source: string,
+): string {
+  const delimiter = /^\s*[[{]/.test(source) ? JSON_VALUE_END : JSON_FIELD_END;
+  const fieldEnd = delimiter.exec(block);
   if (!fieldEnd) return placeholder;
   const rest = block.slice(fieldEnd.index + fieldEnd[0].length);
-  const keyFields = new Set<string | undefined>();
+  PEM_OPENING_FIELD.lastIndex = offset;
+  const keyFields: PemFields = new Set([PEM_OPENING_FIELD.exec(source)?.[1]]);
   let field: string | undefined;
   let result = placeholder + '"';
   let start = 0;
@@ -258,20 +303,26 @@ function redactPemBlock(block: string, placeholder: string): string {
       field = rest[end] === '"' ? value : undefined;
       continue;
     }
-    const name = field;
+    const masked = redactPemContinuation(keyFields, field, value, placeholder);
     field = undefined;
-    if (PEM_KEY_RUN.test(value)) {
-      keyFields.add(name);
-    } else if (!PEM_SHORT_LINE.test(value) && (!keyFields.has(name) || value.startsWith("-----END"))) {
-      continue;
-    }
-    // Retain any prose preceding a recognizable tail in the final field.
-    const tail = value.replace(BARE_HEADLESS_PEM_BLOCK, placeholder);
-    const masked = tail !== value && !PEM_KEY_RUN.test(tail) ? tail : placeholder;
+    if (masked === value) continue;
     result += rest.slice(start, token.index) + '"' + masked + close;
     start = end;
   }
   return result + rest.slice(start);
+}
+
+/**
+ * Memory must run these same passes before protecting URLs. Diagnostics
+ * defer expanding their placeholder until after credential-tail cleanup.
+ */
+export function redactPrivateKeyBlocks(text: string, placeholder = "[REDACTED]"): string {
+  return text
+    .replace(BARE_PEM_BLOCK, (block, offset, source) =>
+      redactPemBlock(block, placeholder, offset, source),
+    )
+    .replace(BARE_UNTERMINATED_PEM_BLOCK, placeholder)
+    .replace(BARE_HEADLESS_PEM_BLOCK, placeholder);
 }
 
 /**
@@ -292,8 +343,8 @@ export function redactSensitiveInfo(text: string): string {
   // opening line to them and keep its key body.
   redacted = redacted.replace(
     LABELLED_PEM_BLOCK,
-    (_match, label: string, block: string) =>
-      label + redactPemBlock(block, "[REDACTED]"),
+    (_match, label: string, block: string, offset, source) =>
+      label + redactPemBlock(block, "[REDACTED]", offset + label.length, source),
   );
 
   // Bare blocks: the labelled pass needs the `private_key` label and the
@@ -301,12 +352,7 @@ export function redactSensitiveInfo(text: string): string {
   // survive in full. A block cut before its END line loses the key lines
   // that follow its header, and a block without its header loses the key
   // lines before its END line (see the PEM constants above this function).
-  redacted = redacted
-    .replace(BARE_PEM_BLOCK, (block) =>
-      redactPemBlock(block, BARE_PEM_PLACEHOLDER),
-    )
-    .replace(BARE_UNTERMINATED_PEM_BLOCK, BARE_PEM_PLACEHOLDER)
-    .replace(BARE_HEADLESS_PEM_BLOCK, BARE_PEM_PLACEHOLDER);
+  redacted = redactPrivateKeyBlocks(redacted, BARE_PEM_PLACEHOLDER);
 
   // Anthropic API keys (sk-ant...)
   redacted = redacted.replace(ANTHROPIC_KEY_PATTERN, "[REDACTED_API_KEY]");
@@ -412,6 +458,29 @@ export function redactSensitiveInfo(text: string): string {
   return redacted.replaceAll(BARE_PEM_PLACEHOLDER, "[REDACTED]");
 }
 
+// Inspect the original string before key-aware masking removes the banner.
+// A complete key within one value is handled by redactSensitiveInfo as usual.
+function redactPemValue(fields: PemFields, name: string | undefined, value: string): string {
+  if (value.includes("-----")) {
+    let sawBoundary = false;
+    for (const boundary of value.matchAll(PEM_BOUNDARY)) {
+      if (!sawBoundary && fields.size && !boundary[1] && boundary.index > 0) {
+        value = redactPemContinuation(fields, name, value, "[REDACTED]");
+      }
+      sawBoundary = true;
+      fields.clear();
+      if (boundary[1]) fields.add(name);
+    }
+    if (sawBoundary) return value;
+  }
+  return fields.size ? redactPemContinuation(fields, name, value, "[REDACTED]", true) : value;
+}
+
+// JSON.stringify visits a container before its children and supplies it as
+// `this` for each child. Propagate one context down that traversal without
+// mutating the input or serializing it twice. A fresh root has a new holder.
+const pemFieldsByHolder = new WeakMap<object, PemFields>();
+
 /**
  * `JSON.stringify` replacer that redacts credential-shaped values.
  *
@@ -422,7 +491,23 @@ export function redactSensitiveInfo(text: string): string {
  * - Otherwise, string values are passed through `redactSensitiveInfo`
  *   so secrets embedded in free-form text are still caught.
  */
-export function jsonRedactor(key: string, value: unknown): unknown {
+export function jsonRedactor(this: unknown, key: string, value: unknown): unknown {
+  const fields = this && typeof this === "object" ? pemFieldsByHolder.get(this) : undefined;
+  if (value && typeof value === "object") {
+    pemFieldsByHolder.set(value, fields ?? new Set());
+  }
+  return redactJsonValue(key, value, fields, Array.isArray(this));
+}
+
+function redactJsonValue(
+  key: string,
+  value: unknown,
+  fields: PemFields | undefined,
+  inArray: boolean,
+): unknown {
+  if (fields && typeof value === "string") {
+    value = redactPemValue(fields, inArray ? undefined : key, value);
+  }
   const normalizedKey = key.toLowerCase().replace(/[-_]/g, "");
 
   // Allow token usage fields through — they contain "token" but are not
@@ -1036,24 +1121,29 @@ function tryParseFirstJsonObject(text: string): { before: string; parsed: unknow
 
 /**
  * Redact a raw JSONL transcript string by parsing each line as JSON,
- * applying {@link jsonRedactor} as the `JSON.stringify` replacer, and
+ * applying the same rules as {@link jsonRedactor} across records, and
  * reassembling.  Lines that fail to parse are handled by extracting the
  * first valid JSON object, redacting it key-awarably, and preserving any
  * trailing garbage so that key-based secrets in malformed lines (e.g.
  * `{"auth":"plain-secret"} broken`) are still caught.
  */
 export function redactJsonLines(raw: string): string {
+  // Each line has a separate JSON root, but a single key can span records.
+  const fields: PemFields = new Set();
+  function redactRecord(this: unknown, key: string, value: unknown): unknown {
+    return redactJsonValue(key, value, fields, Array.isArray(this));
+  }
   return raw
     .split("\n")
     .map((line) => {
       const trimmed = line.trim();
       if (!trimmed) return line;
       try {
-        return JSON.stringify(JSON.parse(trimmed), jsonRedactor);
+        return JSON.stringify(JSON.parse(trimmed), redactRecord);
       } catch {
         const extracted = tryParseFirstJsonObject(line);
         if (extracted) {
-          const redacted = JSON.stringify(extracted.parsed, jsonRedactor);
+          const redacted = JSON.stringify(extracted.parsed, redactRecord);
           // Preserve any non-JSON prefix (e.g. log level labels) and
           // trailing garbage — both are redacted before concatenation.
           if (extracted.before || extracted.rest) {
@@ -1065,7 +1155,7 @@ export function redactJsonLines(raw: string): string {
           }
           return redacted;
         }
-        return redactSensitiveInfo(line);
+        return redactSensitiveInfo(redactPemValue(fields, undefined, line));
       }
     })
     .join("\n");
