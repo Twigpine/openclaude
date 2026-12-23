@@ -110,6 +110,7 @@ import { parsePluginIdentifier } from './pluginIdentifier.js'
 import { validatePathWithinBase } from './pluginInstallationHelpers.js'
 import { calculatePluginVersion } from './pluginVersioning.js'
 import {
+  describeModuleOnlyHooks,
   type CommandMetadata,
   PluginHooksSchema,
   PluginIdSchema,
@@ -1310,6 +1311,9 @@ async function loadPluginHooks(
 
   const content = await readFile(hooksConfigPath, { encoding: 'utf-8' })
   const rawHooksConfig = jsonParse(content)
+
+  const unsupported = describeModuleOnlyHooks(rawHooksConfig)
+  if (unsupported) throw new Error(unsupported)
 
   // The hooks.json file has a wrapper structure with description and hooks
   // Use PluginHooksSchema to validate and extract the hooks property
