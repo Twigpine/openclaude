@@ -231,10 +231,25 @@ export const MODEL_COSTS: Record<ModelShortName, ModelCosts> = {
   [firstPartyNameToCanonical(CLAUDE_OPUS_5_5_CONFIG.firstParty)]: COST_OPUS_55,
 }
 
+export type ModelCostUsage = {
+  speed?: Usage['speed']
+  input_tokens?: number
+  cache_creation_input_tokens?: number | null
+  cache_read_input_tokens?: number | null
+}
+
+export type TokenUsage = Pick<Usage, 'input_tokens' | 'output_tokens'> &
+  Partial<
+    Pick<
+      Usage,
+      'cache_creation_input_tokens' | 'cache_read_input_tokens' | 'server_tool_use'
+    >
+  >
+
 /**
  * Calculates the USD cost based on token usage and model cost configuration
  */
-function tokensToUSDCost(modelCosts: ModelCosts, usage: Usage): number {
+function tokensToUSDCost(modelCosts: ModelCosts, usage: TokenUsage): number {
   return (
     (usage.input_tokens / 1_000_000) * modelCosts.inputTokens +
     (usage.output_tokens / 1_000_000) * modelCosts.outputTokens +
@@ -305,12 +320,7 @@ function fastPriceSelected(
 
 function getKnownModelCosts(
   model: string,
-  usage: {
-    speed?: Usage['speed']
-    input_tokens?: number
-    cache_creation_input_tokens?: number | null
-    cache_read_input_tokens?: number | null
-  },
+  usage: ModelCostUsage,
   options?: KnownCostOptions,
 ): ModelCosts | undefined {
   // Custom prices match the exact resolved model id before any canonical
@@ -381,7 +391,7 @@ function getKnownModelCosts(
     : undefined
 }
 
-export function getModelCosts(model: string, usage: Usage): ModelCosts {
+export function getModelCosts(model: string, usage: ModelCostUsage): ModelCosts {
   const costs = getKnownModelCosts(model, usage)
   if (costs) {
     return costs
@@ -403,7 +413,7 @@ function trackUnknownModelCost(model: string, shortName: ModelShortName): void {
 // Calculate the cost of a query in US dollars.
 // Unknown models use the explicit unknown-model estimate and are marked in
 // session state; they must never inherit an unrelated configured default.
-export function calculateUSDCost(resolvedModel: string, usage: Usage): number {
+export function calculateUSDCost(resolvedModel: string, usage: TokenUsage): number {
   const modelCosts = getModelCosts(resolvedModel, usage)
   return tokensToUSDCost(modelCosts, usage)
 }

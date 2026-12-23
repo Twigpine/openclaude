@@ -85,7 +85,7 @@ test('raw helper, per-model display, and session total share one custom price', 
     cache_read_input_tokens: 3_000_000,
     cache_creation_input_tokens: 4_000_000,
     server_tool_use: { web_search_requests: 2 },
-  } as Parameters<typeof calculateUSDCost>[1]
+  } as Parameters<typeof addToTotalSessionCost>[1]
   const cost = calculateUSDCost(model, usage)
 
   expect(cost).toBe(40)
@@ -138,6 +138,6 @@ test('omitted web-search price uses the documented $0.01 request default', () =>
     input_tokens: 0,
     output_tokens: 0,
     server_tool_use: { web_search_requests: 3 },
-  } as Parameters<typeof calculateUSDCost>[1]
+  } as Parameters<typeof addToTotalSessionCost>[1]
   expect(calculateUSDCost(model, usage)).toBeCloseTo(0.03)
 })

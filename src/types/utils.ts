@@ -3,8 +3,7 @@
  * src/types/message.ts for the same scoping caveat (issue #473).
  */
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
-export type DeepImmutable<T> = T extends (...args: any[]) => any
+export type DeepImmutable<T> = T extends (...args: never[]) => unknown
   ? T
   : T extends ReadonlyMap<infer K, infer V>
     ? ReadonlyMap<DeepImmutable<K>, DeepImmutable<V>>

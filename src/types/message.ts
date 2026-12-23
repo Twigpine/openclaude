@@ -21,14 +21,22 @@
 
 import type { APIError } from '@anthropic-ai/sdk'
 import type {
+  BetaContainer,
   BetaContentBlock,
+  BetaContextManagementResponse,
   BetaRawMessageStreamEvent,
+  BetaStopReason,
   BetaToolUseBlock,
   BetaUsage,
 } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
 import type { ContentBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import type { UUID } from 'crypto'
 import type { Progress } from '../Tool.js'
+import type {
+  BranchAction,
+  CommitKind,
+  PrAction,
+} from '../tools/shared/gitOperationTracking.js'
 import type { Attachment } from '../utils/attachments.js'
 import type { HookProgress } from './hooks.js'
 import type { PermissionMode } from './permissions.js'
@@ -165,10 +173,10 @@ export type AssistantMessageContent<T = BetaContentBlock> = {
   model: string
   usage: BetaUsage
   type?: 'message'
-  stop_reason?: any
-  stop_sequence?: any
-  container?: any
-  context_management?: any
+  stop_reason?: BetaStopReason | null
+  stop_sequence?: string | null
+  container?: BetaContainer | null
+  context_management?: BetaContextManagementResponse | null
   [key: string]: any
 }
 
@@ -514,10 +522,10 @@ export interface CollapsedReadSearchGroup {
   mcpServerNames?: string[]
   bashCount?: number
   gitOpBashCount?: number
-  commits?: { sha: string; kind: any }[]
+  commits?: { sha: string; kind: CommitKind }[]
   pushes?: { branch: string }[]
-  branches?: { ref: string; action: any }[]
-  prs?: { number: number; url?: string; action: any }[]
+  branches?: { ref: string; action: BranchAction }[]
+  prs?: { number: number; url?: string; action: PrAction }[]
   hookTotalMs?: number
   hookCount?: number
   hookInfos?: StopHookInfo[]
