@@ -223,6 +223,21 @@ export function getMcpServerSignature(config: McpServerConfig): string | null {
   return null
 }
 
+function indexMcpServerSignatures(
+  servers: Record<string, ScopedMcpServerConfig>,
+  includeServer?: (name: string) => boolean,
+): Map<string, string> {
+  const signatures = new Map<string, string>()
+  for (const [name, config] of Object.entries(servers)) {
+    if (includeServer && !includeServer(name)) continue
+    const signature = getMcpServerSignature(config)
+    if (signature && !signatures.has(signature)) {
+      signatures.set(signature, name)
+    }
+  }
+  return signatures
+}
+
 /**
  * Filter plugin MCP servers, dropping any whose signature matches a
  * manually-configured server or an earlier-loaded plugin server.
@@ -240,11 +255,7 @@ export function dedupPluginMcpServers(
   suppressed: Array<{ name: string; duplicateOf: string }>
 } {
   // Map signature -> server name so we can report which server a dup matches
-  const manualSigs = new Map<string, string>()
-  for (const [name, config] of Object.entries(manualServers)) {
-    const sig = getMcpServerSignature(config)
-    if (sig && !manualSigs.has(sig)) manualSigs.set(sig, name)
-  }
+  const manualSigs = indexMcpServerSignatures(manualServers)
 
   const servers: Record<string, ScopedMcpServerConfig> = {}
   const suppressed: Array<{ name: string; duplicateOf: string }> = []
@@ -298,12 +309,10 @@ export function dedupClaudeAiMcpServers(
   servers: Record<string, ScopedMcpServerConfig>
   suppressed: Array<{ name: string; duplicateOf: string }>
 } {
-  const manualSigs = new Map<string, string>()
-  for (const [name, config] of Object.entries(manualServers)) {
-    if (isMcpServerDisabled(name, projectDirectory)) continue
-    const sig = getMcpServerSignature(config)
-    if (sig && !manualSigs.has(sig)) manualSigs.set(sig, name)
-  }
+  const manualSigs = indexMcpServerSignatures(
+    manualServers,
+    name => !isMcpServerDisabled(name, projectDirectory),
+  )
 
   const servers: Record<string, ScopedMcpServerConfig> = {}
   const suppressed: Array<{ name: string; duplicateOf: string }> = []
