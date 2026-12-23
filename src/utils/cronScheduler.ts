@@ -175,6 +175,7 @@ export function createCronScheduler(
   let watcher: FSWatcher | null = null
   let stopped = false
   let isOwner = false
+  let loadingOwnedTasks = false
 
   async function load(initial: boolean) {
     const next = await readCronTasks(dir)
@@ -189,7 +190,8 @@ export function createCronScheduler(
     // Recurring tasks are NOT surfaced or deleted — check() handles them
     // correctly (fires on first tick, reschedules forward). Only one-shot
     // missed tasks need user input (run once now, or discard forever).
-    if (!initial) return
+    // Only the lease owner may notify about or remove shared one-shot tasks.
+    if (!initial || !isOwner) return
 
     const now = Date.now()
     const missed = findMissedTasks(next, now).filter(
@@ -224,6 +226,15 @@ export function createCronScheduler(
       logForDebugging(
         `[ScheduledTasks] surfaced ${missed.length} missed one-shot task(s)`,
       )
+    }
+  }
+
+  async function loadOwnedTasks() {
+    loadingOwnedTasks = true
+    try {
+      await load(true)
+    } finally {
+      loadingOwnedTasks = false
     }
   }
 
@@ -347,7 +358,7 @@ export function createCronScheduler(
     // File-backed tasks: only when we own the scheduler lock. The lock
     // exists to stop two Claude sessions in the same cwd from double-firing
     // the same on-disk task.
-    if (isOwner) {
+    if (isOwner && !loadingOwnedTasks) {
       for (const t of tasks) process(t, false)
       // Batched lastFiredAt write. inFlight guards against double-fire
       // during the chokidar-triggered reload (same pattern as removeCronTasks
@@ -424,6 +435,9 @@ export function createCronScheduler(
             }
             if (owned) {
               isOwner = true
+              // Refresh under the lease before firing anything. The prior
+              // owner's changes may not have produced a watcher event here.
+              void loadOwnedTasks()
               if (lockProbeTimer) {
                 clearInterval(lockProbeTimer)
                 lockProbeTimer = null
@@ -435,7 +449,8 @@ export function createCronScheduler(
       lockProbeTimer.unref?.()
     }
 
-    void load(true)
+    if (isOwner) void loadOwnedTasks()
+    else void load(false)
 
     const path = getCronFilePath(dir)
     watcher = chokidar.watch(path, {
