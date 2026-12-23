@@ -28,6 +28,7 @@ import { maybeRecordPluginHint } from '../../utils/plugins/hintRecommendation.js
 import { exec } from '../../utils/Shell.js';
 import type { ExecResult } from '../../utils/ShellCommand.js';
 import { SandboxManager } from '../../utils/sandbox/sandbox-adapter.js';
+import { redactShellOutput, redactShellOutputFile } from '../../utils/shellOutputRedaction.js';
 import { semanticBoolean } from '../../utils/semanticBoolean.js';
 import { semanticNumber } from '../../utils/semanticNumber.js';
 import { getCachedPowerShellPath } from '../../utils/shell/powershellDetection.js';
@@ -80,10 +81,19 @@ export async function persistPowerShellOutputFile(
         await copyFile(sourcePath, dest);
       }
     }
+    try {
+      await redactShellOutputFile(dest);
+    } catch (e) {
+      // Never leave an unredacted copy where the model is told to read it.
+      await unlink(dest).catch(() => {});
+      throw e;
+    }
     const previewSourcePath = truncated ? sourcePath : dest;
     const previewResult = await generateFilePreview(
       previewSourcePath,
       PREVIEW_SIZE_BYTES,
+      // A capped file is previewed from the unredacted source.
+      redactShellOutput,
     ).catch(error => {
       logError(error instanceof Error ? error : new Error(getErrorMessage(error)));
       return undefined;
@@ -853,8 +863,8 @@ export const PowerShellTool = buildTool({
         }
         return {
           data: {
-            stdout: bgExtracted.stripped,
-            stderr: [result.stderr || '', stderrForShellReset].filter(Boolean).join('\n'),
+            stdout: redactShellOutput(bgExtracted.stripped),
+            stderr: [redactShellOutput(result.stderr || ''), stderrForShellReset].filter(Boolean).join('\n'),
             interrupted: false,
             isAbort: false,
             backgroundTaskId: result.backgroundTaskId,
@@ -887,7 +897,9 @@ export const PowerShellTool = buildTool({
       // Stripping runs unconditionally (subagent output must stay clean too);
       // only the dialog recording is main-thread-only.
       const extracted = extractClaudeCodeHints(stdout, input.command);
-      stdout = extracted.stripped;
+      stdout = isImageOutput(extracted.stripped)
+        ? extracted.stripped
+        : redactShellOutput(extracted.stripped);
       if (isMainThread && extracted.hints.length > 0) {
         for (const hint of extracted.hints) maybeRecordPluginHint(hint);
       }
@@ -900,7 +912,7 @@ export const PowerShellTool = buildTool({
         throw new Error(result.preSpawnError);
       }
       if (interpretation.isError && !isAbort) {
-        let errorStdout = stdout;
+        let errorStdout = redactShellOutput(stdout);
         if (result.outputFilePath && result.outputTaskId) {
           const persistedForError = await persistPowerShellOutputFile(
             result.outputFilePath,
@@ -930,7 +942,7 @@ export const PowerShellTool = buildTool({
             );
           }
         }
-        throw new ShellError(errorStdout, result.stderr || '', result.code, result.interrupted, {
+        throw new ShellError(errorStdout, redactShellOutput(result.stderr || ''), result.code, result.interrupted, {
           abortReason: result.abortReason,
           abortMessage: result.abortMessage,
           isAbort: result.isAbort
@@ -987,9 +999,10 @@ export const PowerShellTool = buildTool({
           // accurate — mapToolResultToToolResultBlockParam's defensive
           // fallthrough will send text, not an image block.
           isImage = false;
+          compressedStdout = redactShellOutput(stdout);
         }
       }
-      const finalStderr = [result.stderr || '', stderrForShellReset].filter(Boolean).join('\n');
+      const finalStderr = [redactShellOutput(result.stderr || ''), stderrForShellReset].filter(Boolean).join('\n');
       logEvent('tengu_powershell_tool_command_executed', {
         command_type: getCommandTypeForLogging(input.command),
         stdout_length: compressedStdout.length,
