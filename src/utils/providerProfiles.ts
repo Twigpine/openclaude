@@ -220,34 +220,42 @@ function isApismartProfile(profile: ProviderProfile): boolean {
   return !baseUrl || isCanonicalApismartInferenceBaseUrl(baseUrl)
 }
 
-function isConcentrateProfile(profile: ProviderProfile): boolean {
+function isCanonicalDedicatedRouteProfile(
+  profile: ProviderProfile,
+  routeId: string,
+  isCanonicalInferenceBaseUrl: (baseUrl: string) => boolean,
+): boolean {
   const { route } = resolveProfileCompatibility(profile.provider)
-  if (route.routeId !== 'concentrate') {
-    return false
-  }
+  if (route.routeId !== routeId) return false
   const baseUrl = profile.baseUrl?.trim()
+  return !baseUrl || isCanonicalInferenceBaseUrl(baseUrl)
+}
+
+function isConcentrateProfile(profile: ProviderProfile): boolean {
   // Missing base URL resolves to the Concentrate default, which is canonical.
   // Only the documented `/v1` inference URL may carry the dedicated key —
   // host-only or path-suffixed Concentrate URLs are treated as retargeted.
-  return !baseUrl || isCanonicalConcentrateInferenceBaseUrl(baseUrl)
+  return isCanonicalDedicatedRouteProfile(
+    profile,
+    'concentrate',
+    isCanonicalConcentrateInferenceBaseUrl,
+  )
 }
 
 function isApiRouteProfile(profile: ProviderProfile): boolean {
-  const { route } = resolveProfileCompatibility(profile.provider)
-  if (route.routeId !== 'api-route') {
-    return false
-  }
-  const baseUrl = profile.baseUrl?.trim()
-  return !baseUrl || isCanonicalApiRouteInferenceBaseUrl(baseUrl)
+  return isCanonicalDedicatedRouteProfile(
+    profile,
+    'api-route',
+    isCanonicalApiRouteInferenceBaseUrl,
+  )
 }
 
 function isLlmtrProfile(profile: ProviderProfile): boolean {
-  const { route } = resolveProfileCompatibility(profile.provider)
-  if (route.routeId !== 'llmtr') {
-    return false
-  }
-  const baseUrl = profile.baseUrl?.trim()
-  return !baseUrl || isCanonicalLlmtrInferenceBaseUrl(baseUrl)
+  return isCanonicalDedicatedRouteProfile(
+    profile,
+    'llmtr',
+    isCanonicalLlmtrInferenceBaseUrl,
+  )
 }
 
 function isMergeGatewayProfile(profile: ProviderProfile): boolean {
