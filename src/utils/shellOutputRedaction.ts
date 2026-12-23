@@ -235,7 +235,9 @@ export function redactShellSecrets(text: string): string {
       (match, scheme: string, user: string, password: string, host: string) =>
         password === user ||
         !isSecretLiteral(password) ||
-        /^(?:[a-z0-9-]+\.)*example\.(?:com|net|org)$/i.test(host)
+        // After "?" or "#", the last "@" can belong to an email address.
+        (!/[?#]/.test(password) &&
+          /^(?:[a-z0-9-]+\.)*example\.(?:com|net|org)$/i.test(host))
           ? match
           : `${scheme}${user}:${SHELL_REDACTION_MARKER}@${host}`,
     )

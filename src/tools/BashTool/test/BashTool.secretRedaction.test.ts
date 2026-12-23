@@ -134,6 +134,18 @@ test.each([
   }
 })
 
+test.each([
+  ['Bash', persistShellOutputFile],
+  ['PowerShell', persistPowerShellOutputFile],
+])('shows short redacted %s output once in the preview', async (name, persist) => {
+  const source = join(dir, 'output')
+  writeFileSync(source, `before\nAPI_KEY=${'abcdef123456'.repeat(300)}\ndone\n`)
+  const saved = await persist(source, `redaction-once-${name}-${process.pid}`, 100)
+  if (!saved) throw new Error('expected a saved copy')
+  rmSync(saved.path, { force: true })
+  expect(saved.preview).toBe(`before\nAPI_KEY=${SHELL_REDACTION_MARKER}\ndone\n`)
+})
+
 test('drops a token split by the 64 KiB preview window', async () => {
   const source = join(dir, 'output')
   // Redacting the long value shrinks the window, which would bring its first

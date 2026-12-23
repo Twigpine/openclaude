@@ -583,7 +583,12 @@ export async function generateFilePreview(
   const handle = await open(filepath, 'r')
   try {
     const fileSizeBytes = (await handle.stat()).size
-    if (fileSizeBytes <= byteLimit) {
+    // Redaction can shrink the text, so separate head and tail windows that
+    // overlap could both show all of it. Such a file is redacted as a whole.
+    const wholeFileLimit = redact
+      ? Math.max(byteLimit, 2 * REDACTION_WINDOW_BYTES)
+      : byteLimit
+    if (fileSizeBytes <= wholeFileLimit) {
       const content = applyRedaction(
         await readFileBytes(handle, 0, fileSizeBytes),
       )
@@ -610,9 +615,7 @@ export async function generateFilePreview(
             Math.max(redact ? REDACTION_WINDOW_BYTES : 0, byteLimit + 3),
           ),
         ),
-        fileSizeBytes > Math.max(REDACTION_WINDOW_BYTES, byteLimit + 3)
-          ? 'end'
-          : undefined,
+        'end',
       )
       const headEnd = chooseHeadEnd(head, byteLimit)
       const retained = head.subarray(0, headEnd)
@@ -639,14 +642,8 @@ export async function generateFilePreview(
       readFileBytes(handle, 0, headReadLength),
       readFileBytes(handle, fileSizeBytes - tailReadLength, tailReadLength),
     ])
-    const head = applyRedaction(
-      rawHead,
-      headReadLength < fileSizeBytes ? 'end' : undefined,
-    )
-    const tail = applyRedaction(
-      rawTail,
-      tailReadLength < fileSizeBytes ? 'start' : undefined,
-    )
+    const head = applyRedaction(rawHead, 'end')
+    const tail = applyRedaction(rawTail, 'start')
     const tailReadStart = fileSizeBytes - tail.length
     const headEnd = chooseHeadEnd(head, targets.head)
     const localTailStart = chooseTailStart(tail, targets.tail)
