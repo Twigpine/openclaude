@@ -127,9 +127,9 @@ export function stripNonCode(source: string): string {
       let end = i
       while (end < n && source[end] !== '\n') end++
       const segment = source.slice(i, end)
-      const isDirective = /^\s*\/\/\s*@(ts-ignore|ts-expect-error|ts-nocheck)\b/.test(segment)
-      if (isDirective) {
-        out += segment
+      const directive = segment.match(/^\/\/\s*@(ts-ignore|ts-expect-error|ts-nocheck)\b/)
+      if (directive) {
+        out += directive[0] + ' '.repeat(segment.length - directive[0].length)
       } else {
         out += ' '.repeat(segment.length)
       }

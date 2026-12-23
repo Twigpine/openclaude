@@ -24,10 +24,11 @@ describe('any usage report categorization', () => {
   test('does not count aliases inside comments or strings', () => {
     const counts = categorize(
       stripNonCode(
-        "// type Commented = any\nconst text = 'type StringValue = any'\ntype Real = any",
+        "// type Commented = any\n// @ts-expect-error -- type Legacy = any\nconst text = 'type StringValue = any'\ntype Real = any",
       ),
     )
 
     expect(counts.typeAlias).toBe(1)
+    expect(counts.ignore).toBe(1)
   })
 })
