@@ -211,6 +211,11 @@ const BARE_HEADLESS_PEM_BLOCK = new RegExp(
   "gi",
 );
 
+// Stands in for a bare block until the end of redactSensitiveInfo. The cleanup
+// passes there drop text that touches `[REDACTED]`, such as a closing bracket,
+// because it can be the tail of a credential value. A bare block has no tail.
+const BARE_PEM_PLACEHOLDER = "[REDACTED-PEM]";
+
 /**
  * Reset the cached env-var pattern. Test-only escape hatch; production code
  * should not need this.
@@ -247,9 +252,9 @@ export function redactSensitiveInfo(text: string): string {
   // that follow its header, and a block without its header loses the key
   // lines before its END line (see the PEM constants above this function).
   redacted = redacted
-    .replace(BARE_PEM_BLOCK, "[REDACTED]")
-    .replace(BARE_UNTERMINATED_PEM_BLOCK, "[REDACTED]")
-    .replace(BARE_HEADLESS_PEM_BLOCK, "[REDACTED]");
+    .replace(BARE_PEM_BLOCK, BARE_PEM_PLACEHOLDER)
+    .replace(BARE_UNTERMINATED_PEM_BLOCK, BARE_PEM_PLACEHOLDER)
+    .replace(BARE_HEADLESS_PEM_BLOCK, BARE_PEM_PLACEHOLDER);
 
   // Anthropic API keys (sk-ant...)
   redacted = redacted.replace(ANTHROPIC_KEY_PATTERN, "[REDACTED_API_KEY]");
@@ -352,7 +357,7 @@ export function redactSensitiveInfo(text: string): string {
     "$1",
   );
 
-  return redacted;
+  return redacted.replaceAll(BARE_PEM_PLACEHOLDER, "[REDACTED]");
 }
 
 /**

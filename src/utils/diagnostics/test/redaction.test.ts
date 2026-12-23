@@ -610,6 +610,24 @@ describe("redactSensitiveInfo", () => {
       expect(redactSensitiveInfo(line)).toBe(expected);
     });
 
+    test.each([
+      ["a complete block", `${HEADER}\n${BODY}\n${FOOTER}`],
+      ["a header alone", HEADER],
+      ["a block without a header", `${BODY}\n${FOOTER}`],
+    ])("keeps the text that touches %s", (_name, block) => {
+      expect(redactSensitiveInfo(`a (${block}) b`)).toBe("a ([REDACTED]) b");
+      expect(redactSensitiveInfo(`${block}&note=keep`)).toBe(
+        "[REDACTED]&note=keep",
+      );
+    });
+
+    test("still drops the tail of a credential value that is a block", () => {
+      const block = `${HEADER}\n${BODY}\n${FOOTER}`;
+      expect(redactSensitiveInfo(`X_PASSWORD=${block}&tail`)).toBe(
+        "X_PASSWORD=[REDACTED]",
+      );
+    });
+
     test("redacts the end of a key without a header, but not a certificate", () => {
       const tail = `${BODY}\n${BODY}\nabcd\n=AbCd\n`;
       expect(redactSensitiveInfo(`b c\n${tail}${PGP_FOOTER}\nd`)).toBe(
