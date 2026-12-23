@@ -197,11 +197,14 @@ const BARE_PEM_BLOCK = new RegExp(
   String.raw`${PEM_HEADER}(?:(?!-----BEGIN)[\s\S])*?${PEM_FOOTER}`,
   "gi",
 );
-// `"}`, `"]` or `", "name":`
-const JSON_FIELD_END = /"\s*(?:[}\]]|,\s*\\*"[^"]*"\s*:)/;
-// A property name is not a key line.
-const PEM_KEY_RUN = /(?<![A-Za-z0-9+/=])[A-Za-z0-9+/=]{16,}(?![A-Za-z0-9+/=]|\\*"\s*:)/;
-const JSON_STRING_VALUE = /(?<=^|")(?!\s*[:,}\]])[^"]+(?<!\\)(?=\\*"(?!\s*:)|$)/g;
+// A closing quote is preceded by an even number of backslashes. Only treat
+// it as a field boundary before a closing brace, bracket or another property.
+const JSON_FIELD_END = /(?<!\\)(?:\\\\)*"(?=\s*(?:[}\]]|,\s*"(?:[^"\\]|\\[\s\S])*"\s*:))/;
+const PEM_KEY_RUN = /[A-Za-z0-9+/=]{16}/;
+const PEM_SHORT_LINE = /(?:^|\\[nrt]|\s)(?:[A-Za-z0-9+/]{2,}={1,2}|=[A-Za-z0-9+/]{4})(?=$|\\[nrt]|\s)/;
+// The match ends at the PEM footer, before the last string's closing quote.
+// A colon distinguishes property names from values, including array elements.
+const PEM_RECORD_TOKEN = /"((?:[^"\\]|\\[\s\S])*)("|$)(\s*:\s*)?|[^\s"[\]{},:]+/g;
 // A key line may be cut by `...`, at its end or in the middle.
 const BARE_UNTERMINATED_PEM_BLOCK = new RegExp(
   String.raw`${PEM_HEADER}${PEM_BLANK}(?:\r?\n${PEM_BLANK}${PEM_FIELD}[^\r\n]*|(?:\\r)?\\n${PEM_BLANK}${PEM_FIELD}(?:\\(?![rn])[^\r\n]|[^"\\\r\n])*|${PEM_LINE_BREAK}${PEM_BLANK}(?![ \t]|\\t)[A-Za-z0-9+/=]*(?:${PEM_BLANK}\.{3}[A-Za-z0-9+/=]*)?(?![A-Za-z0-9+/=])${PEM_BLANK}(?=["'\r\n\\]|$))*`,
@@ -231,16 +234,44 @@ export function _resetRedactionCacheForTesting(): void {
   cachedEnvVarPattern = null;
 }
 
-// Redacts a match that runs from BEGIN to END. If it spans several JSON fields
-// and no key line follows the first one, the block was cut there: it is left to
-// the later passes, which stay inside a field. If key lines do follow, as with
-// one log record per line, every string value goes and the field names stay.
+// Complete blocks can span several quoted literals. Only split the match at
+// JSON field boundaries. In a log with one record per line the final key line
+// can be short, so remember which field held the key. Leave other fields and
+// a standalone END marker alone. Fall back to masking the entire block if
+// key material also appears outside the string fields.
 function redactPemBlock(block: string, placeholder: string): string {
-  const fieldEnd = block.search(JSON_FIELD_END);
-  if (fieldEnd === -1) return placeholder;
-  if (!PEM_KEY_RUN.test(block.slice(fieldEnd))) return block;
-  const redacted = block.replace(JSON_STRING_VALUE, placeholder);
-  return PEM_KEY_RUN.test(redacted) ? placeholder : redacted;
+  const fieldEnd = JSON_FIELD_END.exec(block);
+  if (!fieldEnd) return placeholder;
+  const rest = block.slice(fieldEnd.index + fieldEnd[0].length);
+  const keyFields = new Set<string | undefined>();
+  let field: string | undefined;
+  let result = placeholder + '"';
+  let start = 0;
+  for (const token of rest.matchAll(PEM_RECORD_TOKEN)) {
+    const [part, value, close, colon] = token;
+    const end = token.index + part.length;
+    if (value === undefined) {
+      if (/^(?:true|false|null)$/.test(part) || Number.isFinite(Number(part))) continue;
+      return placeholder;
+    }
+    if (colon) {
+      field = rest[end] === '"' ? value : undefined;
+      continue;
+    }
+    const name = field;
+    field = undefined;
+    if (PEM_KEY_RUN.test(value)) {
+      keyFields.add(name);
+    } else if (!PEM_SHORT_LINE.test(value) && (!keyFields.has(name) || value.startsWith("-----END"))) {
+      continue;
+    }
+    // Retain any prose preceding a recognizable tail in the final field.
+    const tail = value.replace(BARE_HEADLESS_PEM_BLOCK, placeholder);
+    const masked = tail !== value && !PEM_KEY_RUN.test(tail) ? tail : placeholder;
+    result += rest.slice(start, token.index) + '"' + masked + close;
+    start = end;
+  }
+  return result + rest.slice(start);
 }
 
 /**

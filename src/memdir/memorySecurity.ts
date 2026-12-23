@@ -93,9 +93,10 @@ const PEM_BLOCK = new RegExp(
   String.raw`${PEM_HEADER}(?:(?!-----BEGIN)[\s\S])*?${PEM_FOOTER}`,
   'gi',
 )
-const JSON_FIELD_END = /"\s*(?:[}\]]|,\s*\\*"[^"]*"\s*:)/
-const PEM_KEY_RUN = /(?<![A-Za-z0-9+/=])[A-Za-z0-9+/=]{16,}(?![A-Za-z0-9+/=]|\\*"\s*:)/
-const JSON_STRING_VALUE = /(?<=^|")(?!\s*[:,}\]])[^"]+(?<!\\)(?=\\*"(?!\s*:)|$)/g
+const JSON_FIELD_END = /(?<!\\)(?:\\\\)*"(?=\s*(?:[}\]]|,\s*"(?:[^"\\]|\\[\s\S])*"\s*:))/
+const PEM_KEY_RUN = /[A-Za-z0-9+/=]{16}/
+const PEM_SHORT_LINE = /(?:^|\\[nrt]|\s)(?:[A-Za-z0-9+/]{2,}={1,2}|=[A-Za-z0-9+/]{4})(?=$|\\[nrt]|\s)/
+const PEM_RECORD_TOKEN = /"((?:[^"\\]|\\[\s\S])*)("|$)(\s*:\s*)?|[^\s"[\]{},:]+/g
 const UNTERMINATED_PEM_BLOCK = new RegExp(
   String.raw`${PEM_HEADER}${PEM_BLANK}(?:\r?\n${PEM_BLANK}${PEM_FIELD}[^\r\n]*|(?:\\r)?\\n${PEM_BLANK}${PEM_FIELD}(?:\\(?![rn])[^\r\n]|[^"\\\r\n])*|${PEM_LINE_BREAK}${PEM_BLANK}(?![ \t]|\\t)[A-Za-z0-9+/=]*(?:${PEM_BLANK}\.{3}[A-Za-z0-9+/=]*)?(?![A-Za-z0-9+/=])${PEM_BLANK}(?=["'\r\n\\]|$))*`,
   'gi',
@@ -106,11 +107,37 @@ const HEADLESS_PEM_BLOCK = new RegExp(
 )
 
 function redactPemBlock(block: string): string {
-  const fieldEnd = block.search(JSON_FIELD_END)
-  if (fieldEnd === -1) return REDACTED_VALUE
-  if (!PEM_KEY_RUN.test(block.slice(fieldEnd))) return block
-  const redacted = block.replace(JSON_STRING_VALUE, REDACTED_VALUE)
-  return PEM_KEY_RUN.test(redacted) ? REDACTED_VALUE : redacted
+  const fieldEnd = JSON_FIELD_END.exec(block)
+  if (!fieldEnd) return REDACTED_VALUE
+  const rest = block.slice(fieldEnd.index + fieldEnd[0].length)
+  const keyFields = new Set<string | undefined>()
+  let field: string | undefined
+  let result = REDACTED_VALUE + '"'
+  let start = 0
+  for (const token of rest.matchAll(PEM_RECORD_TOKEN)) {
+    const [part, value, close, colon] = token
+    const end = token.index + part.length
+    if (value === undefined) {
+      if (/^(?:true|false|null)$/.test(part) || Number.isFinite(Number(part))) continue
+      return REDACTED_VALUE
+    }
+    if (colon) {
+      field = rest[end] === '"' ? value : undefined
+      continue
+    }
+    const name = field
+    field = undefined
+    if (PEM_KEY_RUN.test(value)) {
+      keyFields.add(name)
+    } else if (!PEM_SHORT_LINE.test(value) && (!keyFields.has(name) || value.startsWith('-----END'))) {
+      continue
+    }
+    const tail = value.replace(HEADLESS_PEM_BLOCK, REDACTED_VALUE)
+    const masked = tail !== value && !PEM_KEY_RUN.test(tail) ? tail : REDACTED_VALUE
+    result += rest.slice(start, token.index) + '"' + masked + close
+    start = end
+  }
+  return result + rest.slice(start)
 }
 
 function redactPrivateKeyBlocks(value: string): string {

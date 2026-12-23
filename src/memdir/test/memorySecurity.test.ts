@@ -379,23 +379,22 @@ describe('sanitizeMemoryText', () => {
 
     it('redacts a PEM block that is logged with one JSON record per line', () => {
       const records = (lines: string[]) =>
-        lines.map(log => JSON.stringify({ log, lineNumberInTheLog: 1 })).join('\n')
-      const lines = pemBlock.split('\n').toSpliced(-1, 0, 'abcd==')
-      const wraps = [
+        lines.map(log => JSON.stringify({ log, stream: 'stdout', note: 'keep this text' })).join('\n')
+      const lines = pemBlock.split('\n')
+      const header = lines[0]!
+      const footer = lines.at(-1)!
+      const body = [...lines.slice(1, -1), 'abcd']
+      for (const wrap of [
         (line: string) => line,
         (line: string) => `  ${line}  `,
+        (line: string) => `\t${line} \n  `,
         (line: string) => `12:01:02 ${line}`,
         (line: string) => `${line} (key)`,
-      ]
-      for (const wrap of wraps) {
-        const { text } = sanitizeMemoryText(records(lines.map(wrap)))
-        const parsed = text.split('\n').map(record => JSON.parse(record))
-        expect(parsed).toHaveLength(lines.length)
-        for (const record of parsed) {
-          expect(record.lineNumberInTheLog).toBe(1)
-          expect(record.log).toContain(REDACTED)
-        }
-        for (const line of lines) expect(text).not.toContain(line)
+      ]) {
+        const input = records([header, ...body.map(wrap), footer])
+        expect(sanitizeMemoryText(input).text).toBe(
+          records([REDACTED, ...body.map(() => REDACTED), footer]),
+        )
       }
     })
 
@@ -426,6 +425,15 @@ describe('sanitizeMemoryText', () => {
         expect(sanitizeMemoryText(`${header}\n${spaces}${end}`).text).toStartWith(REDACTED)
         expect(performance.now() - start).toBeLessThan(1_000)
       }
+    })
+
+    // Bun gives up on a match that backtracks too much and leaves the text as it
+    // is, so a slow pattern shows up here as a key line that was not redacted.
+    it('redacts a split PEM block that also holds a long unclosed string', () => {
+      const lines = pemBlock.split('\n')
+      const unclosed = `"${'A'.repeat(50_000)} `
+      const input = `${lines[0]}"},${unclosed}"${lines[1]}"},"${lines.at(-1)}"`
+      expect(sanitizeMemoryText(input).text).not.toContain(lines[1]!)
     })
 
     it('redacts two PEM blocks without swallowing the text between them', () => {

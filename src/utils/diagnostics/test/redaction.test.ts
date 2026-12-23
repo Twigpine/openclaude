@@ -605,24 +605,50 @@ describe("redactSensitiveInfo", () => {
     describe("a key that runs over several JSON records", () => {
       const records = (name: string, lines: string[]) =>
         lines
-          .map((line) => JSON.stringify({ [name]: line, lineNumberInTheLog: 1 }))
+          .map((line) =>
+            JSON.stringify({
+              [name]: line,
+              containerIdentifier: "keep",
+              note: "keep this text",
+            }).replace('"containerIdentifier":', '"containerIdentifier"  :'),
+          )
           .join("\n");
-      const lines = [HEADER, BODY, `${BODY}...`, "abcd==", FOOTER];
 
       test.each([
         ["alone", (line: string) => `${line}\n`],
-        ["with spaces around it", (line: string) => ` \t${line} \n  `],
+        ["with leading spaces", (line: string) => `  ${line}\n`],
+        ["with spaces before a newline", (line: string) => `${line} \n`],
+        ["with spaces after a newline", (line: string) => `${line}\n  `],
+        ["with trailing spaces", (line: string) => `${line}  `],
         ["after a timestamp", (line: string) => `12:01:02 "out" ${line}`],
         ["before other text", (line: string) => `${line} (key)`],
-      ])("redacts each line %s", (_name, wrap) => {
-        const out = redactSensitiveInfo(records("log", lines.map(wrap)));
-        const parsed = out.split("\n").map((record) => JSON.parse(record));
-        expect(parsed).toHaveLength(lines.length);
-        for (const record of parsed) {
-          expect(record.lineNumberInTheLog).toBe(1);
-          expect(record.log).toContain("[REDACTED]");
-          expect(record.log).not.toMatch(/FAKEBARE|abcd|\.\.\./);
-        }
+      ])("redacts each key line %s", (_name, wrap) => {
+        const body = [BODY, `${BODY}...`, "abcd"].map(wrap);
+        const input = records("log", [HEADER, ...body, FOOTER]);
+        expect(redactSensitiveInfo(input)).toBe(
+          records("log", ["[REDACTED]", ...body.map(() => "[REDACTED]"), FOOTER]),
+        );
+      });
+
+      test("keeps unrelated data alongside a split key and its short tail", () => {
+        const line = JSON.stringify({
+          first: HEADER,
+          note: "keep this text",
+          lines: [BODY, "abcd"],
+          tail: "abcd==",
+          count: 3,
+          active: true,
+          last: FOOTER,
+        });
+        expect(JSON.parse(redactSensitiveInfo(line))).toEqual({
+          first: "[REDACTED]",
+          note: "keep this text",
+          lines: ["[REDACTED]", "[REDACTED]"],
+          tail: "[REDACTED]",
+          count: 3,
+          active: true,
+          last: FOOTER,
+        });
       });
 
       test("redacts a labelled key with a nonstandard header", () => {
@@ -656,7 +682,7 @@ describe("redactSensitiveInfo", () => {
       });
       const expected = JSON.stringify({
         first: "[REDACTED]",
-        second: "[REDACTED]",
+        second: "b c\n[REDACTED]",
         third: "keep",
       });
       expect(redactSensitiveInfo(line)).toBe(expected);
