@@ -4087,6 +4087,20 @@ describe('per-profile compactModel', () => {
     expect(getSessionProviderProfile()).toBeUndefined()
   })
 
+  test('getSessionProviderProfile ignores the saved profile when another provider flag is also set', async () => {
+    const { getSessionProviderProfile } = await importFreshProviderProfileModules()
+    const { PROVIDER_SELECTION_FLAGS } = await import('../providerSelectionFlags.js')
+    const profile = buildProfile({ baseUrl: 'https://saved.example/v1' })
+    saveMockGlobalConfig(current => ({ ...current, providerProfiles: [profile] }))
+    const env = { OPENCLAUDE_USE_OPENAI: '1', OPENAI_BASE_URL: profile.baseUrl }
+    expect(getSessionProviderProfile(env)?.id).toBe(profile.id)
+
+    for (const flag of PROVIDER_SELECTION_FLAGS) {
+      if (flag === 'OPENCLAUDE_USE_OPENAI') continue
+      expect([flag, getSessionProviderProfile({ ...env, [flag]: '1' })]).toEqual([flag, undefined])
+    }
+  })
+
   test('getSessionProviderProfile finds an applied profile of every preset', async () => {
     const {
       applyProviderProfileToProcessEnv,

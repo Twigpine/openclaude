@@ -1250,13 +1250,16 @@ export function getSessionProviderProfile(
   const profile = appliedId
     ? getProviderProfiles().find(candidate => candidate.id === appliedId)
     : getActiveProviderProfile()
-  if (!profile || hasConflictingProviderFlagsForProfile(processEnv, profile)) {
+  if (!profile) {
     return undefined
   }
 
   const { compatibilityMode } = resolveProfileCompatibility(profile.provider)
   const { flag, baseUrl } = PROFILE_ENDPOINT_ENV[compatibilityMode]
-  return (!flag || isEnvTruthy(processEnv[flag])) &&
+  // Any other selection flag can win the routing, so only the profile's may be on.
+  return PROVIDER_SELECTION_FLAGS.every(
+    name => isEnvTruthy(processEnv[name]) === (name === flag),
+  ) &&
     normalizeBaseUrl(processEnv[baseUrl] ?? '') ===
       normalizeXiaomiMimoBaseUrl(profile.baseUrl)
     ? profile
