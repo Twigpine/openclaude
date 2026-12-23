@@ -11,33 +11,42 @@ export function hydrateOpenAIShimCompatibilityEnv(
   },
 ): void {
   if (dependencies.isEnvTruthy(processEnv.OPENCLAUDE_USE_GEMINI)) {
-    const key = processEnv.GEMINI_API_KEY ?? processEnv.GOOGLE_API_KEY
-    if (key && !processEnv.OPENAI_API_KEY) processEnv.OPENAI_API_KEY = key
+    const key =
+      processEnv.GEMINI_API_KEY?.trim() || processEnv.GOOGLE_API_KEY?.trim()
+    if (key && !processEnv.OPENAI_API_KEY?.trim())
+      processEnv.OPENAI_API_KEY = key
     return
   }
   if (dependencies.isEnvTruthy(processEnv.OPENCLAUDE_USE_MISTRAL)) {
-    if (processEnv.MISTRAL_API_KEY && !processEnv.OPENAI_API_KEY)
-      processEnv.OPENAI_API_KEY = processEnv.MISTRAL_API_KEY
+    const key = processEnv.MISTRAL_API_KEY?.trim()
+    if (key && !processEnv.OPENAI_API_KEY?.trim())
+      processEnv.OPENAI_API_KEY = key
     return
   }
   if (dependencies.isEnvTruthy(processEnv.OPENCLAUDE_USE_GITHUB)) {
     processEnv.OPENAI_API_KEY =
-      processEnv.GITHUB_COPILOT_KEY ??
-      processEnv.OPENAI_API_KEY ??
-      processEnv.GITHUB_TOKEN ??
-      processEnv.GH_TOKEN ??
+      processEnv.GITHUB_COPILOT_KEY?.trim() ||
+      processEnv.OPENAI_API_KEY?.trim() ||
+      processEnv.GITHUB_TOKEN?.trim() ||
+      processEnv.GH_TOKEN?.trim() ||
       ''
     return
   }
-  if (processEnv.BANKR_BASE_URL && !processEnv.OPENAI_BASE_URL)
-    processEnv.OPENAI_BASE_URL = processEnv.BANKR_BASE_URL
-  if (processEnv.BANKR_MODEL && !processEnv.OPENAI_MODEL)
-    processEnv.OPENAI_MODEL = processEnv.BANKR_MODEL
-  const credential = dependencies.resolveRouteCredentialValue({
-    processEnv,
-    baseUrl: processEnv.OPENAI_BASE_URL ?? processEnv.OPENAI_API_BASE,
-  })
-  if (credential && !processEnv.OPENAI_API_KEY)
+  const bankrBaseUrl = processEnv.BANKR_BASE_URL?.trim()
+  if (bankrBaseUrl && !processEnv.OPENAI_BASE_URL?.trim())
+    processEnv.OPENAI_BASE_URL = bankrBaseUrl
+  const bankrModel = processEnv.BANKR_MODEL?.trim()
+  if (bankrModel && !processEnv.OPENAI_MODEL?.trim())
+    processEnv.OPENAI_MODEL = bankrModel
+  const credential = dependencies
+    .resolveRouteCredentialValue({
+      processEnv,
+      baseUrl:
+        processEnv.OPENAI_BASE_URL?.trim() ||
+        processEnv.OPENAI_API_BASE?.trim(),
+    })
+    ?.trim()
+  if (credential && !processEnv.OPENAI_API_KEY?.trim())
     processEnv.OPENAI_API_KEY = credential
 }
 

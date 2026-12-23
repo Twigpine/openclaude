@@ -91,6 +91,51 @@ describe('compatibility environment hydration', () => {
     })
     expect(resolvedBaseUrl).toBe('https://bankr.test/v1')
   })
+
+  test('falls back past blank/empty provider env vars instead of shadowing fallbacks', () => {
+    const gemini: NodeJS.ProcessEnv = {
+      OPENCLAUDE_USE_GEMINI: '1',
+      GEMINI_API_KEY: '',
+      GOOGLE_API_KEY: 'google-key',
+      OPENAI_API_KEY: '   ',
+    }
+    hydrateOpenAIShimCompatibilityEnv(gemini, envDependencies())
+    expect(gemini.OPENAI_API_KEY).toBe('google-key')
+
+    const mistral: NodeJS.ProcessEnv = {
+      OPENCLAUDE_USE_MISTRAL: '1',
+      MISTRAL_API_KEY: '  mistral-key  ',
+      OPENAI_API_KEY: '   ',
+    }
+    hydrateOpenAIShimCompatibilityEnv(mistral, envDependencies())
+    expect(mistral.OPENAI_API_KEY).toBe('mistral-key')
+
+    const github: NodeJS.ProcessEnv = {
+      OPENCLAUDE_USE_GITHUB: '1',
+      GITHUB_COPILOT_KEY: '',
+      OPENAI_API_KEY: '   ',
+      GITHUB_TOKEN: '',
+      GH_TOKEN: 'gh-fallback-token',
+    }
+    hydrateOpenAIShimCompatibilityEnv(github, envDependencies())
+    expect(github.OPENAI_API_KEY).toBe('gh-fallback-token')
+
+    const routeFallback: NodeJS.ProcessEnv = {
+      OPENAI_BASE_URL: '',
+      OPENAI_API_BASE: 'https://fallback.test/v1',
+      OPENAI_API_KEY: '   ',
+    }
+    let resolvedBaseUrl: string | undefined
+    hydrateOpenAIShimCompatibilityEnv(routeFallback, {
+      isEnvTruthy: (value) => value === '1',
+      resolveRouteCredentialValue: ({ baseUrl }) => {
+        resolvedBaseUrl = baseUrl
+        return 'route-key'
+      },
+    })
+    expect(resolvedBaseUrl).toBe('https://fallback.test/v1')
+    expect(routeFallback.OPENAI_API_KEY).toBe('route-key')
+  })
 })
 
 describe('Responses API body planning', () => {
