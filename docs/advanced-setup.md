@@ -1062,7 +1062,9 @@ OpenClaude replaces likely secrets in Bash and PowerShell output with
 `[REDACTED by OpenClaude]` before the model sees them. This covers private
 keys, known token formats (GitHub, AWS, Slack and others), `.env`-style lines
 such as `DB_PASSWORD=...`, and passwords in URLs. It also applies to saved
-copies of large output and to the TaskOutput tool.
+copies of large output and to the TaskOutput tool. Where long output is cut, the
+text next to the cut is dropped, because half a secret cannot be recognized. This
+is usually the partial line; only part of a very long line is dropped.
 
 This is best effort, not a security boundary. A command can encode a secret
 before printing it, and secrets in other formats are not recognized. The raw

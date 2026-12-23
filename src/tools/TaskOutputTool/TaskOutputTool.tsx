@@ -70,7 +70,7 @@ async function getTaskOutputData(task: TaskState): Promise<TaskOutput> {
       const stderr = taskOutputObj.getStderr();
       output = [stdout, stderr].filter(Boolean).join('\n');
     } else {
-      output = await getTaskOutput(task.id);
+      output = await getTaskOutput(task.id, undefined, content => redactShellOutput(content, 'start'));
     }
     output = redactShellOutput(output);
   } else {

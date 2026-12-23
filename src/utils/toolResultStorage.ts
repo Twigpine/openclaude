@@ -566,16 +566,19 @@ async function readFileBytes(
  *
  * `redact` runs on a window much larger than the preview before the preview is
  * cut, so a cut cannot separate a secret from the name that identifies it. The
- * omitted-byte count is approximate when it changes the text's length.
+ * omitted-byte count is approximate when it changes the text's length. `cut`
+ * tells it which end of a window stops in the middle of the file.
  */
 export async function generateFilePreview(
   filepath: string,
   maxBytes: number,
-  redact?: (text: string) => string,
+  redact?: (text: string, cut?: 'start' | 'end') => string,
 ): Promise<PreviewResult> {
   // latin1 round-trips every byte, including invalid UTF-8.
-  const applyRedaction = (buffer: Buffer): Buffer =>
-    redact ? Buffer.from(redact(buffer.toString('latin1')), 'latin1') : buffer
+  const applyRedaction = (buffer: Buffer, cut?: 'start' | 'end'): Buffer =>
+    redact
+      ? Buffer.from(redact(buffer.toString('latin1'), cut), 'latin1')
+      : buffer
   const byteLimit = Math.max(0, Math.floor(maxBytes))
   const handle = await open(filepath, 'r')
   try {
@@ -607,6 +610,9 @@ export async function generateFilePreview(
             Math.max(redact ? REDACTION_WINDOW_BYTES : 0, byteLimit + 3),
           ),
         ),
+        fileSizeBytes > Math.max(REDACTION_WINDOW_BYTES, byteLimit + 3)
+          ? 'end'
+          : undefined,
       )
       const headEnd = chooseHeadEnd(head, byteLimit)
       const retained = head.subarray(0, headEnd)
@@ -629,12 +635,18 @@ export async function generateFilePreview(
       fileSizeBytes,
       Math.max(windowBytes, targets.tail + 3),
     )
-    const [head, tail] = (
-      await Promise.all([
-        readFileBytes(handle, 0, headReadLength),
-        readFileBytes(handle, fileSizeBytes - tailReadLength, tailReadLength),
-      ])
-    ).map(applyRedaction) as [Buffer, Buffer]
+    const [rawHead, rawTail] = await Promise.all([
+      readFileBytes(handle, 0, headReadLength),
+      readFileBytes(handle, fileSizeBytes - tailReadLength, tailReadLength),
+    ])
+    const head = applyRedaction(
+      rawHead,
+      headReadLength < fileSizeBytes ? 'end' : undefined,
+    )
+    const tail = applyRedaction(
+      rawTail,
+      tailReadLength < fileSizeBytes ? 'start' : undefined,
+    )
     const tailReadStart = fileSizeBytes - tail.length
     const headEnd = chooseHeadEnd(head, targets.head)
     const localTailStart = chooseTailStart(tail, targets.tail)

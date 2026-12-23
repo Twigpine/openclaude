@@ -382,7 +382,7 @@ export async function persistShellOutputFile(
       }
     }
     try {
-      await redactShellOutputFile(dest);
+      await redactShellOutputFile(dest, truncated);
     } catch (e) {
       // Never leave an unredacted copy where the model is told to read it.
       await unlink(dest).catch(() => {});

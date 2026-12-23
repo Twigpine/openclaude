@@ -8,7 +8,7 @@ import { createTaskStateBase } from '../../Task.js';
 import type { AgentId } from '../../types/ids.js';
 import { registerCleanup } from '../../utils/cleanupRegistry.js';
 import { REDACTION_WINDOW_BYTES } from '../../utils/toolResultStorage.js';
-import { redactedShellTail } from '../../utils/shellOutputRedaction.js';
+import { redactedShellTail, redactShellOutput } from '../../utils/shellOutputRedaction.js';
 import { tailFile } from '../../utils/fsOperations.js';
 import { logError } from '../../utils/log.js';
 import { enqueuePendingNotification } from '../../utils/messageQueueManager.js';
@@ -60,9 +60,12 @@ function startStallWatchdog(taskId: string, description: string, kind: BashTaskK
       }
       if (Date.now() - lastGrowth < STALL_THRESHOLD_MS) return;
       void tailFile(outputPath, REDACTION_WINDOW_BYTES).then(({
-        content
+        content: tail,
+        bytesRead,
+        bytesTotal
       }) => {
         if (cancelled) return;
+        const content = bytesTotal > bytesRead ? redactShellOutput(tail, 'start') : tail;
         if (!looksLikePrompt(content)) {
           // Not a prompt — keep watching. Reset so the next check is
           // 45s out instead of re-reading the tail on every tick.

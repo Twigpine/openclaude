@@ -37,4 +37,6 @@ test.each([
   expect(redactShellOutput('API_KEY=abcdef123456').includes('abcdef')).toBe(
     !expected,
   )
+  // With redaction off, output next to a cut is kept as before.
+  expect(redactShellOutput('one\ntwo\nthr', 'end').endsWith('thr')).toBe(!expected)
 })
