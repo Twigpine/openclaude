@@ -198,16 +198,18 @@ export async function* openaiStreamToAnthropic(
   const messageId = makeMessageId()
   const allowHy3ToolCalls = isHy3Model(model)
   let contentBlockIndex = 0
-  const activeToolCalls = new Map<
-    number,
-    {
-      id: string
-      name: string
-      index: number
-      jsonBuffer: string
-      normalizeAtStop: boolean
-    }
-  >()
+  type ActiveToolCall = {
+    id: string
+    name: string
+    index: number
+    jsonBuffer: string
+    normalizeAtStop: boolean
+  }
+  // activeToolCalls holds the latest call per provider index, for continuations
+  // without an id. Some OpenAI-compatible backends reuse an index for a new
+  // call, so every call to close is also kept by index and id.
+  const activeToolCalls = new Map<number, ActiveToolCall>()
+  const startedToolCalls = new Map<string, ActiveToolCall>()
   let hasEmittedContentStart = false
   let hasEmittedThinkingStart = false
   let hasClosedThinking = false
@@ -808,13 +810,15 @@ export async function* openaiStreamToAnthropic(
                 toolSignature,
               )
               processStreamChunk(streamState, tc.function.arguments ?? '')
-              activeToolCalls.set(tc.index, {
+              const toolCall: ActiveToolCall = {
                 id: tc.id,
                 name: tc.function.name,
                 index: toolBlockIndex,
                 jsonBuffer: initialArguments,
                 normalizeAtStop,
-              })
+              }
+              activeToolCalls.set(tc.index, toolCall)
+              startedToolCalls.set(`${tc.index}:${tc.id}`, toolCall)
 
               throwIfStreamAborted(signal)
               yield {
@@ -845,7 +849,9 @@ export async function* openaiStreamToAnthropic(
               }
             } else if (tc.function?.arguments) {
               // Continuation of existing tool call
-              const active = activeToolCalls.get(tc.index)
+              const active =
+                startedToolCalls.get(`${tc.index}:${tc.id}`) ??
+                activeToolCalls.get(tc.index)
               if (active) {
                 if (tc.function.arguments) {
                   active.jsonBuffer += tc.function.arguments
@@ -1087,7 +1093,7 @@ export async function* openaiStreamToAnthropic(
             yield* closeActiveContentBlock()
           }
           // Close active tool calls
-          for (const [, tc] of activeToolCalls) {
+          for (const [, tc] of startedToolCalls) {
             if (tc.normalizeAtStop) {
               let partialJson: string
               if (choice.finish_reason === 'length') {
