@@ -421,6 +421,16 @@ describe('sanitizeMemoryText', () => {
       })
     })
 
+    it.each([
+      ['lo\\u0067', 'log'],
+      ['log', 'lo\\u0067'],
+    ])('recognizes the same field written as %s and %s in a split key', (first, next) => {
+      const lines = pemBlock.split('\n')
+      const records = (header: string, body: string) =>
+        `{"${first}":"${header}"}\n{"${next}":"${body}","note":"keep"}\n{"log":"${lines.at(-1)}"}`
+      expect(sanitizeMemoryText(records(lines[0]!, mixed(12))).text).toBe(records(REDACTED, REDACTED))
+    })
+
     it('stays fast on many key lines without a PEM footer', () => {
       const start = performance.now()
       sanitizeMemoryText(`${mixed(64)}\n`.repeat(3_000))

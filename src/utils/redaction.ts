@@ -217,6 +217,13 @@ const BARE_UNTERMINATED_PEM_BLOCK = new RegExp(
   String.raw`${PEM_HEADER}${PEM_BLANK}(?:\r?\n${PEM_BLANK}${PEM_FIELD}[^\r\n]*|(?:\\r)?\\n${PEM_BLANK}${PEM_FIELD}(?:\\(?![rn])[^\r\n]|[^"\\\r\n])*|${PEM_LINE_BREAK}${PEM_BLANK}(?![ \t]|\\t)[A-Za-z0-9+/=]*(?:${PEM_BLANK}\.{3}[A-Za-z0-9+/=]*)?(?![A-Za-z0-9+/=])${PEM_BLANK}(?=["'\r\n\\]|$))*`,
   "gi",
 );
+// Carry a header across JSON values only if its key is still open at the
+// end of the string. A closing quote or prose after the key ends it here.
+const PEM_OPEN_AT_END = new RegExp(BARE_UNTERMINATED_PEM_BLOCK.source + "$", "iy");
+const PEM_METADATA = new RegExp("^" + PEM_FIELD, "i");
+const PEM_LOG_PREFIX = /^(?:\S*\d\d:\d\d:\d\d\S*|\[[^\]]+\])\s+(?:(?:"[^"]*"|[A-Z]+)\s+(?=[A-Za-z0-9+/]))?/;
+const PEM_STREAM_LINES = new RegExp(`(.*?)(?:${PEM_LINE_BREAK}|$)`, "gs");
+const PEM_STREAM_RUN = /(?:^|[\s"'(:])[A-Za-z0-9+/=]{16,}(?:\.{3}[A-Za-z0-9+/=]*)?(?=$|[\s"'),])/;
 // The end of a block whose header is missing, because the header went into
 // another field or was cut off. Real key lines are 64 characters or longer
 // except for the last one and the PGP checksum, so a run of long lines marks
@@ -251,25 +258,27 @@ function redactPemContinuation(
   name: string | undefined,
   value: string,
   placeholder: string,
-  streaming = false,
 ): string {
   if (PEM_KEY_RUN.test(value)) {
     fields.add(name);
   } else if (!PEM_SHORT_LINE.test(value)) {
     if (!fields.has(name) || /^\s*-----END/i.test(value)) return value;
-    if (!PEM_BODY_LINE.test(value)) {
-      if (name === undefined) return value;
-      // An unterminated stream can return to prose in the same field.
-      // A PEM metadata line or a decorated log line is still part of the key.
-      if (streaming && /^\s*\p{L}+(?:[ \t]+\p{L}+)+[.!?]?\s*$/u.test(value)) {
-        fields.clear();
-        return value;
-      }
-    }
+    if (name === undefined && !PEM_BODY_LINE.test(value)) return value;
   }
   // Retain any prose preceding a recognizable tail in the final field.
   const tail = value.replace(BARE_HEADLESS_PEM_BLOCK, placeholder);
   return tail !== value && !PEM_KEY_RUN.test(tail) ? tail : placeholder;
+}
+
+// Compare property names as JSON would, but keep their original spelling in
+// the output. An invalid escape makes the split unsafe to reconstruct.
+function decodePemField(raw: string | undefined): string | undefined | null {
+  if (raw === undefined) return undefined;
+  try {
+    return JSON.parse(`"${raw}"`) as string;
+  } catch {
+    return null;
+  }
 }
 
 // Complete blocks can span several quoted literals. Only split the match at
@@ -288,7 +297,9 @@ function redactPemBlock(
   if (!fieldEnd) return placeholder;
   const rest = block.slice(fieldEnd.index + fieldEnd[0].length);
   PEM_OPENING_FIELD.lastIndex = offset;
-  const keyFields: PemFields = new Set([PEM_OPENING_FIELD.exec(source)?.[1]]);
+  const openingField = decodePemField(PEM_OPENING_FIELD.exec(source)?.[1]);
+  if (openingField === null) return placeholder;
+  const keyFields: PemFields = new Set([openingField]);
   let field: string | undefined;
   let result = placeholder + '"';
   let start = 0;
@@ -300,7 +311,9 @@ function redactPemBlock(
       return placeholder;
     }
     if (colon) {
-      field = rest[end] === '"' ? value : undefined;
+      const decoded = decodePemField(value);
+      if (decoded === null) return placeholder;
+      field = rest[end] === '"' ? decoded : undefined;
       continue;
     }
     const masked = redactPemContinuation(keyFields, field, value, placeholder);
@@ -458,6 +471,27 @@ export function redactSensitiveInfo(text: string): string {
   return redacted.replaceAll(BARE_PEM_PLACEHOLDER, "[REDACTED]");
 }
 
+// A source-code quotation or search request can mention the banner without
+// starting a key. Require the header to be on its own line, labelled or logged.
+function opensPemStream(value: string, index: number): boolean {
+  PEM_OPEN_AT_END.lastIndex = index;
+  if (!PEM_OPEN_AT_END.test(value)) return false;
+  const prefix = value.slice(value.lastIndexOf("\n", index) + 1, index).trimStart();
+  return !prefix || /(?:[:=]|\\n)\s*$/.test(prefix) || PEM_LOG_PREFIX.test(prefix);
+}
+
+// A stream has no guaranteed footer. A matching field identifies where a
+// short line can occur, but each line still needs evidence of key material.
+function isPemStreamLine(line: string, known: boolean): boolean {
+  if (known && PEM_METADATA.test(line)) return true;
+  const body = line.replace(PEM_LOG_PREFIX, "");
+  // Slashes are legal base64 characters. Don't promote ordinary directory
+  // paths to key fields, but keep masking full-width key lines.
+  if (body.length < 64 && /^(?:\/[A-Z]?[a-z0-9]+){2,}\/?$/.test(body)) return false;
+  if (PEM_STREAM_RUN.test(body) || PEM_SHORT_LINE.test(body)) return true;
+  return known && /^[A-Za-z0-9+/=]+(?:\.{3}[A-Za-z0-9+/=]*)?(?:\s+\([^)]*\))?$/.test(body);
+}
+
 // Inspect the original string before key-aware masking removes the banner.
 // A complete key within one value is handled by redactSensitiveInfo as usual.
 function redactPemValue(fields: PemFields, name: string | undefined, value: string): string {
@@ -469,11 +503,26 @@ function redactPemValue(fields: PemFields, name: string | undefined, value: stri
       }
       sawBoundary = true;
       fields.clear();
-      if (boundary[1]) fields.add(name);
+      if (boundary[1] && opensPemStream(value, boundary.index)) fields.add(name);
     }
     if (sawBoundary) return value;
   }
-  return fields.size ? redactPemContinuation(fields, name, value, "[REDACTED]", true) : value;
+  if (!fields.size) return value;
+
+  // A cut key can end partway through a message. Keep the original line
+  // break and everything after it when a field returns to ordinary text.
+  let end = 0;
+  for (const part of value.matchAll(PEM_STREAM_LINES)) {
+    const line = part[1]!.trim();
+    if (!line) continue;
+    if (!isPemStreamLine(line, fields.has(name))) {
+      if (fields.has(name)) fields.clear();
+      return end ? "[REDACTED]" + value.slice(end) : value;
+    }
+    fields.add(name);
+    end = part.index + part[1]!.length;
+  }
+  return end ? "[REDACTED]" : value;
 }
 
 // JSON.stringify visits a container before its children and supplies it as

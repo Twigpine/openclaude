@@ -620,6 +620,7 @@ describe("redactSensitiveInfo", () => {
         ["with spaces after a newline", (line: string) => `${line}\n  `],
         ["with trailing spaces", (line: string) => `${line}  `],
         ["after a timestamp", (line: string) => `12:01:02 "out" ${line}`],
+        ["after a stream label", (line: string) => `[stdout] ${line}`],
         ["before other text", (line: string) => `${line} (key)`],
       ])("redacts each key line %s", (_name, wrap) => {
         const body = [BODY, `${BODY}...`, "abcd"].map(wrap);
@@ -660,6 +661,47 @@ describe("redactSensitiveInfo", () => {
         expect(redactSensitiveInfo(input)).toBe(
           records("log", ["private_key: [REDACTED]", "[REDACTED]", "[REDACTED]", FOOTER]),
         );
+      });
+
+      test.each([
+        ["lo\\u0067", "log"],
+        ["log", "lo\\u0067"],
+      ])("matches JSON field %s with %s without rewriting it", (first, next) => {
+        const input = `{"${first}":"private_key: ${HEADER}"}\n{"${next}":"a1B2c3D4e5F6","note":"keep"}\n{"log":"${FOOTER}"}`;
+        expect(redactSensitiveInfo(input)).toBe(
+          input.replace(HEADER, "[REDACTED]").replace("a1B2c3D4e5F6", "[REDACTED]"),
+        );
+      });
+
+      test("masks the block when a split record has an invalid field escape", () => {
+        const input = `{"log":"${HEADER}"}\n{"lo\\q":"a1B2c3D4e5F6"}\n{"log":"${FOOTER}"}`;
+        expect(redactSensitiveInfo(input)).toBe('{"log":"[REDACTED]"}');
+      });
+
+      test.each([
+        ["a source quotation", `src/a.ts:1: const HEADER = "${HEADER}";`, "Done"],
+        ["a search request", `search for ${HEADER}`, "Done"],
+        ["a cut key followed by prose", `${HEADER}\na1B2c3D4e5F6\nEnd of file.`, "Done"],
+        ["a punctuated message", HEADER, "Updated 3 files, all tests pass."],
+        ["a path", HEADER, "/home/alice/projects/openclaude"],
+      ])("preserves unrelated transcript records after %s", (_name, first, next) => {
+        const rows = [first, next, "Done", BODY].map((content) => ({
+          cwd: "/home/alice/projects/openclaude", message: { content },
+        }));
+        const raw = rows.map((row) => JSON.stringify(row)).join("\n");
+        const expected = rows.slice(1);
+        const redacted = redactJsonLines(raw).split("\n").map((line) => JSON.parse(line));
+        expect(redacted.slice(1)).toEqual(expected);
+        expect(JSON.parse(JSON.stringify(rows, jsonRedactor)).slice(1)).toEqual(expected);
+      });
+
+      test("masks short lines of a cut key up to the first unrelated message", () => {
+        const input = [HEADER, "a1B2c3D4e5F6", "\ng7H8i9J0\nUpdated 3 files.", "Done"];
+        const expected = ["[REDACTED]", "[REDACTED]", "[REDACTED]\nUpdated 3 files.", "Done"];
+        const rows = input.map((content) => ({ content }));
+        const raw = rows.map((row) => JSON.stringify(row)).join("\n");
+        expect(redactJsonLines(raw).split("\n").map((line) => JSON.parse(line).content)).toEqual(expected);
+        expect(JSON.parse(JSON.stringify(rows, jsonRedactor))).toEqual(expected.map((content) => ({ content })));
       });
 
       test("redacts split raw and structured transcripts before the final text pass", () => {
