@@ -6,6 +6,8 @@ import { spyOn } from 'bun:test'
 import { setProjectRoot } from '../../bootstrap/state.js'
 import { setClaudeConfigHomeDirForTesting } from '../envUtils.js'
 import { getToolResultsDir, persistToolResult } from '../toolResultStorage.js'
+import { snapshotEnv } from '../../test/envSnapshot.js'
+import * as tokenEstimation from '../../services/tokenEstimation.js'
 
 const mode = process.argv[2]
 const root = await fs.mkdtemp(join(tmpdir(), 'openclaude-spill-atomic-'))
@@ -18,7 +20,35 @@ let pendingWrite: Promise<unknown> | undefined
 let restoreWrite: () => void = () => {}
 
 try {
-  if (mode === 'partial-failure' || mode === 'concurrent') {
+  if (mode === 'unsupported-link-mcp') {
+    const restoreEnv = snapshotEnv([
+      'ENABLE_MCP_LARGE_OUTPUT_FILES', 'MAX_MCP_OUTPUT_TOKENS', 'OPENCLAUDE_TEST_FIXTURES_ROOT',
+    ], { clear: true })
+    process.env.MAX_MCP_OUTPUT_TOKENS = '25000'
+    process.env.OPENCLAUDE_TEST_FIXTURES_ROOT = root
+    // The token-count API is outside this persistence regression's boundary.
+    const countSpy = spyOn(tokenEstimation, 'countMessagesTokensWithAPI').mockResolvedValue(1_000_000)
+    const linkSpy = spyOn(fs, 'link').mockRejectedValue(
+      Object.assign(new Error('hard links unsupported'), { code: 'EOPNOTSUPP' }),
+    )
+    try {
+      const { processMCPResult } = await import('../../services/mcp/client.js')
+      const output = 'MCP_OUTPUT_HEAD\n' + 'actual output word '.repeat(100_000) + '\nMCP_OUTPUT_TAIL'
+      const fallback = await processMCPResult({ content: [{ type: 'text', text: output }] }, 'output', 'fixture')
+      assert(countSpy.mock.calls.length > 0)
+      assert.equal(typeof fallback, 'string')
+      assert(typeof fallback === 'string')
+      assert(fallback.includes('MCP_OUTPUT_HEAD'), 'persistence failure must retain output inline')
+      assert(fallback.includes('MCP_OUTPUT_TAIL'), 'retain the tail with a bounded preview')
+      assert(fallback.includes('Failed to save output'))
+      assert(Buffer.byteLength(fallback) < 16_000, 'fallback must remain bounded')
+      assert.deepEqual(await fs.readdir(getToolResultsDir()), [], 'failed publication leaves no partial spill')
+    } finally {
+      linkSpy.mockRestore()
+      countSpy.mockRestore()
+      restoreEnv()
+    }
+  } else if (mode === 'partial-failure' || mode === 'concurrent') {
     let notifyPartial!: () => void
     const partialWritten = new Promise<void>(resolve => { notifyPartial = resolve })
     const continueWrite = new Promise<void>(resolve => { releaseWrite = resolve })
