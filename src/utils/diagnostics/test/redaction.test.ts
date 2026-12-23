@@ -587,6 +587,34 @@ describe("redactSensitiveInfo", () => {
     });
 
     test.each([
+      ["adjacent literals", "", "\\n", "\n  "],
+      ["joined with +", "", "\\n", " +\n  "],
+      ["an array", "[", "", ", "],
+    ])("redacts a key split into %s", (_name, open, eol, separator) => {
+      const literals = [HEADER, BODY, BODY, FOOTER]
+        .map((line) => `"${line}${eol}"`)
+        .join(separator);
+      expect(redactSensitiveInfo(`x = ${open}${literals}; next`)).toBe(
+        `x = ${open}"[REDACTED]${eol}"; next`,
+      );
+      expect(redactSensitiveInfo(`private_key = ${literals}; next`)).toBe(
+        'private_key = "[REDACTED]"; next',
+      );
+    });
+
+    test("redacts a key that is logged with one JSON record per line", () => {
+      const records = (lines: string[]) =>
+        lines
+          .map((log) => JSON.stringify({ log, containerIdentifier: "keep" }))
+          .join("\n");
+      expect(
+        redactSensitiveInfo(
+          records([`${HEADER}\n`, `${BODY}\n`, `${BODY}\n`, FOOTER]),
+        ),
+      ).toBe(records(["[REDACTED]", "[REDACTED]", "[REDACTED]", FOOTER]));
+    });
+
+    test.each([
       ["LF", `${BODY}...\n${BODY}`, "\n"],
       ["CRLF", `${BODY}...\r\n${BODY}`, "\r\n"],
       ["the rest of the line", `${BODY}...${BODY}`, "\n"],

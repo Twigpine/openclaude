@@ -370,6 +370,22 @@ describe('sanitizeMemoryText', () => {
       }
     })
 
+    it('redacts a PEM block that is split into string literals', () => {
+      const literals = pemBlock.split('\n').map(line => `"${line}\\n"`).join(' +\n  ')
+      expect(sanitizeMemoryText(`const pem = ${literals};`).text).toBe(
+        `const pem = "${REDACTED}\\n";`,
+      )
+    })
+
+    it('redacts a PEM block that is logged with one JSON record per line', () => {
+      const records = (lines: string[]) =>
+        lines.map(log => JSON.stringify({ log, stream: 'stdout' })).join('\n')
+      const lines = pemBlock.split('\n')
+      expect(sanitizeMemoryText(records(lines)).text).toBe(
+        records([...lines.slice(0, -1).map(() => REDACTED), lines.at(-1)!]),
+      )
+    })
+
     it('redacts the end of a PEM block that has no header', () => {
       const tail = pemBlock.split('\n').slice(2).join('\n')
       expect(sanitizeMemoryText(`Deploy key:\n${tail}\nRotate it in March.`).text).toBe(
@@ -397,6 +413,16 @@ describe('sanitizeMemoryText', () => {
         expect(sanitizeMemoryText(`${header}\n${spaces}${end}`).text).toStartWith(REDACTED)
         expect(performance.now() - start).toBeLessThan(1_000)
       }
+    })
+
+    // Bun gives up on a match that backtracks too much and leaves the text as it
+    // is, so a slow pattern shows up here as a key line that was not redacted.
+    it('redacts a split PEM block that also holds a long unclosed string', () => {
+      const lines = pemBlock.split('\n')
+      const unclosed = `"${'A'.repeat(50_000)} `
+      expect(sanitizeMemoryText(`${lines[0]}"},${unclosed}"${lines[1]}"},"${lines.at(-1)}"`).text).toBe(
+        `${REDACTED}"},${unclosed}"${REDACTED}"},"${lines.at(-1)}"`,
+      )
     })
 
     it('redacts two PEM blocks without swallowing the text between them', () => {
