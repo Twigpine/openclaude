@@ -758,6 +758,56 @@ describe("redactSensitiveInfo", () => {
         const text = `{"log":"${HEADER}"}\n${BODY}\n{"log":"${FOOTER}"}`;
         expect(redactSensitiveInfo(text)).toBe('{"log":"[REDACTED]"}');
       });
+
+      test("redacts prefixed encrypted-key metadata and body lines in JSONL", () => {
+        const longBody = "Ab1+".repeat(16);
+        const rsaHeader = `${DASHES}BEGIN RSA PRIVATE KEY${DASHES}`;
+        const rsaFooter = `${DASHES}END RSA PRIVATE KEY${DASHES}`;
+        const prefix = "[stdout] ";
+        const rows = [
+          rsaHeader,
+          "Proc-Type: 4,ENCRYPTED",
+          "DEK-Info: AES-128-CBC,0123456789ABCDEF0123456789ABCDEF",
+          "",
+          longBody,
+          longBody,
+          rsaFooter,
+        ].map((log) => JSON.stringify({ log: prefix + log }));
+        const parsed = rows.map((r) => JSON.parse(r));
+        const redacted = redactJsonLines(rows.join("\n"));
+        expect(redacted).not.toContain(longBody);
+        expect(JSON.stringify(parsed, jsonRedactor)).not.toContain(longBody);
+      });
+
+      test("masks key lines after a short path-shaped line in the same stream", () => {
+        const longBody = "Ab1+".repeat(16);
+        const rows = [HEADER, longBody, "/abc/def", longBody, "abcd", FOOTER].map((log) =>
+          JSON.stringify({ log }),
+        );
+        const expectedLogs = [
+          "[REDACTED]",
+          "[REDACTED]",
+          "/abc/def",
+          "[REDACTED]",
+          "[REDACTED]",
+          FOOTER,
+        ];
+        const mapped = expectedLogs.map((log) => ({ log }));
+        expect(redactJsonLines(rows.join("\n")).split("\n").map((line) => JSON.parse(line))).toEqual(
+          mapped,
+        );
+        expect(JSON.parse(JSON.stringify(rows.map((r) => JSON.parse(r)), jsonRedactor))).toEqual(
+          mapped,
+        );
+      });
+
+      test("carries PEM context through malformed JSONL trailing text", () => {
+        const longBody = "A".repeat(64);
+        const line1 = JSON.stringify({ log: `private_key: ${HEADER}` });
+        const line2 = `garbage {"x":1} ${longBody}`;
+        const out = redactJsonLines(`${line1}\n${line2}`);
+        expect(out).not.toContain(longBody);
+      });
     });
 
     test.each([

@@ -431,6 +431,15 @@ describe('sanitizeMemoryText', () => {
       expect(sanitizeMemoryText(records(lines[0]!, mixed(12))).text).toBe(records(REDACTED, REDACTED))
     })
 
+    it('redacts a cut key split across JSONL records without a footer', () => {
+      const header = pemBlock.split('\n')[0]!
+      const body = mixed(64)
+      const raw = [JSON.stringify({ log: `private_key: ${header}` }), JSON.stringify({ log: body })].join(
+        '\n',
+      )
+      expect(sanitizeMemoryText(raw).text).not.toContain(body)
+    })
+
     it('stays fast on many key lines without a PEM footer', () => {
       const start = performance.now()
       sanitizeMemoryText(`${mixed(64)}\n`.repeat(3_000))

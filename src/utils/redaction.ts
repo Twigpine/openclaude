@@ -253,6 +253,25 @@ export function _resetRedactionCacheForTesting(): void {
 // treating another array element as a continuation.
 type PemFields = Set<string | undefined>;
 
+type PemStreamState = { fields: PemFields; sawKeyMaterial: boolean };
+
+function createPemStreamState(): PemStreamState {
+  return { fields: new Set(), sawKeyMaterial: false };
+}
+
+function clearPemStreamState(state: PemStreamState): void {
+  state.fields.clear();
+  state.sawKeyMaterial = false;
+}
+
+function stripPemLogLine(line: string): string {
+  return line.replace(PEM_LOG_PREFIX, "");
+}
+
+function isDirectoryPathShaped(body: string): boolean {
+  return body.length < 64 && /^(?:\/[A-Z]?[a-z0-9]+){2,}\/?$/.test(body);
+}
+
 function redactPemContinuation(
   fields: PemFields,
   name: string | undefined,
@@ -482,28 +501,42 @@ function opensPemStream(value: string, index: number): boolean {
 
 // A stream has no guaranteed footer. A matching field identifies where a
 // short line can occur, but each line still needs evidence of key material.
-function isPemStreamLine(line: string, known: boolean): boolean {
-  if (known && PEM_METADATA.test(line)) return true;
-  const body = line.replace(PEM_LOG_PREFIX, "");
-  // Slashes are legal base64 characters. Don't promote ordinary directory
-  // paths to key fields, but keep masking full-width key lines.
-  if (body.length < 64 && /^(?:\/[A-Z]?[a-z0-9]+){2,}\/?$/.test(body)) return false;
+function isPemStreamLine(line: string, known: boolean, sawKeyMaterial: boolean): boolean {
+  const body = stripPemLogLine(line).trim();
+  if (known && PEM_METADATA.test(body)) {
+    return true;
+  }
+  // Slashes are legal base64 characters. Don't open a stream on path-shaped
+  // text, but once key material was masked keep the stream across such lines.
+  if (isDirectoryPathShaped(body)) return false;
   if (PEM_STREAM_RUN.test(body) || PEM_SHORT_LINE.test(body)) return true;
-  return known && /^[A-Za-z0-9+/=]+(?:\.{3}[A-Za-z0-9+/=]*)?(?:\s+\([^)]*\))?$/.test(body);
+  return (
+    known &&
+    !isDirectoryPathShaped(body) &&
+    /^[A-Za-z0-9+/=]+(?:\.{3}[A-Za-z0-9+/=]*)?(?:\s+\([^)]*\))?$/.test(body)
+  );
 }
 
 // Inspect the original string before key-aware masking removes the banner.
 // A complete key within one value is handled by redactSensitiveInfo as usual.
-function redactPemValue(fields: PemFields, name: string | undefined, value: string): string {
+function redactPemValue(state: PemStreamState, name: string | undefined, value: string): string {
+  const { fields } = state;
   if (value.includes("-----")) {
     let sawBoundary = false;
     for (const boundary of value.matchAll(PEM_BOUNDARY)) {
-      if (!sawBoundary && fields.size && !boundary[1] && boundary.index > 0) {
+      const index = boundary.index ?? 0;
+      if (!sawBoundary && fields.size && !boundary[1] && index > 0) {
         value = redactPemContinuation(fields, name, value, "[REDACTED]");
       }
       sawBoundary = true;
-      fields.clear();
-      if (boundary[1] && opensPemStream(value, boundary.index)) fields.add(name);
+      if (boundary[1]) {
+        if (opensPemStream(value, index)) {
+          clearPemStreamState(state);
+          fields.add(name);
+        }
+      } else {
+        clearPemStreamState(state);
+      }
     }
     if (sawBoundary) return value;
   }
@@ -513,11 +546,24 @@ function redactPemValue(fields: PemFields, name: string | undefined, value: stri
   // break and everything after it when a field returns to ordinary text.
   let end = 0;
   for (const part of value.matchAll(PEM_STREAM_LINES)) {
-    const line = part[1]!.trim();
-    if (!line) continue;
-    if (!isPemStreamLine(line, fields.has(name))) {
-      if (fields.has(name)) fields.clear();
+    const partText = part[1]!;
+    if (!partText.trim()) continue;
+    const body = stripPemLogLine(partText);
+    const bodyCore = body.trim();
+    if (!bodyCore) continue;
+    if (!isPemStreamLine(partText, fields.has(name), state.sawKeyMaterial)) {
+      if (state.sawKeyMaterial && isDirectoryPathShaped(bodyCore)) {
+        return value;
+      }
+      if (fields.has(name)) clearPemStreamState(state);
       return end ? "[REDACTED]" + value.slice(end) : value;
+    }
+    if (
+      PEM_STREAM_RUN.test(bodyCore) ||
+      PEM_SHORT_LINE.test(bodyCore) ||
+      (fields.has(name) && PEM_METADATA.test(bodyCore))
+    ) {
+      state.sawKeyMaterial = true;
     }
     fields.add(name);
     end = part.index + part[1]!.length;
@@ -525,10 +571,18 @@ function redactPemValue(fields: PemFields, name: string | undefined, value: stri
   return end ? "[REDACTED]" : value;
 }
 
+function redactSensitiveInfoWithPemStream(
+  state: PemStreamState | undefined,
+  text: string,
+): string {
+  const pemAware = state ? redactPemValue(state, undefined, text) : text;
+  return redactSensitiveInfo(pemAware);
+}
+
 // JSON.stringify visits a container before its children and supplies it as
 // `this` for each child. Propagate one context down that traversal without
 // mutating the input or serializing it twice. A fresh root has a new holder.
-const pemFieldsByHolder = new WeakMap<object, PemFields>();
+const pemFieldsByHolder = new WeakMap<object, PemStreamState>();
 
 /**
  * `JSON.stringify` replacer that redacts credential-shaped values.
@@ -541,21 +595,22 @@ const pemFieldsByHolder = new WeakMap<object, PemFields>();
  *   so secrets embedded in free-form text are still caught.
  */
 export function jsonRedactor(this: unknown, key: string, value: unknown): unknown {
-  const fields = this && typeof this === "object" ? pemFieldsByHolder.get(this) : undefined;
+  const state =
+    this && typeof this === "object" ? pemFieldsByHolder.get(this) : undefined;
   if (value && typeof value === "object") {
-    pemFieldsByHolder.set(value, fields ?? new Set());
+    pemFieldsByHolder.set(value, state ?? createPemStreamState());
   }
-  return redactJsonValue(key, value, fields, Array.isArray(this));
+  return redactJsonValue(key, value, state, Array.isArray(this));
 }
 
 function redactJsonValue(
   key: string,
   value: unknown,
-  fields: PemFields | undefined,
+  state: PemStreamState | undefined,
   inArray: boolean,
 ): unknown {
-  if (fields && typeof value === "string") {
-    value = redactPemValue(fields, inArray ? undefined : key, value);
+  if (state && typeof value === "string") {
+    value = redactPemValue(state, inArray ? undefined : key, value);
   }
   const normalizedKey = key.toLowerCase().replace(/[-_]/g, "");
 
@@ -1178,9 +1233,9 @@ function tryParseFirstJsonObject(text: string): { before: string; parsed: unknow
  */
 export function redactJsonLines(raw: string): string {
   // Each line has a separate JSON root, but a single key can span records.
-  const fields: PemFields = new Set();
+  const state = createPemStreamState();
   function redactRecord(this: unknown, key: string, value: unknown): unknown {
-    return redactJsonValue(key, value, fields, Array.isArray(this));
+    return redactJsonValue(key, value, state, Array.isArray(this));
   }
   return raw
     .split("\n")
@@ -1188,7 +1243,8 @@ export function redactJsonLines(raw: string): string {
       const trimmed = line.trim();
       if (!trimmed) return line;
       try {
-        return JSON.stringify(JSON.parse(trimmed), redactRecord);
+        const out = JSON.stringify(JSON.parse(trimmed), redactRecord);
+        return out;
       } catch {
         const extracted = tryParseFirstJsonObject(line);
         if (extracted) {
@@ -1197,15 +1253,28 @@ export function redactJsonLines(raw: string): string {
           // trailing garbage — both are redacted before concatenation.
           if (extracted.before || extracted.rest) {
             return (
-              redactSensitiveInfo(extracted.before) +
+              redactSensitiveInfoWithPemStream(state, extracted.before) +
               redacted +
-              redactSensitiveInfo(extracted.rest)
+              redactSensitiveInfoWithPemStream(state, extracted.rest)
             );
           }
           return redacted;
         }
-        return redactSensitiveInfo(redactPemValue(fields, undefined, line));
+        return redactSensitiveInfoWithPemStream(state, line);
       }
     })
     .join("\n");
+}
+
+/** Multi-line JSONL transcripts share one PEM stream; use before other scrub passes. */
+export function redactJsonLinesIfApplicable(text: string): string {
+  if (!text.includes("\n")) return text;
+  let records = 0;
+  for (const line of text.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (!trimmed.startsWith("{")) return text;
+    records++;
+  }
+  return records >= 2 ? redactJsonLines(text) : text;
 }
