@@ -1222,24 +1222,44 @@ export function getActiveProviderProfile(
   return profiles.find(profile => profile.id === activeId) ?? profiles[0]
 }
 
+/** The env vars that select each kind of profile and hold its endpoint. */
+const PROFILE_ENDPOINT_ENV: Record<
+  ProfileCompatibilityMode,
+  { flag?: string; baseUrl: string }
+> = {
+  anthropic: { baseUrl: 'ANTHROPIC_BASE_URL' },
+  bedrock: { flag: 'OPENCLAUDE_USE_BEDROCK', baseUrl: 'ANTHROPIC_BEDROCK_BASE_URL' },
+  gemini: { flag: 'OPENCLAUDE_USE_GEMINI', baseUrl: 'GEMINI_BASE_URL' },
+  github: { flag: 'OPENCLAUDE_USE_GITHUB', baseUrl: 'OPENAI_BASE_URL' },
+  'github-enterprise': { flag: 'OPENCLAUDE_USE_GITHUB', baseUrl: 'OPENAI_BASE_URL' },
+  mistral: { flag: 'OPENCLAUDE_USE_MISTRAL', baseUrl: 'MISTRAL_BASE_URL' },
+  openai: { flag: 'OPENCLAUDE_USE_OPENAI', baseUrl: 'OPENAI_BASE_URL' },
+  vertex: { flag: 'OPENCLAUDE_USE_VERTEX', baseUrl: 'ANTHROPIC_VERTEX_BASE_URL' },
+}
+
 /**
  * The saved profile this session sends requests to, if any. It can differ from
- * the active profile in config: explicit startup env can select another
- * provider, and another session can switch the shared active id. xAI and Codex
- * OAuth activation rebuilds the env and drops the applied markers, so an
- * unmarked env is matched to the active profile by endpoint.
+ * the active profile in config, because another session can switch the shared
+ * active id. The applied id alone is not enough either: `--provider` replaces
+ * the endpoint after the profile was applied and leaves the markers in place.
  */
 export function getSessionProviderProfile(
   processEnv: NodeJS.ProcessEnv = process.env,
 ): ProviderProfile | undefined {
-  if (processEnv[PROFILE_ENV_APPLIED_FLAG] === '1') {
-    const appliedId = trimOrUndefined(processEnv[PROFILE_ENV_APPLIED_ID])
-    return getProviderProfiles().find(profile => profile.id === appliedId)
+  const appliedId = trimOrUndefined(processEnv[PROFILE_ENV_APPLIED_ID])
+  const profile = appliedId
+    ? getProviderProfiles().find(candidate => candidate.id === appliedId)
+    : getActiveProviderProfile()
+  if (!profile || hasConflictingProviderFlagsForProfile(processEnv, profile)) {
+    return undefined
   }
-  const activeProfile = getActiveProviderProfile()
-  return isEnvTruthy(processEnv.OPENCLAUDE_USE_OPENAI) &&
-    normalizeBaseUrl(processEnv.OPENAI_BASE_URL ?? '') === activeProfile?.baseUrl
-    ? activeProfile
+
+  const { compatibilityMode } = resolveProfileCompatibility(profile.provider)
+  const { flag, baseUrl } = PROFILE_ENDPOINT_ENV[compatibilityMode]
+  return (!flag || isEnvTruthy(processEnv[flag])) &&
+    normalizeBaseUrl(processEnv[baseUrl] ?? '') ===
+      normalizeXiaomiMimoBaseUrl(profile.baseUrl)
+    ? profile
     : undefined
 }
 
@@ -1888,25 +1908,18 @@ export function setProviderProfileCompactModel(
   profileId: string,
   compactModel: string | undefined,
 ): ProviderProfile | null {
-  let saved: ProviderProfile | null = null
+  saveGlobalConfig(current => ({
+    ...current,
+    providerProfiles: getProviderProfiles(current).map(profile =>
+      profile.id === profileId ? { ...profile, compactModel } : profile,
+    ),
+  }))
 
-  saveGlobalConfig(current => {
-    const profiles = getProviderProfiles(current)
-    const existing = profiles.find(profile => profile.id === profileId)
-    const updated = existing && sanitizeProfile({ ...existing, compactModel })
-    if (!updated) {
-      return current
-    }
-    saved = updated
-    return {
-      ...current,
-      providerProfiles: profiles.map(profile =>
-        profile.id === profileId ? updated : profile,
-      ),
-    }
-  })
-
-  return saved
+  // saveGlobalConfig only logs a failed write, so check what was saved.
+  const saved = getProviderProfiles().find(profile => profile.id === profileId)
+  return saved && saved.compactModel === trimOrUndefined(compactModel)
+    ? saved
+    : null
 }
 
 export function persistActiveProviderProfileModel(

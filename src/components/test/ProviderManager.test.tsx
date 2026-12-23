@@ -881,6 +881,7 @@ beforeEach(async () => {
   await acquireSharedMutationLock('components/ProviderManager.test.tsx')
   restoreEnv = snapshotEnv([
     'OPENCLAUDE_SIMPLE',
+    'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID',
     'OPENCLAUDE_USE_GITHUB',
     'GITHUB_TOKEN',
     'GH_TOKEN',
@@ -6414,6 +6415,8 @@ test('ProviderManager keeps the compaction model when Codex OAuth signs in again
       codexProfile.id,
       expect.objectContaining({ compactModel: 'codex-compact' }),
     )
+    // Compaction finds the session's profile by this id.
+    expect(process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID).toBe(codexProfile.id)
   } finally {
     await mounted.dispose()
   }

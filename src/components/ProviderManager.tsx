@@ -1624,6 +1624,12 @@ export function ProviderManager({
     })
   }
 
+  // OAuth activation drops the applied markers. Keep the id alone, so compaction
+  // still finds this session's profile after another session switches the active one.
+  function rememberOAuthSessionProfile(profileId: string): void {
+    process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = profileId
+  }
+
   async function activateSelectedProvider(profileId: string): Promise<void> {
     let providerLabel = 'provider'
 
@@ -1747,6 +1753,9 @@ export function ProviderManager({
         ? await activateXaiOAuthSession({ model: newModel })
         : null
       const activationWarning = codexActivationWarning ?? xaiActivationWarning
+      if (isActiveCodexOAuth || isActiveXaiOAuth) {
+        rememberOAuthSessionProfile(active.id)
+      }
 
       refreshProfiles()
       const activationMessage = isActiveCodexOAuth
@@ -4606,6 +4615,7 @@ export function ProviderManager({
             const activationWarning = await activateXaiOAuthSession({
               model: saved.model,
             })
+            rememberOAuthSessionProfile(saved.id)
             // Update the running session's model — otherwise the next
             // request keeps hitting the previous provider's model name
             // (e.g. kimi-k2.6) and gets a 400 "Model not found" against
@@ -4701,6 +4711,7 @@ export function ProviderManager({
             const settingsOverrideError =
               clearStartupProviderOverrideFromUserSettings()
             const activationWarning = await activateCodexOAuthSession(tokens)
+            rememberOAuthSessionProfile(saved.id)
             setHasStoredCodexOAuthCredentials(true)
             setStoredCodexOAuthProfileId(saved.id)
             refreshProfiles()
