@@ -1462,6 +1462,15 @@ test('validates the whole raw tool list before emitting calls around a refusal',
   ])
   expect(xmlAfterRejectedList.blocks).toEqual([first + 'No.\nmalformed' + bashCall])
   expect(xmlAfterRejectedList.stopReason).toBe('end_turn')
+  const incompleteLine =
+    'Tool calls requested:\n- Read({"file_path":"a"})'
+  const flushedBeforeDeferred = await readReply([
+    { content: incompleteLine },
+    { refusal: 'No.' },
+    { content: bashCall },
+  ])
+  expect(flushedBeforeDeferred.blocks).toEqual([incompleteLine + 'No.' + bashCall])
+  expect(flushedBeforeDeferred.stopReason).toBe('end_turn')
   const interrupted = await readReply(deltas, null)
   expect(interrupted.blocks).toEqual([])
   expect(interrupted.error).toContain('before a tool call completed')

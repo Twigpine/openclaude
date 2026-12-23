@@ -250,6 +250,9 @@ export async function* openaiStreamToAnthropic(
   let ollamaTextBuffer = ''
   const streamState = createStreamState()
   let bufferedRawToolCallsText: string | null = null
+  // After a buffered "Tool calls requested:" list fails validation, keep the
+  // rest of the reply plain text — refusal-split replay alone is not enough.
+  let rawToolListRejected = false
   // XML tool-call fallback (GLM/Qwen-style `<tool_call><function=…>` emitted as
   // text). Once the opener is seen we stop emitting text and buffer the
   // remainder in xmlToolCallText, converting it to tool_use blocks at finalize.
@@ -888,24 +891,29 @@ export async function* openaiStreamToAnthropic(
             // converted to tool_use blocks at finalize; prose before it streams
             // normally, minus a trailing partial-opener prefix.
             const combined = xmlHoldback + delta.content
-            const openIdx = findXmlToolCallOpener(
-              combined,
-              allowHy3ToolCalls,
-            )
-            if (openIdx !== -1) {
-              const before = combined.slice(0, openIdx)
-              if (before) yield* emitTextDelta(before)
+            if (rawToolListRejected) {
               xmlHoldback = ''
-              xmlToolCallText = combined.slice(openIdx)
+              if (combined) yield* emitTextDelta(combined)
             } else {
-              const keep = trailingXmlOpenerPrefixLen(
+              const openIdx = findXmlToolCallOpener(
                 combined,
                 allowHy3ToolCalls,
               )
-              const emit =
-                keep > 0 ? combined.slice(0, combined.length - keep) : combined
-              xmlHoldback = keep > 0 ? combined.slice(combined.length - keep) : ''
-              if (emit) yield* emitTextDelta(emit)
+              if (openIdx !== -1) {
+                const before = combined.slice(0, openIdx)
+                if (before) yield* emitTextDelta(before)
+                xmlHoldback = ''
+                xmlToolCallText = combined.slice(openIdx)
+              } else {
+                const keep = trailingXmlOpenerPrefixLen(
+                  combined,
+                  allowHy3ToolCalls,
+                )
+                const emit =
+                  keep > 0 ? combined.slice(0, combined.length - keep) : combined
+                xmlHoldback = keep > 0 ? combined.slice(combined.length - keep) : ''
+                if (emit) yield* emitTextDelta(emit)
+              }
             }
           }
         }
@@ -922,6 +930,9 @@ export async function* openaiStreamToAnthropic(
             bufferedRawToolCallsText !== null &&
             parseRawToolCallsRequestedText(bufferedRawToolCallsText) === null
           ) {
+            if (couldBeRawToolCallsRequestedPrefix(bufferedRawToolCallsText)) {
+              rawToolListRejected = true
+            }
             yield* emitTextDelta(bufferedRawToolCallsText)
             bufferedRawToolCallsText = null
           }
@@ -1232,6 +1243,9 @@ export async function* openaiStreamToAnthropic(
           if (!isOllamaStream && xmlToolCallText !== null) {
             const buffered = xmlToolCallText
             xmlToolCallText = null
+            if (rawToolListRejected) {
+              yield* emitTextDelta(buffered)
+            } else {
             const parsed = parseVisibleXmlToolCalls(buffered)
             if (parsed) {
               yield* emitStrippedXmlProse(parsed.prose)
@@ -1266,6 +1280,7 @@ export async function* openaiStreamToAnthropic(
               // Emit it verbatim so nothing is lost.
               yield* emitTextDelta(buffered)
             }
+            }
           } else if (!isOllamaStream && xmlHoldback) {
             // A trailing partial opener that never completed is just text.
             yield* emitTextDelta(xmlHoldback)
@@ -1282,7 +1297,6 @@ export async function* openaiStreamToAnthropic(
           // deferred lines before emitting even the first tool block.
           let groups: RawToolCallGroups | null = null
           let parsedBufferedToolCalls: ParsedRawToolCall[] | null = null
-          let rawToolListRejected = false
           if (bufferedRawToolCallsText !== null) {
             const first = { refusal: false, text: bufferedRawToolCallsText }
             if (segments.length) {
