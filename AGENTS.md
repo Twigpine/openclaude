@@ -44,6 +44,7 @@ Common libraries and patterns:
 - `src/integrations/` - provider and model integration metadata.
 - `src/entrypoints/` - CLI, MCP, SDK, and generated public types.
 - `src/tasks/` - local, remote, workflow, and monitor task handling.
+- `docs/` - setup, guide, reference, and contributor documentation (`docs/README.md` is the index).
 - `docs/integrations/` - provider integration guidance.
 - `web/` - documentation website.
 

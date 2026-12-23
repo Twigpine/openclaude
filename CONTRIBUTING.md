@@ -286,7 +286,7 @@ Schema validation uses Zod `4.6.7`, pinned exactly in the root development
 dependencies and in the root and website resolution overrides. Import
 `zod/v4` for application schemas, use native conversion through the shared
 `zodToJsonSchema` helper, and preserve validation messages and generated schema
-contracts. Follow [Schema validation](docs/schema-validation.md) for object
+contracts. Follow [Schema validation](docs/reference/schema-validation.md) for object
 strictness, defaults, error customization, dependency compatibility and SDK
 peer handling. Regenerate both lockfiles with `bun install` after changing
 the shared pin.

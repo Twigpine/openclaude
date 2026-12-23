@@ -45,7 +45,7 @@ for custom/discovered models, for example:
   { "modelLimits": { "my-model": { "contextWindow": 1000000 } } }
 For a catalogued model, use an exact OPENCLAUDE_OPENAI_CONTEXT_WINDOWS entry;
 catalog values take precedence over modelLimits and prefix env entries.
-See docs/advanced-setup.md (Per-model limit overrides).`
+See docs/setup/advanced-setup.md (Per-model limit overrides).`
 
 function ownProperty(value: unknown, key: string): unknown {
   return value !== null && typeof value === 'object' && Object.hasOwn(value, key)

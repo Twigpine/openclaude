@@ -406,27 +406,27 @@ For Ollama, OpenClaude uses Ollama's native chat API and requests a 32768-token
 context window on each chat request so same-session history is not silently
 truncated by Ollama's OpenAI-compatible shim. Set `OPENCLAUDE_OLLAMA_NUM_CTX`
 or `OLLAMA_CONTEXT_LENGTH` if you need a different request-level context size.
-See [Advanced Setup](docs/advanced-setup.md#ollama-context-length) for
+See [Advanced Setup](docs/setup/advanced-setup.md#ollama-context-length) for
 verification with `ollama ps`.
 
 ## Setup Guides
 
 Beginner-friendly guides:
 
-- [Non-Technical Setup](docs/non-technical-setup.md)
-- [Windows Quick Start](docs/quick-start-windows.md)
-- [macOS / Linux Quick Start](docs/quick-start-mac-linux.md)
+- [Non-Technical Setup](docs/getting-started/non-technical-setup.md)
+- [Windows Quick Start](docs/getting-started/quick-start-windows.md)
+- [macOS / Linux Quick Start](docs/getting-started/quick-start-mac-linux.md)
 
 Advanced and source-build guides:
 
-- [Advanced Setup](docs/advanced-setup.md)
-- [Smart Auto-Routing](docs/smart-routing.md)
-- [Agent Routing and Step Limits](docs/agent-routing.md)
-- [Headless gRPC Server](docs/grpc-server.md)
-- [Repo Map (codebase intelligence)](docs/repo-map.md)
-- [Skills](docs/skills.md)
-- [Android Install](docs/android-install.md)
-- [Local Agent Playbook (Ollama)](docs/playbook.md)
+- [Advanced Setup](docs/setup/advanced-setup.md)
+- [Smart Auto-Routing](docs/guides/smart-routing.md)
+- [Agent Routing and Step Limits](docs/guides/agent-routing.md)
+- [Headless gRPC Server](docs/guides/grpc-server.md)
+- [Repo Map (codebase intelligence)](docs/guides/repo-map.md)
+- [Skills](docs/guides/skills.md)
+- [Android Install](docs/getting-started/android-install.md)
+- [Local Agent Playbook (Ollama)](docs/guides/playbook.md)
 
 ## Supported Providers
 
@@ -434,8 +434,8 @@ Advanced and source-build guides:
 | --- | --- | --- |
 | OpenAI-compatible | `/provider` or env vars | Works with OpenAI, OpenRouter, DeepSeek, Groq, Mistral, LM Studio, and other compatible `/v1` servers |
 | Z.AI GLM Coding Plan | `/provider` or OpenAI-compatible env vars | Uses `OPENAI_API_KEY` at `https://api.z.ai/api/coding/paas/v4`, defaults to `glm-5.2`, and offers the vision-capable `glm-5.3-flash` option |
-| AI/ML API | `/provider` or `AIMLAPI_API_KEY` ([setup guide](docs/aimlapi-setup.md)) | Uses `https://api.aimlapi.com/v1`, auto-detects the OpenAI-compatible route from `AIMLAPI_API_KEY`, sends OpenClaude attribution headers, and discovers chat-capable models from the public `/models` catalog |
-| Merge Gateway | `/provider` or `MERGE_GATEWAY_API_KEY` ([setup guide](docs/merge-gateway-setup.md)) | Multi-provider model router at `https://api-gateway.merge.dev/v1/openai`; supports Chat Completions, Responses, authenticated model discovery, and routing policies |
+| AI/ML API | `/provider` or `AIMLAPI_API_KEY` ([setup guide](docs/setup/aimlapi-setup.md)) | Uses `https://api.aimlapi.com/v1`, auto-detects the OpenAI-compatible route from `AIMLAPI_API_KEY`, sends OpenClaude attribution headers, and discovers chat-capable models from the public `/models` catalog |
+| Merge Gateway | `/provider` or `MERGE_GATEWAY_API_KEY` ([setup guide](docs/setup/merge-gateway-setup.md)) | Multi-provider model router at `https://api-gateway.merge.dev/v1/openai`; supports Chat Completions, Responses, authenticated model discovery, and routing policies |
 | Concentrate | `/provider` or `CONCENTRATE_API_KEY` | Unified OpenAI-compatible gateway at `https://api.concentrate.ai/v1`; defaults to `deepseek-v4-flash` and auto-discovers the chat model catalog |
 | LLMTR | `/provider` or OpenAI-compatible env vars | Multi-model gateway at `https://llmtr.com/v1`; `/provider` and `--provider llmtr` default to `deepseek/deepseek-v4-flash`, while raw env setup must set `OPENAI_BASE_URL=https://llmtr.com/v1` and `OPENAI_MODEL`; accepts `LLMTR_API_KEY` or `OPENAI_API_KEY` after the route is selected and discovers tool-capable Chat Completions models from the public catalog |
 | Command Code | `/provider` or OpenAI-compatible env vars | Hybrid OpenAI-compatible gateway at `https://api.commandcode.ai/provider/v1`; `/provider` and `--provider commandcode` default to `deepseek/deepseek-v4-flash`, while raw env setup must set `OPENAI_BASE_URL=https://api.commandcode.ai/provider/v1` and `OPENAI_MODEL`; requires `CMD_API_KEY`, `COMMANDCODE_API_KEY`, or the official `COMMAND_CODE_API_KEY` after the route is selected and discovers Chat Completions models from the public catalog. Claude models are unsupported by this Chat Completions integration |
@@ -451,7 +451,7 @@ Advanced and source-build guides:
 | LongCat | `/provider` or env vars | Meituan LongCat OpenAI-compatible API at `https://api.longcat.chat/openai/v1`; uses `LONGCAT_API_KEY` and defaults to `LongCat-2.0` |
 | ClinePass | `/provider` or env vars | AI model gateway with usage limits (5hr, weekly, monthly); uses `CLINE_API_KEY` at `https://api.cline.bot/api/v1` |
 | Gemini | `/provider` or env vars | Supports API key only |
-| Gemini on Vertex AI | `--provider gemini-vertex` or env vars | Native Gemini requests with Google ADC or an access token; [setup](docs/advanced-setup.md#gemini-on-vertex-ai-native) |
+| Gemini on Vertex AI | `--provider gemini-vertex` or env vars | Native Gemini requests with Google ADC or an access token; [setup](docs/setup/advanced-setup.md#gemini-on-vertex-ai-native) |
 | GitHub Models | `/onboard-github` | Interactive onboarding with saved credentials |
 | ChatGPT plan | `/provider` → Add provider → OpenAI → ChatGPT plan, or `openclaude auth chatgpt-plan login` | Grant **Use your ChatGPT plan** in the local browser. List model IDs with `openclaude auth chatgpt-plan models`, then start `openclaude --provider chatgpt-plan --model <id>`. Uses the [public Responses API preview](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations). |
 | Codex OAuth | `/provider` | Signs in to the ChatGPT Codex backend and stores Codex credentials securely |
@@ -477,7 +477,7 @@ ChatGPT plan sign-in is for local use. In `/provider`, choose a model after sign
 - **Images**: URL and base64 image inputs for providers that support vision. Paste from the clipboard with Ctrl+V (Alt+V on Windows). 1080p/4K screenshots still attach. If processing fails and the image is over the 5MB payload limit or the 8000px API edge, the prompt shows that error instead of "No image found". For Anthropic requests containing more than 20 images (including retained conversation history and tool results), local images must fit within 2000×2000 pixels. On Amazon Bedrock and Google Cloud Vertex AI, document blocks also count toward that 20-block threshold. OpenClaude attempts to resize them before sending; if processing cannot produce a compliant image, it reports an actionable error rather than silently dropping attachments. Resize the affected images or start a new conversation with fewer images (or documents on those partners).
 - **Provider profiles**: Guided setup plus saved user-level provider profile support
 - **Local and remote model backends**: Cloud APIs, local servers, and Apple Silicon local inference
-- **Codebase intelligence (repo map)**: Structural map of the repository ranked by PageRank importance, auto-injected into context when the `REPO_MAP` flag is enabled or the `REPO_MAP` environment variable is set. Inspect with `/repomap` (2048-token default). See [docs/repo-map.md](docs/repo-map.md) for details.
+- **Codebase intelligence (repo map)**: Structural map of the repository ranked by PageRank importance, auto-injected into context when the `REPO_MAP` flag is enabled or the `REPO_MAP` environment variable is set. Inspect with `/repomap` (2048-token default). See [docs/guides/repo-map.md](docs/guides/repo-map.md) for details.
 - **A companion with signature moves**: A truecolor pixel-art hero who lives beside your prompt and reacts when you work. See below.
 
 ## Meet Your Buddy
@@ -527,10 +527,10 @@ OpenClaude supports multiple providers, but behavior is not identical across all
 - Smaller local models can struggle with long multi-step tool flows
 - Some providers impose lower output caps than the CLI defaults, and OpenClaude adapts where possible
 - AI/ML API uses the OpenAI-compatible route, defaults to `gpt-4o`, and only surfaces chat-capable models from its public catalog
-- Twigpine OpenGateway is the fresh-install startup default and requires an API key from https://twigpine.com/console/gateway/keys. It uses one OpenAI-compatible base URL (`https://api.twigpine.com/v1`; the older `opengateway.gitlawb.com` address still works) and defaults to `auto`, the gateway's smart routing. `/model` lists the gateway's active models from a cached copy of its live list, on top of a catalog floor of `auto`, `mimo-v2.6-pro`, and `mimo-v2.6-flash`; see [Advanced Setup](docs/advanced-setup.md#twigpine-opengateway) for how the list is cached and refreshed, and what happens when a refresh fails. Do not pin the base URL to `/v1/xiaomi-mimo`.
+- Twigpine OpenGateway is the fresh-install startup default and requires an API key from https://twigpine.com/console/gateway/keys. It uses one OpenAI-compatible base URL (`https://api.twigpine.com/v1`; the older `opengateway.gitlawb.com` address still works) and defaults to `auto`, the gateway's smart routing. `/model` lists the gateway's active models from a cached copy of its live list, on top of a catalog floor of `auto`, `mimo-v2.6-pro`, and `mimo-v2.6-flash`; see [Advanced Setup](docs/setup/advanced-setup.md#twigpine-opengateway) for how the list is cached and refreshed, and what happens when a refresh fails. Do not pin the base URL to `/v1/xiaomi-mimo`.
 - Z.AI GLM Coding Plan uses `https://api.z.ai/api/coding/paas/v4` with `glm-5.2` by default. On that direct route, GLM-5.3-Flash is selectable as `glm-5.3-flash` and accepts image input. Its OpenClaude effort choices are `low`, `high`, and `xhigh`, with `xhigh` requesting Z.AI `max`; GLM-5.3 and the existing GLM-5.2 query controls remain supported. These capabilities are not claimed for gateways that happen to carry the same model name.
 - Xiaomi MiMo uses `api-key` header auth on the direct OpenAI-compatible route and currently does not support `/usage` reporting in OpenClaude
-- GitHub Copilot serializes sub-agent execution by default to reduce Premium Request consumption — see [Agent Routing and Step Limits](docs/agent-routing.md#github-copilot-sub-agent-optimization) for tuning
+- GitHub Copilot serializes sub-agent execution by default to reduce Premium Request consumption — see [Agent Routing and Step Limits](docs/guides/agent-routing.md#github-copilot-sub-agent-optimization) for tuning
 
 For best results, use models with strong tool/function calling support.
 
@@ -547,7 +547,7 @@ environment variables:
 - model-only routes that reuse your current provider's credentials
 - built-in agents (`Explore` and `Plan` [feature-gated], `verification` [feature-gated: requires `VERIFICATION_AGENT` + `tengu_hive_evidence`], `code-reviewer` [requires diff inline]) routable by type name
 
-See [Agent Routing and Step Limits](docs/agent-routing.md) for the full guide.
+See [Agent Routing and Step Limits](docs/guides/agent-routing.md) for the full guide.
 
 ## Web Search and Fetch
 
@@ -601,14 +601,14 @@ export AIMLAPI_API_KEY=your-aimlapi-key
 export WEB_FETCH_PROVIDER=aimlapi
 ```
 
-`WEB_FETCH_PROVIDER=aimlapi` takes precedence over a Firecrawl key for `WebFetch`. Having `AIMLAPI_API_KEY` set without it does not change how pages are fetched. See [AI/ML API Setup](docs/aimlapi-setup.md#webfetch-through-the-aiml-api-toolbox).
+`WEB_FETCH_PROVIDER=aimlapi` takes precedence over a Firecrawl key for `WebFetch`. Having `AIMLAPI_API_KEY` set without it does not change how pages are fetched. See [AI/ML API Setup](docs/setup/aimlapi-setup.md#webfetch-through-the-aiml-api-toolbox).
 
 ## Headless gRPC Server
 
 OpenClaude can run as a headless gRPC service with bidirectional streaming —
 integrate its agentic capabilities into other applications, CI/CD pipelines,
 or custom UIs. Start it with `npm run dev:grpc`; a test CLI client ships with
-the repo. See [Headless gRPC Server](docs/grpc-server.md) for configuration
+the repo. See [Headless gRPC Server](docs/guides/grpc-server.md) for configuration
 and client generation from `src/proto/openclaude.proto`.
 
 ## Development

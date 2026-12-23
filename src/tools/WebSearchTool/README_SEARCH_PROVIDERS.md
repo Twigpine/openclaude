@@ -157,7 +157,7 @@ Without a key, OpenClaude sends `query` and `max_results` (10) to `POST https://
 
 Run `/search aimlapi`. It uses the `AIMLAPI_API_KEY` your AI/ML API provider setup
 already provides (`/provider`, `openclaude aimlapi topup`, or the environment variable —
-see [AI/ML API Setup](../../../docs/aimlapi-setup.md)); there is nothing to paste. The
+see [AI/ML API Setup](../../../docs/setup/aimlapi-setup.md)); there is nothing to paste. The
 route's `OPENAI_API_KEY` fallback is used too, but only while `OPENAI_BASE_URL` is the
 canonical `https://api.aimlapi.com/v1`. When the active AI/ML API provider profile points at your own
 proxy instead, its key belongs to that proxy and is never sent to the Toolbox: AI/ML API

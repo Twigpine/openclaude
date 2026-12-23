@@ -4,7 +4,7 @@ import { defineGateway } from '../define.js'
 // caller's Cloudflare account id. The base URL contains `<ACCOUNT_ID>` as a
 // literal placeholder: users must substitute their account id via the
 // `/provider` baseUrl edit (or by setting `OPENAI_BASE_URL` directly) before
-// requests will succeed. Same shape `docs/advanced-setup.md` already uses for
+// requests will succeed. Same shape `docs/setup/advanced-setup.md` already uses for
 // Azure (`https://your-resource.openai.azure.com/...`). See issue #1100.
 //
 // Modeled as a first-class gateway (not a vendor) alongside the other

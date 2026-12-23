@@ -77,7 +77,7 @@ Each search is billed to your AI/ML API balance at a variable price for the 10 r
 OpenClaude requests. Every run requests a cost limit with `max_cost_usd: 0.025`. Because it costs
 money, it is never chosen automatically: having an `AIMLAPI_API_KEY` does not put it in
 the `auto` search order. Switch back with `/search auto`. See
-[Web Search Providers](../src/tools/WebSearchTool/README_SEARCH_PROVIDERS.md#aiml-api-toolbox-websearch)
+[Web Search Providers](../../src/tools/WebSearchTool/README_SEARCH_PROVIDERS.md#aiml-api-toolbox-websearch)
 for the request and response format.
 
 ## Verify
