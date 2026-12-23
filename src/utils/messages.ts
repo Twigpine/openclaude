@@ -4273,6 +4273,36 @@ export function stripAdvisorBlocks(
   return changed ? result : messages
 }
 
+/**
+ * Strip thinking blocks that carry no signature. Reasoning converted from
+ * another provider has none, and the Anthropic API rejects such blocks with a
+ * 400 when the history is replayed after switching to a Claude model.
+ */
+export function stripUnsignedThinkingBlocks(
+  messages: (UserMessage | AssistantMessage)[],
+): (UserMessage | AssistantMessage)[] {
+  let changed = false
+  const result = messages.map(msg => {
+    if (msg.type !== 'assistant') return msg
+    const content = msg.message.content
+    if (!Array.isArray(content)) return msg
+    const filtered = content.filter(b => b.type !== 'thinking' || b.signature)
+    if (filtered.length === content.length) return msg
+    changed = true
+    const hasContent = filtered.some(b => b.type !== 'text' || b.text?.trim())
+    return {
+      ...msg,
+      message: {
+        ...msg.message,
+        content: hasContent
+          ? filtered
+          : [{ type: 'text' as const, text: NO_CONTENT_MESSAGE, citations: [] }],
+      },
+    }
+  })
+  return changed ? result : messages
+}
+
 export function wrapCommandText(
   raw: string,
   origin: MessageOrigin | undefined,
