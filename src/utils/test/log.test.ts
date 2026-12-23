@@ -1,16 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 
 import {
-  _resetErrorLogForTesting,
-  attachErrorLogSink,
-  getInMemoryErrors,
-  logError,
-  logMCPDebug,
-  logMCPError,
   sanitizeError,
   type ErrorLogSink,
 } from '../log.js'
 import { snapshotEnv } from '../../test/envSnapshot.js'
+import {
+  acquireSharedMutationLock,
+  releaseSharedMutationLock,
+} from '../../test/sharedMutationLock.js'
 
 // Test sanitizeError directly (an exported wrapper around the inline
 // redaction logic in logError). Direct unit testing avoids races on
@@ -119,7 +117,16 @@ describe('sanitizeError', () => {
   })
 })
 
-test('queues log events until an error log sink is attached', () => {
+test('queues log events until an error log sink is attached', async () => {
+  const {
+    _resetErrorLogForTesting,
+    attachErrorLogSink,
+    getInMemoryErrors,
+    logError,
+    logMCPDebug,
+    logMCPError,
+  } = await import(`../log.js?queue-test=${Date.now()}-${Math.random()}`)
+  await acquireSharedMutationLock('utils/log.test.ts')
   const events: Array<
     | { type: 'error'; serverName: string; error: unknown }
     | { type: 'debug'; serverName: string; message: string }
@@ -175,5 +182,6 @@ test('queues log events until an error log sink is attached', () => {
   } finally {
     _resetErrorLogForTesting()
     restoreEnv()
+    releaseSharedMutationLock()
   }
 })
