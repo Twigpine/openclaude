@@ -64,6 +64,15 @@ export type MessageOrigin =
 /** Direction for partial /compact: summarize up to or from a pivot message. */
 export type PartialCompactDirection = 'up_to' | 'from'
 
+export type AssistantMessageError =
+  | 'authentication_failed'
+  | 'billing_error'
+  | 'rate_limit'
+  | 'invalid_request'
+  | 'server_error'
+  | 'unknown'
+  | 'max_output_tokens'
+
 export type CompactMetadata = {
   trigger: 'manual' | 'auto'
   preTokens: number
@@ -190,8 +199,7 @@ export interface AssistantMessage<T = BetaContentBlock> {
   requestId?: string
   /** Coarse error tag, e.g. 'max_output_tokens' | 'max_tokens_too_high'. */
   apiError?: string
-  /** SDKAssistantMessageError — kept permissive to avoid an entrypoint dep. */
-  error?: any
+  error?: AssistantMessageError
   errorDetails?: string
   isApiErrorMessage?: boolean
   isVirtual?: boolean

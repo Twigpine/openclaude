@@ -1,17 +1,18 @@
 import type { z } from 'zod/v4'
 import type {
+  SDKControlCancelRequestSchema,
   SDKControlInitializeRequestSchema,
   SDKControlInitializeResponseSchema,
   SDKControlMcpSetServersResponseSchema,
   SDKControlPermissionRequestSchema,
+  SDKControlResponseSchema,
   SDKControlReloadPluginsResponseSchema,
 } from './controlSchemas.js'
 import type { SDKPartialAssistantMessageSchema } from './coreSchemas.js'
 
 /*
  * The control schema source does not yet cover every request subtype handled by
- * print.ts. Keep aggregate transport messages permissive while exporting the
- * named payload contracts that do have canonical schemas.
+ * print.ts, so aggregate request and transport types remain permissive.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -34,8 +35,12 @@ export type SDKControlReloadPluginsResponse = InferSchema<
 >
 export type SDKControlRequestInner = any
 export type SDKControlRequest = any
-export type SDKControlResponse = any
-export type SDKControlCancelRequest = any
+export type SDKControlResponse = InferSchema<
+  typeof SDKControlResponseSchema
+>
+export type SDKControlCancelRequest = InferSchema<
+  typeof SDKControlCancelRequestSchema
+>
 export type StdinMessage = any
 export type StdoutMessage = any
 export type SDKPartialAssistantMessage = InferSchema<
