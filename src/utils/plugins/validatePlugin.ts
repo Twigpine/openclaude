@@ -7,6 +7,7 @@ import { FRONTMATTER_REGEX } from '../frontmatterParser.js'
 import { jsonParse } from '../slowOperations.js'
 import { parseYaml } from '../yaml.js'
 import {
+  describeModuleOnlyHooks,
   PluginHooksSchema,
   PluginManifestSchema,
   PluginMarketplaceEntrySchema,
@@ -683,6 +684,17 @@ async function validateHooksJson(filePath: string): Promise<ValidationResult> {
             `At runtime this breaks the entire plugin load.`,
         },
       ],
+      warnings: [],
+      filePath,
+      fileType: 'hooks',
+    }
+  }
+
+  const unsupported = describeModuleOnlyHooks(parsed)
+  if (unsupported) {
+    return {
+      success: false,
+      errors: [{ path: 'modules', message: unsupported }],
       warnings: [],
       filePath,
       fileType: 'hooks',
