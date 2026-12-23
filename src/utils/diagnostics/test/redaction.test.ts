@@ -602,16 +602,40 @@ describe("redactSensitiveInfo", () => {
       );
     });
 
-    test("redacts a key that is logged with one JSON record per line", () => {
-      const records = (lines: string[]) =>
+    describe("a key that runs over several JSON records", () => {
+      const records = (name: string, lines: string[]) =>
         lines
-          .map((log) => JSON.stringify({ log, containerIdentifier: "keep" }))
+          .map((line) => JSON.stringify({ [name]: line, lineNumberInTheLog: 1 }))
           .join("\n");
-      expect(
-        redactSensitiveInfo(
-          records([`${HEADER}\n`, `${BODY}\n`, `${BODY}\n`, FOOTER]),
-        ),
-      ).toBe(records(["[REDACTED]", "[REDACTED]", "[REDACTED]", FOOTER]));
+      const lines = [HEADER, BODY, `${BODY}...`, "abcd==", FOOTER];
+
+      test.each([
+        ["alone", (line: string) => `${line}\n`],
+        ["with spaces around it", (line: string) => ` \t${line} \n  `],
+        ["after a timestamp", (line: string) => `12:01:02 "out" ${line}`],
+        ["before other text", (line: string) => `${line} (key)`],
+      ])("redacts each line %s", (_name, wrap) => {
+        const out = redactSensitiveInfo(records("log", lines.map(wrap)));
+        const parsed = out.split("\n").map((record) => JSON.parse(record));
+        expect(parsed).toHaveLength(lines.length);
+        for (const record of parsed) {
+          expect(record.lineNumberInTheLog).toBe(1);
+          expect(record.log).toContain("[REDACTED]");
+          expect(record.log).not.toMatch(/FAKEBARE|abcd|\.\.\./);
+        }
+      });
+
+      test("redacts a labelled key with a nonstandard header", () => {
+        const body = [HEADER.slice(1, -1), BODY, BODY, FOOTER.slice(1, -1)];
+        expect(redactSensitiveInfo(records("private_key", body))).toBe(
+          records("private_key", body.map(() => "[REDACTED]")),
+        );
+      });
+
+      test("redacts the whole block when a key line is not a JSON value", () => {
+        const text = `{"log":"${HEADER}"}\n${BODY}\n{"log":"${FOOTER}"}`;
+        expect(redactSensitiveInfo(text)).toBe('{"log":"[REDACTED]"}');
+      });
     });
 
     test.each([
@@ -632,7 +656,7 @@ describe("redactSensitiveInfo", () => {
       });
       const expected = JSON.stringify({
         first: "[REDACTED]",
-        second: "b c\n[REDACTED]",
+        second: "[REDACTED]",
         third: "keep",
       });
       expect(redactSensitiveInfo(line)).toBe(expected);

@@ -80,7 +80,7 @@ function redactCredentialContext(value: string): string {
 // sanitizing them, so the second pass redacts the key lines that follow a lone
 // BEGIN header. Line breaks may be real or JSON-escaped. The negative lookaheads
 // make each run match in full or not at all, which keeps matching linear. The
-// block sources below are kept identical to the block passes in
+// patterns and redactPemBlock are kept identical to the block passes in
 // src/utils/redaction.ts (see the notes there), which run later through
 // redactLikelySecrets: this pass must not replace a lone header and leave its
 // key lines for that later pass, which no longer sees the header.
@@ -89,16 +89,13 @@ const PEM_FOOTER = '-----END[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----'
 const PEM_BLANK = String.raw`(?:[ \t]|\\t)*`
 const PEM_LINE_BREAK = String.raw`(?:\r?\n|\\r\\n|\\n)`
 const PEM_FIELD = '(?:Proc-Type|DEK-Info|Version|Comment): '
-const JSON_FIELD_END = String.raw`"\s*(?:[}\]]|,\s*\\*"[^"]*"\s*:)`
 const PEM_BLOCK = new RegExp(
-  String.raw`${PEM_HEADER}(?:(?!-----BEGIN|${JSON_FIELD_END})[\s\S])*?${PEM_FOOTER}`,
-  'gi',
-)
-const SPLIT_PEM_BLOCK = new RegExp(
   String.raw`${PEM_HEADER}(?:(?!-----BEGIN)[\s\S])*?${PEM_FOOTER}`,
   'gi',
 )
-const PEM_KEY_STRING = /(?<=")[A-Za-z0-9+/=]{16}(?:\\+[nrt]|[A-Za-z0-9+/=])*(?=\\*"(?!\s*:))/g
+const JSON_FIELD_END = /"\s*(?:[}\]]|,\s*\\*"[^"]*"\s*:)/
+const PEM_KEY_RUN = /(?<![A-Za-z0-9+/=])[A-Za-z0-9+/=]{16,}(?![A-Za-z0-9+/=]|\\*"\s*:)/
+const JSON_STRING_VALUE = /(?<=^|")(?!\s*[:,}\]])[^"]+(?<!\\)(?=\\*"(?!\s*:)|$)/g
 const UNTERMINATED_PEM_BLOCK = new RegExp(
   String.raw`${PEM_HEADER}${PEM_BLANK}(?:\r?\n${PEM_BLANK}${PEM_FIELD}[^\r\n]*|(?:\\r)?\\n${PEM_BLANK}${PEM_FIELD}(?:\\(?![rn])[^\r\n]|[^"\\\r\n])*|${PEM_LINE_BREAK}${PEM_BLANK}(?![ \t]|\\t)[A-Za-z0-9+/=]*(?:${PEM_BLANK}\.{3}[A-Za-z0-9+/=]*)?(?![A-Za-z0-9+/=])${PEM_BLANK}(?=["'\r\n\\]|$))*`,
   'gi',
@@ -108,10 +105,17 @@ const HEADLESS_PEM_BLOCK = new RegExp(
   'gi',
 )
 
+function redactPemBlock(block: string): string {
+  const fieldEnd = block.search(JSON_FIELD_END)
+  if (fieldEnd === -1) return REDACTED_VALUE
+  if (!PEM_KEY_RUN.test(block.slice(fieldEnd))) return block
+  const redacted = block.replace(JSON_STRING_VALUE, REDACTED_VALUE)
+  return PEM_KEY_RUN.test(redacted) ? REDACTED_VALUE : redacted
+}
+
 function redactPrivateKeyBlocks(value: string): string {
   return value
-    .replace(PEM_BLOCK, REDACTED_VALUE)
-    .replace(SPLIT_PEM_BLOCK, block => block.replace(PEM_KEY_STRING, REDACTED_VALUE))
+    .replace(PEM_BLOCK, redactPemBlock)
     .replace(UNTERMINATED_PEM_BLOCK, REDACTED_VALUE)
     .replace(HEADLESS_PEM_BLOCK, REDACTED_VALUE)
 }
