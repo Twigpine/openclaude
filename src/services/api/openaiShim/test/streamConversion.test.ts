@@ -1453,27 +1453,89 @@ test('validates the whole raw tool list before emitting calls around a refusal',
     expect(incomplete.blocks).toEqual([first + 'No.' + tail])
     expect(incomplete.stopReason).toBe('end_turn')
   }
-  const bashCall =
-    '<tool_call><function=Bash><parameter=command>ls</parameter></function></tool_call>'
-  const xmlAfterRejectedList = await readReply([
-    { content: first },
-    { refusal: 'No.' },
-    { content: '\nmalformed' + bashCall },
-  ])
-  expect(xmlAfterRejectedList.blocks).toEqual([first + 'No.\nmalformed' + bashCall])
-  expect(xmlAfterRejectedList.stopReason).toBe('end_turn')
-  const incompleteLine =
-    'Tool calls requested:\n- Read({"file_path":"a"})'
-  const flushedBeforeDeferred = await readReply([
-    { content: incompleteLine },
-    { refusal: 'No.' },
-    { content: bashCall },
-  ])
-  expect(flushedBeforeDeferred.blocks).toEqual([incompleteLine + 'No.' + bashCall])
-  expect(flushedBeforeDeferred.stopReason).toBe('end_turn')
   const interrupted = await readReply(deltas, null)
   expect(interrupted.blocks).toEqual([])
   expect(interrupted.error).toContain('before a tool call completed')
+})
+
+const RAW_LIST = 'Tool calls requested:\n- Read({"file_path":"a"}) [id: a]'
+
+test.each([
+  { name: 'malformed row', list: RAW_LIST + '\nmalformed' },
+  { name: 'incomplete row', list: 'Tool calls requested:\n- Read({"file_path":"a"})' },
+  { name: 'no rows', list: 'Tool calls requested:\n' },
+])(
+  'keeps XML after a rejected raw tool list as text wherever a refusal arrives ($name)',
+  async ({ list }) => {
+    const content = list + BASH_CALL
+    for (let at = 0; at < content.length; at++) {
+      const reply = await readReply([
+        { content: content.slice(0, at) },
+        { refusal: 'No.' },
+        { content: content.slice(at) },
+      ])
+      // A tag the refusal splits is completed first, so only its place can move.
+      const blocks = reply.blocks.map(block => block.replace('No.', ''))
+      expect(reply.blocks.join('')).toContain('No.')
+      expect({ at, ...reply, blocks }).toEqual({
+        at,
+        blocks: [content],
+        closed: [0],
+        stopReason: 'end_turn',
+        error: '',
+      })
+    }
+  },
+)
+
+test.each(['\n', 'T', 'Tool calls ', 'Tool calls requested'])(
+  'recovers XML after a refusal that follows only a partial raw list header (%j)',
+  async prefix => {
+    expect(
+      await readReply([{ content: prefix }, { refusal: 'No.' }, { content: BASH_CALL }]),
+    ).toEqual({
+      blocks: [prefix + 'No.', 'tool:Bash {"command":"ls"}'],
+      closed: [0, 1],
+      stopReason: 'tool_use',
+      error: '',
+    })
+  },
+)
+
+test('reads a raw tool list that starts after a refusal', async () => {
+  const { blocks, stopReason } = await readReply([
+    { refusal: 'No.' },
+    { content: RAW_LIST },
+    { refusal: 'Sorry.' },
+    { content: '\n- Read({"file_path":"b"}) [id: b]' },
+  ])
+  expect(blocks).toEqual([
+    'No.',
+    'tool:Read {"file_path":"a"}',
+    'Sorry.',
+    'tool:Read {"file_path":"b"}',
+  ])
+  expect(stopReason).toBe('tool_use')
+})
+
+test('judges content on each side of a structured tool call separately', async () => {
+  const rejected = RAW_LIST + '\nmalformed'
+  const glob = 'tool:Glob {"pattern":"*"}'
+  const before = await readReply([
+    { content: rejected },
+    { refusal: 'No.' },
+    GLOB_DELTA,
+    { content: BASH_CALL },
+  ])
+  expect(before.blocks).toEqual([rejected + 'No.', glob, 'tool:Bash {"command":"ls"}'])
+  const after = await readReply([
+    { content: 'Hi.' },
+    GLOB_DELTA,
+    { refusal: 'No.' },
+    { content: rejected },
+    { content: BASH_CALL },
+  ])
+  expect(after.blocks).toEqual(['Hi.', glob, 'No.' + rejected + BASH_CALL])
 })
 
 test('keeps a raw list intact when two refusals surround the line break', async () => {

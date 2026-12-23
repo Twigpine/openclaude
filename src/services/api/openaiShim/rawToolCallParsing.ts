@@ -36,11 +36,14 @@ export function nextToolCallSequence(): number {
   return ++toolCallCounter
 }
 
+export function hasRawToolCallsRequestedHeader(text: string): boolean {
+  return text.trimStart().startsWith(RAW_TOOL_CALLS_REQUESTED_PREFIX)
+}
+
 export function couldBeRawToolCallsRequestedPrefix(text: string): boolean {
-  const trimmedStart = text.trimStart()
   return (
-    RAW_TOOL_CALLS_REQUESTED_PREFIX.startsWith(trimmedStart) ||
-    trimmedStart.startsWith(RAW_TOOL_CALLS_REQUESTED_PREFIX)
+    RAW_TOOL_CALLS_REQUESTED_PREFIX.startsWith(text.trimStart()) ||
+    hasRawToolCallsRequestedHeader(text)
   )
 }
 
@@ -92,7 +95,7 @@ export function parseRawToolCallGroups(
 ): RawToolCallGroups | null {
   const parts = segments.filter(part => !part.refusal && part.text)
   const first = parts[0]
-  if (!first?.text.trimStart().startsWith(RAW_TOOL_CALLS_REQUESTED_PREFIX)) return null
+  if (!first || !hasRawToolCallsRequestedHeader(first.text)) return null
   const calls = parse(parts.map(part => part.text).join(separator))
   if (!calls) return null
 

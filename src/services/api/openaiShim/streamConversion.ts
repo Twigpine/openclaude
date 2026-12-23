@@ -25,6 +25,7 @@ import {
 } from '../../../utils/streamingOptimizer.js'
 import type { createProviderStreamTrace } from './streamControl.js'
 import {
+  hasRawToolCallsRequestedHeader,
   parseRawToolCallGroups,
   type ParsedRawToolCall,
   type RawToolCallGroups,
@@ -250,9 +251,13 @@ export async function* openaiStreamToAnthropic(
   let ollamaTextBuffer = ''
   const streamState = createStreamState()
   let bufferedRawToolCallsText: string | null = null
-  // After a buffered "Tool calls requested:" list fails validation, keep the
-  // rest of the reply plain text — refusal-split replay alone is not enough.
-  let rawToolListRejected = false
+  // Where the current run of content starts in accumulatedText. A structured
+  // tool call ends a run; a refusal does not. Whether a run is a "Tool calls
+  // requested:" list is read from here, not from what happens to be buffered or
+  // displayed, because a refusal changes both.
+  let contentRunStart = 0
+  const contentRunIsRawToolList = () =>
+    hasRawToolCallsRequestedHeader(accumulatedText.slice(contentRunStart))
   // XML tool-call fallback (GLM/Qwen-style `<tool_call><function=…>` emitted as
   // text). Once the opener is seen we stop emitting text and buffer the
   // remainder in xmlToolCallText, converting it to tool_use blocks at finalize.
@@ -594,9 +599,10 @@ export async function* openaiStreamToAnthropic(
   const replayDeferredSegments = async function* (
     segments: CompleteReplySegment[],
     groups: RawToolCallGroups | null,
-    rawToolListRejected = false,
   ) {
     let recoveredToolCalls = false
+    // A list that did not validate stays text, including any XML in it.
+    const rejectedRawToolList = !groups && contentRunIsRawToolList()
     for (const segment of segments) {
       const calls = groups?.get(segment)
       if (calls) {
@@ -605,7 +611,7 @@ export async function* openaiStreamToAnthropic(
         yield* emitParsedRawToolCalls(calls)
         continue
       }
-      const parsed = segment.refusal || rawToolListRejected
+      const parsed = segment.refusal || rejectedRawToolList
         ? null
         : parseVisibleXmlToolCalls(segment.text, segment.isLast)
       if (!parsed) {
@@ -872,8 +878,7 @@ export async function* openaiStreamToAnthropic(
             // Inside an XML tool-call region — buffer, emit nothing visible.
             xmlToolCallText += delta.content
           } else if (
-            !hasEmittedContentStart &&
-            bufferedRawToolCallsText === null &&
+            accumulatedText.length - delta.content.length === contentRunStart &&
             couldBeRawToolCallsRequestedPrefix(delta.content)
           ) {
             bufferedRawToolCallsText = delta.content
@@ -890,30 +895,26 @@ export async function* openaiStreamToAnthropic(
             // Everything from `<tool_call>` onward is held back (never shown) and
             // converted to tool_use blocks at finalize; prose before it streams
             // normally, minus a trailing partial-opener prefix.
+            // A list that a refusal already released as text stays text.
             const combined = xmlHoldback + delta.content
-            if (rawToolListRejected) {
+            const openIdx = findXmlToolCallOpener(
+              combined,
+              allowHy3ToolCalls,
+            )
+            if (openIdx !== -1 && !contentRunIsRawToolList()) {
+              const before = combined.slice(0, openIdx)
+              if (before) yield* emitTextDelta(before)
               xmlHoldback = ''
-              if (combined) yield* emitTextDelta(combined)
+              xmlToolCallText = combined.slice(openIdx)
             } else {
-              const openIdx = findXmlToolCallOpener(
+              const keep = trailingXmlOpenerPrefixLen(
                 combined,
                 allowHy3ToolCalls,
               )
-              if (openIdx !== -1) {
-                const before = combined.slice(0, openIdx)
-                if (before) yield* emitTextDelta(before)
-                xmlHoldback = ''
-                xmlToolCallText = combined.slice(openIdx)
-              } else {
-                const keep = trailingXmlOpenerPrefixLen(
-                  combined,
-                  allowHy3ToolCalls,
-                )
-                const emit =
-                  keep > 0 ? combined.slice(0, combined.length - keep) : combined
-                xmlHoldback = keep > 0 ? combined.slice(combined.length - keep) : ''
-                if (emit) yield* emitTextDelta(emit)
-              }
+              const emit =
+                keep > 0 ? combined.slice(0, combined.length - keep) : combined
+              xmlHoldback = keep > 0 ? combined.slice(combined.length - keep) : ''
+              if (emit) yield* emitTextDelta(emit)
             }
           }
         }
@@ -930,9 +931,6 @@ export async function* openaiStreamToAnthropic(
             bufferedRawToolCallsText !== null &&
             parseRawToolCallsRequestedText(bufferedRawToolCallsText) === null
           ) {
-            if (couldBeRawToolCallsRequestedPrefix(bufferedRawToolCallsText)) {
-              rawToolListRejected = true
-            }
             yield* emitTextDelta(bufferedRawToolCallsText)
             bufferedRawToolCallsText = null
           }
@@ -1082,6 +1080,7 @@ export async function* openaiStreamToAnthropic(
               }
             }
           }
+          if (!hasEmittedContentStart) contentRunStart = accumulatedText.length
         }
 
         // Finish — guard ensures we only process finish_reason once even if
@@ -1243,9 +1242,6 @@ export async function* openaiStreamToAnthropic(
           if (!isOllamaStream && xmlToolCallText !== null) {
             const buffered = xmlToolCallText
             xmlToolCallText = null
-            if (rawToolListRejected) {
-              yield* emitTextDelta(buffered)
-            } else {
             const parsed = parseVisibleXmlToolCalls(buffered)
             if (parsed) {
               yield* emitStrippedXmlProse(parsed.prose)
@@ -1280,7 +1276,6 @@ export async function* openaiStreamToAnthropic(
               // Emit it verbatim so nothing is lost.
               yield* emitTextDelta(buffered)
             }
-            }
           } else if (!isOllamaStream && xmlHoldback) {
             // A trailing partial opener that never completed is just text.
             yield* emitTextDelta(xmlHoldback)
@@ -1306,10 +1301,7 @@ export async function* openaiStreamToAnthropic(
               parsedBufferedToolCalls = parseRawToolCallsRequestedText(first.text)
             }
             if (parsedBufferedToolCalls) yield* emitParsedRawToolCalls(parsedBufferedToolCalls)
-            else {
-              rawToolListRejected = couldBeRawToolCallsRequestedPrefix(first.text)
-              yield* emitTextDelta(first.text)
-            }
+            else yield* emitTextDelta(first.text)
             bufferedRawToolCallsText = null
           }
 
@@ -1318,11 +1310,7 @@ export async function* openaiStreamToAnthropic(
             ollamaTextBuffer = ''
           }
           if (segments.length > 0) {
-            const recoveredToolCalls = yield* replayDeferredSegments(
-              segments,
-              groups,
-              rawToolListRejected,
-            )
+            const recoveredToolCalls = yield* replayDeferredSegments(segments, groups)
             if (recoveredToolCalls && originalFinishReason === 'stop') {
               choice.finish_reason = 'tool_calls'
             }
