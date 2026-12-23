@@ -23,13 +23,11 @@ let hotReloadSubscribed = false
 // Snapshot of enabledPlugins for change detection in hot reload
 let lastPluginSettingsSnapshot: string | undefined
 
-/**
- * Convert plugin hooks configuration to native matchers with plugin context
- */
-function convertPluginHooksToMatchers(
-  plugin: LoadedPlugin,
-): Record<HookEvent, PluginHookMatcher[]> {
-  const pluginMatchers: Record<HookEvent, PluginHookMatcher[]> = {
+function createEmptyPluginHookMatchers(): Record<
+  HookEvent,
+  PluginHookMatcher[]
+> {
+  return {
     PreToolUse: [],
     PostToolUse: [],
     PostToolUseFailure: [],
@@ -58,6 +56,15 @@ function convertPluginHooksToMatchers(
     CwdChanged: [],
     FileChanged: [],
   }
+}
+
+/**
+ * Convert plugin hooks configuration to native matchers with plugin context
+ */
+function convertPluginHooksToMatchers(
+  plugin: LoadedPlugin,
+): Record<HookEvent, PluginHookMatcher[]> {
+  const pluginMatchers = createEmptyPluginHookMatchers()
 
   if (!plugin.hooksConfig) {
     return pluginMatchers
@@ -96,35 +103,7 @@ function convertPluginHooksToMatchers(
  */
 export const loadPluginHooks = memoize(async (): Promise<void> => {
   const { enabled } = await loadAllPluginsCacheOnly()
-  const allPluginHooks: Record<HookEvent, PluginHookMatcher[]> = {
-    PreToolUse: [],
-    PostToolUse: [],
-    PostToolUseFailure: [],
-    PermissionDenied: [],
-    Notification: [],
-    UserPromptSubmit: [],
-    SessionStart: [],
-    SessionEnd: [],
-    Stop: [],
-    StopFailure: [],
-    SubagentStart: [],
-    SubagentStop: [],
-    PreCompact: [],
-    PostCompact: [],
-    PermissionRequest: [],
-    Setup: [],
-    TeammateIdle: [],
-    TaskCreated: [],
-    TaskCompleted: [],
-    Elicitation: [],
-    ElicitationResult: [],
-    ConfigChange: [],
-    WorktreeCreate: [],
-    WorktreeRemove: [],
-    InstructionsLoaded: [],
-    CwdChanged: [],
-    FileChanged: [],
-  }
+  const allPluginHooks = createEmptyPluginHookMatchers()
 
   // Process each enabled plugin
   for (const plugin of enabled) {
