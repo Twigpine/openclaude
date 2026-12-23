@@ -1453,6 +1453,15 @@ test('validates the whole raw tool list before emitting calls around a refusal',
     expect(incomplete.blocks).toEqual([first + 'No.' + tail])
     expect(incomplete.stopReason).toBe('end_turn')
   }
+  const bashCall =
+    '<tool_call><function=Bash><parameter=command>ls</parameter></function></tool_call>'
+  const xmlAfterRejectedList = await readReply([
+    { content: first },
+    { refusal: 'No.' },
+    { content: '\nmalformed' + bashCall },
+  ])
+  expect(xmlAfterRejectedList.blocks).toEqual([first + 'No.\nmalformed' + bashCall])
+  expect(xmlAfterRejectedList.stopReason).toBe('end_turn')
   const interrupted = await readReply(deltas, null)
   expect(interrupted.blocks).toEqual([])
   expect(interrupted.error).toContain('before a tool call completed')

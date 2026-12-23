@@ -591,6 +591,7 @@ export async function* openaiStreamToAnthropic(
   const replayDeferredSegments = async function* (
     segments: CompleteReplySegment[],
     groups: RawToolCallGroups | null,
+    rawToolListRejected = false,
   ) {
     let recoveredToolCalls = false
     for (const segment of segments) {
@@ -601,7 +602,7 @@ export async function* openaiStreamToAnthropic(
         yield* emitParsedRawToolCalls(calls)
         continue
       }
-      const parsed = segment.refusal
+      const parsed = segment.refusal || rawToolListRejected
         ? null
         : parseVisibleXmlToolCalls(segment.text, segment.isLast)
       if (!parsed) {
@@ -1281,6 +1282,7 @@ export async function* openaiStreamToAnthropic(
           // deferred lines before emitting even the first tool block.
           let groups: RawToolCallGroups | null = null
           let parsedBufferedToolCalls: ParsedRawToolCall[] | null = null
+          let rawToolListRejected = false
           if (bufferedRawToolCallsText !== null) {
             const first = { refusal: false, text: bufferedRawToolCallsText }
             if (segments.length) {
@@ -1290,7 +1292,10 @@ export async function* openaiStreamToAnthropic(
               parsedBufferedToolCalls = parseRawToolCallsRequestedText(first.text)
             }
             if (parsedBufferedToolCalls) yield* emitParsedRawToolCalls(parsedBufferedToolCalls)
-            else yield* emitTextDelta(first.text)
+            else {
+              rawToolListRejected = couldBeRawToolCallsRequestedPrefix(first.text)
+              yield* emitTextDelta(first.text)
+            }
             bufferedRawToolCallsText = null
           }
 
@@ -1299,7 +1304,11 @@ export async function* openaiStreamToAnthropic(
             ollamaTextBuffer = ''
           }
           if (segments.length > 0) {
-            const recoveredToolCalls = yield* replayDeferredSegments(segments, groups)
+            const recoveredToolCalls = yield* replayDeferredSegments(
+              segments,
+              groups,
+              rawToolListRejected,
+            )
             if (recoveredToolCalls && originalFinishReason === 'stop') {
               choice.finish_reason = 'tool_calls'
             }
