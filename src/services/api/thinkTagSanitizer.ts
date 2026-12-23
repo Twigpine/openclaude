@@ -35,6 +35,8 @@ const TAG_ALT = TAG_NAMES.join('|')
 const OPEN_TAG_RE = new RegExp(`<\\s*(?:${TAG_ALT})\\b[^>]*>`, 'i')
 const CLOSE_TAG_RE = new RegExp(`<\\s*/\\s*(?:${TAG_ALT})\\s*>`, 'i')
 
+const ANY_TAG_RE_G = new RegExp(`${OPEN_TAG_RE.source}|${CLOSE_TAG_RE.source}`, 'gi')
+
 const CLOSED_PAIR_RE_G = new RegExp(
   `<\\s*(${TAG_ALT})\\b[^>]*>[\\s\\S]*?<\\s*/\\s*\\1\\s*>`,
   'gi',
@@ -74,6 +76,7 @@ export interface ThinkTagFilter {
   feed(chunk: string): string
   flush(): string
   flushLiteral(): string
+  takeHeld(): string
   isInsideBlock(): boolean
 }
 
@@ -165,5 +168,70 @@ export function createThinkTagFilter(): ThinkTagFilter {
     return '<'
   }
 
-  return { feed, flush, flushLiteral, isInsideBlock: () => inside }
+  // Hands back visible text held as a possible tag so it can be fed again later.
+  function takeHeld(): string {
+    if (inside) return ''
+    const held = buffer
+    buffer = ''
+    return held
+  }
+
+  return { feed, flush, flushLiteral, takeHeld, isInsideBlock: () => inside }
+}
+
+/** Reply text in arrival order. Content and refusals are separate channels. */
+export type ReplySegment = { refusal: boolean; text: string }
+export type CompleteReplySegment = ReplySegment & { isLast: boolean }
+
+/**
+ * A refusal can arrive in the middle of a reasoning tag or a tool call. Moves
+ * the rest of that tag or call in front of whatever interrupted it, so each
+ * segment can be read on its own. `isLast` marks the end of a channel's text.
+ */
+export function completeSplitSegments(
+  segments: ReplySegment[],
+  findToolCalls: (content: string) => Array<[number, number]> = () => [],
+): CompleteReplySegment[] {
+  const readChannel = (refusal: boolean) => {
+    const text = segments
+      .filter(segment => segment.refusal === refusal)
+      .map(segment => segment.text)
+      .join('')
+    const ranges = [...text.matchAll(ANY_TAG_RE_G)].map(
+      (tag): [number, number] => [tag.index, tag.index + tag[0].length],
+    )
+    if (!refusal) ranges.push(...findToolCalls(text))
+    ranges.sort((left, right) => left[0] - right[0])
+    return { text, ranges, arrived: 0, taken: 0 }
+  }
+  const content = readChannel(false)
+  const refusals = readChannel(true)
+
+  return segments
+    .map(segment => {
+      const channel = segment.refusal ? refusals : content
+      channel.arrived += segment.text.length
+      const start = channel.taken
+      let end = Math.max(start, channel.arrived)
+      for (const [rangeStart, rangeEnd] of channel.ranges) {
+        if (rangeStart < end && end < rangeEnd) end = rangeEnd
+      }
+      channel.taken = end
+      return {
+        refusal: segment.refusal,
+        text: channel.text.slice(start, end),
+        isLast: end === channel.text.length,
+      }
+    })
+    .filter(segment => segment.text)
+}
+
+/** Visible text of a complete segment, including a literal tail such as '<'. */
+export function filterSegment(
+  filter: ThinkTagFilter,
+  { text, isLast }: Pick<CompleteReplySegment, 'text' | 'isLast'>,
+): string {
+  const visible = filter.feed(text)
+  if (filter.isInsideBlock()) return visible
+  return visible + (isLast ? filter.flush() : filter.takeHeld())
 }

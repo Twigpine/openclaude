@@ -10,7 +10,11 @@ import {
   type GeminiStreamDependencies,
 } from '../geminiStreamConversion.js'
 import { createProviderStreamTrace } from '../streamControl.js'
-import { parseTextToolCalls, parseXmlToolCalls } from '../responseAdapters.js'
+import {
+  openaiStreamToAnthropic as adaptedStreamToAnthropic,
+  parseTextToolCalls,
+  parseXmlToolCalls,
+} from '../responseAdapters.js'
 
 function makeSseResponse(frames: unknown[]): Response {
   const encoder = new TextEncoder()
@@ -1323,58 +1327,140 @@ test('excludes reasoning-wrapped XML tool calls and unclosed think prose in defe
   expect(text).not.toContain('secret')
 })
 
-test('keeps replayed deferred XML tool call pending until a terminal reason arrives', async () => {
-  const BASH_CALL =
-    '<tool_call><function=Bash><parameter=command>ls</parameter></function></tool_call>'
-  const READ_CALL =
-    '<tool_call><function=Read><parameter=file_path>README.md</parameter></function></tool_call>'
-  const seen: AnthropicStreamEvent[] = []
-  let caught: Error | undefined
+const BASH_CALL =
+  '<tool_call><function=Bash><parameter=command>ls</parameter></function></tool_call>'
+const READ_CALL =
+  '<tool_call><function=Read><parameter=file_path>README.md</parameter></function></tool_call>'
+const GLOB_DELTA = {
+  tool_calls: [
+    {
+      index: 0,
+      id: 'call-c',
+      type: 'function',
+      function: { name: 'Glob', arguments: '{"pattern":"*"}' },
+    },
+  ],
+}
+
+async function readReply(
+  deltas: Array<Record<string, unknown>>,
+  finish: string | null = 'stop',
+  ollama = false,
+) {
+  const blocks: string[] = []
+  const closed: number[] = []
+  let stopReason: unknown
+  let error = ''
   try {
-    for await (const event of openaiStreamToAnthropic(
+    for await (const event of adaptedStreamToAnthropic(
       makeSseResponse([
-        makeOpenAIChunk({ content: BASH_CALL }),
-        makeOpenAIChunk({ refusal: 'No.' }),
-        makeOpenAIChunk({ content: READ_CALL }),
-        makeOpenAIChunk({
-          tool_calls: [
-            {
-              index: 0,
-              id: 'call-c',
-              type: 'function',
-              function: { name: 'Glob', arguments: '{"pattern":"*"}' },
-            },
-          ],
-        }),
+        ...deltas.map(delta => makeOpenAIChunk(delta)),
+        ...(finish ? [makeOpenAIChunk({}, finish)] : []),
         '[DONE]',
       ]),
       'test-model',
       undefined,
-      false,
-      undefined,
-      createStreamDependencies({
-        ...XML_DEPS,
-        parseXmlToolCalls,
-      }),
+      ollama,
     )) {
-      seen.push(event)
+      const index = event.index ?? 0
+      if (event.type === 'content_block_start') {
+        blocks[index] =
+          event.content_block?.type === 'tool_use'
+            ? `tool:${event.content_block.name} `
+            : ''
+      } else if (event.type === 'content_block_delta') {
+        blocks[index] += String(event.delta?.text ?? event.delta?.partial_json)
+      } else if (event.type === 'content_block_stop') {
+        closed.push(index)
+      } else if (event.type === 'message_delta') {
+        stopReason = event.delta?.stop_reason
+      }
     }
-  } catch (err) {
-    caught = err as Error
+  } catch (caught) {
+    error = (caught as Error).message
   }
-  expect(caught?.message).toContain('before a tool call completed')
-  const readStart = seen.find(
-    e =>
-      e.type === 'content_block_start' &&
-      e.content_block?.type === 'tool_use' &&
-      e.content_block.name === 'Read',
-  )
-  expect(readStart).toBeDefined()
-  const readStopped = seen.some(
-    e => e.type === 'content_block_stop' && e.index === readStart?.index,
-  )
-  expect(readStopped).toBe(false)
+  return { blocks, closed, stopReason, error }
+}
+
+test('shows XML calls around refusals as text when a structured call arrives', async () => {
+  expect(
+    await readReply(
+      [
+        { content: BASH_CALL },
+        { refusal: 'First.' },
+        { content: READ_CALL },
+        { refusal: 'Last.' },
+        GLOB_DELTA,
+      ],
+      'tool_calls',
+    ),
+  ).toEqual({
+    blocks: [
+      `${BASH_CALL}First.${READ_CALL}Last.`,
+      'tool:Glob {"pattern":"*"}',
+    ],
+    closed: [0, 1],
+    stopReason: 'tool_use',
+    error: '',
+  })
 })
+
+test('keeps prose before a tool call split by a refusal in order', async () => {
+  const { blocks, closed } = await readReply([
+    { content: BASH_CALL },
+    { refusal: 'First.' },
+    { content: 'Second.' + READ_CALL.slice(0, 30) },
+    { refusal: 'Last.' },
+    { content: READ_CALL.slice(30) },
+  ])
+  expect(blocks).toEqual([
+    'tool:Bash {"command":"ls"}',
+    'First.Second.',
+    'tool:Read {"file_path":"README.md"}',
+    'Last.',
+  ])
+  expect(closed).toEqual([0, 1, 2, 3])
+})
+
+test.each([
+  { name: 'stop', finish: 'stop', ollama: false, tail: [] },
+  { name: 'structured call', finish: 'tool_calls', ollama: false, tail: [GLOB_DELTA] },
+  { name: 'no finish reason', finish: null, ollama: false, tail: [] },
+  { name: 'Ollama', finish: 'stop', ollama: true, tail: [] },
+])(
+  'reads content the same wherever a refusal splits it ($name)',
+  async ({ finish, ollama, tail }) => {
+    const read = async (deltas: Array<Record<string, unknown>>) => {
+      const reply = await readReply([...deltas, ...tail], finish, ollama)
+      const isTool = (block: string) => block.startsWith('tool:')
+      return {
+        tools: reply.blocks.filter(isTool),
+        text: reply.blocks.filter(block => !isTool(block)).join('').replace(/\s/g, ''),
+        stopReason: reply.stopReason,
+        error: reply.error,
+      }
+    }
+    for (const content of [
+      'a<think>hidden</think>b < c',
+      `Before. ${BASH_CALL} After.`,
+    ]) {
+      const whole = await read([{ content }])
+      for (let at = 1; at < content.length; at++) {
+        const split = await read([
+          { content: content.slice(0, at) },
+          { refusal: '{NO}' },
+          { content: content.slice(at) },
+        ])
+        const where = content.slice(0, at)
+        expect({ where, ...split, text: split.text.replace('{NO}', '') }).toEqual({
+          where,
+          ...whole,
+        })
+        if (!whole.error) expect(split.text).toContain('{NO}')
+      }
+    }
+  },
+)
 
 test('preserves visible XML tool calls whose arguments contain think tags', async () => {
   const cases = [

@@ -1,4 +1,9 @@
-import { createThinkTagFilter } from '../thinkTagSanitizer.js'
+import {
+  completeSplitSegments,
+  createThinkTagFilter,
+  filterSegment,
+  type ReplySegment,
+} from '../thinkTagSanitizer.js'
 import {
   TOOL_RESULTS_RECEIVED_MARKER,
   stripEchoedToolResultsMarker,
@@ -76,6 +81,12 @@ export function convertNonStreamingResponseToAnthropicMessage(
     } else if (!echoedMarkerOnly) content.push({ type: 'text', text: stripped })
   }
 
+  const appendRefusal = (visible: string) => {
+    const text = stripEchoedToolResultsMarker(visible)
+    // As above: a marker-only echo is dropped.
+    if (text.trim() || (text && text === visible)) content.push({ type: 'text', text })
+  }
+
   const rawContent = choice?.message?.content !== '' && choice?.message?.content != null
     ? choice.message.content : null
   if (typeof rawContent === 'string' && rawContent) appendTextOrRecoveredToolCalls(rawContent)
@@ -95,59 +106,32 @@ export function convertNonStreamingResponseToAnthropicMessage(
         .join('\n')
       if (joined) appendTextOrRecoveredToolCalls(joined)
     } else {
-      const thinkFilter = createThinkTagFilter()
-      const refusalFilter = createThinkTagFilter()
-      let pendingText: string[] = []
-      let pendingRefusal: string[] = []
-      const flushText = () => {
-        if (!pendingText.length) return
-        const text = pendingText.join('\n')
-        pendingText = []
-        if (text) appendTextOrRecoveredToolCalls(text)
-      }
-      const flushRefusal = () => {
-        if (!pendingRefusal.length) return
-        const refusalText = pendingRefusal.join('\n')
-        pendingRefusal = []
-        if (refusalText) content.push({ type: 'text', text: refusalText })
-      }
-      // Releases held literal text so it stays at its source position, while
-      // preserving partial tag openers and active reasoning block state.
-      const releaseHeld = (filter: typeof thinkFilter, pending: string[]) => {
-        const held = filter.flushLiteral()
-        if (!held) return
-        if (pending.length) pending[pending.length - 1] += held
-        else pending.push(held)
-      }
+      const segments: ReplySegment[] = []
       for (const part of rawContent) {
         if (!part || typeof part !== 'object') continue
-        if (part.type === 'text' && typeof part.text === 'string') {
-          releaseHeld(refusalFilter, pendingRefusal)
-          flushRefusal()
-          const visible = thinkFilter.feed(part.text)
-          if (visible) pendingText.push(visible)
-        } else if (
-          part.type === 'refusal' &&
-          typeof part.refusal === 'string' &&
-          part.refusal.length > 0
-        ) {
-          releaseHeld(thinkFilter, pendingText)
-          flushText()
-          const visible = refusalFilter.feed(part.refusal)
-          if (visible) pendingRefusal.push(visible)
-        }
+        const refusal = part.type === 'refusal'
+        const text = refusal ? part.refusal : part.type === 'text' ? part.text : undefined
+        if (typeof text !== 'string' || !text) continue
+        const previous = segments.at(-1)
+        if (previous?.refusal === refusal) previous.text += '\n' + text
+        else segments.push({ refusal, text })
       }
-      releaseHeld(thinkFilter, pendingText)
-      flushText()
-      releaseHeld(refusalFilter, pendingRefusal)
-      flushRefusal()
+      const thinkFilter = createThinkTagFilter()
+      const refusalFilter = createThinkTagFilter()
+      for (const segment of completeSplitSegments(segments, text =>
+        hasStructuredToolCalls ? [] : deps.parseXmlToolCalls(text, deps.isHy3Model(model)).toolCallRanges,
+      )) {
+        const visible = filterSegment(segment.refusal ? refusalFilter : thinkFilter, segment)
+        if (!visible) continue
+        if (segment.refusal) appendRefusal(visible)
+        else appendTextOrRecoveredToolCalls(visible)
+      }
     }
   }
 
   const refusal = choice?.message?.refusal
   if (typeof refusal === 'string' && refusal) {
-    const visible = deps.stripThinkTags(refusal)
-    if (visible) content.push({ type: 'text', text: visible })
+    appendRefusal(deps.stripThinkTags(refusal))
   }
 
   if (hasStructuredToolCalls && choice?.message?.tool_calls) {

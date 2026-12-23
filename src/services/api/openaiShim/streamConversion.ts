@@ -5,7 +5,14 @@ import {
   buildOpenAICompatibilityErrorMessage,
   classifyOpenAIHttpFailure,
 } from '../openaiErrorClassification.js'
-import { createThinkTagFilter, stripThinkTags } from '../thinkTagSanitizer.js'
+import {
+  completeSplitSegments,
+  createThinkTagFilter,
+  filterSegment,
+  stripThinkTags,
+  type CompleteReplySegment,
+  type ReplySegment,
+} from '../thinkTagSanitizer.js'
 import {
   hasToolFieldMapping,
   normalizeToolArguments,
@@ -250,9 +257,11 @@ export async function* openaiStreamToAnthropic(
   // Ollama only: tool-call recovery rebuilds the prose from accumulatedText,
   // which excludes refusals, so they are tracked separately as well.
   let ollamaRefusalText = ''
-  // Refusal (and any later content) that arrived behind a buffered tool call.
-  // Replayed in arrival order once the call has been emitted.
-  let deferredSegments: Array<{ refusal: boolean; text: string }> = []
+  // Unfiltered text in arrival order, from the point where one channel arrived
+  // while the other ended in a possible tag or a buffered tool call. It waits
+  // until the reply ends or a structured tool call starts, so that a tag or
+  // call split by the other channel is still read whole.
+  let deferredSegments: ReplySegment[] = []
   let xmlHoldback = ''
 
   const contentType = response.headers.get('content-type') ?? ''
@@ -453,29 +462,34 @@ export async function* openaiStreamToAnthropic(
     processStreamChunk(streamState, text)
   }
 
-  // Releases held literal text (e.g. a lone '<') before text from the other
-  // channel is appended, while preserving any partial tag opener or active
-  // reasoning block state so later chunks on the same channel still match.
-  const releaseHeldText = (filter: typeof thinkFilter) => filter.flushLiteral()
-
   const emitRefusal = async function* (visible: string) {
-    if (!visible) return
     if (isOllamaStream) {
       ollamaTextBuffer += visible
       ollamaRefusalText += visible
-    } else if (deferredSegments.length > 0) {
-      deferredSegments.push({ refusal: true, text: visible })
     } else {
       yield* emitFilteredText(visible)
     }
   }
 
-  const pendingRecoveredToolCalls: number[] = []
+  const filterDeferredSegment = (segment: CompleteReplySegment) => {
+    const visible = filterSegment(segment.refusal ? refusalFilter : thinkFilter, segment)
+    if (segment.refusal) ollamaRefusalText += visible
+    return visible
+  }
 
-  const parseVisibleXmlToolCalls = (source: string) => {
+  // Emits the deferred segments as text, without looking for tool calls.
+  const emitDeferredText = async function* () {
+    const segments = completeSplitSegments(deferredSegments)
+    deferredSegments = []
+    const visible = segments.map(filterDeferredSegment).join('')
+    if (isOllamaStream) ollamaTextBuffer += visible
+    else yield* emitFilteredText(visible)
+  }
+
+  const parseVisibleXmlToolCalls = (source: string, isLast = true) => {
     let { calls, toolCallRanges } = parseXmlToolCalls(source, allowHy3ToolCalls)
     if (calls.length === 0) {
-      return { calls, toolCallRanges, toolCallSource: source }
+      return { calls, toolCallRanges, toolCallSource: source, endsInsideBlock: false }
     }
     const filter = createThinkTagFilter()
     if (thinkFilter.isInsideBlock()) filter.feed('<think>')
@@ -495,7 +509,7 @@ export async function* openaiStreamToAnthropic(
         rest = rest.slice(end)
       }
     }
-    visibleSource += filter.feed(rest) + filter.flush()
+    visibleSource += filterSegment(filter, { text: rest, isLast })
     const callKey = (tc: ParsedTextToolCall) =>
       `${tc.name}\0${JSON.stringify(tc.arguments)}`
     const rawCallKeys = new Set(calls.map(callKey))
@@ -512,117 +526,22 @@ export async function* openaiStreamToAnthropic(
         calls: [] as ParsedTextToolCall[],
         toolCallRanges: [] as Array<[number, number]>,
         toolCallSource: source,
+        endsInsideBlock: false,
       }
     }
-    return { calls, toolCallRanges, toolCallSource }
+    return { calls, toolCallRanges, toolCallSource, endsInsideBlock: filter.isInsideBlock() }
   }
 
   const emitStrippedXmlProse = async function* (
     toolCallSource: string,
     toolCallRanges: Array<[number, number]>,
-    isTerminal: boolean,
   ) {
     const stripped = stripRanges(toolCallSource, toolCallRanges).trim()
     if (!stripped) return
-    const filtered =
-      thinkFilter.feed(stripped) + (isTerminal ? thinkFilter.flush() : '')
+    const filtered = thinkFilter.feed(stripped) + thinkFilter.flush()
     const strippedVisible = stripThinkTags(filtered).trim()
     if (strippedVisible) {
       yield* emitFilteredText(strippedVisible)
-    }
-  }
-
-  const hasUnclosedXmlToolCall = (text: string) => {
-    const lastOpen = allowHy3ToolCalls
-      ? Math.max(
-          text.lastIndexOf('<tool_call>'),
-          text.lastIndexOf('<tool_calls:'),
-          text.lastIndexOf('<tool_call:'),
-        )
-      : text.lastIndexOf('<tool_call>')
-    if (lastOpen === -1) return false
-    const afterOpen = text.slice(lastOpen)
-    return !(
-      afterOpen.includes('</tool_call>') ||
-      (allowHy3ToolCalls && /<\/tool_calls?(?::[^>\s]+)?>/.test(afterOpen))
-    )
-  }
-
-  const emitDeferredSegments = async function* (isTerminal: boolean) {
-    const segments = deferredSegments
-    deferredSegments = []
-    let pendingContent = ''
-    const flushContent = async function* (contentRun: string) {
-      if (!contentRun) return
-      const { calls, toolCallRanges, toolCallSource } =
-        parseVisibleXmlToolCalls(contentRun)
-      if (calls.length > 0) {
-        yield* emitStrippedXmlProse(toolCallSource, toolCallRanges, isTerminal)
-        if (hasEmittedContentStart) {
-          yield* closeActiveContentBlock()
-        }
-        for (const tc of calls) {
-          throwIfStreamAborted(signal)
-          const toolBlockIndex = contentBlockIndex
-          yield {
-            type: 'content_block_start',
-            index: toolBlockIndex,
-            content_block: {
-              type: 'tool_use',
-              id: tc.id,
-              name: tc.name,
-              input: {},
-            },
-          }
-          contentBlockIndex++
-          throwIfStreamAborted(signal)
-          yield {
-            type: 'content_block_delta',
-            index: toolBlockIndex,
-            delta: {
-              type: 'input_json_delta',
-              partial_json: JSON.stringify(tc.arguments),
-            },
-          }
-          if (isTerminal) {
-            throwIfStreamAborted(signal)
-            yield { type: 'content_block_stop', index: toolBlockIndex }
-          } else {
-            pendingRecoveredToolCalls.push(toolBlockIndex)
-          }
-        }
-      } else {
-        yield* emitTextDelta(contentRun)
-      }
-    }
-
-    let i = 0
-    while (i < segments.length) {
-      const segment = segments[i]!
-      if (segment.refusal) {
-        if (!pendingContent) {
-          const heldContent = releaseHeldText(thinkFilter)
-          if (heldContent) yield* emitFilteredText(heldContent)
-        }
-        yield* emitFilteredText(segment.text)
-        i++
-        continue
-      }
-
-      let contentRun = pendingContent
-      pendingContent = ''
-      while (i < segments.length && !segments[i]!.refusal) {
-        contentRun += segments[i]!.text
-        i++
-      }
-      if (i < segments.length && hasUnclosedXmlToolCall(contentRun)) {
-        pendingContent = contentRun
-        continue
-      }
-      yield* flushContent(contentRun)
-    }
-    if (pendingContent) {
-      yield* flushContent(pendingContent)
     }
   }
 
@@ -668,6 +587,42 @@ export async function* openaiStreamToAnthropic(
     }
   }
 
+  // Emits the deferred segments at the end of the reply and recovers XML tool
+  // calls from the content ones. Returns whether there were any.
+  const replayDeferredSegments = async function* () {
+    const segments = completeSplitSegments(
+      deferredSegments,
+      text => parseXmlToolCalls(text, allowHy3ToolCalls).toolCallRanges,
+    )
+    deferredSegments = []
+    let recoveredToolCalls = false
+    for (const segment of segments) {
+      const parsed = segment.refusal
+        ? null
+        : parseVisibleXmlToolCalls(segment.text, segment.isLast)
+      if (!parsed?.calls.length) {
+        yield* emitFilteredText(filterDeferredSegment(segment))
+        continue
+      }
+      recoveredToolCalls = true
+      // toolCallSource is already think-filtered.
+      const prose = stripThinkTags(
+        stripRanges(parsed.toolCallSource, parsed.toolCallRanges),
+      )
+      if (prose.trim()) yield* emitFilteredText(prose)
+      yield* emitParsedRawToolCalls(
+        parsed.calls.map(({ id, name, arguments: input }) => ({
+          id,
+          name,
+          argumentsJson: JSON.stringify(input),
+        })),
+      )
+      thinkFilter.flush()
+      if (parsed.endsInsideBlock) thinkFilter.feed('<think>')
+    }
+    return recoveredToolCalls
+  }
+
   const finalizeIncompleteStream = async function* () {
     if (hasProcessedFinishReason) return
     hasProcessedFinishReason = true
@@ -677,9 +632,13 @@ export async function* openaiStreamToAnthropic(
     // hand a partial command to the executor.
     if (
       activeToolCalls.size > 0 ||
-      pendingRecoveredToolCalls.length > 0 ||
       bufferedRawToolCallsText !== null ||
       xmlToolCallText !== null ||
+      (!isOllamaStream &&
+        findXmlToolCallOpener(
+          deferredSegments.map(segment => (segment.refusal ? '' : segment.text)).join(''),
+          allowHy3ToolCalls,
+        ) !== -1) ||
       (isOllamaStream && parseTextToolCalls(accumulatedText).calls.length > 0)
     ) {
       throw new Error('OpenAI-compatible stream ended before a tool call completed')
@@ -700,6 +659,7 @@ export async function* openaiStreamToAnthropic(
       yield* emitTextDelta(xmlHoldback)
       xmlHoldback = ''
     }
+    yield* emitDeferredText()
     yield* emitRefusal(refusalFilter.flush())
     if (ollamaTextBuffer) {
       yield* emitFilteredText(ollamaTextBuffer)
@@ -811,6 +771,7 @@ export async function* openaiStreamToAnthropic(
       // message instead of "stream ended without [DONE]".
       const inStreamError = (chunk as unknown as { error?: { message?: string; type?: string; code?: string } }).error
       if (inStreamError && typeof inStreamError === 'object') {
+        if (isOllamaStream) yield* emitDeferredText()
         if (isOllamaStream && ollamaTextBuffer) {
           // Already think-filtered: emitTextDelta would filter it again and
           // drop it if the filter is still inside an unclosed block.
@@ -892,7 +853,8 @@ export async function* openaiStreamToAnthropic(
           }
 
           accumulatedText += delta.content
-          yield* emitRefusal(releaseHeldText(refusalFilter))
+          const heldRefusal = refusalFilter.takeHeld()
+          if (heldRefusal) deferredSegments.push({ refusal: true, text: heldRefusal })
           if (deferredSegments.length > 0) {
             deferredSegments.push({ refusal: false, text: delta.content })
           } else if (isOllamaStream) {
@@ -953,37 +915,23 @@ export async function* openaiStreamToAnthropic(
             hasClosedThinking = true
           }
 
-          const visibleRefusal = refusalFilter.feed(delta.refusal)
-
-          if (isOllamaStream) {
-            ollamaTextBuffer += releaseHeldText(thinkFilter)
-            yield* emitRefusal(visibleRefusal)
-          } else if (
-            deferredSegments.length > 0 ||
-            (xmlToolCallText !== null &&
-              parseXmlToolCalls(xmlToolCallText, allowHy3ToolCalls).calls.length > 0) ||
-            (bufferedRawToolCallsText !== null &&
-              parseRawToolCallsRequestedText(bufferedRawToolCallsText) !== null)
+          if (
+            bufferedRawToolCallsText !== null &&
+            parseRawToolCallsRequestedText(bufferedRawToolCallsText) === null
           ) {
-            // Pushed even when empty: a held tail released later must stay
-            // behind the deferred tool call.
-            deferredSegments.push({ refusal: true, text: visibleRefusal })
+            yield* emitTextDelta(bufferedRawToolCallsText)
+            bufferedRawToolCallsText = null
+          }
+          if (deferredSegments.length === 0) {
+            const heldContent = thinkFilter.takeHeld() + (xmlToolCallText ?? xmlHoldback)
+            xmlToolCallText = null
+            xmlHoldback = ''
+            if (heldContent) deferredSegments.push({ refusal: false, text: heldContent })
+          }
+          if (deferredSegments.length > 0 || bufferedRawToolCallsText !== null) {
+            deferredSegments.push({ refusal: true, text: delta.refusal })
           } else {
-            yield* emitFilteredText(releaseHeldText(thinkFilter))
-            if (xmlToolCallText !== null) {
-              yield* emitTextDelta(xmlToolCallText)
-              xmlToolCallText = null
-            }
-            if (xmlHoldback) {
-              yield* emitTextDelta(xmlHoldback)
-              xmlHoldback = ''
-            }
-            if (bufferedRawToolCallsText !== null) {
-              yield* emitTextDelta(bufferedRawToolCallsText)
-              bufferedRawToolCallsText = null
-            }
-            yield* emitFilteredText(releaseHeldText(thinkFilter))
-            yield* emitRefusal(visibleRefusal)
+            yield* emitRefusal(refusalFilter.feed(delta.refusal))
           }
         }
 
@@ -1012,8 +960,8 @@ export async function* openaiStreamToAnthropic(
             }
             bufferedRawToolCallsText = null
           }
-          yield* emitDeferredSegments(false)
-          yield* emitRefusal(releaseHeldText(refusalFilter))
+          yield* emitDeferredText()
+          yield* emitRefusal(refusalFilter.flushLiteral())
           for (const tc of delta.tool_calls) {
             if (tc.id && tc.function?.name) {
               // New tool call starting — close any open thinking block first
@@ -1148,7 +1096,9 @@ export async function* openaiStreamToAnthropic(
             isOllamaStream
           const originalFinishReason = choice.finish_reason
           let ollamaClosedContentBlock = false
-          yield* emitRefusal(refusalFilter.flush())
+          if (isOllamaStream) yield* emitDeferredText()
+          // Deferred refusals still need the filter's state; see the replay below.
+          if (deferredSegments.length === 0) yield* emitRefusal(refusalFilter.flush())
           if (isTerminalOllamaFinish) {
             let toolCallSource = accumulatedText
             let { calls: textToolCalls, toolCallRanges } = parseTextToolCalls(accumulatedText)
@@ -1282,7 +1232,7 @@ export async function* openaiStreamToAnthropic(
             const { calls, toolCallRanges, toolCallSource } =
               parseVisibleXmlToolCalls(buffered)
             if (calls.length > 0) {
-              yield* emitStrippedXmlProse(toolCallSource, toolCallRanges, true)
+              yield* emitStrippedXmlProse(toolCallSource, toolCallRanges)
               if (hasEmittedContentStart) {
                 yield* closeActiveContentBlock()
                 xmlClosedContentBlock = true
@@ -1337,8 +1287,10 @@ export async function* openaiStreamToAnthropic(
             ollamaTextBuffer = ''
           }
           if (deferredSegments.length > 0) {
-            yield* emitDeferredSegments(true)
-            xmlClosedContentBlock = false
+            const recoveredToolCalls = yield* replayDeferredSegments()
+            if (recoveredToolCalls && originalFinishReason === 'stop') {
+              choice.finish_reason = 'tool_calls'
+            }
           }
 
           // Close any open content blocks (skipped when the Ollama or XML
@@ -1346,12 +1298,6 @@ export async function* openaiStreamToAnthropic(
           if (hasEmittedContentStart && !ollamaClosedContentBlock && !xmlClosedContentBlock) {
             yield* closeActiveContentBlock()
           }
-          // Close recovered XML tool calls that were kept pending until terminal reason
-          for (const toolBlockIndex of pendingRecoveredToolCalls) {
-            throwIfStreamAborted(signal)
-            yield { type: 'content_block_stop', index: toolBlockIndex }
-          }
-          pendingRecoveredToolCalls.length = 0
           // Close active tool calls
           for (const [, tc] of activeToolCalls) {
             if (tc.normalizeAtStop) {

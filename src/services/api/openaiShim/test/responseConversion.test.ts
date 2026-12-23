@@ -404,3 +404,54 @@ test('preserves incomplete think tags across text/refusal part switches', () => 
     { type: 'text', text: 'No.' },
   ])
 })
+
+test.each([
+  { refusal: '[Tool results received]', expected: [] as string[] },
+  { refusal: '[Tool results received]No.', expected: ['No.'] },
+])('strips an echoed tool-results marker from refusals', ({ refusal, expected }) => {
+  for (const message of [
+    { content: null, refusal },
+    { content: [{ type: 'refusal', refusal }] },
+  ]) {
+    expect(convert({ choices: [{ message }] }).content).toEqual(
+      expected.map(text => ({ type: 'text', text })),
+    )
+  }
+})
+
+test('reads array content the same wherever a refusal part splits it', () => {
+  const read = (parts: Array<{ type: string; text?: string; refusal?: string }>) => {
+    const { content, stop_reason } = convert({
+      choices: [{ message: { content: parts }, finish_reason: 'stop' }],
+    })
+    return {
+      tools: content.flatMap(block =>
+        block.type === 'tool_use' ? [[block.name, block.input]] : [],
+      ),
+      text: content
+        .map(block => (block.type === 'text' ? String(block.text) : ''))
+        .join('')
+        .replace(/\s/g, ''),
+      stop_reason,
+    }
+  }
+  for (const text of [
+    'a<think>hidden</think>b < c',
+    'Before. <tool_call><function=Bash><parameter=command>ls</parameter></function></tool_call> After.',
+  ]) {
+    const whole = read([{ type: 'text', text }])
+    for (let at = 1; at < text.length; at++) {
+      const split = read([
+        { type: 'text', text: text.slice(0, at) },
+        { type: 'refusal', refusal: '{NO}' },
+        { type: 'text', text: text.slice(at) },
+      ])
+      const where = text.slice(0, at)
+      expect(split.text).toContain('{NO}')
+      expect({ where, ...split, text: split.text.replace('{NO}', '') }).toEqual({
+        where,
+        ...whole,
+      })
+    }
+  }
+})
