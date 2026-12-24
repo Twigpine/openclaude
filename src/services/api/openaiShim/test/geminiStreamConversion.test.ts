@@ -265,6 +265,90 @@ test('reports SAFETY with no content as a blocked reply', async () => {
   })
 })
 
+// Requests with a reasoning effort set `includeThoughts`, so Gemini returns its
+// thought summaries as text parts flagged `thought: true`.
+test('streams Gemini thought parts as thinking blocks', async () => {
+  const events = await collectEvents(responseFor(
+    { candidates: [{ content: { parts: [{ text: 'Let me ', thought: true }] } }] },
+    { candidates: [{ content: { parts: [{ text: 'check.', thought: true }] } }] },
+    { candidates: [{ content: { parts: [{ text: 'Reading it.' }] } }] },
+    {
+      candidates: [{
+        content: {
+          parts: [
+            { text: 'Need the file.', thought: true },
+            { functionCall: { name: 'Read', args: {} } },
+          ],
+        },
+        finishReason: 'STOP',
+      }],
+    },
+  ))
+
+  const blockEvents = events.filter(event =>
+    String(event.type).startsWith('content_block'),
+  )
+  expect(blockEvents).toMatchObject([
+    { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'Let me ' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'check.' } },
+    { type: 'content_block_stop', index: 0 },
+    { type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } },
+    { type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'Reading it.' } },
+    { type: 'content_block_stop', index: 1 },
+    { type: 'content_block_start', index: 2, content_block: { type: 'thinking', thinking: '' } },
+    { type: 'content_block_delta', index: 2, delta: { type: 'thinking_delta', thinking: 'Need the file.' } },
+    { type: 'content_block_stop', index: 2 },
+    { type: 'content_block_start', index: 3, content_block: { type: 'tool_use', name: 'Read' } },
+    { type: 'content_block_delta', index: 3, delta: { type: 'input_json_delta', partial_json: '{}' } },
+    { type: 'content_block_stop', index: 3 },
+  ])
+})
+
+test.each([true, false])(
+  'puts the blocked notice in its own text block after a thought (DONE frame: %p)',
+  async withDone => {
+    const events = await collectEvents(buildResponse([{
+      candidates: [{
+        content: { parts: [{ text: 'Considering.', thought: true }] },
+        finishReason: 'SAFETY',
+      }],
+    }], withDone))
+
+    expect(events.slice(1, -2)).toEqual([
+      { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } },
+      { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'Considering.' } },
+      { type: 'content_block_stop', index: 0 },
+      { type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } },
+      {
+        type: 'content_block_delta',
+        index: 1,
+        delta: { type: 'text_delta', text: '\n\n[Content blocked by provider safety filter]' },
+      },
+      { type: 'content_block_stop', index: 1 },
+    ])
+  },
+)
+
+test.each([true, false])(
+  'closes a thinking block when Gemini returns only thoughts (DONE frame: %p)',
+  async withDone => {
+    const events = await collectEvents(buildResponse([{
+      candidates: [{
+        content: { parts: [{ text: 'Still thinking.', thought: true }] },
+        finishReason: 'MAX_TOKENS',
+      }],
+    }], withDone))
+
+    expect(events.slice(1, -2)).toEqual([
+      { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } },
+      { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'Still thinking.' } },
+      { type: 'content_block_stop', index: 0 },
+    ])
+    expect(events.at(-2)).toMatchObject({ delta: { stop_reason: 'max_tokens' } })
+  },
+)
+
 test('reads SSE data fields that omit the space after the colon', async () => {
   const payload = JSON.stringify({
     candidates: [{ content: { parts: [{ text: 'hi' }] }, finishReason: 'STOP' }],
