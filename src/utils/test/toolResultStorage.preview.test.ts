@@ -394,18 +394,23 @@ let previousProjectRoot: string
     await rm(tempConfigDir, { recursive: true, force: true })
   })
 
+  async function fullBudget() {
+    const state = createContentReplacementState()
+    // Freeze a prior result at the limit so any fresh result would spill.
+    const full = createUserMessage({
+      content: [{
+        type: 'tool_result',
+        tool_use_id: 'full',
+        content: 'x'.repeat(getPerMessageBudgetLimit()),
+      }],
+    })
+    await enforceToolResultBudget([full], state)
+    return { full, state }
+  }
+
   for (const tool of [BashTool, PowerShellTool]) {
     test(`${tool.name} diagnostic exits keep the original persisted preview over budget`, async () => {
-      const state = createContentReplacementState()
-      // Freeze a prior result at the limit so any fresh result would spill.
-      const full = createUserMessage({
-        content: [{
-          type: 'tool_result',
-          tool_use_id: 'full',
-          content: 'x'.repeat(getPerMessageBudgetLimit()),
-        }],
-      })
-      await enforceToolResultBudget([full], state)
+      const { full, state } = await fullBudget()
       const block = tool.mapToolResultToToolResultBlockParam({
         stdout: 'checked 3 invoices',
         stderr: '',
@@ -420,11 +425,30 @@ let previousProjectRoot: string
 
       expect(result.newlyReplaced).toEqual([])
       expect(result.messages).toBe(messages)
-      expect(block.content).toContain('Exit code 1: violations or test failures reported')
+      expect(block.content).toMatch(/^<persisted-output>\n/)
+      expect(block.content).toContain('</persisted-output>\nExit code 1: violations or test failures reported')
       expect(block.content).toContain('/tmp/invoices.txt')
       expect(block.is_error).toBe(false)
     })
   }
+
+  test.each(['Exit code 1', 'Exit code 1: test failed'])(
+    'ordinary stdout starting with %s and a persisted-output tag still counts toward the budget',
+    async status => {
+      const { full, state } = await fullBudget()
+      const stdout = `${status}\n<persisted-output>\nexample\n</persisted-output>`
+      const block = BashTool.mapToolResultToToolResultBlockParam(
+        { stdout, stderr: '', interrupted: false, exitCode: 0 },
+        'ordinary-stdout',
+      )
+      expect(block.content).toBe(stdout)
+      const result = await enforceToolResultBudget(
+        [full, createUserMessage({ content: [block] })],
+        state,
+      )
+      expect(result.newlyReplaced.map(r => r.toolUseId)).toEqual(['ordinary-stdout'])
+    },
+  )
 
   test('an embedded persisted-output example still counts toward the budget', async () => {
     const message = createUserMessage({

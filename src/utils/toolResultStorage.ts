@@ -812,13 +812,10 @@ type CandidatePartition = {
 function isContentAlreadyCompacted(
   content: ToolResultBlockParam['content'],
 ): boolean {
-  if (typeof content !== 'string') return false
-  if (content.startsWith(PERSISTED_OUTPUT_TAG)) return true
-
-  // Bash and PowerShell can prefix a persisted preview with one diagnostic
-  // status line. A tag quoted later in ordinary output still counts as text.
-  const status = /^Exit code -?\d+(?:: [^\r\n]+)?\n/.exec(content)
-  return status !== null && content.startsWith(PERSISTED_OUTPUT_TAG, status[0].length)
+  // All budget-produced content starts with the tag (buildLargeToolResultMessage).
+  // `.startsWith()` avoids false-positives when the tag appears anywhere else
+  // in the content (e.g., reading this source file).
+  return typeof content === 'string' && content.startsWith(PERSISTED_OUTPUT_TAG)
 }
 
 function hasImageBlock(

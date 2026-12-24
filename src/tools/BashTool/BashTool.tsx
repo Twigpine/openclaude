@@ -53,7 +53,7 @@ import { parseSedEditCommand } from './sedEditParser.js';
 import { shouldUseSandbox, shouldUseSandboxForPresentation } from './shouldUseSandbox.js';
 import { BASH_TOOL_NAME } from './toolName.js';
 import { BackgroundHint, renderToolResultMessage, renderToolUseErrorMessage, renderToolUseMessage, renderToolUseProgressMessage, renderToolUseQueuedMessage } from './UI.js';
-import { buildImageToolResult, formatShellExitStatus, isImageOutput, resetCwdIfOutsideProject, resizeShellImageOutput, selectFailureOutput, stdErrAppendShellResetMessage, stripEmptyLines } from './utils.js';
+import { buildImageToolResult, formatShellOutput, isImageOutput, resetCwdIfOutsideProject, resizeShellImageOutput, selectFailureOutput, stdErrAppendShellResetMessage, stripEmptyLines } from './utils.js';
 const EOL = '\n';
 
 // Progress display constants
@@ -779,7 +779,7 @@ export const BashTool = buildTool({
         truncated: persistedOutputTruncated
       });
     }
-    const exitStatus = formatShellExitStatus(exitCode, returnCodeInterpretation);
+    const output = formatShellOutput(processedStdout, exitCode, returnCodeInterpretation, persistedOutputPath);
     let errorMessage = normalizedStderr.trim();
     if (interrupted) {
       if (normalizedStderr) errorMessage += EOL;
@@ -799,7 +799,7 @@ export const BashTool = buildTool({
     return {
       tool_use_id: toolUseID,
       type: 'tool_result',
-      content: [exitStatus, processedStdout, errorMessage, backgroundInfo].filter(Boolean).join('\n'),
+      content: [output, errorMessage, backgroundInfo].filter(Boolean).join('\n'),
       is_error: interrupted
     };
   },
