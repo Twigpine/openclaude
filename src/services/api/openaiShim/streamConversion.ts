@@ -422,6 +422,28 @@ export async function* openaiStreamToAnthropic(
     processStreamChunk(streamState, text)
   }
 
+  // Watch for an XML tool-call opener that may be split across deltas.
+  // Everything from `<tool_call>` onward is held back (never shown) and
+  // converted to tool_use blocks at finalize; prose before it streams
+  // normally, minus a trailing partial-opener prefix. Text released from the
+  // raw-tool-list buffer goes through the same watch (#2727): a held prefix
+  // such as leading whitespace can be followed by an XML call.
+  const emitTextWatchingXmlOpener = async function* (text: string) {
+    const combined = xmlHoldback + text
+    const openIdx = findXmlToolCallOpener(combined, allowHy3ToolCalls)
+    if (openIdx !== -1) {
+      const before = combined.slice(0, openIdx)
+      if (before) yield* emitTextDelta(before)
+      xmlHoldback = ''
+      xmlToolCallText = combined.slice(openIdx)
+    } else {
+      const keep = trailingXmlOpenerPrefixLen(combined, allowHy3ToolCalls)
+      const emit = keep > 0 ? combined.slice(0, combined.length - keep) : combined
+      xmlHoldback = keep > 0 ? combined.slice(combined.length - keep) : ''
+      if (emit) yield* emitTextDelta(emit)
+    }
+  }
+
   const emitParsedRawToolCalls = async function* (
     toolCalls: ParsedRawToolCall[],
   ) {
@@ -705,34 +727,14 @@ export async function* openaiStreamToAnthropic(
             bufferedRawToolCallsText += delta.content
             processStreamChunk(streamState, delta.content)
             if (!couldBeRawToolCallsRequestedPrefix(bufferedRawToolCallsText)) {
-              yield* emitTextDelta(bufferedRawToolCallsText)
+              // Not a list after all: the released text still goes through the
+              // XML watch, so a call that follows the held prefix runs (#2727).
+              const released = bufferedRawToolCallsText
               bufferedRawToolCallsText = null
+              yield* emitTextWatchingXmlOpener(released)
             }
           } else {
-            // Watch for an XML tool-call opener that may be split across deltas.
-            // Everything from `<tool_call>` onward is held back (never shown) and
-            // converted to tool_use blocks at finalize; prose before it streams
-            // normally, minus a trailing partial-opener prefix.
-            const combined = xmlHoldback + delta.content
-            const openIdx = findXmlToolCallOpener(
-              combined,
-              allowHy3ToolCalls,
-            )
-            if (openIdx !== -1) {
-              const before = combined.slice(0, openIdx)
-              if (before) yield* emitTextDelta(before)
-              xmlHoldback = ''
-              xmlToolCallText = combined.slice(openIdx)
-            } else {
-              const keep = trailingXmlOpenerPrefixLen(
-                combined,
-                allowHy3ToolCalls,
-              )
-              const emit =
-                keep > 0 ? combined.slice(0, combined.length - keep) : combined
-              xmlHoldback = keep > 0 ? combined.slice(combined.length - keep) : ''
-              if (emit) yield* emitTextDelta(emit)
-            }
+            yield* emitTextWatchingXmlOpener(delta.content)
           }
         }
 

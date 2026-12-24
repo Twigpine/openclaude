@@ -240,3 +240,90 @@ test('maps Gemini cachedContentTokenCount to cache_read_input_tokens', () => {
     cache_read_input_tokens: 80,
   })
 })
+
+// Regression for #2727: the first chunk of a reply is held back when it could
+// start a "Tool calls requested:" list (leading whitespace counts, and so does
+// any start of the header). Once the next chunk shows it is not a list, the
+// released text must still go through the XML tool-call scan, so a call that
+// follows runs as tool_use instead of being shown to the user as text.
+const XML_FUNCTION_CALL =
+  '<tool_call><function=Bash><parameter=command>ls</parameter></function></tool_call>'
+const XML_JSON_CALL =
+  '<tool_call>{"name":"Bash","arguments":{"command":"ls"}}</tool_call>'
+const XML_ARG_KEY_CALL =
+  '<tool_call>Bash\n<arg_key>command</arg_key>\n<arg_value>ls</arg_value>\n</tool_call>'
+
+function makeContentFrames(contents: string[]): unknown[] {
+  return [
+    ...contents.map(content => ({ choices: [{ index: 0, delta: { content } }] })),
+    { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
+    '[DONE]',
+  ]
+}
+
+async function expectBashCallRecovered(frames: unknown[]): Promise<void> {
+  const events = await collectStreamEvents(openaiStreamToAnthropic(
+    makeSseResponse(frames),
+    'glm-5',
+  ))
+  const toolStartIndex = events.findIndex(event =>
+    event.type === 'content_block_start' &&
+    (event.content_block as { type?: string; name?: string }).type === 'tool_use' &&
+    (event.content_block as { name?: string }).name === 'Bash',
+  )
+  expect(toolStartIndex).toBeGreaterThan(-1)
+  expect(events[toolStartIndex + 1]).toMatchObject({
+    type: 'content_block_delta',
+    delta: { type: 'input_json_delta', partial_json: '{"command":"ls"}' },
+  })
+  const text = events
+    .filter(event =>
+      event.type === 'content_block_delta' &&
+      (event.delta as { type?: string }).type === 'text_delta',
+    )
+    .map(event => (event.delta as { text: string }).text)
+    .join('')
+  expect(text).not.toContain('<tool_call>')
+  expect(events.at(-2)).toMatchObject({
+    type: 'message_delta',
+    delta: { stop_reason: 'tool_use' },
+  })
+}
+
+test.each(['\n', '\n\n', ' ', 'T', 'Tool', 'Tool calls requested'])(
+  'runs an XML tool call after a leading %j chunk (#2727)',
+  async firstChunk => {
+    await expectBashCallRecovered(makeContentFrames([firstChunk, XML_FUNCTION_CALL]))
+  },
+)
+
+test('runs a JSON-envelope XML tool call after a leading whitespace chunk (#2727)', async () => {
+  await expectBashCallRecovered(makeContentFrames(['\n', XML_JSON_CALL]))
+})
+
+test('runs an arg_key XML tool call after a leading whitespace chunk (#2727)', async () => {
+  await expectBashCallRecovered(makeContentFrames(['\n', XML_ARG_KEY_CALL]))
+})
+
+test('runs an XML tool call whose opener is split after a leading whitespace chunk (#2727)', async () => {
+  await expectBashCallRecovered(makeContentFrames([
+    '\n',
+    '<tool_call>',
+    XML_FUNCTION_CALL.slice('<tool_call>'.length),
+  ]))
+})
+
+test('runs an XML tool call after a structured tool call and a whitespace chunk (#2727)', async () => {
+  await expectBashCallRecovered([
+    { choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'call_1', function: { name: 'Read', arguments: '{}' } }] } }] },
+    ...makeContentFrames(['\n', XML_FUNCTION_CALL]),
+  ])
+})
+
+test('still runs an XML tool call after prose that cannot start a list (#2727 control)', async () => {
+  await expectBashCallRecovered(makeContentFrames(['Hi', XML_FUNCTION_CALL]))
+})
+
+test('still runs an XML tool call when whitespace and the call share one chunk (#2727 control)', async () => {
+  await expectBashCallRecovered(makeContentFrames(['\n' + XML_FUNCTION_CALL]))
+})
