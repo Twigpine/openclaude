@@ -405,6 +405,27 @@ describe('sanitizeMemoryText', () => {
       )
     })
 
+    it('keeps the text that touches a PEM block', () => {
+      const lines = pemBlock.split('\n')
+      for (const block of [pemBlock, lines.slice(1).join('\n'), lines.slice(0, 1).join('\n')]) {
+        expect(sanitizeMemoryText(`a (${block}) b`).text).toBe(`a (${REDACTED}) b`)
+        expect(sanitizeMemoryText(`${block}&note=keep`).text).toBe(`${REDACTED}&note=keep`)
+      }
+      expect(sanitizeMemoryText(`see https://example.test/?q=${pemBlock} now`).text).toBe(
+        `see https://example.test/?q=${REDACTED} now`,
+      )
+    })
+
+    it('redacts a short last key line in a field of its own', () => {
+      const [header, body] = pemBlock.split('\n')
+      const footer = pemBlock.split('\n').at(-1)
+      const record = (l1: string, l2: string, l3: string) =>
+        JSON.stringify({ l1, l2, level: 'info', l3, l4: footer })
+      expect(sanitizeMemoryText(record(header!, body!, 'AB12CD34')).text).toBe(
+        record(REDACTED, REDACTED, REDACTED),
+      )
+    })
+
     it('tracks short lines from the opening record and keeps unrelated array prose', () => {
       const [header, body] = pemBlock.split('\n')
       const footer = pemBlock.split('\n').at(-1)

@@ -4,6 +4,7 @@ import {
   redactSecretSubstringsForDisplay,
 } from '../utils/providerSecrets.js'
 import {
+  BARE_PEM_PLACEHOLDER,
   redactLikelySecrets,
   redactPrivateKeyBlocks,
   redactUrlForDisplay,
@@ -142,7 +143,8 @@ export function sanitizeMemoryText(value: unknown): SanitizedMemoryText {
   text = redactLikelySecrets(text)
   text = redactCredentialContext(text)
   text = redactOpaqueBase64Tokens(text)
-  text = protectedUrls.restore(text)
+  // A key inside a protected URL still holds the PEM placeholder.
+  text = protectedUrls.restore(text).replaceAll(BARE_PEM_PLACEHOLDER, REDACTED_VALUE)
 
   return { text, changed: text !== input, wholeSecret: false }
 }

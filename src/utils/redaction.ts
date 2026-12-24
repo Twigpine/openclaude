@@ -208,6 +208,12 @@ const PEM_OPENING_FIELD = /(?<="((?:[^"\\]|\\.)*)"\s*:\s*"(?:[^"\\]|\\.)*)/y;
 const PEM_KEY_RUN = /[A-Za-z0-9+/=]{16}/;
 const PEM_SHORT_LINE = /(?:^|\\[nrt]|\s)(?:[A-Za-z0-9+/]{2,}={1,2}|=[A-Za-z0-9+/]{4})(?=$|\\[nrt]|\s)/;
 const PEM_BODY_LINE = /(?:^|[\r\n]|\\[rn])(?:[ \t]|\\t)*[A-Za-z0-9+/=]+(?:\.{3})?(?:[ \t]|\\t)*(?=$|[\r\n]|\\[rn])/;
+// A short key line can sit in a field of its own. Plain words, numbers and
+// paths made of them, such as `info` or `/api/users`, are ordinary values.
+const PEM_PLAIN_WORD = "(?:[A-Z]?[a-z]+|[A-Z]+|[0-9]+)";
+const PEM_MIXED_LINE = new RegExp(
+  String.raw`(?:^|[\r\n]|\\[rn])${PEM_BLANK}(?!/?(?:${PEM_PLAIN_WORD}(?:/${PEM_PLAIN_WORD})*/?)?(?![A-Za-z0-9+/=]))[A-Za-z0-9+/=]+(?:\.{3})?${PEM_BLANK}(?=$|[\r\n]|\\[rn])`,
+);
 // The match ends at the PEM footer, before the last string's closing quote.
 // A colon distinguishes property names from values, including array elements.
 const PEM_RECORD_TOKEN = /"((?:[^"\\]|\\[\s\S])*)("|$)(\s*:\s*)?|[^\s"[\]{},:]+/g;
@@ -226,10 +232,11 @@ const BARE_HEADLESS_PEM_BLOCK = new RegExp(
   "gi",
 );
 
-// Stands in for a bare block until the end of redactSensitiveInfo. The cleanup
-// passes there drop text that touches `[REDACTED]`, such as a closing bracket,
-// because it can be the tail of a credential value. A bare block has no tail.
-const BARE_PEM_PLACEHOLDER = "[REDACTED-PEM]";
+// Stands in for a block until the credential passes are done. The cleanup in
+// redactSensitiveInfo drops text that touches `[REDACTED]`, such as a closing
+// bracket, because it can be the tail of a credential value. A bare block has
+// no tail.
+export const BARE_PEM_PLACEHOLDER = "[REDACTED-PEM]";
 
 /**
  * Reset the cached env-var pattern. Test-only escape hatch; production code
@@ -253,7 +260,7 @@ function redactPemContinuation(
 ): string {
   if (PEM_KEY_RUN.test(value)) {
     fields.add(name);
-  } else if (!PEM_SHORT_LINE.test(value)) {
+  } else if (!PEM_SHORT_LINE.test(value) && !PEM_MIXED_LINE.test(value)) {
     if (!fields.has(name) || /^\s*-----END/i.test(value)) return value;
     if (name === undefined && !PEM_BODY_LINE.test(value)) return value;
   }
@@ -323,16 +330,16 @@ function redactPemBlock(
 }
 
 /**
- * Memory must run these same passes before protecting URLs. Diagnostics
- * defer expanding their placeholder until after credential-tail cleanup.
+ * Replace key blocks with BARE_PEM_PLACEHOLDER. Memory runs this before it
+ * protects URLs. The caller expands the placeholder when its passes are done.
  */
-export function redactPrivateKeyBlocks(text: string, placeholder = "[REDACTED]"): string {
+export function redactPrivateKeyBlocks(text: string): string {
   return text
     .replace(BARE_PEM_BLOCK, (block, offset, source) =>
-      redactPemBlock(block, placeholder, offset, source),
+      redactPemBlock(block, BARE_PEM_PLACEHOLDER, offset, source),
     )
-    .replace(BARE_UNTERMINATED_PEM_BLOCK, placeholder)
-    .replace(BARE_HEADLESS_PEM_BLOCK, placeholder);
+    .replace(BARE_UNTERMINATED_PEM_BLOCK, BARE_PEM_PLACEHOLDER)
+    .replace(BARE_HEADLESS_PEM_BLOCK, BARE_PEM_PLACEHOLDER);
 }
 
 /**
@@ -362,7 +369,7 @@ export function redactSensitiveInfo(text: string): string {
   // survive in full. A block cut before its END line loses the key lines
   // that follow its header, and a block without its header loses the key
   // lines before its END line (see the PEM constants above this function).
-  redacted = redactPrivateKeyBlocks(redacted, BARE_PEM_PLACEHOLDER);
+  redacted = redactPrivateKeyBlocks(redacted);
 
   // Anthropic API keys (sk-ant...)
   redacted = redacted.replace(ANTHROPIC_KEY_PATTERN, "[REDACTED_API_KEY]");

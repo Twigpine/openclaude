@@ -677,6 +677,20 @@ describe("redactSensitiveInfo", () => {
         expect(redactSensitiveInfo(record(HEADER, body))).toBe(record("[REDACTED]", "[REDACTED]"));
       });
 
+      test.each(["AB12CD34", "aBcD", "q/7+", `  a1B2\n${FOOTER}`])(
+        "masks the short key line %j in a field of its own",
+        (tail) => {
+          const context = { level: "info", method: "POST", path: "/api/users", code: "200" };
+          const record = (header: string, body: string, last: string) =>
+            JSON.stringify({ l1: header, l2: body, ...context, l3: last, l4: FOOTER });
+          for (const label of ["", "private_key: "]) {
+            expect(redactSensitiveInfo(record(label + HEADER, BODY, tail))).toBe(
+              record(`${label}[REDACTED]`, "[REDACTED]", "[REDACTED]"),
+            );
+          }
+        },
+      );
+
       test("masks the block when a split record has an invalid field escape", () => {
         const input = `{"log":"${HEADER}"}\n{"lo\\q":"a1B2c3D4e5F6"}\n{"log":"${FOOTER}"}`;
         expect(redactSensitiveInfo(input)).toBe('{"log":"[REDACTED]"}');
