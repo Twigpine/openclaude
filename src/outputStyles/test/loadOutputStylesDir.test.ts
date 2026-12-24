@@ -50,3 +50,29 @@ test('falls back to the file name when output-style name frontmatter is not a st
   expect(styles[0]?.name).toBe('custom')
   expect(styles[0]?.prompt).toBe('Use concise answers.')
 })
+
+test('preserves scalar output-style names and surrounding whitespace', async () => {
+  const projectDir = join(tempDir, 'project')
+  const stylesDir = join(projectDir, '.openclaude', 'output-styles')
+  await mkdir(stylesDir, { recursive: true })
+  await writeFile(
+    join(stylesDir, 'numeric.md'),
+    '---\nname: 2024\n---\n\nUse concise answers.\n',
+  )
+  await writeFile(
+    join(stylesDir, 'boolean.md'),
+    '---\nname: true\n---\n\nUse concise answers.\n',
+  )
+  await writeFile(
+    join(stylesDir, 'padded.md'),
+    '---\nname: "  Custom  "\n---\n\nUse concise answers.\n',
+  )
+
+  const styles = await getOutputStyleDirStyles(projectDir)
+
+  expect(styles.map(style => style.name).sort()).toEqual([
+    '  Custom  ',
+    '2024',
+    'true',
+  ])
+})

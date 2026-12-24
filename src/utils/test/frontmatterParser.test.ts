@@ -5,10 +5,13 @@ import {
   splitPathInFrontmatter,
 } from '../frontmatterParser.ts'
 
-test('coerces only non-empty string frontmatter names', () => {
-  expect(coerceNameToString('  Custom style  ')).toBe('Custom style')
+test('coerces scalar frontmatter names without changing string identity', () => {
+  expect(coerceNameToString('  Custom style  ')).toBe('  Custom style  ')
   expect(coerceNameToString('   ')).toBeNull()
-  for (const invalid of [null, 12, true, ['Custom style'], { name: 'Custom' }]) {
+  expect(coerceNameToString(2024)).toBe('2024')
+  expect(coerceNameToString(true)).toBe('true')
+  expect(coerceNameToString(false)).toBe('false')
+  for (const invalid of [null, ['Custom style'], { name: 'Custom' }]) {
     expect(coerceNameToString(invalid)).toBeNull()
   }
 })
