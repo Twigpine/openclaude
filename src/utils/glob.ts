@@ -3,6 +3,7 @@ import type { ToolPermissionContext } from '../Tool.js'
 import { isEnvTruthy } from './envUtils.js'
 import {
   getFileReadIgnorePatterns,
+  matchingRuleForInput,
   normalizePatternsToPath,
 } from './permissions/filesystem.js'
 import { getPlatform } from './platform.js'
@@ -73,30 +74,32 @@ function anchorPatternToSearchDir(
   pattern: string,
   searchDir: string,
 ): string[] {
-  const isAnchored = pattern.slice(0, -1).includes('/')
-  if (!isAnchored || pattern.startsWith('**/') || pattern.startsWith('!')) {
-    return [pattern]
+  const relativePattern = pattern.replace(/^(\.\/+)+/, '')
+  const isAnchored =
+    relativePattern !== pattern || pattern.slice(0, -1).includes('/')
+  if (!isAnchored || /^(\*\*\/|!)/.test(relativePattern)) {
+    return [relativePattern]
   }
 
   const toGlobPrefix = (dir: string): string => {
     const prefix = dir
       .replaceAll(sep, '/')
-      .replace(/^\/+|\/+$/g, '')
-      .replace(/[*?[\]{}]/g, '[$&]')
+      .replace(/\/+$/, '')
+      .replace(/[*?[\]{}\\]/g, '[$&]')
     return prefix && `${prefix}/`
   }
 
   // ripgrep shortens paths below its own directory and keeps the full path for
   // all others. Below it, pass both forms: ripgrep compares case-sensitively,
   // so on Windows it can keep the full path where relative() does not.
-  const patterns: string[] = []
-  const absolutePrefix = toGlobPrefix(searchDir)
-  if (absolutePrefix) patterns.push(`**/${absolutePrefix}${pattern}`)
+  // The leading slash anchors the pattern, and ripgrep removes it.
+  const absoluteDir = toGlobPrefix(searchDir) || '/'
+  const patterns = [`/${absoluteDir}${relativePattern}`]
   const fromCwd = relative(process.cwd(), searchDir)
   if (!isAbsolute(fromCwd) && fromCwd.split(sep)[0] !== '..') {
-    patterns.push(`${toGlobPrefix(fromCwd)}${pattern}`)
+    patterns.push(`/${toGlobPrefix(fromCwd)}${relativePattern}`)
   }
-  return patterns.length > 0 ? patterns : [pattern]
+  return patterns
 }
 
 export async function glob(
@@ -119,10 +122,8 @@ export async function glob(
     }
   }
 
-  const ignorePatterns = normalizePatternsToPath(
-    getFileReadIgnorePatterns(toolPermissionContext),
-    searchDir,
-  )
+  const readDenyPatterns = getFileReadIgnorePatterns(toolPermissionContext)
+  const ignorePatterns = normalizePatternsToPath(readDenyPatterns, searchDir)
 
   // Use ripgrep for better memory performance
   // --files: list files instead of searching content
@@ -161,8 +162,24 @@ export async function glob(
     isAbsolute(p) ? p : join(searchDir, p),
   )
 
-  const truncated = absolutePaths.length > offset + limit
-  const files = absolutePaths.slice(offset, offset + limit)
+  const end = offset + limit
+  if (readDenyPatterns.size === 0) {
+    return {
+      files: absolutePaths.slice(offset, end),
+      truncated: absolutePaths.length > end,
+    }
+  }
 
-  return { files, truncated }
+  // The ignore patterns above only save work: ripgrep cannot express every Read
+  // deny rule for a search in another folder. Check the rules themselves, and
+  // stop as soon as the requested page is full.
+  const allowed: string[] = []
+  for (const path of absolutePaths) {
+    if (matchingRuleForInput(path, toolPermissionContext, 'read', 'deny')) {
+      continue
+    }
+    allowed.push(path)
+    if (allowed.length > end) break
+  }
+  return { files: allowed.slice(offset, end), truncated: allowed.length > end }
 }

@@ -45,6 +45,13 @@ afterEach(async () => {
   }
 })
 
+// Rules use /c/... instead of C:\... on Windows.
+function toRule(path: string): string {
+  return path
+    .replaceAll('\\', '/')
+    .replace(/^([A-Za-z]):/, (_, drive: string) => `/${drive.toLowerCase()}`)
+}
+
 async function search(
   pattern: string,
   cwd: string,
@@ -104,14 +111,89 @@ test('returns nothing for an absolute pattern in a missing folder', async () => 
   expect(await search(pattern, repo)).toEqual([])
 })
 
-test('still hides files under a Read deny rule', async () => {
+test.each(['!app', '#app'])(
+  'searches a folder whose name starts with a glob marker: %s',
+  async name => {
+    await mkdir(join(repo, name, 'src'), { recursive: true })
+    await writeFile(join(repo, name, 'src', 'a.ts'), '')
+    expect(await search('src/*.ts', join(repo, name))).toEqual([
+      `repo/${name}/src/a.ts`,
+    ])
+  },
+)
+
+test.skipIf(process.platform === 'win32')(
+  'searches a folder with a backslash in its name',
+  async () => {
+    const dir = join(repo, 'app\\name')
+    await mkdir(join(dir, 'src'), { recursive: true })
+    await writeFile(join(dir, 'src', 'a.ts'), '')
+    const { files } = await glob(
+      'src/*.ts',
+      dir,
+      { limit: 100, offset: 0 },
+      new AbortController().signal,
+      getEmptyToolPermissionContext(),
+    )
+    expect(files).toEqual([join(dir, 'src', 'a.ts')])
+  },
+)
+
+test('does not match the search folder path again at a deeper level', async () => {
+  const other = join(root, 'other')
+  const nested = join(other, other.replace(/^[A-Za-z]:/, ''), 'src')
+  await mkdir(nested, { recursive: true })
+  await writeFile(join(nested, 'extra.ts'), '')
+  expect(await search('src/*.ts', other)).toEqual(['other/src/e.ts'])
+})
+
+test('accepts a leading ./ and keeps the pattern at the search folder', async () => {
+  const app = join(repo, 'packages', 'app')
+  expect(await search('./src/*.ts', app)).toEqual([
+    'repo/packages/app/src/a.ts',
+  ])
+  expect(await search('./a.ts', app)).toEqual([])
+  expect(await search('./a.ts', join(app, 'src'))).toEqual([
+    'repo/packages/app/src/a.ts',
+  ])
+})
+
+test.each([
+  ['relative', () => 'Read(packages/app/private/**)'],
+  ['absolute', () => `Read(/${toRule(repo)}/packages/app/private/**)`],
+  ['absolute with a wildcard', () => `Read(/${toRule(repo)}/*/app/private/**)`],
+])('hides files under a Read deny rule: %s', async (_name, rule) => {
   const context: ToolPermissionContext = {
     ...getEmptyToolPermissionContext(),
-    alwaysDenyRules: { session: ['Read(packages/app/private/**)'] },
+    alwaysDenyRules: { session: [rule()] },
   }
   const app = join(repo, 'packages', 'app')
   expect(await search('private/*.ts', app)).toEqual([
     'repo/packages/app/private/key.ts',
   ])
   expect(await search('private/*.ts', app, context)).toEqual([])
+  expect(await search('{src,private}/*.ts', app, context)).toEqual([
+    'repo/packages/app/src/a.ts',
+  ])
+})
+
+test('fills the page and reports truncation after hiding denied files', async () => {
+  const context: ToolPermissionContext = {
+    ...getEmptyToolPermissionContext(),
+    alwaysDenyRules: {
+      session: [`Read(/${toRule(repo)}/packages/app/private/**)`],
+    },
+  }
+  const page = (limit: number) =>
+    glob(
+      '*.ts',
+      join(repo, 'packages', 'app'),
+      { limit, offset: 0 },
+      new AbortController().signal,
+      context,
+    )
+  expect((await page(2)).files).toHaveLength(2)
+  expect((await page(2)).truncated).toBe(true)
+  expect((await page(3)).files).toHaveLength(3)
+  expect((await page(3)).truncated).toBe(false)
 })
