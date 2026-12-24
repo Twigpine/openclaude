@@ -1,6 +1,14 @@
 import { expect, test } from 'bun:test'
+import { mkdtemp, realpath, rm, writeFile } from 'fs/promises'
+import { tmpdir } from 'os'
+import { join } from 'path'
 
+import { getEmptyToolPermissionContext, type ToolUseContext } from '../../../Tool.js'
+import { runWithCwdOverride } from '../../../utils/cwd.js'
 import { relativizeContentLine } from '../../../utils/path.js'
+// GlobTool's UI reads GrepTool while loading, so it has to be imported first.
+import '../../GlobTool/GlobTool.js'
+import { GrepTool } from '../GrepTool.js'
 
 // relativizeContentLine strips the known absolute search root from a ripgrep
 // content row, so the relative path plus the original ripgrep delimiter and
@@ -98,4 +106,32 @@ test('defaults root to the cwd when not supplied', () => {
   // A line that is not under the real cwd is returned untouched, exercising the
   // default-argument path without depending on the cwd's exact value.
   expect(relativizeContentLine('Z:\\nowhere\\x.ts:1:y')).toBe('Z:\\nowhere\\x.ts:1:y')
+})
+
+test('count mode reports the total when path is a single file', async () => {
+  const dir = await realpath(await mkdtemp(join(tmpdir(), 'openclaude-grep-')))
+  try {
+    await writeFile(join(dir, 'a.txt'), 'TODO a\nTODO b\nother\nTODO c\n')
+    const context = {
+      abortController: new AbortController(),
+      getAppState: () => ({
+        toolPermissionContext: getEmptyToolPermissionContext(),
+      }),
+    } as unknown as ToolUseContext
+
+    const { data } = await runWithCwdOverride(dir, () =>
+      GrepTool.call(
+        { pattern: 'TODO', path: 'a.txt', output_mode: 'count' },
+        context,
+      ),
+    )
+
+    expect(data).toMatchObject({
+      content: 'a.txt:3',
+      numMatches: 3,
+      numFiles: 1,
+    })
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })
