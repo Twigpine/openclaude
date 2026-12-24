@@ -19,17 +19,13 @@ import type {
   PermissionUpdateDestination,
 } from './PermissionUpdateSchema.js'
 import {
-  permissionRuleValueFromString,
+  normalizePermissionRuleString,
   permissionRuleValueToString,
 } from './permissionRuleParser.js'
 import { addPermissionRulesToSettings } from './permissionsLoader.js'
 
 // Re-export for backwards compatibility
 export type { AdditionalWorkingDirectory, WorkingDirectorySource }
-
-function normalizeRuleString(rule: string): string {
-  return permissionRuleValueToString(permissionRuleValueFromString(rule))
-}
 
 export function extractRules(
   updates: PermissionUpdate[] | undefined,
@@ -172,7 +168,7 @@ export function applyPermissionUpdate(
       const existingRules = context[ruleKind][update.destination] || []
       const rulesToRemove = new Set(ruleStrings)
       const filteredRules = existingRules.filter(
-        rule => !rulesToRemove.has(normalizeRuleString(rule)),
+        rule => !rulesToRemove.has(normalizePermissionRuleString(rule)),
       )
 
       return {
@@ -296,7 +292,7 @@ export function persistPermissionUpdate(update: PermissionUpdate): void {
         update.rules.map(permissionRuleValueToString),
       )
       const filteredRules = existingRules.filter(
-        rule => !rulesToRemove.has(normalizeRuleString(rule)),
+        rule => !rulesToRemove.has(normalizePermissionRuleString(rule)),
       )
 
       updateSettingsForSource(update.destination, {
