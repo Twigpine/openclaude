@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test'
+import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Diagnostic, DiagnosticFile } from '../../diagnosticTracking.js'
 
@@ -548,7 +549,7 @@ describe('LSPDiagnosticRegistry storm control', () => {
   })
 
   test('matches recent filesystem activity to percent-encoded file URIs', () => {
-    const recentPath = '/repo/recent file.ts'
+    const recentPath = resolve('/repo', 'recent file.ts')
     const recentUri = pathToFileURL(recentPath).href
     registry.recordLSPDiagnosticFileActivity(recentPath)
     registry.registerPendingLSPDiagnostic({
@@ -566,6 +567,29 @@ describe('LSPDiagnosticRegistry storm control', () => {
     expect(diagnosticCount(files)).toBe(30)
     expect(files.some(file => file.uri === recentUri)).toBe(true)
   })
+
+  test.each(['a#b.ts', 'a?b.ts', 'a%20b.ts'] as const)(
+    'clears delivered diagnostics for edited path %s',
+    fileName => {
+      const filePath = resolve('/repo', fileName)
+      const fileUri = pathToFileURL(filePath).href
+      const file = diagnosticFile(fileUri, ['same diagnostic after edit'])
+
+      registry.registerPendingLSPDiagnostic({
+        serverName: 'typescript',
+        files: [file],
+      })
+      expect(registry.checkForLSPDiagnostics()).toHaveLength(1)
+
+      registry.clearDeliveredDiagnosticsForFile(filePath)
+      registry.registerPendingLSPDiagnostic({
+        serverName: 'typescript',
+        files: [file],
+      })
+
+      expect(registry.checkForLSPDiagnostics()).toHaveLength(1)
+    },
+  )
 
   test('emits one compact storm summary with rolling top files and no diagnostic text', () => {
     const firstStormFile = diagnosticFile(

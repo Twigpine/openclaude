@@ -1008,10 +1008,10 @@ export function resetAllLSPDiagnosticState(): void {
  * Should be called when a file is edited so that new diagnostics for that file
  * will be shown even if they match previously delivered ones.
  *
- * @param fileUri - URI of the file that was edited
+ * @param filePathOrUri - Path or file URI of the file that was edited
  */
-export function clearDeliveredDiagnosticsForFile(fileUri: string): void {
-  const normalizedUri = normalizeDiagnosticUri(fileUri)
+export function clearDeliveredDiagnosticsForFile(filePathOrUri: string): void {
+  const normalizedUri = normalizeDiagnosticUri(filePathOrUri)
   let clearedDelivered = false
 
   for (const key of deliveredDiagnostics.keys()) {
@@ -1029,7 +1029,7 @@ export function clearDeliveredDiagnosticsForFile(fileUri: string): void {
 
   if (clearedDelivered) {
     logForDebugging(
-      `LSP Diagnostics: Clearing delivered diagnostics for ${fileUri}`,
+      `LSP Diagnostics: Clearing delivered diagnostics for ${filePathOrUri}`,
     )
   }
 }
