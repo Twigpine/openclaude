@@ -1,6 +1,6 @@
 {
   "name": "@twigpine/openclaude",
-  "version": "0.39.1",
+  "version": "0.40.0",
   "description": "OpenClaude opens coding-agent workflows to any LLM — OpenAI, Gemini, DeepSeek, Ollama, and 200+ models",
   "type": "module",
   "bin": {
