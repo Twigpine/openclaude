@@ -78,9 +78,11 @@ async function approve(): Promise<{ screen: string; input: BashToolInput }> {
     stdin: stdin as unknown as NodeJS.ReadStream,
     patchConsole: false,
   })
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let poll: ReturnType<typeof setInterval> | undefined
   try {
     const input = await new Promise<unknown>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`No approval:\n${screen}`)), 5000)
+      timer = setTimeout(() => reject(new Error(`No approval:\n${screen}`)), 5000)
       const toolUseConfirm = {
         assistantMessage,
         tool: BashTool,
@@ -94,10 +96,7 @@ async function approve(): Promise<{ screen: string; input: BashToolInput }> {
         onAbort: () => {},
         onReject: () => {},
         recheckPermission: async () => {},
-        onAllow: (updatedInput: unknown) => {
-          clearTimeout(timer)
-          resolve(updatedInput)
-        },
+        onAllow: resolve,
       } as unknown as ToolUseConfirm
       root.render(
         <AppStateProvider initialState={getDefaultAppState()}>
@@ -114,7 +113,7 @@ async function approve(): Promise<{ screen: string; input: BashToolInput }> {
           </KeybindingSetup>
         </AppStateProvider>,
       )
-      const poll = setInterval(() => {
+      poll = setInterval(() => {
         if (!screen.includes('Do you want to make this edit')) return
         clearInterval(poll)
         stdin.write('\r')
@@ -122,6 +121,8 @@ async function approve(): Promise<{ screen: string; input: BashToolInput }> {
     })
     return { screen, input: input as BashToolInput }
   } finally {
+    clearTimeout(timer)
+    clearInterval(poll)
     root.unmount()
     stdin.end()
     stdout.end()
