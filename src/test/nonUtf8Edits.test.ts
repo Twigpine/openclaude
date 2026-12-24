@@ -121,13 +121,18 @@ test('NotebookEdit refuses a notebook that is not valid UTF-8', async () => {
 test('an approved sed edit refuses a file that is not valid UTF-8', async () => {
   const bytes = Buffer.from(CSV, 'latin1')
   const { path, context } = await readFileFixture('kunden.txt', bytes)
-  const newContent = context.readFileState.get(path)!.content.replace('ln;5', 'ln;8')
+  const originalContent = context.readFileState.get(path)!.content
+  const simulatedEdit = {
+    filePath: path,
+    originalContent,
+    newContent: originalContent.replace('ln;5', 'ln;8'),
+  }
 
   await expect(
     BashTool.call(
       {
         command: `sed -i 's/ln;5/ln;8/' ${path}`,
-        _simulatedSedEdit: { filePath: path, newContent },
+        _simulatedSedEdit: simulatedEdit,
       },
       context,
       allow,
