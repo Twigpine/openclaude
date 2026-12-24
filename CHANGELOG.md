@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.40.0](https://github.com/Twigpine/openclaude/compare/v0.39.1...v0.40.0) (2026-12-24)
+
+
+### Features
+
+* **compact:** implement cached microcompact decision module ([#2699](https://github.com/Twigpine/openclaude/issues/2699)) ([5921f6b](https://github.com/Twigpine/openclaude/commit/5921f6b1664e73bdb9bc30f1283eb09a8fb26006))
+* **compact:** per-provider compaction model ([#2701](https://github.com/Twigpine/openclaude/issues/2701)) ([47306dc](https://github.com/Twigpine/openclaude/commit/47306dc55fc9a92c4531f1be07baa564119ac0ff))
+* **openrouter:** attribute usage to OpenClaude ([#2697](https://github.com/Twigpine/openclaude/issues/2697)) ([a0f8227](https://github.com/Twigpine/openclaude/commit/a0f8227887ede0af2ad7d7ee518ff80b91367683))
+* **openrouter:** cache prompts for Claude models ([#2698](https://github.com/Twigpine/openclaude/issues/2698)) ([681af72](https://github.com/Twigpine/openclaude/commit/681af725c065eb15a66e6096ff5dbf1270596033))
+
+
+### Bug Fixes
+
+* **api:** fall back past blank provider env vars ([#2684](https://github.com/Twigpine/openclaude/issues/2684)) ([32a4b8f](https://github.com/Twigpine/openclaude/commit/32a4b8f5c9f36d01943fb89b7457a5248c93320a))
+* **codex:** handle refusal events and content parts in Responses shim ([#2688](https://github.com/Twigpine/openclaude/issues/2688)) ([8d122b0](https://github.com/Twigpine/openclaude/commit/8d122b0ea09c625545e2a0f8b403fcc7b5a03737))
+* **deps:** bump axios to 1.22.0 ([#2730](https://github.com/Twigpine/openclaude/issues/2730)) ([1c851dc](https://github.com/Twigpine/openclaude/commit/1c851dcaa0d4ed67a0e1327821067d4c422d7926))
+* **grep:** report the total when counting in a single file ([#2760](https://github.com/Twigpine/openclaude/issues/2760)) ([fccdd76](https://github.com/Twigpine/openclaude/commit/fccdd76c8b1dfe30f15f3351532b3cee38f48a09))
+* hide spinner during exit ([#2687](https://github.com/Twigpine/openclaude/issues/2687)) ([26ec91e](https://github.com/Twigpine/openclaude/commit/26ec91e9d98b882c59754176fc38dc0692e7c802))
+* **input:** report the exit code of failed ! commands ([#2748](https://github.com/Twigpine/openclaude/issues/2748)) ([838cba2](https://github.com/Twigpine/openclaude/commit/838cba2b26061aa544ab43380ad82b376af58251)), closes [#2747](https://github.com/Twigpine/openclaude/issues/2747)
+* **memdir:** rank recalled memories by relevance ([#2693](https://github.com/Twigpine/openclaude/issues/2693)) ([6fe3ac2](https://github.com/Twigpine/openclaude/commit/6fe3ac2d72b43097c23aeb0cc31efa8f341c06bb))
+* **memory:** keep recalled memories out of the system prompt ([#2694](https://github.com/Twigpine/openclaude/issues/2694)) ([411c92d](https://github.com/Twigpine/openclaude/commit/411c92d345759ad5e5298185c2fec811db65dcc6))
+* **memory:** redact private key blocks that have no label ([#2692](https://github.com/Twigpine/openclaude/issues/2692)) ([abf6db8](https://github.com/Twigpine/openclaude/commit/abf6db857840ea478f1fc9feac7ee3395a9b7701))
+* **model:** recognize claude-opus-5-6 and claude-sonnet-5-6 in Claude 5 matching ([#2695](https://github.com/Twigpine/openclaude/issues/2695)) ([423026d](https://github.com/Twigpine/openclaude/commit/423026d0d46fafe13838dac1c58f6087d8cc17af))
+* **openai:** preserve model refusal text in Chat Completions shim ([#2726](https://github.com/Twigpine/openclaude/issues/2726)) ([a2df070](https://github.com/Twigpine/openclaude/commit/a2df070a87d4f65fd07778312f77d269538978e2))
+* **plugins:** explain that module-based hooks are unsupported ([#2710](https://github.com/Twigpine/openclaude/issues/2710)) ([7fcaa26](https://github.com/Twigpine/openclaude/commit/7fcaa261ec30758871309abe9cf5ed06632b03d4))
+* **read:** preserve fitting CRLF lines across stream chunks ([#2719](https://github.com/Twigpine/openclaude/issues/2719)) ([8bea1cb](https://github.com/Twigpine/openclaude/commit/8bea1cb29400c02b2bb915e9a20b2c03ded83ce2))
+* **redaction:** redact bare PEM private key blocks ([#2725](https://github.com/Twigpine/openclaude/issues/2725)) ([a3a497d](https://github.com/Twigpine/openclaude/commit/a3a497db940e85f6722d2e5b2418d17df2e1e8fe))
+* **sandbox:** skip the dependency check when the sandbox is off ([#2733](https://github.com/Twigpine/openclaude/issues/2733)) ([02223d9](https://github.com/Twigpine/openclaude/commit/02223d95c6c83113dd09e5ad92da083698d8c968))
+* **shell:** redact likely secrets in Bash and PowerShell output ([#2704](https://github.com/Twigpine/openclaude/issues/2704)) ([#2711](https://github.com/Twigpine/openclaude/issues/2711)) ([477eac7](https://github.com/Twigpine/openclaude/commit/477eac7467ec3ac4a3878e5b7fd4298b9ba5b6a6))
+* **web-search:** match the Linkup and Mojeek API requests ([#2706](https://github.com/Twigpine/openclaude/issues/2706)) ([98dbd2b](https://github.com/Twigpine/openclaude/commit/98dbd2b3759b868598a65141e2c9b23e562ea4ca))
+
+
+### Performance Improvements
+
+* **repo-map:** share concurrent grammar loads ([#2722](https://github.com/Twigpine/openclaude/issues/2722)) ([8f64424](https://github.com/Twigpine/openclaude/commit/8f64424dfb292b99b54b239dfea27e127c015da7))
+
 ## [0.39.1](https://github.com/Twigpine/openclaude/compare/v0.39.0...v0.39.1) (2026-12-20)
 
 
