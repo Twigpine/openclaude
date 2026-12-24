@@ -571,4 +571,60 @@ describe('GLM streaming — XML tool calls', () => {
       description: 'Run the live test',
     })
   })
+
+  test.each([
+    ['leading newline', '\n'],
+    ['leading double newline', '\n\n'],
+    ['leading space', ' '],
+    ['partial Tool calls requested prefix', 'T'],
+    ['longer Tool calls requested prefix', 'Tool calls'],
+  ])(
+    'recovers XML tool call after buffered raw-prefix first chunk (%s)',
+    async (_label, firstChunk) => {
+      const events = await run([
+        glmChunk(firstChunk),
+        glmChunk(
+          '<tool_call><function=Bash><parameter=command>ls</parameter></function></tool_call>',
+        ),
+        glmChunk('', 'stop'),
+      ])
+      const starts = toolStarts(events)
+      expect(starts).toHaveLength(1)
+      expect((starts[0].content_block as Record<string, string>).name).toBe('Bash')
+      expect(textOf(events)).not.toContain('<tool_call>')
+      const stop = events.find(e => e.type === 'message_delta')
+      expect((stop?.delta as Record<string, string>)?.stop_reason).toBe('tool_use')
+    },
+  )
+
+  test('recovers split XML opener after a leading whitespace chunk', async () => {
+    const events = await run([
+      glmChunk('\n'),
+      glmChunk('<tool_'),
+      glmChunk(
+        'call><function=Bash><parameter=command>pwd</parameter></function></tool_call>',
+      ),
+      glmChunk('', 'stop'),
+    ])
+    const starts = toolStarts(events)
+    expect(starts).toHaveLength(1)
+    expect((starts[0].content_block as Record<string, string>).name).toBe('Bash')
+    expect(textOf(events)).not.toContain('<tool_')
+    const stop = events.find(e => e.type === 'message_delta')
+    expect((stop?.delta as Record<string, string>)?.stop_reason).toBe('tool_use')
+  })
+
+  test('recovers JSON-form XML tool call after a leading whitespace chunk', async () => {
+    const events = await run([
+      glmChunk('\n'),
+      glmChunk('<tool_call>{"name":"Bash","arguments":{"command":"ls"}}</tool_call>'),
+      glmChunk('', 'stop'),
+    ])
+    const starts = toolStarts(events)
+    expect(starts).toHaveLength(1)
+    expect((starts[0].content_block as Record<string, string>).name).toBe('Bash')
+    expect(textOf(events)).not.toContain('<tool_call>')
+    const stop = events.find(e => e.type === 'message_delta')
+    expect((stop?.delta as Record<string, string>)?.stop_reason).toBe('tool_use')
+  })
 })

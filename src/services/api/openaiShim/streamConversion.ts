@@ -430,6 +430,27 @@ export async function* openaiStreamToAnthropic(
     processStreamChunk(streamState, text)
   }
 
+  const emitWithXmlScan = async function* (text: string) {
+    // Watch for an XML tool-call opener that may be split across deltas.
+    // Everything from `<tool_call>` onward is held back (never shown) and
+    // converted to tool_use blocks at finalize; prose before it streams
+    // normally, minus a trailing partial-opener prefix.
+    const combined = xmlHoldback + text
+    const openIdx = findXmlToolCallOpener(combined, allowHy3ToolCalls)
+    if (openIdx !== -1) {
+      const before = combined.slice(0, openIdx)
+      if (before) yield* emitTextDelta(before)
+      xmlHoldback = ''
+      xmlToolCallText = combined.slice(openIdx)
+    } else {
+      const keep = trailingXmlOpenerPrefixLen(combined, allowHy3ToolCalls)
+      const emit =
+        keep > 0 ? combined.slice(0, combined.length - keep) : combined
+      xmlHoldback = keep > 0 ? combined.slice(combined.length - keep) : ''
+      if (emit) yield* emitTextDelta(emit)
+    }
+  }
+
   const emitRefusalTail = async function* () {
     if (!hasRefusal) return
     const tail = thinkFilter.flush() + refusalFilter.flush()
@@ -722,34 +743,12 @@ export async function* openaiStreamToAnthropic(
             bufferedRawToolCallsText += delta.content
             processStreamChunk(streamState, delta.content)
             if (!couldBeRawToolCallsRequestedPrefix(bufferedRawToolCallsText)) {
-              yield* emitTextDelta(bufferedRawToolCallsText)
+              const released = bufferedRawToolCallsText
               bufferedRawToolCallsText = null
+              yield* emitWithXmlScan(released)
             }
           } else {
-            // Watch for an XML tool-call opener that may be split across deltas.
-            // Everything from `<tool_call>` onward is held back (never shown) and
-            // converted to tool_use blocks at finalize; prose before it streams
-            // normally, minus a trailing partial-opener prefix.
-            const combined = xmlHoldback + delta.content
-            const openIdx = findXmlToolCallOpener(
-              combined,
-              allowHy3ToolCalls,
-            )
-            if (openIdx !== -1) {
-              const before = combined.slice(0, openIdx)
-              if (before) yield* emitTextDelta(before)
-              xmlHoldback = ''
-              xmlToolCallText = combined.slice(openIdx)
-            } else {
-              const keep = trailingXmlOpenerPrefixLen(
-                combined,
-                allowHy3ToolCalls,
-              )
-              const emit =
-                keep > 0 ? combined.slice(0, combined.length - keep) : combined
-              xmlHoldback = keep > 0 ? combined.slice(combined.length - keep) : ''
-              if (emit) yield* emitTextDelta(emit)
-            }
+            yield* emitWithXmlScan(delta.content)
           }
         }
 
