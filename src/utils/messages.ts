@@ -144,6 +144,7 @@ import {
   INTERRUPT_MESSAGE_FOR_TOOL_USE,
   isSyntheticApiErrorMessage,
 } from './messages/factories.js'
+import { stripUnsignedThinking } from './messages/content.js'
 import {
   formatToolResultPairingIssue,
   validateToolResultPairing,
@@ -4273,11 +4274,7 @@ export function stripAdvisorBlocks(
   return changed ? result : messages
 }
 
-/**
- * Strip thinking blocks that carry no signature. Reasoning converted from
- * another provider has none, and the Anthropic API rejects such blocks with a
- * 400 when the history is replayed after switching to a Claude model.
- */
+/** Strip thinking blocks that carry no signature from assistant messages. */
 export function stripUnsignedThinkingBlocks(
   messages: (UserMessage | AssistantMessage)[],
 ): (UserMessage | AssistantMessage)[] {
@@ -4286,19 +4283,10 @@ export function stripUnsignedThinkingBlocks(
     if (msg.type !== 'assistant') return msg
     const content = msg.message.content
     if (!Array.isArray(content)) return msg
-    const filtered = content.filter(b => b.type !== 'thinking' || b.signature)
-    if (filtered.length === content.length) return msg
+    const filtered = stripUnsignedThinking(content)
+    if (filtered === content) return msg
     changed = true
-    const hasContent = filtered.some(b => b.type !== 'text' || b.text?.trim())
-    return {
-      ...msg,
-      message: {
-        ...msg.message,
-        content: hasContent
-          ? filtered
-          : [{ type: 'text' as const, text: NO_CONTENT_MESSAGE, citations: [] }],
-      },
-    }
+    return { ...msg, message: { ...msg.message, content: filtered } }
   })
   return changed ? result : messages
 }

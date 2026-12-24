@@ -330,21 +330,24 @@ test.each([true, false])(
   },
 )
 
-test('closes a thinking block when Gemini returns only thoughts', async () => {
-  const events = await collectEvents(responseFor({
-    candidates: [{
-      content: { parts: [{ text: 'Still thinking.', thought: true }] },
-      finishReason: 'MAX_TOKENS',
-    }],
-  }))
+test.each([true, false])(
+  'closes a thinking block when Gemini returns only thoughts (DONE frame: %p)',
+  async withDone => {
+    const events = await collectEvents(buildResponse([{
+      candidates: [{
+        content: { parts: [{ text: 'Still thinking.', thought: true }] },
+        finishReason: 'MAX_TOKENS',
+      }],
+    }], withDone))
 
-  expect(events.slice(1, -2)).toEqual([
-    { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } },
-    { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'Still thinking.' } },
-    { type: 'content_block_stop', index: 0 },
-  ])
-  expect(events.at(-2)).toMatchObject({ delta: { stop_reason: 'max_tokens' } })
-})
+    expect(events.slice(1, -2)).toEqual([
+      { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } },
+      { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'Still thinking.' } },
+      { type: 'content_block_stop', index: 0 },
+    ])
+    expect(events.at(-2)).toMatchObject({ delta: { stop_reason: 'max_tokens' } })
+  },
+)
 
 test('reads SSE data fields that omit the space after the colon', async () => {
   const payload = JSON.stringify({

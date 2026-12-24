@@ -1,3 +1,4 @@
+import { stripUnsignedThinking } from '../../../utils/messages/content.js'
 import { isClaude5ModelId } from '../../../utils/model/modelIdMatch.js'
 
 export function hydrateOpenAIShimCompatibilityEnv(
@@ -283,11 +284,21 @@ export function createRequestBodyPlanner(context: RequestBodyPlannerContext) {
   // params.messages, params.tools, etc. are already in Anthropic format
   // (they originate from the Anthropic SDK). We pass them through directly,
   // only adding the top-level system (as string or content-block array)
-  // and max_tokens.
+  // and max_tokens. Claude models also drop unsigned thinking; other models on
+  // this transport (e.g. Qwen) may need their own reasoning echoed back.
   const buildAnthropicMessagesBody = (): Record<string, unknown> => {
+    const isClaudeModel = request.resolvedModel
+      .toLowerCase()
+      .includes('claude-')
     const anthropicBody: Record<string, unknown> = {
       model: request.resolvedModel,
-      messages: params.messages,
+      messages: isClaudeModel
+        ? params.messages.map(msg =>
+            msg.role === 'assistant' && Array.isArray(msg.content)
+              ? { ...msg, content: stripUnsignedThinking(msg.content) }
+              : msg,
+          )
+        : params.messages,
       max_tokens: params.max_tokens,
       stream: params.stream ?? false,
     }

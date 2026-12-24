@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { resolveProviderRequest } from '../../providerConfig.js'
+import { NO_CONTENT_MESSAGE } from '../../../../constants/messages.js'
 import { shimWireEffort } from '../../../../utils/effort.js'
 import {
   createRequestBodyPlanner,
@@ -224,6 +225,81 @@ describe('Anthropic Messages body planning', () => {
       tools: [{ name: 'Read', input_schema: { type: 'object' } }],
       tool_choice: { type: 'auto' },
     })
+  })
+
+  // Reasoning converted from another provider is stored without a signature
+  // (missing, or '' from the stream accumulator).
+  const historyWithUnsignedThinking = () => [
+    { role: 'user', content: 'first' },
+    {
+      role: 'assistant',
+      content: [
+        { type: 'thinking', thinking: 'streamed', signature: '' },
+        { type: 'text', text: 'first answer' },
+      ],
+    },
+    { role: 'user', content: 'second' },
+    {
+      role: 'assistant',
+      content: [
+        { type: 'thinking', thinking: 'non-streamed' },
+        { type: 'thinking', thinking: 'from Claude', signature: 'signed' },
+        { type: 'tool_use', id: 'toolu_1', name: 'Read', input: {} },
+      ],
+    },
+    {
+      role: 'user',
+      content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'ok' }],
+    },
+    {
+      role: 'assistant',
+      content: [{ type: 'thinking', thinking: 'only a thought', signature: '' }],
+    },
+    { role: 'user', content: 'third' },
+  ]
+
+  test.each(['claude-sonnet-4-6', 'anthropic/claude-opus-5'])(
+    'omits unsigned thinking from the history sent to %s',
+    (resolvedModel) => {
+      const messages = historyWithUnsignedThinking()
+      const body = createPlanner({
+        request: { resolvedModel },
+        params: { messages, max_tokens: 128 },
+        effectiveTransport: 'anthropic_messages',
+      }).buildAnthropicMessagesBody()
+
+      expect(body.messages).toEqual([
+        messages[0],
+        { role: 'assistant', content: [{ type: 'text', text: 'first answer' }] },
+        messages[2],
+        {
+          role: 'assistant',
+          content: [
+            { type: 'thinking', thinking: 'from Claude', signature: 'signed' },
+            { type: 'tool_use', id: 'toolu_1', name: 'Read', input: {} },
+          ],
+        },
+        messages[4],
+        {
+          role: 'assistant',
+          content: [{ type: 'text', text: NO_CONTENT_MESSAGE, citations: [] }],
+        },
+        messages[6],
+      ])
+      // The stored history must not change.
+      expect(messages).toEqual(historyWithUnsignedThinking())
+    },
+  )
+
+  test('keeps unsigned thinking for other models on the Messages transport', () => {
+    const messages = historyWithUnsignedThinking()
+    const body = createPlanner({
+      request: { resolvedModel: 'qwen3.6-plus' },
+      params: { messages, max_tokens: 128 },
+      effectiveTransport: 'anthropic_messages',
+    }).buildAnthropicMessagesBody()
+
+    expect(body.messages).toEqual(historyWithUnsignedThinking())
   })
 
   test('maps reasoning effort for adaptive and fixed-budget models', () => {
