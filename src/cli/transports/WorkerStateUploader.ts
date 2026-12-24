@@ -1,4 +1,5 @@
 import { sleep } from '../../utils/sleep.js'
+import { computeExponentialRetryDelay } from './retryDelay.js'
 
 /**
  * Coalescing uploader for PUT /worker (session state + metadata).
@@ -75,7 +76,14 @@ export class WorkerStateUploader {
       if (ok) return
 
       failures++
-      await sleep(this.retryDelay(failures))
+      await sleep(
+        computeExponentialRetryDelay(
+          failures,
+          this.config.baseDelayMs,
+          this.config.maxDelayMs,
+          this.config.jitterMs,
+        ),
+      )
 
       // Absorb any patches that arrived during the retry
       if (this.pending && !this.closed) {
@@ -85,14 +93,6 @@ export class WorkerStateUploader {
     }
   }
 
-  private retryDelay(failures: number): number {
-    const exponential = Math.min(
-      this.config.baseDelayMs * 2 ** (failures - 1),
-      this.config.maxDelayMs,
-    )
-    const jitter = Math.random() * this.config.jitterMs
-    return exponential + jitter
-  }
 }
 
 /**

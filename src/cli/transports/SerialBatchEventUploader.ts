@@ -1,4 +1,5 @@
 import { jsonStringify } from '../../utils/slowOperations.js'
+import { computeExponentialRetryDelay } from './retryDelay.js'
 
 /**
  * Serial ordered event uploader with batching, retry, and backpressure.
@@ -233,7 +234,6 @@ export class SerialBatchEventUploader<T> {
   }
 
   private retryDelay(failures: number, retryAfterMs?: number): number {
-    const jitter = Math.random() * this.config.jitterMs
     if (retryAfterMs !== undefined) {
       // Jitter on top of the server's hint prevents thundering herd when
       // many sessions share a rate limit and all receive the same
@@ -243,13 +243,14 @@ export class SerialBatchEventUploader<T> {
         this.config.baseDelayMs,
         Math.min(retryAfterMs, this.config.maxDelayMs),
       )
-      return clamped + jitter
+      return clamped + Math.random() * this.config.jitterMs
     }
-    const exponential = Math.min(
-      this.config.baseDelayMs * 2 ** (failures - 1),
+    return computeExponentialRetryDelay(
+      failures,
+      this.config.baseDelayMs,
       this.config.maxDelayMs,
+      this.config.jitterMs,
     )
-    return exponential + jitter
   }
 
   private releaseBackpressure(): void {
