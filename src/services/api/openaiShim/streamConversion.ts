@@ -511,7 +511,9 @@ export async function* openaiStreamToAnthropic(
     if (
       activeToolCalls.size > 0 ||
       bufferedRawToolCallsText !== null ||
-      xmlToolCallText !== null ||
+      (xmlToolCallText !== null &&
+        parseXmlToolCalls(xmlToolCallText, allowHy3ToolCalls).calls.length >
+          0) ||
       (isOllamaStream && !hasRefusal && parseTextToolCalls(accumulatedText).calls.length > 0)
     ) {
       throw new Error('OpenAI-compatible stream ended before a tool call completed')
@@ -1060,6 +1062,20 @@ export async function* openaiStreamToAnthropic(
               }
               ollamaTextBuffer = ''
             }
+          }
+
+          // A raw "Tool calls requested:" buffer that never parsed as a raw
+          // call list may still hold an XML tool call; route it through the
+          // XML scanner before the XML fallback below runs.
+          if (
+            !isOllamaStream &&
+            !hasRefusal &&
+            bufferedRawToolCallsText !== null &&
+            !parseRawToolCallsRequestedText(bufferedRawToolCallsText)
+          ) {
+            const releasedRawBuffer = bufferedRawToolCallsText
+            bufferedRawToolCallsText = null
+            yield* emitWithXmlScan(releasedRawBuffer)
           }
 
           // XML tool-call fallback for non-Ollama OpenAI-compatible providers
