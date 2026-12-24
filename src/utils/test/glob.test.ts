@@ -7,12 +7,20 @@ import {
   releaseSharedMutationLock,
 } from '../../test/sharedMutationLock.js'
 import {
+  getCwdState,
+  getOriginalCwd,
+  setCwdState,
+  setOriginalCwd,
+} from '../../bootstrap/state.js'
+import {
   getEmptyToolPermissionContext,
   type ToolPermissionContext,
 } from '../../Tool.js'
 import { glob } from '../glob.js'
 
-const originalCwd = process.cwd()
+const processCwd = process.cwd()
+const sessionCwd = getCwdState()
+const sessionOriginalCwd = getOriginalCwd()
 let root: string
 let repo: string
 
@@ -32,13 +40,18 @@ beforeEach(async () => {
     await mkdir(join(root, file, '..'), { recursive: true })
     await writeFile(join(root, file), '')
   }
-  // ripgrep inherits this directory, as it does in a real session.
+  // As in a real session: ripgrep inherits this directory, and relative Read
+  // rules resolve against it.
   process.chdir(repo)
+  setOriginalCwd(repo)
+  setCwdState(repo)
 })
 
 afterEach(async () => {
   try {
-    process.chdir(originalCwd)
+    process.chdir(processCwd)
+    setOriginalCwd(sessionOriginalCwd)
+    setCwdState(sessionCwd)
     await rm(root, { recursive: true, force: true })
   } finally {
     releaseSharedMutationLock()
@@ -172,6 +185,18 @@ test.each([
     'repo/packages/app/private/key.ts',
   ])
   expect(await search('private/*.ts', app, context)).toEqual([])
+  expect(await search('{src,private}/*.ts', app, context)).toEqual([
+    'repo/packages/app/src/a.ts',
+  ])
+})
+
+test('hides files under a relative Read deny rule that matches at any depth', async () => {
+  // Only the rule check sees this: ripgrep anchors the rule to the launch folder.
+  const context: ToolPermissionContext = {
+    ...getEmptyToolPermissionContext(),
+    alwaysDenyRules: { session: ['Read(private/**)'] },
+  }
+  const app = join(repo, 'packages', 'app')
   expect(await search('{src,private}/*.ts', app, context)).toEqual([
     'repo/packages/app/src/a.ts',
   ])
