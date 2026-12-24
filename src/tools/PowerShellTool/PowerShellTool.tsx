@@ -39,7 +39,7 @@ import { isOutputLineTruncated } from '../../utils/terminal.js';
 import { buildLargeToolResultMessage, ensureToolResultsDir, generateFilePreview, generatePreview, getToolResultPath, PREVIEW_SIZE_BYTES, type PreviewStrategy } from '../../utils/toolResultStorage.js';
 import { shouldUseSandbox } from '../BashTool/shouldUseSandbox.js';
 import { BackgroundHint } from '../BashTool/UI.js';
-import { buildImageToolResult, isImageOutput, resetCwdIfOutsideProject, resizeShellImageOutput, stdErrAppendShellResetMessage, stripEmptyLines } from '../BashTool/utils.js';
+import { buildImageToolResult, formatShellExitStatus, isImageOutput, resetCwdIfOutsideProject, resizeShellImageOutput, stdErrAppendShellResetMessage, stripEmptyLines } from '../BashTool/utils.js';
 import { trackGitOperations } from '../shared/gitOperationTracking.js';
 import { interpretCommandResult } from './commandSemantics.js';
 import { powershellToolHasPermission } from './powershellPermissions.js';
@@ -552,6 +552,7 @@ const outputSchema = lazySchema(() => z.object({
   isAbort: z.boolean().optional().describe('Whether the command was cancelled through the abort path'),
   abortReason: z.string().optional().describe('Normalized abort reason when the command was cancelled'),
   abortMessage: z.string().optional().describe('Safe user-facing abort explanation'),
+  exitCode: z.number().optional().describe('Exit code of the completed command'),
   returnCodeInterpretation: z.string().optional().describe('Semantic interpretation for non-error exit codes with special meaning'),
   isImage: z.boolean().optional().describe('Flag to indicate if stdout contains image data'),
   persistedOutputPath: z.string().optional().describe('Path to persisted full output when too large for inline'),
@@ -693,6 +694,8 @@ export const PowerShellTool = buildTool({
   renderToolUseErrorMessage,
   mapToolResultToToolResultBlockParam({
     interrupted,
+    exitCode,
+    returnCodeInterpretation,
     stdout,
     stderr,
     isImage,
@@ -739,6 +742,7 @@ export const PowerShellTool = buildTool({
       processedStdout = normalizedStdout.replace(/^(\s*\n)+/, '');
       processedStdout = processedStdout.trimEnd();
     }
+    const exitStatus = formatShellExitStatus(exitCode, returnCodeInterpretation);
     let errorMessage = normalizedStderr.trim();
     if (interrupted) {
       if (normalizedStderr) errorMessage += EOL;
@@ -758,7 +762,7 @@ export const PowerShellTool = buildTool({
     return {
       tool_use_id: toolUseID,
       type: 'tool_result' as const,
-      content: [processedStdout, errorMessage, backgroundInfo].filter(Boolean).join('\n'),
+      content: [exitStatus, processedStdout, errorMessage, backgroundInfo].filter(Boolean).join('\n'),
       is_error: interrupted
     };
   },
@@ -1025,6 +1029,7 @@ export const PowerShellTool = buildTool({
           isAbort: result.isAbort,
           abortReason: result.abortReason,
           abortMessage: result.abortMessage,
+          exitCode: result.interrupted || result.isAbort ? undefined : result.code,
           returnCodeInterpretation: interpretation.message,
           isImage,
           persistedOutputPath,

@@ -14,6 +14,18 @@ import { shouldMaintainProjectWorkingDir } from '../../utils/envUtils.js'
 import { maybeResizeAndDownsampleImageBuffer } from '../../utils/imageResizer.js'
 import { getMaxOutputLength } from '../../utils/shell/outputLimits.js'
 import { countCharInString, plural } from '../../utils/stringUtils.js'
+
+// A diagnostic exit can be meaningful to the model even when it isn't a tool error.
+export function formatShellExitStatus(
+  exitCode: number | undefined,
+  interpretation: string | undefined,
+): string {
+  if (!exitCode) return ''
+  return interpretation
+    ? `Exit code ${exitCode}: ${interpretation}`
+    : `Exit code ${exitCode}`
+}
+
 /**
  * Strips leading and trailing lines that contain only whitespace/newlines.
  * Unlike trim(), this preserves whitespace within content lines and only removes
