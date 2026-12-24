@@ -568,6 +568,10 @@ export async function runHeadless(
   // managed-settings / policy updates) are fully applied.
   settingsChangeDetector.subscribe(source => {
     applySettingsChange(source, setAppState)
+    // A narrower availableModels must also apply to a model chosen earlier.
+    if (getAppState().mainLoopModelForSession !== null) {
+      syncSessionModel(setAppState)
+    }
 
     // In headless mode, also sync the denormalized fastMode field from
     // settings. The TUI manages fastMode via the UI so it skips this.
@@ -1428,16 +1432,11 @@ function runHeadlessStreaming(
   })
   let activeUserSpecifiedModel = options.userSpecifiedModel
 
-  // The query loop reads the model from the app state, so the override alone
-  // does not change it. mainLoopModelForSession, unlike mainLoopModel, is not
-  // saved to the user settings.
   function setSessionModelOverride(
     model: Parameters<typeof setMainLoopModelOverride>[0],
   ): void {
     setMainLoopModelOverride(model)
-    const mainLoopModelForSession =
-      getUserSpecifiedModelSetting() ?? getDefaultMainLoopModelSetting()
-    setAppState(prev => ({ ...prev, mainLoopModelForSession }))
+    syncSessionModel(setAppState)
   }
 
   function injectModelSwitchBreadcrumbs(
@@ -4630,6 +4629,17 @@ export function getCanUseToolFn(
       forceDecision,
     )
   }
+}
+
+// The query loop reads the model from the app state, so the override alone does
+// not change it. mainLoopModelForSession, unlike mainLoopModel, is not saved to
+// the user settings.
+function syncSessionModel(
+  setAppState: (f: (prev: AppState) => AppState) => void,
+): void {
+  const mainLoopModelForSession =
+    getUserSpecifiedModelSetting() ?? getDefaultMainLoopModelSetting()
+  setAppState(prev => ({ ...prev, mainLoopModelForSession }))
 }
 
 async function handleInitializeRequest(

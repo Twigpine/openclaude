@@ -64,6 +64,7 @@ async function modelsPerTurn(
   const firstTurn = Promise.withResolvers<void>()
 
   const unsubscribes: Array<() => void> = []
+  const sigintListeners = process.listeners('SIGINT')
   const realSubscribe = settingsChangeDetector.subscribe
   const spies = [
     spyOn(settingsChangeDetector, 'subscribe').mockImplementation(listener => {
@@ -146,6 +147,9 @@ async function modelsPerTurn(
     )
   } finally {
     for (const unsubscribe of unsubscribes) unsubscribe()
+    for (const listener of process.listeners('SIGINT')) {
+      if (!sigintListeners.includes(listener)) process.off('SIGINT', listener)
+    }
     for (const spy of spies) spy.mockRestore()
   }
   return turns
@@ -188,14 +192,17 @@ test('apply_flag_settings without a model keeps the chosen model', async () => {
   expect(turns[1]).toEqual({ persisted: START_MODEL, session: NEXT_MODEL })
 })
 
-test('a model outside availableModels is not used', async () => {
-  const turns = await modelsPerTurn([
-    {
-      subtype: 'apply_flag_settings',
-      settings: { availableModels: [START_MODEL] },
-    },
-    { subtype: 'set_model', model: NEXT_MODEL },
-  ])
+const setModel = { subtype: 'set_model', model: NEXT_MODEL }
+const restrictModels = {
+  subtype: 'apply_flag_settings',
+  settings: { availableModels: [START_MODEL] },
+}
+test.each([
+  ['before', [restrictModels, setModel]],
+  ['after', [setModel, restrictModels]],
+])('a model excluded by availableModels %s it is chosen is not used', async (_, requests) => {
+  const turns = await modelsPerTurn(requests)
+  expect(turns).toHaveLength(2)
   expect(turns[1]?.session).not.toBeNull()
   expect(turns[1]?.session).not.toBe(NEXT_MODEL)
 })
