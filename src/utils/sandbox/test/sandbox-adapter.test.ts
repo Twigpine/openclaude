@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { execFileSync } from 'child_process'
 import { SandboxManager as BaseSandboxManager } from '@anthropic-ai/sandbox-runtime'
 import {
@@ -468,6 +468,30 @@ describe('convertToSandboxRuntimeConfig', () => {
     expect(policy.getAllowLocalBinding).toBeUndefined()
     expect(policy.getAllowUnixSockets).toBeUndefined()
   }, 10_000)
+
+  test('checks sandbox dependencies only when the sandbox is enabled', async () => {
+    const platform = spyOn(BaseSandboxManager, 'isSupportedPlatform').mockReturnValue(true)
+    const dependencies = spyOn(BaseSandboxManager, 'checkDependencies')
+      .mockReturnValue({ errors: [], warnings: [] })
+    try {
+      await SandboxManager.reset()
+      expect(SandboxManager.isSandboxingEnabled()).toBe(false)
+      expect(dependencies).not.toHaveBeenCalled()
+
+      const configDir = process.env.OPENCLAUDE_CONFIG_DIR!
+      await mkdir(configDir, { recursive: true })
+      await writeFile(
+        join(configDir, userSettingsFilename()),
+        JSON.stringify({ sandbox: { enabled: true } }),
+      )
+      resetSettingsCache()
+      expect(SandboxManager.isSandboxingEnabled()).toBe(true)
+      expect(dependencies).toHaveBeenCalledTimes(1)
+    } finally {
+      dependencies.mockRestore()
+      platform.mockRestore()
+    }
+  })
 
   test('exposes sanitized violation events and subscriptions through the adapter', () => {
     const store = SandboxManager.getSandboxViolationStore()
