@@ -53,7 +53,7 @@ import { parseSedEditCommand } from './sedEditParser.js';
 import { shouldUseSandbox, shouldUseSandboxForPresentation } from './shouldUseSandbox.js';
 import { BASH_TOOL_NAME } from './toolName.js';
 import { BackgroundHint, renderToolResultMessage, renderToolUseErrorMessage, renderToolUseMessage, renderToolUseProgressMessage, renderToolUseQueuedMessage } from './UI.js';
-import { buildImageToolResult, isImageOutput, resetCwdIfOutsideProject, resizeShellImageOutput, selectFailureOutput, stdErrAppendShellResetMessage, stripEmptyLines } from './utils.js';
+import { buildImageToolResult, formatShellOutput, isImageOutput, resetCwdIfOutsideProject, resizeShellImageOutput, selectFailureOutput, stdErrAppendShellResetMessage, stripEmptyLines } from './utils.js';
 const EOL = '\n';
 
 // Progress display constants
@@ -301,6 +301,7 @@ const outputSchema = lazySchema(() => z.object({
   backgroundedByUser: z.boolean().optional().describe('True if the user manually backgrounded the command with Ctrl+B'),
   assistantAutoBackgrounded: z.boolean().optional().describe('True if assistant-mode auto-backgrounded a long-running blocking command'),
   dangerouslyDisableSandbox: z.boolean().optional().describe('Flag to indicate if sandbox mode was overridden'),
+  exitCode: z.number().optional().describe('Exit code of the completed command'),
   returnCodeInterpretation: z.string().optional().describe('Semantic interpretation for non-error exit codes with special meaning'),
   noOutputExpected: z.boolean().optional().describe('Whether the command is expected to produce no output on success'),
   structuredContent: z.array(z.any()).optional().describe('Structured content blocks'),
@@ -717,6 +718,8 @@ export const BashTool = buildTool({
   },
   mapToolResultToToolResultBlockParam({
     interrupted,
+    exitCode,
+    returnCodeInterpretation,
     stdout,
     stderr,
     isImage,
@@ -776,6 +779,7 @@ export const BashTool = buildTool({
         truncated: persistedOutputTruncated
       });
     }
+    const output = formatShellOutput(processedStdout, exitCode, returnCodeInterpretation, persistedOutputPath);
     let errorMessage = normalizedStderr.trim();
     if (interrupted) {
       if (normalizedStderr) errorMessage += EOL;
@@ -795,7 +799,7 @@ export const BashTool = buildTool({
     return {
       tool_use_id: toolUseID,
       type: 'tool_result',
-      content: [processedStdout, errorMessage, backgroundInfo].filter(Boolean).join('\n'),
+      content: [output, errorMessage, backgroundInfo].filter(Boolean).join('\n'),
       is_error: interrupted
     };
   },
@@ -1092,6 +1096,7 @@ export const BashTool = buildTool({
       abortReason: result.abortReason,
       abortMessage: result.abortMessage,
       isImage,
+      exitCode: wasInterrupted || result.isAbort || result.backgroundTaskId ? undefined : result.code,
       returnCodeInterpretation: interpretationResult?.message,
       noOutputExpected: isSilentBashCommand(input.command),
       backgroundTaskId: result.backgroundTaskId,

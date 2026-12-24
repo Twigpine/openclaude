@@ -11,6 +11,8 @@ import {
   getProjectRoot,
   switchSession,
 } from '../../bootstrap/state.ts'
+import { BashTool } from '../../tools/BashTool/BashTool.js'
+import { PowerShellTool } from '../../tools/PowerShellTool/PowerShellTool.js'
 import type { SessionId } from '../../types/ids.ts'
 import {
   getClaudeConfigHomeDirOverrideForTesting,
@@ -31,6 +33,7 @@ import {
   formatOmissionMarker,
   generateFilePreview,
   generatePreview,
+  getPerMessageBudgetLimit,
   isPersistError,
   persistToolResult,
   PREVIEW_SIZE_BYTES,
@@ -389,6 +392,74 @@ let previousProjectRoot: string
     setProjectRoot(previousProjectRoot)
     setClaudeConfigHomeDirForTesting(previousConfigDir)
     await rm(tempConfigDir, { recursive: true, force: true })
+  })
+
+  async function fullBudget() {
+    const state = createContentReplacementState()
+    // Freeze a prior result at the limit so any fresh result would spill.
+    const full = createUserMessage({
+      content: [{
+        type: 'tool_result',
+        tool_use_id: 'full',
+        content: 'x'.repeat(getPerMessageBudgetLimit()),
+      }],
+    })
+    await enforceToolResultBudget([full], state)
+    return { full, state }
+  }
+
+  for (const tool of [BashTool, PowerShellTool]) {
+    test(`${tool.name} diagnostic exits keep the original persisted preview over budget`, async () => {
+      const { full, state } = await fullBudget()
+      const block = tool.mapToolResultToToolResultBlockParam({
+        stdout: 'checked 3 invoices',
+        stderr: '',
+        interrupted: false,
+        exitCode: 1,
+        returnCodeInterpretation: 'violations or test failures reported',
+        persistedOutputPath: '/tmp/invoices.txt',
+        persistedOutputSize: 42_100,
+      }, `persisted-${tool.name}`)
+      const messages = [full, createUserMessage({ content: [block] })]
+      const result = await enforceToolResultBudget(messages, state)
+
+      expect(result.newlyReplaced).toEqual([])
+      expect(result.messages).toBe(messages)
+      expect(block.content).toMatch(/^<persisted-output>\n/)
+      expect(block.content).toContain('</persisted-output>\nExit code 1: violations or test failures reported')
+      expect(block.content).toContain('/tmp/invoices.txt')
+      expect(block.is_error).toBe(false)
+    })
+  }
+
+  test.each(['Exit code 1', 'Exit code 1: test failed'])(
+    'ordinary stdout starting with %s and a persisted-output tag still counts toward the budget',
+    async status => {
+      const { full, state } = await fullBudget()
+      const stdout = `${status}\n<persisted-output>\nexample\n</persisted-output>`
+      const block = BashTool.mapToolResultToToolResultBlockParam(
+        { stdout, stderr: '', interrupted: false, exitCode: 0 },
+        'ordinary-stdout',
+      )
+      expect(block.content).toBe(stdout)
+      const result = await enforceToolResultBudget(
+        [full, createUserMessage({ content: [block] })],
+        state,
+      )
+      expect(result.newlyReplaced.map(r => r.toolUseId)).toEqual(['ordinary-stdout'])
+    },
+  )
+
+  test('an embedded persisted-output example still counts toward the budget', async () => {
+    const message = createUserMessage({
+      content: [{
+        type: 'tool_result',
+        tool_use_id: 'example',
+        content: 'Exit code 1: test failed\nExample:\n<persisted-output>\n' + 'x'.repeat(getPerMessageBudgetLimit()),
+      }],
+    })
+    const result = await enforceToolResultBudget([message], createContentReplacementState())
+    expect(result.newlyReplaced.map(r => r.toolUseId)).toEqual(['example'])
   })
 
   test('virtual assistant rows do not split API-level tool result budget groups', async () => {

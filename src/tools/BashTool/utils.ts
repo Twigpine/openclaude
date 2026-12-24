@@ -14,6 +14,23 @@ import { shouldMaintainProjectWorkingDir } from '../../utils/envUtils.js'
 import { maybeResizeAndDownsampleImageBuffer } from '../../utils/imageResizer.js'
 import { getMaxOutputLength } from '../../utils/shell/outputLimits.js'
 import { countCharInString, plural } from '../../utils/stringUtils.js'
+
+// Keep the persisted-output tag first so the message budget recognizes the
+// preview without interpreting ordinary command output as a status line.
+export function formatShellOutput(
+  stdout: string,
+  exitCode: number | undefined,
+  interpretation: string | undefined,
+  persistedOutputPath: string | undefined,
+): string {
+  if (!exitCode) return stdout
+  const status = interpretation
+    ? `Exit code ${exitCode}: ${interpretation}`
+    : `Exit code ${exitCode}`
+  if (!stdout) return status
+  return persistedOutputPath ? `${stdout}\n${status}` : `${status}\n${stdout}`
+}
+
 /**
  * Strips leading and trailing lines that contain only whitespace/newlines.
  * Unlike trim(), this preserves whitespace within content lines and only removes
