@@ -5,7 +5,7 @@ import {
 } from '../utils/providerSecrets.js'
 import {
   redactLikelySecrets,
-  redactMemoryPrivateKeys,
+  redactPrivateKeyBlocks,
   redactUrlForDisplay,
   shouldRedactUrlQueryParam,
 } from '../utils/redaction.js'
@@ -137,7 +137,7 @@ export function sanitizeMemoryText(value: unknown): SanitizedMemoryText {
   }
 
   // Mask whole keys before URL and credential passes can split them up.
-  const protectedUrls = protectUrls(redactMemoryPrivateKeys(input))
+  const protectedUrls = protectUrls(redactPrivateKeyBlocks(input))
   let text = redactSecretSubstringsForDisplay(protectedUrls.text, process.env) ?? protectedUrls.text
   text = redactLikelySecrets(text)
   text = redactCredentialContext(text)
