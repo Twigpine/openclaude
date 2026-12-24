@@ -1,4 +1,4 @@
-import { basename, dirname, isAbsolute, join, sep } from 'path'
+import { basename, dirname, isAbsolute, join, relative, sep } from 'path'
 import type { ToolPermissionContext } from '../Tool.js'
 import { isEnvTruthy } from './envUtils.js'
 import {
@@ -63,6 +63,42 @@ export function extractGlobBaseDirectory(pattern: string): {
   return { baseDir, relativePattern }
 }
 
+/**
+ * ripgrep matches a --glob that contains a slash against the directory it was
+ * started in, not against the directory it searches. Returns patterns that
+ * match relative to searchDir instead. Patterns that match at any depth are
+ * returned unchanged.
+ */
+function anchorPatternToSearchDir(
+  pattern: string,
+  searchDir: string,
+): string[] {
+  const isAnchored = pattern.slice(0, -1).includes('/')
+  if (!isAnchored || pattern.startsWith('**/') || pattern.startsWith('!')) {
+    return [pattern]
+  }
+
+  const toGlobPrefix = (dir: string): string => {
+    const prefix = dir
+      .replaceAll(sep, '/')
+      .replace(/^\/+|\/+$/g, '')
+      .replace(/[*?[\]{}]/g, '[$&]')
+    return prefix && `${prefix}/`
+  }
+
+  // ripgrep shortens paths below its own directory and keeps the full path for
+  // all others. Below it, pass both forms: ripgrep compares case-sensitively,
+  // so on Windows it can keep the full path where relative() does not.
+  const patterns: string[] = []
+  const absolutePrefix = toGlobPrefix(searchDir)
+  if (absolutePrefix) patterns.push(`**/${absolutePrefix}${pattern}`)
+  const fromCwd = relative(process.cwd(), searchDir)
+  if (!isAbsolute(fromCwd) && fromCwd.split(sep)[0] !== '..') {
+    patterns.push(`${toGlobPrefix(fromCwd)}${pattern}`)
+  }
+  return patterns.length > 0 ? patterns : [pattern]
+}
+
 export async function glob(
   filePattern: string,
   cwd: string,
@@ -99,8 +135,10 @@ export async function glob(
   const hidden = isEnvTruthy(process.env.OPENCLAUDE_GLOB_HIDDEN || 'true')
   const args = [
     '--files',
-    '--glob',
-    searchPattern,
+    ...anchorPatternToSearchDir(searchPattern, searchDir).flatMap(pattern => [
+      '--glob',
+      pattern,
+    ]),
     '--sort=modified',
     ...(noIgnore ? ['--no-ignore'] : []),
     ...(hidden ? ['--hidden'] : []),
