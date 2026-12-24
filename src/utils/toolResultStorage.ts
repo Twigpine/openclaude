@@ -115,6 +115,9 @@ export function getToolResultsDir(): string {
 // Preview size in bytes for the reference message
 export const PREVIEW_SIZE_BYTES = 2000
 
+/** Text read on each side of a preview cut when the preview is redacted. */
+export const REDACTION_WINDOW_BYTES = 64 * 1024
+
 export type PreviewMode = 'text' | 'json' | 'head-only'
 export type PreviewStrategy = 'complete' | 'head-tail' | 'head-only'
 
@@ -560,17 +563,35 @@ async function readFileBytes(
  * Build the same bounded text preview from a file without loading the full
  * spill into memory. Size is derived from the opened handle so callers cannot
  * provide stale metadata that would make the omitted-byte marker inaccurate.
+ *
+ * `redact` runs on a window much larger than the preview before the preview is
+ * cut, so a cut cannot separate a secret from the name that identifies it. The
+ * omitted-byte count is approximate when it changes the text's length. `cut`
+ * tells it which end of a window stops in the middle of the file.
  */
 export async function generateFilePreview(
   filepath: string,
   maxBytes: number,
+  redact?: (text: string, cut?: 'start' | 'end') => string,
 ): Promise<PreviewResult> {
+  // latin1 round-trips every byte, including invalid UTF-8.
+  const applyRedaction = (buffer: Buffer, cut?: 'start' | 'end'): Buffer =>
+    redact
+      ? Buffer.from(redact(buffer.toString('latin1'), cut), 'latin1')
+      : buffer
   const byteLimit = Math.max(0, Math.floor(maxBytes))
   const handle = await open(filepath, 'r')
   try {
     const fileSizeBytes = (await handle.stat()).size
-    if (fileSizeBytes <= byteLimit) {
-      const content = await readFileBytes(handle, 0, fileSizeBytes)
+    // Redaction can shrink the text, so separate head and tail windows that
+    // overlap could both show all of it. Such a file is redacted as a whole.
+    const wholeFileLimit = redact
+      ? Math.max(byteLimit, 2 * REDACTION_WINDOW_BYTES)
+      : byteLimit
+    if (fileSizeBytes <= wholeFileLimit) {
+      const content = applyRedaction(
+        await readFileBytes(handle, 0, fileSizeBytes),
+      )
       const decoded = content.toString('utf8')
       if (Buffer.byteLength(decoded, 'utf8') > byteLimit) {
         return generateHeadTailPreview(content, byteLimit)
@@ -585,10 +606,16 @@ export async function generateFilePreview(
 
     const targets = getHeadTailTargets(fileSizeBytes, byteLimit)
     if (targets === null) {
-      const head = await readFileBytes(
-        handle,
-        0,
-        Math.min(fileSizeBytes, byteLimit + 3),
+      const head = applyRedaction(
+        await readFileBytes(
+          handle,
+          0,
+          Math.min(
+            fileSizeBytes,
+            Math.max(redact ? REDACTION_WINDOW_BYTES : 0, byteLimit + 3),
+          ),
+        ),
+        'end',
       )
       const headEnd = chooseHeadEnd(head, byteLimit)
       const retained = head.subarray(0, headEnd)
@@ -602,17 +629,26 @@ export async function generateFilePreview(
 
     // Up to three lookahead bytes are enough to detect whether a requested
     // boundary falls inside a four-byte UTF-8 code point.
-    const headReadLength = Math.min(fileSizeBytes, targets.head + 3)
-    const tailReadLength = Math.min(fileSizeBytes, targets.tail + 3)
-    const tailReadStart = fileSizeBytes - tailReadLength
-    const [head, tail] = await Promise.all([
+    const windowBytes = redact ? REDACTION_WINDOW_BYTES : 0
+    const headReadLength = Math.min(
+      fileSizeBytes,
+      Math.max(windowBytes, targets.head + 3),
+    )
+    const tailReadLength = Math.min(
+      fileSizeBytes,
+      Math.max(windowBytes, targets.tail + 3),
+    )
+    const [rawHead, rawTail] = await Promise.all([
       readFileBytes(handle, 0, headReadLength),
-      readFileBytes(handle, tailReadStart, tailReadLength),
+      readFileBytes(handle, fileSizeBytes - tailReadLength, tailReadLength),
     ])
+    const head = applyRedaction(rawHead, 'end')
+    const tail = applyRedaction(rawTail, 'start')
+    const tailReadStart = fileSizeBytes - tail.length
     const headEnd = chooseHeadEnd(head, targets.head)
     const localTailStart = chooseTailStart(tail, targets.tail)
     const tailStart = tailReadStart + localTailStart
-    const omittedBytes = tailStart - headEnd
+    const omittedBytes = Math.max(0, tailStart - headEnd)
     const marker = formatOmissionMarker(omittedBytes)
     const headBuffer = head.subarray(0, headEnd)
     const tailBuffer = tail.subarray(localTailStart)

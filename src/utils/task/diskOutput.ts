@@ -331,11 +331,13 @@ export async function getTaskOutputDelta(
 
 /**
  * Get output for a task, reading the tail of the file.
- * Caps at maxBytes to avoid loading multi-GB files into memory.
+ * Caps at maxBytes to avoid loading multi-GB files into memory. `onCut` runs
+ * on the retained text when earlier output was omitted.
  */
 export async function getTaskOutput(
   taskId: string,
   maxBytes: number = DEFAULT_MAX_READ_BYTES,
+  onCut: (content: string) => string = content => content,
 ): Promise<string> {
   try {
     const { content, bytesTotal, bytesRead } = await tailFile(
@@ -343,7 +345,7 @@ export async function getTaskOutput(
       maxBytes,
     )
     if (bytesTotal > bytesRead) {
-      return `[${Math.round((bytesTotal - bytesRead) / 1024)}KB of earlier output omitted]\n${content}`
+      return `[${Math.round((bytesTotal - bytesRead) / 1024)}KB of earlier output omitted]\n${onCut(content)}`
     }
     return content
   } catch (e) {

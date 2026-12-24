@@ -4,7 +4,9 @@ import {
   redactSecretSubstringsForDisplay,
 } from '../utils/providerSecrets.js'
 import {
+  BARE_PEM_PLACEHOLDER,
   redactLikelySecrets,
+  redactPrivateKeyBlocks,
   redactUrlForDisplay,
   shouldRedactUrlQueryParam,
 } from '../utils/redaction.js'
@@ -57,7 +59,9 @@ export function looksLikeMemorySecretValue(value: string): boolean {
 function redactCredentialContext(value: string): string {
   const credentialName =
     '(?:api[-_ ]?key|access[-_ ]?key|private[-_ ]?key|password|passwd|passphrase|pwd|access[-_ ]?token|refresh[-_ ]?token|auth[-_ ]?token|token|credential|secret)'
-  const credentialValue = '(?:`[^`\\n]+`|"[^"\\n]+"|\'[^\'\\n]+\'|[^\\s,;.!?]+)'
+  // A PEM pass can leave a complete placeholder just before a closing JSON
+  // quote. Do not consume that quote as part of an unquoted credential.
+  const credentialValue = '(?:\\[REDACTED\\](?="\\s*[,}\\]])|`[^`\\n]+`|"[^"\\n]+"|\'[^\'\\n]+\'|[^\\s,;.!?]+)'
 
   // Explicit assignment language: "password is ...", "token: ...", etc.
   let redacted = value.replace(
@@ -72,29 +76,6 @@ function redactCredentialContext(value: string): string {
   )
 
   return redacted
-}
-
-// A private key is the whole block, so the generic passes (which stop at
-// whitespace) would leave most of the body behind. A block can also reach this
-// function without its END line, because callers truncate memory bodies before
-// sanitizing them, so the second pass redacts the key lines that follow a lone
-// BEGIN header. Line breaks may be real or JSON-escaped. The negative lookaheads
-// make each run match in full or not at all, which keeps matching linear.
-const PEM_HEADER = '-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----'
-const PEM_LINE_BREAK = '(?:\\r?\\n|\\\\r\\\\n|\\\\n)'
-const PEM_BLOCK = new RegExp(
-  `${PEM_HEADER}(?:(?!-----BEGIN)[\\s\\S])*?-----END[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----`,
-  'gi',
-)
-const UNTERMINATED_PEM_BLOCK = new RegExp(
-  `${PEM_HEADER}(?:${PEM_LINE_BREAK}[ \\t]*(?![ \\t])(?:(?:Proc-Type|DEK-Info|Version|Comment): [^\\r\\n\\\\]*|[A-Za-z0-9+/=]*(?![A-Za-z0-9+/=])(?=[ \\t]*(?:["'\\r\\n\\\\]|$))))*`,
-  'gi',
-)
-
-function redactPrivateKeyBlocks(value: string): string {
-  return value
-    .replace(PEM_BLOCK, REDACTED_VALUE)
-    .replace(UNTERMINATED_PEM_BLOCK, REDACTED_VALUE)
 }
 
 function redactOpaqueBase64Tokens(value: string): string {
@@ -156,12 +137,14 @@ export function sanitizeMemoryText(value: unknown): SanitizedMemoryText {
     return { text: REDACTED_VALUE, changed: true, wholeSecret: true }
   }
 
+  // Mask whole keys before URL and credential passes can split them up.
   const protectedUrls = protectUrls(redactPrivateKeyBlocks(input))
   let text = redactSecretSubstringsForDisplay(protectedUrls.text, process.env) ?? protectedUrls.text
   text = redactLikelySecrets(text)
   text = redactCredentialContext(text)
   text = redactOpaqueBase64Tokens(text)
-  text = protectedUrls.restore(text)
+  // A key inside a protected URL still holds the PEM placeholder.
+  text = protectedUrls.restore(text).replaceAll(BARE_PEM_PLACEHOLDER, REDACTED_VALUE)
 
   return { text, changed: text !== input, wholeSecret: false }
 }

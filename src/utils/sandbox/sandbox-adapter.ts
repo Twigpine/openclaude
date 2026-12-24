@@ -685,16 +685,18 @@ function isSandboxingEnabled(): boolean {
     return false
   }
 
+  // Read the setting before the dependency check, which runs `bwrap --version`
+  // on Linux and can block for up to 5 seconds.
+  if (!getSandboxEnabledSetting()) {
+    return false
+  }
+
   if (checkDependencies().errors.length > 0) {
     return false
   }
 
   // Check if current platform is in the enabledPlatforms list (undocumented setting)
-  if (!isPlatformInEnabledList()) {
-    return false
-  }
-
-  return getSandboxEnabledSetting()
+  return isPlatformInEnabledList()
 }
 
 /**

@@ -34,6 +34,7 @@ import { maybeRecordPluginHint } from '../../utils/plugins/hintRecommendation.js
 import { exec } from '../../utils/Shell.js';
 import type { ExecResult } from '../../utils/ShellCommand.js';
 import { SandboxManager } from '../../utils/sandbox/sandbox-adapter.js';
+import { redactShellOutput, redactShellOutputFile } from '../../utils/shellOutputRedaction.js';
 import { semanticBoolean } from '../../utils/semanticBoolean.js';
 import { semanticNumber } from '../../utils/semanticNumber.js';
 import { EndTruncatingAccumulator } from '../../utils/stringUtils.js';
@@ -380,6 +381,13 @@ export async function persistShellOutputFile(
         await copyFile(sourcePath, dest);
       }
     }
+    try {
+      await redactShellOutputFile(dest, truncated);
+    } catch (e) {
+      // Never leave an unredacted copy where the model is told to read it.
+      await unlink(dest).catch(() => {});
+      throw e;
+    }
     // `size` is the original (pre-cap) byte count, which the success path
     // reports as the output total. `truncated` tells the error path that the
     // saved file is capped at MAX_PERSISTED_SHELL_OUTPUT_SIZE so it does not
@@ -388,6 +396,8 @@ export async function persistShellOutputFile(
     const previewResult = await generateFilePreview(
       previewSourcePath,
       PREVIEW_SIZE_BYTES,
+      // A capped file is previewed from the unredacted source.
+      redactShellOutput,
     ).catch(error => {
       logError(toError(error));
       return undefined;
@@ -929,7 +939,7 @@ export const BashTool = buildTool({
           outputWithSbFailures,
           input.command,
         );
-        let errorStdout = errorExtraction.stripped;
+        let errorStdout = redactShellOutput(errorExtraction.stripped);
         if (isMainThread) {
           for (const hint of errorExtraction.hints) {
             maybeRecordPluginHint(hint);
@@ -965,7 +975,7 @@ export const BashTool = buildTool({
             );
           }
         }
-        throw new ShellError(errorStdout, result.stderr || '', result.code, result.interrupted, {
+        throw new ShellError(errorStdout, redactShellOutput(result.stderr || ''), result.code, result.interrupted, {
           abortReason: result.abortReason,
           abortMessage: result.abortMessage,
           isAbort: result.isAbort
@@ -1055,6 +1065,7 @@ export const BashTool = buildTool({
       }
     }
     let isImage = isImageOutput(strippedStdout);
+    if (!isImage) strippedStdout = redactShellOutput(strippedStdout);
 
     // Cap image dimensions + size if present (CC-304 — see
     // resizeShellImageOutput). Scope the decoded buffer so it can be reclaimed
@@ -1070,6 +1081,7 @@ export const BashTool = buildTool({
         // accurate — mapToolResultToToolResultBlockParam's defensive
         // fallthrough will send text, not an image block.
         isImage = false;
+        compressedStdout = redactShellOutput(strippedStdout);
       }
     }
     const data: Out = {

@@ -378,6 +378,24 @@ export const PluginHooksSchema = lazySchema(() =>
 )
 
 /**
+ * Explains a hooks file that only registers script modules
+ * (`{ "modules": ["./register.tsx"] }`), which OpenClaude cannot load. Without
+ * this the schema reports a missing "hooks" record, which reads like a typo in
+ * the plugin. Returns null for every other shape.
+ */
+export function describeModuleOnlyHooks(rawHooksConfig: unknown): string | null {
+  if (
+    typeof rawHooksConfig !== 'object' ||
+    rawHooksConfig === null ||
+    'hooks' in rawHooksConfig ||
+    !('modules' in rawHooksConfig)
+  ) {
+    return null
+  }
+  return 'This hooks file registers hooks through script modules ("modules"), which OpenClaude does not support. The modules in this file will not run.'
+}
+
+/**
  * Schema for additional hooks configuration in plugin manifest
  *
  * Allows plugins to specify hooks either inline or via external files,

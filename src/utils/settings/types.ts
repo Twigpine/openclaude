@@ -1272,6 +1272,12 @@ export const SettingsSchema = lazySchema(() =>
         .describe(
           'Reduce or disable animations for accessibility (spinner shimmer, flash effects, etc.)',
         ),
+      redactShellSecrets: z
+        .boolean()
+        .optional()
+        .describe(
+          'Redact likely secrets (private keys, known token formats, credential assignments) from Bash and PowerShell output before the model sees it. Best effort, on by default. Only honored in user, managed and --settings settings, so a project cannot turn it off.',
+        ),
       autoMemoryEnabled: z
         .boolean()
         .optional()

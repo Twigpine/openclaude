@@ -334,7 +334,7 @@ describe('BashTool error output (#1231)', () => {
     const dir = mkdtempSync(join(tmpdir(), 'persist-source-'))
     const source = join(dir, 'roll.txt')
     // 4 KiB of recoverable output; cap the saved copy at 1 KiB.
-    const body = 'x'.repeat(4096)
+    const body = `${'x'.repeat(31)}\n`.repeat(128)
     writeFileSync(source, body)
     const cap = 1024
     let dest: string | undefined
@@ -364,7 +364,8 @@ describe('BashTool error output (#1231)', () => {
     const dir = mkdtempSync(join(tmpdir(), 'persist-head-'))
     const source = join(dir, 'roll.txt')
     const cap = 2048
-    const head = 'A'.repeat(cap)
+    // The cap falls on a line break: a partial last line would be dropped.
+    const head = 'A\n'.repeat(cap / 2)
     const tail = 'B'.repeat(cap)
     writeFileSync(source, head + tail) // 2*cap bytes
     let dest: string | undefined

@@ -41,6 +41,7 @@ type OpenAIStreamChunk = {
     delta: {
       reasoning_content?: string | null
       content?: string | null
+      refusal?: string | null
       tool_calls?: OpenAIToolCallDelta[]
       extra_content?: Record<string, unknown>
     }
@@ -244,6 +245,10 @@ export async function* openaiStreamToAnthropic(
   // xmlHoldback retains a trailing partial opener split across deltas.
   let xmlToolCallText: string | null = null
   let xmlHoldback = ''
+  // A reply that contains a refusal never runs a tool call written as text.
+  let hasRefusal = false
+  // Separate state, so an open reasoning tag in the content cannot hide a refusal.
+  const refusalFilter = createThinkTagFilter()
 
   const contentType = response.headers.get('content-type') ?? ''
   if (contentType.includes('application/json')) {
@@ -379,7 +384,8 @@ export async function* openaiStreamToAnthropic(
   const closeActiveContentBlock = async function* () {
     if (!hasEmittedContentStart) return
 
-    const tail = thinkFilter.flush()
+    // After a refusal the filters run on, so a tool call cannot expose reasoning.
+    const tail = hasRefusal ? '' : thinkFilter.flush()
     if (tail) {
       throwIfStreamAborted(signal)
       yield {
@@ -398,7 +404,10 @@ export async function* openaiStreamToAnthropic(
     hasEmittedContentStart = false
   }
 
-  const emitTextDelta = async function* (text: string) {
+  const emitTextDelta = async function* (
+    text: string,
+    visible = thinkFilter.feed(text),
+  ) {
     if (!text) return
     if (!hasEmittedContentStart) {
       throwIfStreamAborted(signal)
@@ -410,7 +419,6 @@ export async function* openaiStreamToAnthropic(
       hasEmittedContentStart = true
     }
 
-    const visible = thinkFilter.feed(text)
     if (visible) {
       throwIfStreamAborted(signal)
       yield {
@@ -420,6 +428,12 @@ export async function* openaiStreamToAnthropic(
       }
     }
     processStreamChunk(streamState, text)
+  }
+
+  const emitRefusalTail = async function* () {
+    if (!hasRefusal) return
+    const tail = thinkFilter.flush() + refusalFilter.flush()
+    yield* emitTextDelta(tail, tail)
   }
 
   const emitParsedRawToolCalls = async function* (
@@ -475,7 +489,7 @@ export async function* openaiStreamToAnthropic(
       activeToolCalls.size > 0 ||
       bufferedRawToolCallsText !== null ||
       xmlToolCallText !== null ||
-      (isOllamaStream && parseTextToolCalls(accumulatedText).calls.length > 0)
+      (isOllamaStream && !hasRefusal && parseTextToolCalls(accumulatedText).calls.length > 0)
     ) {
       throw new Error('OpenAI-compatible stream ended before a tool call completed')
     }
@@ -499,6 +513,7 @@ export async function* openaiStreamToAnthropic(
       yield* emitTextDelta(ollamaTextBuffer)
       ollamaTextBuffer = ''
     }
+    yield* emitRefusalTail()
     if (hasEmittedContentStart) {
       yield* closeActiveContentBlock()
     }
@@ -686,7 +701,9 @@ export async function* openaiStreamToAnthropic(
           }
 
           accumulatedText += delta.content
-          if (isOllamaStream) {
+          if (hasRefusal) {
+            yield* emitTextDelta(delta.content)
+          } else if (isOllamaStream) {
             const visible = thinkFilter.feed(delta.content)
             if (visible) {
               ollamaTextBuffer += visible
@@ -734,6 +751,26 @@ export async function* openaiStreamToAnthropic(
               if (emit) yield* emitTextDelta(emit)
             }
           }
+        }
+
+        if (delta.refusal) {
+          if (hasEmittedThinkingStart && !hasClosedThinking) {
+            throwIfStreamAborted(signal)
+            yield { type: 'content_block_stop', index: contentBlockIndex }
+            contentBlockIndex++
+            hasClosedThinking = true
+          }
+          // Release the content that was held back for tool-call recovery.
+          hasRefusal = true
+          yield* emitTextDelta(ollamaTextBuffer, ollamaTextBuffer)
+          yield* emitTextDelta(
+            xmlHoldback + (xmlToolCallText ?? '') + (bufferedRawToolCallsText ?? ''),
+          )
+          ollamaTextBuffer = ''
+          xmlHoldback = ''
+          xmlToolCallText = null
+          bufferedRawToolCallsText = null
+          yield* emitTextDelta(delta.refusal, refusalFilter.feed(delta.refusal))
         }
 
         // Tool calls
@@ -892,7 +929,8 @@ export async function* openaiStreamToAnthropic(
           const isTerminalOllamaFinish =
             OLLAMA_TERMINAL_REASONS.has(choice.finish_reason ?? '') &&
             activeToolCalls.size === 0 &&
-            isOllamaStream
+            isOllamaStream &&
+            !hasRefusal
           const originalFinishReason = choice.finish_reason
           let ollamaClosedContentBlock = false
           if (isTerminalOllamaFinish) {
@@ -1081,6 +1119,7 @@ export async function* openaiStreamToAnthropic(
             bufferedRawToolCallsText = null
           }
 
+          yield* emitRefusalTail()
           // Close any open content blocks (skipped when the Ollama or XML
           // fallback already closed it above)
           if (hasEmittedContentStart && !ollamaClosedContentBlock && !xmlClosedContentBlock) {
@@ -1154,7 +1193,8 @@ export async function* openaiStreamToAnthropic(
           }
 
           const stopReason =
-            parsedBufferedToolCalls || choice.finish_reason === 'tool_calls'
+            parsedBufferedToolCalls ||
+            (choice.finish_reason === 'tool_calls' && (!hasRefusal || activeToolCalls.size > 0))
               ? 'tool_use'
               : choice.finish_reason === 'length'
                 ? 'max_tokens'

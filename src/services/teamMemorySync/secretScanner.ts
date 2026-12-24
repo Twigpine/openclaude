@@ -307,18 +307,37 @@ export function getSecretLabel(ruleId: string): string {
  * Unlike scanForSecrets, this returns the content with spans replaced
  * so the surrounding text can still be written to disk safely.
  */
-let redactRules: RegExp[] | null = null
+let redactRules: Array<{ id: string; re: RegExp }> | null = null
 
-export function redactSecrets(content: string): string {
-  redactRules ??= SECRET_RULES.map(
-    r => new RegExp(r.source, (r.flags ?? '').replace('g', '') + 'g'),
-  )
-  for (const re of redactRules) {
+function applyRedactRules(
+  content: string,
+  marker: string,
+  skipRuleId?: string,
+): string {
+  redactRules ??= SECRET_RULES.map(r => ({
+    id: r.id,
+    re: new RegExp(r.source, (r.flags ?? '').replace('g', '') + 'g'),
+  }))
+  for (const { id, re } of redactRules) {
+    if (id === skipRuleId) continue
     // Replace only the captured group, not the full match — patterns include
     // boundary chars (space, quote, ;) outside the group that must survive.
     content = content.replace(re, (match, g1) =>
-      typeof g1 === 'string' ? match.replace(g1, '[REDACTED]') : '[REDACTED]',
+      typeof g1 === 'string' ? match.replace(g1, marker) : marker,
     )
   }
   return content
+}
+
+export function redactSecrets(content: string): string {
+  return applyRedactRules(content, '[REDACTED]')
+}
+
+/**
+ * Like redactSecrets, but leaves private key blocks to the caller. The
+ * private-key rule spans any text between a BEGIN and an END marker, which in
+ * source code can be ordinary code.
+ */
+export function redactTokenSecrets(content: string, marker: string): string {
+  return applyRedactRules(content, marker, 'private-key')
 }

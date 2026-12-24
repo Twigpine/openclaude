@@ -3,6 +3,7 @@ import { CircularBuffer } from '../CircularBuffer.js'
 import { logForDebugging } from '../debug.js'
 import { readFileRange, tailFile } from '../fsOperations.js'
 import { getMaxOutputLength } from '../shell/outputLimits.js'
+import { redactShellOutput } from '../shellOutputRedaction.js'
 import { safeJoinLines } from '../stringUtils.js'
 import { DiskTaskOutput, getTaskOutputPath } from './diskOutput.js'
 
@@ -308,7 +309,7 @@ export class TaskOutput {
       // the <persisted-output> formatting and persistence downstream.
       this.#outputFileSize = bytesTotal
       this.#outputFileRedundant = bytesTotal <= bytesRead
-      return content
+      return bytesTotal > bytesRead ? redactShellOutput(content, 'end') : content
     } catch (err) {
       // Surface the error instead of silently returning empty. An ENOENT here
       // means the output file was deleted while the command was running

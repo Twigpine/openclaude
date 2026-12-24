@@ -121,7 +121,7 @@
     "@typescript-eslint/parser": "8.72.0",
     "ajv": "8.20.0",
     "auto-bind": "5.0.1",
-    "axios": "1.20.0",
+    "axios": "1.22.0",
     "bidi-js": "1.1.0",
     "chalk": "6.0.1",
     "chokidar": "6.0.0",
