@@ -767,6 +767,85 @@ test('reads SSE data fields that omit the space after the colon', async () => {
   expect(events.at(-1)).toMatchObject({ type: 'message_stop' })
 })
 
+test('keeps tool calls that reuse the same index in separate blocks', async () => {
+  const events = await collect(openaiStreamToAnthropic(
+    makeSseResponse([
+      makeOpenAIChunk({
+        tool_calls: [{
+          index: 0,
+          id: 'call_a',
+          function: { name: 'Read', arguments: '{"file_path":' },
+        }],
+      }),
+      makeOpenAIChunk({
+        tool_calls: [{
+          index: 0,
+          id: 'call_b',
+          function: { name: 'Read', arguments: '{"file_path":' },
+        }],
+      }),
+      makeOpenAIChunk({
+        tool_calls: [{ index: 0, id: 'call_a', function: { arguments: '"a.ts"}' } }],
+      }),
+      makeOpenAIChunk({
+        tool_calls: [{ index: 0, function: { arguments: '"b.ts"}' } }],
+      }),
+      makeOpenAIChunk({}, 'tool_calls'),
+      '[DONE]',
+    ]),
+    'test-model',
+    undefined,
+    false,
+    undefined,
+    createStreamDependencies(),
+  )) as Array<{
+    type: string
+    index?: number
+    delta?: { partial_json?: string }
+  }>
+
+  const starts = events.filter(e => e.type === 'content_block_start')
+  const stops = events.filter(e => e.type === 'content_block_stop')
+  expect(stops.map(e => e.index)).toEqual(starts.map(e => e.index))
+  expect(
+    starts.map(start =>
+      events
+        .filter(e => e.type === 'content_block_delta' && e.index === start.index)
+        .map(e => e.delta?.partial_json)
+        .join(''),
+    ),
+  ).toEqual(['{"file_path":"a.ts"}', '{"file_path":"b.ts"}'])
+})
+
+test('continues a tool call whose chunks repeat its id and name', async () => {
+  const chunk = (args: string) => makeOpenAIChunk({
+    tool_calls: [{
+      index: 0,
+      id: 'call_a',
+      function: { name: 'Read', arguments: args },
+    }],
+  })
+  const events = await collect(openaiStreamToAnthropic(
+    makeSseResponse([
+      chunk('{"file_path":'),
+      chunk('"a.ts"}'),
+      makeOpenAIChunk({}, 'tool_calls'),
+      '[DONE]',
+    ]),
+    'test-model',
+    undefined,
+    false,
+    undefined,
+    createStreamDependencies(),
+  )) as Array<{ type: string; delta?: { partial_json?: string } }>
+
+  expect(events.filter(e => e.type === 'content_block_start')).toHaveLength(1)
+  expect(events.filter(e => e.type === 'content_block_stop')).toHaveLength(1)
+  expect(events.map(e => e.delta?.partial_json ?? '').join('')).toBe(
+    '{"file_path":"a.ts"}',
+  )
+})
+
 test('emits delta.refusal chunks as text deltas and closes thinking block first', async () => {
   const events = await collect(
     openaiStreamToAnthropic(
