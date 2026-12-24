@@ -252,9 +252,10 @@ export async function* openaiStreamToAnthropic(
   const streamState = createStreamState()
   let bufferedRawToolCallsText: string | null = null
   // Where the current run of content starts in accumulatedText. A structured
-  // tool call ends a run; a refusal does not. Whether a run is a "Tool calls
-  // requested:" list is read from here, not from what happens to be buffered or
-  // displayed, because a refusal changes both.
+  // tool call ends a run; a refusal does not. Leading whitespace that a refusal
+  // releases is not part of the run, so a list can still follow it. Whether a
+  // run is a "Tool calls requested:" list is read from here, not from what
+  // happens to be buffered or displayed, because a refusal changes both.
   let contentRunStart = 0
   const contentRunIsRawToolList = () =>
     hasRawToolCallsRequestedHeader(accumulatedText.slice(contentRunStart))
@@ -932,6 +933,7 @@ export async function* openaiStreamToAnthropic(
             parseRawToolCallsRequestedText(bufferedRawToolCallsText) === null
           ) {
             yield* emitTextDelta(bufferedRawToolCallsText)
+            if (!bufferedRawToolCallsText.trim()) contentRunStart = accumulatedText.length
             bufferedRawToolCallsText = null
           }
           if (deferredSegments.length === 0) {

@@ -94,7 +94,8 @@ export function parseRawToolCallGroups(
   separator: '' | '\n',
 ): RawToolCallGroups | null {
   const parts = segments.filter(part => !part.refusal && part.text)
-  const first = parts[0]
+  // Whitespace before the header is not part of the list.
+  const first = parts.find(part => part.text.trim())
   if (!first || !hasRawToolCallsRequestedHeader(first.text)) return null
   const calls = parse(parts.map(part => part.text).join(separator))
   if (!calls) return null

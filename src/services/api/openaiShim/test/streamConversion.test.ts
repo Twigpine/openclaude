@@ -1502,15 +1502,16 @@ test.each(['\n', 'T', 'Tool calls ', 'Tool calls requested'])(
   },
 )
 
-test('reads a raw tool list that starts after a refusal', async () => {
+test.each(['', '\n'])('reads a raw tool list that starts after %j and a refusal', async lead => {
   const { blocks, stopReason } = await readReply([
+    { content: lead },
     { refusal: 'No.' },
     { content: RAW_LIST },
     { refusal: 'Sorry.' },
     { content: '\n- Read({"file_path":"b"}) [id: b]' },
   ])
   expect(blocks).toEqual([
-    'No.',
+    lead + 'No.',
     'tool:Read {"file_path":"a"}',
     'Sorry.',
     'tool:Read {"file_path":"b"}',

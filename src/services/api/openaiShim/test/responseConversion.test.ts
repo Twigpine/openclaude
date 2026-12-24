@@ -116,6 +116,26 @@ test('keeps complete raw tool calls on either side of an array refusal', () => {
   }
 })
 
+test('reads a raw tool list after leading whitespace and an array refusal', () => {
+  const message = convert({
+    choices: [{
+      message: {
+        content: [
+          { type: 'text', text: '\n' },
+          { type: 'refusal', refusal: 'No.' },
+          { type: 'text', text: 'Tool calls requested:\n- Read({"file_path":"a"}) [id: a]' },
+        ],
+      },
+      finish_reason: 'stop',
+    }],
+  })
+  expect(message.content).toEqual([
+    { type: 'text', text: 'No.' },
+    { type: 'tool_use', id: 'a', name: 'Read', input: { file_path: 'a' } },
+  ])
+  expect(message.stop_reason).toBe('tool_use')
+})
+
 test('emits reasoning_content as thinking when content is null', () => {
   const message = convert({
     choices: [{
