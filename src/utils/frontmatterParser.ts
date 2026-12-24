@@ -419,10 +419,15 @@ export function coerceDescriptionToString(
   return null
 }
 
-/** Return a valid frontmatter name without changing its identity value. */
+/** Return a usable name while preserving valid identities and legacy fallbacks. */
 export function coerceNameToString(value: unknown): string | null {
   if (typeof value === 'string') {
     return value.trim() ? value : null
+  }
+  // Before scalar coercion, `name || fileName` made these values use the
+  // filename. Keep that saved output-style key stable.
+  if (value === false || value === 0) {
+    return null
   }
   if (typeof value === 'number' || typeof value === 'boolean') {
     return String(value)

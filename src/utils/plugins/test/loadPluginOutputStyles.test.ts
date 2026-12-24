@@ -3,18 +3,25 @@ import { mkdir, mkdtemp, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { setInlinePlugins } from '../../../bootstrap/state.js'
+import { snapshotEnv } from '../../../test/envSnapshot.js'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
 } from '../../../test/sharedMutationLock.js'
+import { resetSettingsCache } from '../../settings/settingsCache.js'
 import { clearPluginCache } from '../pluginLoader.js'
 import { loadPluginOutputStyles } from '../loadPluginOutputStyles.js'
 
 let tempDir: string
+let restoreEnv: (() => void) | undefined
 
 beforeEach(async () => {
   await acquireSharedMutationLock('utils/plugins/loadPluginOutputStyles.test.ts')
   tempDir = await mkdtemp(join(tmpdir(), 'openclaude-plugin-output-styles-'))
+  restoreEnv = snapshotEnv(['OPENCLAUDE_CONFIG_DIR', 'CLAUDE_CONFIG_DIR'])
+  process.env.OPENCLAUDE_CONFIG_DIR = tempDir
+  process.env.CLAUDE_CONFIG_DIR = tempDir
+  resetSettingsCache()
   setInlinePlugins([])
   clearPluginCache('loadPluginOutputStyles.test setup')
   loadPluginOutputStyles.cache?.clear?.()
@@ -25,6 +32,9 @@ afterEach(async () => {
     setInlinePlugins([])
     clearPluginCache('loadPluginOutputStyles.test cleanup')
     loadPluginOutputStyles.cache?.clear?.()
+    restoreEnv?.()
+    restoreEnv = undefined
+    resetSettingsCache()
     await rm(tempDir, { recursive: true, force: true })
   } finally {
     releaseSharedMutationLock()
@@ -49,6 +59,14 @@ test('preserves scalar output-style names and falls back for invalid plugin name
     '---\nname: true\n---\n\nUse concise answers.\n',
   )
   await writeFile(
+    join(stylesDir, 'false-flag.md'),
+    '---\nname: false\n---\n\nUse concise answers.\n',
+  )
+  await writeFile(
+    join(stylesDir, 'zero.md'),
+    '---\nname: 0\n---\n\nUse concise answers.\n',
+  )
+  await writeFile(
     join(stylesDir, 'padded.md'),
     '---\nname: "  Custom  "\n---\n\nUse concise answers.\n',
   )
@@ -65,7 +83,9 @@ test('preserves scalar output-style names and falls back for invalid plugin name
   expect(styles.map(style => style.name).sort()).toEqual([
     'style-name-plugin:  Custom  ',
     'style-name-plugin:2024',
+    'style-name-plugin:false-flag',
     'style-name-plugin:invalid',
     'style-name-plugin:true',
+    'style-name-plugin:zero',
   ])
 })

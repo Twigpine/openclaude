@@ -64,6 +64,14 @@ test('preserves scalar output-style names and surrounding whitespace', async () 
     '---\nname: true\n---\n\nUse concise answers.\n',
   )
   await writeFile(
+    join(stylesDir, 'false-flag.md'),
+    '---\nname: false\n---\n\nUse concise answers.\n',
+  )
+  await writeFile(
+    join(stylesDir, 'zero.md'),
+    '---\nname: 0\n---\n\nUse concise answers.\n',
+  )
+  await writeFile(
     join(stylesDir, 'padded.md'),
     '---\nname: "  Custom  "\n---\n\nUse concise answers.\n',
   )
@@ -73,6 +81,8 @@ test('preserves scalar output-style names and surrounding whitespace', async () 
   expect(styles.map(style => style.name).sort()).toEqual([
     '  Custom  ',
     '2024',
+    'false-flag',
     'true',
+    'zero',
   ])
 })
