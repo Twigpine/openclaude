@@ -12,6 +12,7 @@
  * import from file.ts.
  */
 
+import { isUtf8 } from 'node:buffer'
 import { logForDebugging } from './debug.js'
 import { getFsImplementation, safeResolvePath } from './fsOperations.js'
 
@@ -46,6 +47,22 @@ export function detectEncodingForResolvedPath(
   // For non-empty files, default to utf8 since it's a superset of ascii
   // and handles all Unicode characters properly
   return 'utf8'
+}
+
+export const LOSSY_REWRITE_ERROR =
+  'File is not valid UTF-8 or UTF-16LE text; it may use a legacy encoding such as Latin-1 or Windows-1252. ' +
+  'Editing it with this tool would destroy the characters it cannot decode, so no changes were made. ' +
+  'Use a shell command or script that reads and writes the file in its original encoding.'
+
+/**
+ * Whether `bytes` survive being decoded to text and written back. Decoding
+ * replaces invalid bytes with U+FFFD, so a rewrite would destroy them.
+ */
+export function canRewriteLosslessly(
+  bytes: Buffer,
+  encoding: BufferEncoding,
+): boolean {
+  return encoding === 'utf16le' ? bytes.length % 2 === 0 : isUtf8(bytes)
 }
 
 export function detectLineEndingsForString(content: string): LineEndingType {
@@ -85,7 +102,30 @@ export function readFileSyncWithMetadata(filePath: string): {
   }
 
   const encoding = detectEncodingForResolvedPath(resolvedPath)
-  const raw = fs.readFileSync(resolvedPath, { encoding })
+  return withMetadata(fs.readFileSync(resolvedPath, { encoding }), encoding)
+}
+
+/**
+ * readFileSyncWithMetadata for callers that modify the content and write it
+ * back. Throws LOSSY_REWRITE_ERROR if that would damage the rest of the file.
+ */
+export function readFileSyncForRewrite(
+  filePath: string,
+): ReturnType<typeof readFileSyncWithMetadata> {
+  const fs = getFsImplementation()
+  const { resolvedPath } = safeResolvePath(fs, filePath)
+  const encoding = detectEncodingForResolvedPath(resolvedPath)
+  const bytes = fs.readFileBytesSync(resolvedPath)
+  if (!canRewriteLosslessly(bytes, encoding)) {
+    throw new Error(LOSSY_REWRITE_ERROR)
+  }
+  return withMetadata(bytes.toString(encoding), encoding)
+}
+
+function withMetadata(
+  raw: string,
+  encoding: BufferEncoding,
+): ReturnType<typeof readFileSyncWithMetadata> {
   // Detect line endings from the raw head before CRLF normalization erases
   // the distinction. 4096 code units is ≥ detectLineEndings's 4096-byte
   // readSync sample (line endings are ASCII, so the unit mismatch is moot).
