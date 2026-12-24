@@ -659,4 +659,48 @@ describe('GLM streaming — XML tool calls', () => {
     const stop = events.find(e => e.type === 'message_delta')
     expect((stop?.delta as Record<string, string>)?.stop_reason).toBe('tool_use')
   })
+
+  test('keeps literal <tool_call> mentions as prose when the stream ends without finish_reason', async () => {
+    const events = await run([
+      glmChunk('\n'),
+      glmChunk('The <tool_call> tag describes the format.'),
+    ])
+    expect(toolStarts(events)).toHaveLength(0)
+    expect(textOf(events)).toContain('The <tool_call> tag describes the format.')
+  })
+
+  test('still rejects a complete held XML tool call when the stream ends without finish_reason', async () => {
+    await expect(
+      run([
+        glmChunk('\n'),
+        glmChunk('<tool_call>{"name":"Bash","arguments":{"command":"ls"}}</tool_call>'),
+      ]),
+    ).rejects.toThrow('ended before a tool call completed')
+  })
+
+  test('recovers an XML tool call that follows a complete raw-prefix line', async () => {
+    const events = await run([
+      glmChunk('\n'),
+      glmChunk(
+        'Tool calls requested:\n<tool_call>{"name":"Bash","arguments":{"command":"ls"}}</tool_call>',
+      ),
+      glmChunk('', 'stop'),
+    ])
+    const starts = toolStarts(events)
+    expect(starts).toHaveLength(1)
+    expect((starts[0].content_block as Record<string, string>).name).toBe('Bash')
+    expect(textOf(events)).not.toContain('<tool_call>')
+    const stop = events.find(e => e.type === 'message_delta')
+    expect((stop?.delta as Record<string, string>)?.stop_reason).toBe('tool_use')
+  })
+
+  test('keeps a valid raw "Tool calls requested:" list working', async () => {
+    const events = await run([
+      glmChunk('Tool calls requested:\n- Bash({"command":"ls"}) [id: call_raw_1]'),
+      glmChunk('', 'stop'),
+    ])
+    const starts = toolStarts(events)
+    expect(starts).toHaveLength(1)
+    expect((starts[0].content_block as Record<string, string>).name).toBe('Bash')
+  })
 })
