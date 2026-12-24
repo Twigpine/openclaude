@@ -140,6 +140,18 @@ export class GrpcServer {
     })
   }
 
+  private storeSession(sessionId: string, messages: Message[]): void {
+    const isExistingSession = this.sessions.delete(sessionId)
+    if (!isExistingSession && this.sessions.size >= MAX_SESSIONS) {
+      // Evict oldest session (Map preserves insertion order)
+      const oldestSessionId = this.sessions.keys().next().value
+      if (oldestSessionId !== undefined) {
+        this.sessions.delete(oldestSessionId)
+      }
+    }
+    this.sessions.set(sessionId, messages)
+  }
+
   start(port: number = 50051, host: string = 'localhost') {
     initBuiltinPlugins()
     this.server.bindAsync(
@@ -490,14 +502,7 @@ export class GrpcServer {
 
             // Persist to session store for cross-stream resumption
             if (sessionId) {
-              if (!this.sessions.has(sessionId) && this.sessions.size >= MAX_SESSIONS) {
-                // Evict oldest session (Map preserves insertion order)
-                const oldestSessionId = this.sessions.keys().next().value
-                if (oldestSessionId !== undefined) {
-                  this.sessions.delete(oldestSessionId)
-                }
-              }
-              this.sessions.set(sessionId, previousMessages)
+              this.storeSession(sessionId, previousMessages)
             }
 
             call.write({
