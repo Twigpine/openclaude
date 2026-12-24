@@ -24,7 +24,6 @@ import {
   type PersistedStatsCache,
   saveStatsCache,
   parsePersistedDateMs,
-  SPECULATION_TIME_CACHE_VERSION,
   toDateString,
   withStatsCacheLock,
 } from './statsCache.js'
@@ -180,37 +179,6 @@ async function readSpeculationTimeSavedInRange(
     } catch {
       // Ignore malformed entries, matching the regular JSONL parser behavior.
     }
-  }
-
-  return total
-}
-
-async function recomputeSpeculationTimeSaved(
-  sessionFiles: string[],
-  toDate: string,
-): Promise<number> {
-  let total = 0
-  const BATCH_SIZE = 20
-
-  for (let i = 0; i < sessionFiles.length; i += BATCH_SIZE) {
-    const batch = sessionFiles.slice(i, i + BATCH_SIZE)
-    const totals = await Promise.all(
-      batch.map(async sessionFile => {
-        try {
-          return await readSpeculationTimeSavedInRange(
-            sessionFile,
-            undefined,
-            toDate,
-          )
-        } catch (error) {
-          logForDebugging(
-            `Failed to read speculation events from ${sessionFile}: ${errorMessage(error)}`,
-          )
-          return 0
-        }
-      }),
-    )
-    total += totals.reduce((sum, value) => sum + value, 0)
   }
 
   return total
@@ -792,16 +760,11 @@ export async function aggregateClaudeCodeStats(): Promise<ClaudeCodeStats> {
     // Load the cache
     const cache = await loadStatsCache()
     const yesterday = getYesterdayDateString()
-    const rebuildSpeculationTime =
-      cache.speculationTimeCacheVersion < SPECULATION_TIME_CACHE_VERSION
-    const cacheForProcessing = rebuildSpeculationTime
-      ? { ...cache, totalSpeculationTimeSavedMs: 0 }
-      : cache
 
     // Determine what needs to be processed
     // - If no cache: process everything up to yesterday, then today separately
     // - If cache exists: process from day after lastComputedDate to yesterday, then today
-    let result = cacheForProcessing
+    let result = cache
 
     if (!cache.lastComputedDate) {
       // No cache - process all historical data (everything before today)
@@ -813,14 +776,9 @@ export async function aggregateClaudeCodeStats(): Promise<ClaudeCodeStats> {
       if (
         historicalStats.sessionStats.length > 0 ||
         historicalStats.dailyActivity.length > 0 ||
-        historicalStats.totalSpeculationTimeSavedMs > 0 ||
-        rebuildSpeculationTime
+        historicalStats.totalSpeculationTimeSavedMs > 0
       ) {
-        result = mergeCacheWithNewStats(
-          cacheForProcessing,
-          historicalStats,
-          yesterday,
-        )
+        result = mergeCacheWithNewStats(cache, historicalStats, yesterday)
         await saveStatsCache(result)
       }
     } else if (isDateBefore(cache.lastComputedDate, yesterday)) {
@@ -838,36 +796,15 @@ export async function aggregateClaudeCodeStats(): Promise<ClaudeCodeStats> {
       if (
         newStats.sessionStats.length > 0 ||
         newStats.dailyActivity.length > 0 ||
-        newStats.totalSpeculationTimeSavedMs > 0 ||
-        rebuildSpeculationTime
+        newStats.totalSpeculationTimeSavedMs > 0
       ) {
-        result = mergeCacheWithNewStats(
-          cacheForProcessing,
-          newStats,
-          yesterday,
-        )
+        result = mergeCacheWithNewStats(cache, newStats, yesterday)
         await saveStatsCache(result)
       } else {
         // No new data, but update lastComputedDate
-        result = { ...cacheForProcessing, lastComputedDate: yesterday }
+        result = { ...cache, lastComputedDate: yesterday }
         await saveStatsCache(result)
       }
-    }
-
-    if (rebuildSpeculationTime) {
-      // Older caches summed events without filtering by their timestamps, so
-      // lastComputedDate cannot identify which events are already included.
-      // Rebuild only this aggregate from retained transcripts and keep all
-      // unrelated historical aggregates from the existing cache.
-      const totalSpeculationTimeSavedMs = cache.lastComputedDate
-        ? await recomputeSpeculationTimeSaved(allSessionFiles, yesterday)
-        : result.totalSpeculationTimeSavedMs
-      result = {
-        ...result,
-        totalSpeculationTimeSavedMs,
-        speculationTimeCacheVersion: SPECULATION_TIME_CACHE_VERSION,
-      }
-      await saveStatsCache(result)
     }
 
     return result
