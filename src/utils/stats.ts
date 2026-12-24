@@ -1,6 +1,8 @@
 import { feature } from 'bun:bundle'
+import { createReadStream } from 'fs'
 import { open } from 'fs/promises'
 import { basename, dirname, join, sep } from 'path'
+import { createInterface } from 'readline'
 import type { ModelUsage } from 'src/entrypoints/agentSdkTypes.js'
 import type { Entry, TranscriptMessage } from '../types/logs.js'
 import { logForDebugging } from './debug.js'
@@ -118,6 +120,70 @@ type ProcessOptions = {
   toDate?: string
 }
 
+function speculationTimeSavedInRange(
+  entry: { timestamp?: unknown; timeSavedMs?: unknown },
+  fromDate?: string,
+  toDate?: string,
+): number {
+  if (
+    typeof entry.timestamp !== 'string' ||
+    typeof entry.timeSavedMs !== 'number' ||
+    !Number.isFinite(entry.timeSavedMs)
+  ) {
+    return 0
+  }
+
+  const acceptedAt = new Date(entry.timestamp)
+  if (Number.isNaN(acceptedAt.getTime())) return 0
+
+  const acceptedDate = toDateString(acceptedAt)
+  if (
+    (fromDate && isDateBefore(acceptedDate, fromDate)) ||
+    (toDate && isDateBefore(toDate, acceptedDate))
+  ) {
+    return 0
+  }
+
+  return entry.timeSavedMs
+}
+
+async function readSpeculationTimeSavedInRange(
+  filePath: string,
+  fromDate?: string,
+  toDate?: string,
+): Promise<number> {
+  let total = 0
+  const lines = createInterface({
+    input: createReadStream(filePath),
+    crlfDelay: Infinity,
+  })
+
+  for await (const line of lines) {
+    if (!line.includes('"speculation-accept"')) continue
+    try {
+      const entry: unknown = jsonParse(line)
+      if (
+        entry &&
+        typeof entry === 'object' &&
+        'type' in entry &&
+        entry.type === 'speculation-accept' &&
+        'timestamp' in entry &&
+        'timeSavedMs' in entry
+      ) {
+        total += speculationTimeSavedInRange(
+          { timestamp: entry.timestamp, timeSavedMs: entry.timeSavedMs },
+          fromDate,
+          toDate,
+        )
+      }
+    } catch {
+      // Ignore malformed entries, matching the regular JSONL parser behavior.
+    }
+  }
+
+  return total
+}
+
 /**
  * Process session files and extract stats.
  * Can filter by date range.
@@ -161,6 +227,7 @@ async function processSessionFiles(
                   entries: null,
                   error: null,
                   skipped: true,
+                  speculationTimeSavedMs: 0,
                 }
               }
               fileSize = fileStat.size
@@ -178,19 +245,44 @@ async function processSessionFiles(
                   entries: null,
                   error: null,
                   skipped: true,
+                  speculationTimeSavedMs:
+                    await readSpeculationTimeSavedInRange(
+                      sessionFile,
+                      fromDate,
+                      toDate,
+                    ),
                 }
               }
             }
           }
           const entries = await readJSONLFile<Entry>(sessionFile)
-          return { sessionFile, entries, error: null, skipped: false }
+          return {
+            sessionFile,
+            entries,
+            error: null,
+            skipped: false,
+            speculationTimeSavedMs: 0,
+          }
         } catch (error) {
-          return { sessionFile, entries: null, error, skipped: false }
+          return {
+            sessionFile,
+            entries: null,
+            error,
+            skipped: false,
+            speculationTimeSavedMs: 0,
+          }
         }
       }),
     )
 
-    for (const { sessionFile, entries, error, skipped } of results) {
+    for (const {
+      sessionFile,
+      entries,
+      error,
+      skipped,
+      speculationTimeSavedMs,
+    } of results) {
+      totalSpeculationTimeSavedMs += speculationTimeSavedMs
       if (skipped) continue
       if (error || !entries) {
         logForDebugging(
@@ -206,16 +298,11 @@ async function processSessionFiles(
         if (isTranscriptMessage(entry)) {
           messages.push(entry)
         } else if (entry.type === 'speculation-accept') {
-          const acceptedAt = new Date(entry.timestamp)
-          if (Number.isNaN(acceptedAt.getTime())) continue
-          const acceptedDate = toDateString(acceptedAt)
-          if (
-            (fromDate && isDateBefore(acceptedDate, fromDate)) ||
-            (toDate && isDateBefore(toDate, acceptedDate))
-          ) {
-            continue
-          }
-          totalSpeculationTimeSavedMs += entry.timeSavedMs
+          totalSpeculationTimeSavedMs += speculationTimeSavedInRange(
+            entry,
+            fromDate,
+            toDate,
+          )
         }
       }
 
@@ -688,7 +775,8 @@ export async function aggregateClaudeCodeStats(): Promise<ClaudeCodeStats> {
 
       if (
         historicalStats.sessionStats.length > 0 ||
-        historicalStats.dailyActivity.length > 0
+        historicalStats.dailyActivity.length > 0 ||
+        historicalStats.totalSpeculationTimeSavedMs > 0
       ) {
         result = mergeCacheWithNewStats(cache, historicalStats, yesterday)
         await saveStatsCache(result)
@@ -707,7 +795,8 @@ export async function aggregateClaudeCodeStats(): Promise<ClaudeCodeStats> {
 
       if (
         newStats.sessionStats.length > 0 ||
-        newStats.dailyActivity.length > 0
+        newStats.dailyActivity.length > 0 ||
+        newStats.totalSpeculationTimeSavedMs > 0
       ) {
         result = mergeCacheWithNewStats(cache, newStats, yesterday)
         await saveStatsCache(result)
