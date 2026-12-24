@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  test,
+} from 'bun:test'
 import { feature } from 'bun:bundle'
 import { existsSync } from 'fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'fs/promises'
@@ -33,6 +41,13 @@ mock.module('../../config.js', () => ({
   ...realConfig,
   enableConfigs: () => {},
 }))
+
+// Module mocks outlive this file. Without this, later files in the same shard
+// get a no-op enableConfigs() and their config reads throw.
+afterAll(() => {
+  mock.module('../protocolHandler.js', () => realProtocolHandler)
+  mock.module('../../config.js', () => realConfig)
+})
 
 describe('parseDeepLink', () => {
   test('parses an open action with cwd, repo, and query', () => {
