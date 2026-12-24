@@ -1,4 +1,4 @@
-import { stripThinkTags, type ReplySegment } from '../thinkTagSanitizer.js'
+import { stripThinkTags } from '../thinkTagSanitizer.js'
 import { normalizeToolArguments } from '../toolArgumentNormalization.js'
 
 export const JSON_REPAIR_SUFFIXES = [
@@ -36,22 +36,12 @@ export function nextToolCallSequence(): number {
   return ++toolCallCounter
 }
 
-export function hasRawToolCallsRequestedHeader(text: string): boolean {
-  return text.trimStart().startsWith(RAW_TOOL_CALLS_REQUESTED_PREFIX)
-}
-
 export function couldBeRawToolCallsRequestedPrefix(text: string): boolean {
+  const trimmedStart = text.trimStart()
   return (
-    RAW_TOOL_CALLS_REQUESTED_PREFIX.startsWith(text.trimStart()) ||
-    hasRawToolCallsRequestedHeader(text)
+    RAW_TOOL_CALLS_REQUESTED_PREFIX.startsWith(trimmedStart) ||
+    trimmedStart.startsWith(RAW_TOOL_CALLS_REQUESTED_PREFIX)
   )
-}
-
-function rawToolCallLines(text: string): string[] {
-  return text
-    .split(/\r?\n/)
-    .map(line => line.trim())
-    .filter(Boolean)
 }
 
 export function parseRawToolCallsRequestedText(
@@ -60,7 +50,12 @@ export function parseRawToolCallsRequestedText(
   const trimmed = text.trim()
   if (!trimmed.startsWith(RAW_TOOL_CALLS_REQUESTED_PREFIX)) return null
 
-  const lines = rawToolCallLines(trimmed.slice(RAW_TOOL_CALLS_REQUESTED_PREFIX.length))
+  const lines = trimmed
+    .slice(RAW_TOOL_CALLS_REQUESTED_PREFIX.length)
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(Boolean)
+
   if (lines.length === 0) return null
 
   const toolCalls: ParsedRawToolCall[] = []
@@ -82,37 +77,6 @@ export function parseRawToolCallsRequestedText(
   }
 
   return toolCalls
-}
-
-export type RawToolCallGroups = Map<ReplySegment, ParsedRawToolCall[]>
-
-// "Tool calls requested:" describes the entire content channel. Validate it
-// once, then put the calls back on their original side of each refusal.
-export function parseRawToolCallGroups(
-  segments: ReplySegment[],
-  parse: typeof parseRawToolCallsRequestedText,
-  separator: '' | '\n',
-): RawToolCallGroups | null {
-  const parts = segments.filter(part => !part.refusal && part.text)
-  // Whitespace before the header is not part of the list.
-  const first = parts.find(part => part.text.trim())
-  if (!first || !hasRawToolCallsRequestedHeader(first.text)) return null
-  const calls = parse(parts.map(part => part.text).join(separator))
-  if (!calls) return null
-
-  const groups: RawToolCallGroups = new Map()
-  let offset = 0
-  for (const part of parts) {
-    const rows = part === first
-      ? part.text.trimStart().slice(RAW_TOOL_CALLS_REQUESTED_PREFIX.length)
-      : part.text
-    const count = rawToolCallLines(rows).length
-    if (part === first && !count) return null
-    groups.set(part, calls.slice(offset, offset + count))
-    offset += count
-  }
-  // A refusal inside a row must never splice two fragments into a call.
-  return offset === calls.length ? groups : null
 }
 
 export function repairPossiblyTruncatedObjectJson(raw: string): string | null {

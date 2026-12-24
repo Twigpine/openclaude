@@ -80,62 +80,6 @@ test('recovers a non-streaming Gemini raw tool call without exposing provider te
   })
 })
 
-test('keeps complete raw tool calls on either side of an array refusal', () => {
-  const first = 'Tool calls requested:\n- Read({"file_path":"README.md"}) [id: a]'
-  const second = '- Grep({"pattern":"hello"}) [id: b]'
-  const refusal = '- Glob({"pattern":"*"}) [id: ignored]'
-  const read = (tail: string) => convert({
-    choices: [{
-      message: {
-        content: [
-          { type: 'text', text: first },
-          { type: 'refusal', refusal },
-          { type: 'text', text: tail },
-        ],
-      },
-      finish_reason: 'stop',
-    }],
-  })
-
-  const complete = read(second)
-  expect(complete.content).toEqual([
-    { type: 'tool_use', id: 'a', name: 'Read', input: { file_path: 'README.md' } },
-    { type: 'text', text: refusal },
-    { type: 'tool_use', id: 'b', name: 'Grep', input: { pattern: 'hello' } },
-  ])
-  expect(complete.stop_reason).toBe('tool_use')
-
-  for (const tail of [second.slice(0, -1), 'malformed']) {
-    const incomplete = read(tail)
-    expect(incomplete.content).toEqual([
-      { type: 'text', text: first },
-      { type: 'text', text: refusal },
-      { type: 'text', text: tail },
-    ])
-    expect(incomplete.stop_reason).toBe('end_turn')
-  }
-})
-
-test('reads a raw tool list after leading whitespace and an array refusal', () => {
-  const message = convert({
-    choices: [{
-      message: {
-        content: [
-          { type: 'text', text: '\n' },
-          { type: 'refusal', refusal: 'No.' },
-          { type: 'text', text: 'Tool calls requested:\n- Read({"file_path":"a"}) [id: a]' },
-        ],
-      },
-      finish_reason: 'stop',
-    }],
-  })
-  expect(message.content).toEqual([
-    { type: 'text', text: 'No.' },
-    { type: 'tool_use', id: 'a', name: 'Read', input: { file_path: 'a' } },
-  ])
-  expect(message.stop_reason).toBe('tool_use')
-})
-
 test('emits reasoning_content as thinking when content is null', () => {
   const message = convert({
     choices: [{
@@ -347,169 +291,29 @@ test('emits array refusal content parts as text', () => {
   ])
 })
 
-test('preserves source order for mixed refusal and text content parts', () => {
-  const message = convert({
-    choices: [{
-      message: {
-        role: 'assistant',
-        content: [
-          { type: 'refusal', refusal: 'I cannot provide that.' },
-          { type: 'text', text: 'I can offer a safe alternative.' },
-        ],
-      },
-      finish_reason: 'stop',
-    }],
-  })
-
-  expect(message.content).toEqual([
-    { type: 'text', text: 'I cannot provide that.' },
-    { type: 'text', text: 'I can offer a safe alternative.' },
-  ])
-})
-
-test('strips think tags spanning across a refusal part in array content', () => {
-  const message = convert({
-    choices: [{
-      message: {
-        role: 'assistant',
-        content: [
-          { type: 'text', text: '<think>plan' },
-          { type: 'refusal', refusal: 'I cannot help.' },
-          { type: 'text', text: ' secret</think>Safe answer.' },
-        ],
-      },
-      finish_reason: 'stop',
-    }],
-  })
-
-  expect(message.content).toEqual([
-    { type: 'text', text: 'I cannot help.' },
-    { type: 'text', text: 'Safe answer.' },
-  ])
-})
-
 test.each([
-  { content: null, refusal: '<think>x</think>No.' },
-  { content: [{ type: 'refusal', refusal: '<think>x</think>No.' }] },
-  { content: null, refusal: '</think>No.' },
-  { content: [{ type: 'refusal', refusal: '</think>No.' }] },
-] as Array<NonNullable<NonStreamingOpenAIResponse['choices']>[number]['message']>)('strips think tags from non-streaming refusals', message => {
-  expect(
-    convert({
-      choices: [
-        { message: { role: 'assistant', ...message }, finish_reason: 'stop' },
-      ],
-    }).content,
-  ).toEqual([{ type: 'text', text: 'No.' }])
+  '<tool_call><function=Bash><parameter=command>ls</parameter></function></tool_call>',
+  'Tool calls requested:\n- Read({"file_path":"a"}) [id: a]',
+])('never runs a text-form tool call in a refused reply (%p)', call => {
+  const read = (message: NonNullable<NonStreamingOpenAIResponse['choices']>[number]['message']) =>
+    convert({ choices: [{ message, finish_reason: 'stop' }] })
+  expect(read({ content: call }).stop_reason).toBe('tool_use')
+
+  const expected = [{ type: 'text', text: call }, { type: 'text', text: 'No.' }]
+  const refused = read({ content: call, refusal: 'No.' })
+  expect(refused.content).toEqual(expected)
+  expect(refused.stop_reason).toBe('end_turn')
+  expect(read({
+    content: [{ type: 'text', text: call }, { type: 'refusal', refusal: 'No.' }],
+  }).content).toEqual(expected)
 })
 
-test('keeps a held-back "<" at its position around a refusal part', () => {
+test('strips reasoning and an echoed tool-results marker from a refusal', () => {
   const message = convert({
     choices: [{
-      message: {
-        role: 'assistant',
-        content: [
-          { type: 'text', text: 'prefix <' },
-          { type: 'refusal', refusal: 'No.' },
-          { type: 'text', text: ' suffix' },
-        ],
-      },
+      message: { content: null, refusal: '<think>secret</think>[Tool results received]No.' },
       finish_reason: 'stop',
     }],
   })
-
-  expect(message.content).toEqual([
-    { type: 'text', text: 'prefix <' },
-    { type: 'text', text: 'No.' },
-    { type: 'text', text: ' suffix' },
-  ])
-})
-
-test('preserves incomplete think tags across text/refusal part switches', () => {
-  const textAroundRefusal = convert({
-    choices: [{
-      message: {
-        role: 'assistant',
-        content: [
-          { type: 'text', text: '<think' },
-          { type: 'refusal', refusal: 'No.' },
-          { type: 'text', text: '>secret</think>Safe' },
-        ],
-      },
-      finish_reason: 'stop',
-    }],
-  })
-  expect(textAroundRefusal.content).toEqual([
-    { type: 'text', text: 'No.' },
-    { type: 'text', text: 'Safe' },
-  ])
-
-  const refusalAroundText = convert({
-    choices: [{
-      message: {
-        role: 'assistant',
-        content: [
-          { type: 'refusal', refusal: '<think' },
-          { type: 'text', text: 'Safe' },
-          { type: 'refusal', refusal: '>secret</think>No.' },
-        ],
-      },
-      finish_reason: 'stop',
-    }],
-  })
-  expect(refusalAroundText.content).toEqual([
-    { type: 'text', text: 'Safe' },
-    { type: 'text', text: 'No.' },
-  ])
-})
-
-test.each([
-  { refusal: '[Tool results received]', expected: [] as string[] },
-  { refusal: '[Tool results received]No.', expected: ['No.'] },
-])('strips an echoed tool-results marker from refusals', ({ refusal, expected }) => {
-  for (const message of [
-    { content: null, refusal },
-    { content: [{ type: 'refusal', refusal }] },
-  ]) {
-    expect(convert({ choices: [{ message }] }).content).toEqual(
-      expected.map(text => ({ type: 'text', text })),
-    )
-  }
-})
-
-test('reads array content the same wherever a refusal part splits it', () => {
-  const read = (parts: Array<{ type: string; text?: string; refusal?: string }>) => {
-    const { content, stop_reason } = convert({
-      choices: [{ message: { content: parts }, finish_reason: 'stop' }],
-    })
-    return {
-      tools: content.flatMap(block =>
-        block.type === 'tool_use' ? [[block.name, block.input]] : [],
-      ),
-      text: content
-        .map(block => (block.type === 'text' ? String(block.text) : ''))
-        .join('')
-        .replace(/\s/g, ''),
-      stop_reason,
-    }
-  }
-  for (const text of [
-    'a<think>hidden</think>b < c',
-    'Before. <tool_call><function=Bash><parameter=command>ls</parameter></function></tool_call> After.',
-  ]) {
-    const whole = read([{ type: 'text', text }])
-    for (let at = 1; at < text.length; at++) {
-      const split = read([
-        { type: 'text', text: text.slice(0, at) },
-        { type: 'refusal', refusal: '{NO}' },
-        { type: 'text', text: text.slice(at) },
-      ])
-      const where = text.slice(0, at)
-      expect(split.text).toContain('{NO}')
-      expect({ where, ...split, text: split.text.replace('{NO}', '') }).toEqual({
-        where,
-        ...whole,
-      })
-    }
-  }
+  expect(message.content).toEqual([{ type: 'text', text: 'No.' }])
 })

@@ -1,14 +1,7 @@
 import {
-  completeSplitSegments,
-  createThinkTagFilter,
-  filterSegment,
-  type ReplySegment,
-} from '../thinkTagSanitizer.js'
-import {
   TOOL_RESULTS_RECEIVED_MARKER,
   stripEchoedToolResultsMarker,
 } from './markerEchoGuard.js'
-import { parseRawToolCallGroups, type ParsedRawToolCall } from './rawToolCallParsing.js'
 
 export type NonStreamingOpenAIResponse = {
   id?: string
@@ -41,7 +34,7 @@ type Dependencies = {
   }
   isHy3Model: (model: string) => boolean
   stripRanges: (text: string, ranges: Array<[number, number]>) => string
-  parseRawToolCalls: (text: string) => ParsedRawToolCall[] | null
+  parseRawToolCalls: (text: string) => Array<{ id: string; name: string; argumentsJson: string }> | null
   normalizeToolArguments: (name: string, argumentsJson: string) => unknown
   getGeminiThoughtSignature: (extraContent: unknown) => string | undefined
   mergeGeminiThoughtSignature: (
@@ -61,21 +54,22 @@ export function convertNonStreamingResponseToAnthropicMessage(
   const reasoning = choice?.message?.reasoning_content
   if (typeof reasoning === 'string' && reasoning) content.push({ type: 'thinking', thinking: reasoning })
 
-  const visibleContent = (rawText: string) => {
+  const rawContent = choice?.message?.content !== '' && choice?.message?.content != null
+    ? choice.message.content : null
+  const refusalText = [
+    ...(Array.isArray(rawContent) ? rawContent.map(part => part?.type === 'refusal' && part.refusal) : []),
+    choice?.message?.refusal,
+  ].filter(refusal => typeof refusal === 'string' && refusal).join('\n')
+  // A reply that contains a refusal never runs a tool call written as text.
+  const canRecoverToolCalls = !hasStructuredToolCalls && !refusalText
+
+  const appendTextOrRecoveredToolCalls = (rawText: string) => {
     const stripped = stripEchoedToolResultsMarker(deps.stripThinkTags(rawText))
     // A reply that only echoes the shim's old tool-results placeholder carries
     // no information — emit nothing rather than an empty terminal message.
     const echoedMarkerOnly =
       rawText.includes(TOOL_RESULTS_RECEIVED_MARKER) && !stripped.trim()
-    return echoedMarkerOnly ? null : stripped
-  }
-
-  const appendTextOrRecoveredToolCalls = (
-    stripped: string | null,
-    listCalls?: ParsedRawToolCall[] | null,
-  ) => {
-    if (stripped === null) return
-    if (!hasStructuredToolCalls) {
+    if (canRecoverToolCalls) {
       const { calls, toolCallRanges } = deps.parseXmlToolCalls(stripped, deps.isHy3Model(model))
       if (calls.length) {
         const visibleText = deps.stripRanges(stripped, toolCallRanges).trim()
@@ -84,72 +78,27 @@ export function convertNonStreamingResponseToAnthropicMessage(
         return
       }
     }
-    const rawToolCalls = listCalls === undefined && !hasStructuredToolCalls
-      ? deps.parseRawToolCalls(stripped)
-      : listCalls
+    const rawToolCalls = canRecoverToolCalls ? deps.parseRawToolCalls(stripped) : null
     if (rawToolCalls) {
       for (const call of rawToolCalls) content.push({ type: 'tool_use', id: call.id, name: call.name, input: JSON.parse(call.argumentsJson) })
-    } else content.push({ type: 'text', text: stripped })
+    } else if (!echoedMarkerOnly) content.push({ type: 'text', text: stripped })
   }
 
-  const appendRefusal = (refusalText: string) => {
-    const visible = deps.stripThinkTags(refusalText)
-    const text = stripEchoedToolResultsMarker(visible)
-    // As above: a marker-only echo is dropped.
-    if (text.trim() || (text && text === visible)) content.push({ type: 'text', text })
-  }
-
-  const rawContent = choice?.message?.content !== '' && choice?.message?.content != null
-    ? choice.message.content : null
-  if (typeof rawContent === 'string' && rawContent) appendTextOrRecoveredToolCalls(visibleContent(rawContent))
+  if (typeof rawContent === 'string' && rawContent) appendTextOrRecoveredToolCalls(rawContent)
   else if (Array.isArray(rawContent)) {
-    const hasRefusalParts = rawContent.some(
-      part =>
-        part &&
-        typeof part === 'object' &&
-        part.type === 'refusal' &&
-        typeof part.refusal === 'string' &&
-        part.refusal.length > 0,
-    )
-    if (!hasRefusalParts) {
-      const joined = rawContent
-        .filter((part): part is { type: 'text'; text: string } => Boolean(part && typeof part === 'object' && part.type === 'text' && typeof part.text === 'string'))
-        .map(part => part.text)
-        .join('\n')
-      if (joined) appendTextOrRecoveredToolCalls(visibleContent(joined))
-    } else {
-      const segments: ReplySegment[] = []
-      for (const part of rawContent) {
-        if (!part || typeof part !== 'object') continue
-        const refusal = part.type === 'refusal'
-        const text = refusal ? part.refusal : part.type === 'text' ? part.text : undefined
-        if (typeof text !== 'string' || !text) continue
-        const previous = segments.at(-1)
-        if (previous?.refusal === refusal) previous.text += '\n' + text
-        else segments.push({ refusal, text })
-      }
-      const thinkFilter = createThinkTagFilter()
-      const refusalFilter = createThinkTagFilter()
-      const completed = completeSplitSegments(segments, text =>
-        hasStructuredToolCalls ? [] : deps.parseXmlToolCalls(text, deps.isHy3Model(model)).toolCallRanges,
+    const text = rawContent
+      .filter(
+        part =>
+          part &&
+          typeof part === 'object' &&
+          part.type === 'text' &&
+          typeof part.text === 'string',
       )
-      for (const segment of completed) {
-        const visible = filterSegment(segment.refusal ? refusalFilter : thinkFilter, segment)
-        segment.text = segment.refusal ? visible : visibleContent(visible) ?? ''
-      }
-      const groups = hasStructuredToolCalls
-        ? null
-        : parseRawToolCallGroups(completed, deps.parseRawToolCalls, '\n')
-      for (const segment of completed) {
-        if (!segment.text) continue
-        if (segment.refusal) appendRefusal(segment.text)
-        else appendTextOrRecoveredToolCalls(segment.text, groups?.get(segment) ?? null)
-      }
-    }
+      .map(part => part.text!)
+      .join('\n')
+    if (text) appendTextOrRecoveredToolCalls(text)
   }
-
-  const refusal = choice?.message?.refusal
-  if (typeof refusal === 'string' && refusal) appendRefusal(refusal)
+  if (refusalText) appendTextOrRecoveredToolCalls(refusalText)
 
   if (hasStructuredToolCalls && choice?.message?.tool_calls) {
     for (const toolCall of choice.message.tool_calls) {

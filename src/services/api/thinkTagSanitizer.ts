@@ -35,8 +35,6 @@ const TAG_ALT = TAG_NAMES.join('|')
 const OPEN_TAG_RE = new RegExp(`<\\s*(?:${TAG_ALT})\\b[^>]*>`, 'i')
 const CLOSE_TAG_RE = new RegExp(`<\\s*/\\s*(?:${TAG_ALT})\\s*>`, 'i')
 
-const ANY_TAG_RE_G = new RegExp(`${OPEN_TAG_RE.source}|${CLOSE_TAG_RE.source}`, 'gi')
-
 const CLOSED_PAIR_RE_G = new RegExp(
   `<\\s*(${TAG_ALT})\\b[^>]*>[\\s\\S]*?<\\s*/\\s*\\1\\s*>`,
   'gi',
@@ -49,9 +47,6 @@ const ORPHAN_TAG_RE_G = new RegExp(
   `<\\s*/?\\s*(?:${TAG_ALT})\\b[^>]*>\\s*`,
   'gi',
 )
-
-// Held text that may be an unfinished named tag, unlike a literal '<' or '</'.
-const NAMED_TAG_PREFIX_RE = /^<\s*\/?\s*[a-zA-Z_]/
 
 const MAX_PARTIAL_TAG = 64
 
@@ -76,29 +71,9 @@ export function stripThinkTags(text: string): string {
 }
 
 export interface ThinkTagFilter {
-  clone(): ThinkTagFilter
   feed(chunk: string): string
   flush(): string
-  flushLiteral(): string
-  takeHeld(): string
-  shownPrefix(): string
   isInsideBlock(): boolean
-}
-
-/** Start of an unfinished tag at the end of the text, or -1. */
-function findPartialTagStart(s: string): number {
-  const lastLt = s.lastIndexOf('<')
-  if (lastLt === -1) return -1
-  if (s.indexOf('>', lastLt) !== -1) return -1
-  const tail = s.slice(lastLt)
-  if (tail.length > MAX_PARTIAL_TAG) return -1
-
-  const m = /^<\s*\/?\s*([a-zA-Z_]\w*)?\s*$/.exec(tail)
-  if (!m) return -1
-  const partialName = (m[1] ?? '').toLowerCase()
-  if (!partialName) return lastLt
-  if (TAG_NAMES.some(name => name.startsWith(partialName))) return lastLt
-  return -1
 }
 
 /**
@@ -107,17 +82,22 @@ function findPartialTagStart(s: string): number {
  * whenever the current buffer ends with what looks like a partial tag.
  */
 export function createThinkTagFilter(): ThinkTagFilter {
-  return makeFilter(false, '', 0)
-}
+  let inside = false
+  let buffer = ''
 
-function makeFilter(inside: boolean, buffer: string, shown: number): ThinkTagFilter {
-  // `shown` is the length of the prefix that flushLiteral() has already shown.
-  // Removes the buffer up to `end` and returns the part not shown yet.
-  function take(end: number): string {
-    const text = buffer.slice(shown, end)
-    buffer = buffer.slice(end)
-    if (end > 0) shown = 0
-    return text
+  function findPartialTagStart(s: string): number {
+    const lastLt = s.lastIndexOf('<')
+    if (lastLt === -1) return -1
+    if (s.indexOf('>', lastLt) !== -1) return -1
+    const tail = s.slice(lastLt)
+    if (tail.length > MAX_PARTIAL_TAG) return -1
+
+    const m = /^<\s*\/?\s*([a-zA-Z_]\w*)?\s*$/.exec(tail)
+    if (!m) return -1
+    const partialName = (m[1] ?? '').toLowerCase()
+    if (!partialName) return lastLt
+    if (TAG_NAMES.some(name => name.startsWith(partialName))) return lastLt
+    return -1
   }
 
   function feed(chunk: string): string {
@@ -129,15 +109,20 @@ function makeFilter(inside: boolean, buffer: string, shown: number): ThinkTagFil
       if (!inside) {
         const open = OPEN_TAG_RE.exec(buffer)
         if (open) {
-          out += take(open.index)
-          buffer = buffer.slice(open[0].length)
-          shown = 0
+          out += buffer.slice(0, open.index)
+          buffer = buffer.slice(open.index + open[0].length)
           inside = true
           continue
         }
 
         const partialStart = findPartialTagStart(buffer)
-        out += take(partialStart === -1 ? buffer.length : partialStart)
+        if (partialStart === -1) {
+          out += buffer
+          buffer = ''
+        } else {
+          out += buffer.slice(0, partialStart)
+          buffer = buffer.slice(partialStart)
+        }
         return out
       }
 
@@ -161,96 +146,17 @@ function makeFilter(inside: boolean, buffer: string, shown: number): ThinkTagFil
   }
 
   function flush(): string {
-    const hidden = inside || NAMED_TAG_PREFIX_RE.test(buffer)
-    const held = take(buffer.length)
+    const held = buffer
+    const wasInside = inside
+    buffer = ''
     inside = false
-    return hidden ? '' : held
-  }
 
-  // Shows held text such as '<' now, but remembers it: a later chunk can still
-  // complete the tag. Unfinished named tags and open blocks stay hidden.
-  function flushLiteral(): string {
-    if (inside || NAMED_TAG_PREFIX_RE.test(buffer)) return ''
-    const held = buffer.slice(shown)
-    shown = buffer.length
+    if (wasInside) return ''
+    if (!held) return ''
+
+    if (/^<\s*\/?\s*[a-zA-Z_]/.test(held)) return ''
     return held
   }
 
-  // Hands back text held as a possible tag so it can be fed again later. The
-  // part that was already shown stays, because it may be the start of the tag.
-  function takeHeld(): string {
-    if (inside) return ''
-    const held = buffer.slice(shown)
-    buffer = buffer.slice(0, shown)
-    return held
-  }
-
-  return {
-    clone: () => makeFilter(inside, buffer, shown),
-    feed,
-    flush,
-    flushLiteral,
-    takeHeld,
-    shownPrefix: () => buffer.slice(0, shown),
-    isInsideBlock: () => inside,
-  }
-}
-
-/** Reply text in arrival order. Content and refusals are separate channels. */
-export type ReplySegment = { refusal: boolean; text: string }
-export type CompleteReplySegment = ReplySegment & { isLast: boolean }
-
-/**
- * A refusal can arrive in the middle of a reasoning tag or a tool call. Moves
- * the rest of that tag or call in front of whatever interrupted it, so each
- * segment can be read on its own. `isLast` marks the end of a channel's text.
- * `shownRefusal` is refusal text already shown that may start a tag.
- */
-export function completeSplitSegments(
-  segments: ReplySegment[],
-  findToolCalls: (content: string) => Array<[number, number]> = () => [],
-  shownRefusal = '',
-): CompleteReplySegment[] {
-  const readChannel = (refusal: boolean) => {
-    const before = refusal ? shownRefusal : ''
-    const text = segments
-      .filter(segment => segment.refusal === refusal)
-      .reduce((joined, segment) => joined + segment.text, before)
-    const ranges = [...text.matchAll(ANY_TAG_RE_G)].map(
-      (tag): [number, number] => [tag.index, tag.index + tag[0].length],
-    )
-    const unfinishedTag = findPartialTagStart(text)
-    if (unfinishedTag !== -1) ranges.push([unfinishedTag, text.length])
-    if (!refusal) ranges.push(...findToolCalls(text))
-    ranges.sort((left, right) => left[0] - right[0])
-    return { text, ranges, arrived: before.length, taken: before.length }
-  }
-  const content = readChannel(false)
-  const refusals = readChannel(true)
-
-  return segments
-    .map(segment => {
-      const channel = segment.refusal ? refusals : content
-      channel.arrived += segment.text.length
-      const start = channel.taken
-      let end = Math.max(start, channel.arrived)
-      for (const [rangeStart, rangeEnd] of channel.ranges) {
-        if (rangeStart < end && end < rangeEnd) end = rangeEnd
-      }
-      channel.taken = end
-      return {
-        refusal: segment.refusal,
-        text: channel.text.slice(start, end),
-        isLast: end === channel.text.length,
-      }
-    })
-    .filter(segment => segment.text)
-}
-
-/** Visible text of a complete segment, including a literal tail such as '<'. */
-export function filterSegment(
-  filter: ThinkTagFilter,
-  { text, isLast }: Pick<CompleteReplySegment, 'text' | 'isLast'>,
-): string {
-  return filter.feed(text) + (isLast ? filter.flushLiteral() : filter.takeHeld())
+  return { feed, flush, isInsideBlock: () => inside }
 }
