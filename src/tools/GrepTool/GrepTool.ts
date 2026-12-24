@@ -355,7 +355,9 @@ export const GrepTool = buildTool({
     if (output_mode === 'files_with_matches') {
       args.push('-l')
     } else if (output_mode === 'count') {
-      args.push('-c')
+      // ripgrep omits the path when it searches a single file, but the results
+      // are parsed as path:count below.
+      args.push('-c', '--with-filename')
     }
 
     // Add line numbers if requested
