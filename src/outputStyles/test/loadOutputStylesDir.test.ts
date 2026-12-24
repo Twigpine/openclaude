@@ -72,16 +72,26 @@ test('preserves scalar output-style names and surrounding whitespace', async () 
     '---\nname: 0\n---\n\nUse concise answers.\n',
   )
   await writeFile(
+    join(stylesDir, 'nan.md'),
+    '---\nname: .nan\n---\n\nUse concise answers.\n',
+  )
+  await writeFile(
     join(stylesDir, 'padded.md'),
     '---\nname: "  Custom  "\n---\n\nUse concise answers.\n',
+  )
+  await writeFile(
+    join(stylesDir, 'whitespace-only.md'),
+    '---\nname: "   "\n---\n\nUse concise answers.\n',
   )
 
   const styles = await getOutputStyleDirStyles(projectDir)
 
   expect(styles.map(style => style.name).sort()).toEqual([
+    '   ',
     '  Custom  ',
     '2024',
     'false-flag',
+    'nan',
     'true',
     'zero',
   ])

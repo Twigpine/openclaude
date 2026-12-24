@@ -7,10 +7,18 @@ import {
 
 test('coerces usable scalar names without changing string identity', () => {
   expect(coerceNameToString('  Custom style  ')).toBe('  Custom style  ')
-  expect(coerceNameToString('   ')).toBeNull()
+  expect(coerceNameToString('   ')).toBe('   ')
+  expect(coerceNameToString('')).toBeNull()
   expect(coerceNameToString(2024)).toBe('2024')
   expect(coerceNameToString(true)).toBe('true')
-  for (const invalid of [null, 0, false, ['Custom style'], { name: 'Custom' }]) {
+  for (const invalid of [
+    null,
+    0,
+    Number.NaN,
+    false,
+    ['Custom style'],
+    { name: 'Custom' },
+  ]) {
     expect(coerceNameToString(invalid)).toBeNull()
   }
 })

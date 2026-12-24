@@ -67,8 +67,16 @@ test('preserves scalar output-style names and falls back for invalid plugin name
     '---\nname: 0\n---\n\nUse concise answers.\n',
   )
   await writeFile(
+    join(stylesDir, 'nan.md'),
+    '---\nname: .nan\n---\n\nUse concise answers.\n',
+  )
+  await writeFile(
     join(stylesDir, 'padded.md'),
     '---\nname: "  Custom  "\n---\n\nUse concise answers.\n',
+  )
+  await writeFile(
+    join(stylesDir, 'whitespace-only.md'),
+    '---\nname: "   "\n---\n\nUse concise answers.\n',
   )
   await writeFile(
     join(stylesDir, 'invalid.md'),
@@ -81,10 +89,12 @@ test('preserves scalar output-style names and falls back for invalid plugin name
   const styles = await loadPluginOutputStyles()
 
   expect(styles.map(style => style.name).sort()).toEqual([
+    'style-name-plugin:   ',
     'style-name-plugin:  Custom  ',
     'style-name-plugin:2024',
     'style-name-plugin:false-flag',
     'style-name-plugin:invalid',
+    'style-name-plugin:nan',
     'style-name-plugin:true',
     'style-name-plugin:zero',
   ])

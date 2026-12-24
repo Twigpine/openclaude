@@ -419,17 +419,18 @@ export function coerceDescriptionToString(
   return null
 }
 
-/** Return a usable name while preserving valid identities and legacy fallbacks. */
+/** Return a scalar name while preserving its prior truthy identity. */
 export function coerceNameToString(value: unknown): string | null {
   if (typeof value === 'string') {
-    return value.trim() ? value : null
+    return value || null
   }
-  // Before scalar coercion, `name || fileName` made these values use the
-  // filename. Keep that saved output-style key stable.
-  if (value === false || value === 0) {
-    return null
+  if (typeof value === 'number') {
+    // Before scalar coercion, `name || fileName` made these values use the
+    // filename. Keep those saved output-style keys stable.
+    return value === 0 || Number.isNaN(value) ? null : String(value)
   }
-  if (typeof value === 'number' || typeof value === 'boolean') {
+  if (typeof value === 'boolean') {
+    if (!value) return null
     return String(value)
   }
   return null
