@@ -315,7 +315,7 @@ export const FileWriteTool = buildTool({
     if (lspManager) {
       // Clear previously delivered diagnostics after a successful write so
       // new diagnostics will be shown.
-      clearDeliveredDiagnosticsForFile(`file://${fullFilePath}`)
+      clearDeliveredDiagnosticsForFile(fullFilePath)
       // didChange: Content has been modified
       lspManager.changeFile(fullFilePath, content).catch((err: Error) => {
         logForDebugging(
