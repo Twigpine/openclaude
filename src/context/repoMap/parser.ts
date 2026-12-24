@@ -36,6 +36,7 @@ let LanguageLoader: {
 let initialized = false
 let initPromise: Promise<void> | null = null
 const languageCache = new Map<SupportedLanguage, Language>()
+const languageLoadPromises = new Map<SupportedLanguage, Promise<Language | null>>()
 const queryCache = new Map<SupportedLanguage, string>()
 
 /** Resolve the path to the tree-sitter WASM file. */
@@ -105,19 +106,41 @@ export async function loadLanguage(language: SupportedLanguage): Promise<Languag
     return languageCache.get(language)!
   }
 
+  const pending = languageLoadPromises.get(language)
+  if (pending) return await pending
+
   if (!initialized) {
     await initParser()
   }
 
+  if (languageCache.has(language)) {
+    return languageCache.get(language)!
+  }
+
+  const pendingAfterInit = languageLoadPromises.get(language)
+  if (pendingAfterInit) return await pendingAfterInit
+
+  const promise = (async () => {
+    try {
+      const wasmPath = getLanguageWasmPath(language)
+      const lang = await LanguageLoader!.load(wasmPath)
+      languageCache.set(language, lang)
+      return lang
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.error(`[repoMap] Failed to load ${language} grammar:`, err)
+      return null
+    }
+  })()
+
+  languageLoadPromises.set(language, promise)
+
   try {
-    const wasmPath = getLanguageWasmPath(language)
-    const lang = await LanguageLoader!.load(wasmPath)
-    languageCache.set(language, lang)
-    return lang
-  } catch (err) {
-    // eslint-disable-next-line no-console
-    console.error(`[repoMap] Failed to load ${language} grammar:`, err)
-    return null
+    return await promise
+  } finally {
+    if (Object.is(languageLoadPromises.get(language), promise)) {
+      languageLoadPromises.delete(language)
+    }
   }
 }
 
@@ -160,6 +183,7 @@ export async function createParser(language: SupportedLanguage): Promise<TreeSit
 /** Clear all caches (useful for testing). */
 export function clearParserCaches(): void {
   languageCache.clear()
+  languageLoadPromises.clear()
   queryCache.clear()
   initialized = false
   initPromise = null

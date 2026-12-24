@@ -30,7 +30,12 @@ import { clearSymbolExtractorCaches, extractTags } from '../symbolExtractor.js'
 import { buildGraph } from '../graph.js'
 import { getRepoFiles } from '../gitFiles.js'
 import { rankFiles } from '../pagerank.js'
-import { initParser, resolveProjectRoot } from '../parser.js'
+import {
+  clearParserCaches,
+  initParser,
+  loadLanguage,
+  resolveProjectRoot,
+} from '../parser.js'
 import { renderMap } from '../renderer.js'
 import { countTokens } from '../tokenize.js'
 import type { CacheData, FileTags } from '../types.js'
@@ -41,6 +46,17 @@ const REPO_ROOT = fileURLToPath(new URL('../../../..', import.meta.url))
 
 beforeAll(async () => {
   await initParser()
+})
+
+test('shares in-flight language loads for concurrent requests', async () => {
+  clearParserCaches()
+  const [first, second] = await Promise.all([
+    loadLanguage('typescript'),
+    loadLanguage('typescript'),
+  ])
+
+  expect(first).not.toBeNull()
+  expect(second).toBe(first)
 })
 
 async function withWritableConfigHome<T>(
