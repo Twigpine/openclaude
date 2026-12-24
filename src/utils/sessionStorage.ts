@@ -6853,10 +6853,7 @@ export async function loadMessageLogs(limit?: number): Promise<LogOption[]> {
 
   // enrichLogs returns fresh unshared objects — mutate in place to avoid
   // re-spreading every 30-field LogOption just to renumber the index.
-  const sorted = sortLogs(enriched)
-  sorted.forEach((log, i) => {
-    log.value = i
-  })
+  const sorted = assignSequentialLogValues(sortLogs(enriched))
   return sorted
 }
 
@@ -6913,11 +6910,7 @@ async function loadAllProjectsMessageLogsFull(
   }
 
   // deduped values are fresh from getLogsWithoutIndex — safe to mutate
-  const sorted = sortLogs([...deduped.values()])
-  sorted.forEach((log, i) => {
-    log.value = i
-  })
-  return sorted
+  return assignSequentialLogValues(sortLogs([...deduped.values()]))
 }
 
 export async function loadAllProjectsMessageLogsProgressive(
@@ -6947,9 +6940,7 @@ export async function loadAllProjectsMessageLogsProgressive(
   const { logs, nextIndex } = await enrichLogs(sorted, 0, initialEnrichCount)
 
   // enrichLogs returns fresh unshared objects — safe to mutate in place
-  logs.forEach((log, i) => {
-    log.value = i
-  })
+  assignSequentialLogValues(logs)
   return { logs, allStatLogs: sorted, nextIndex }
 }
 
@@ -7006,9 +6997,7 @@ export async function loadSameRepoMessageLogsProgressive(
   )
 
   // enrichLogs returns fresh unshared objects — safe to mutate in place
-  logs.forEach((log, i) => {
-    log.value = i
-  })
+  assignSequentialLogValues(logs)
   return { logs, allStatLogs, nextIndex }
 }
 
@@ -7945,6 +7934,18 @@ function extractJsonStringFieldPrefix(
 }
 
 /**
+ * Reassigns each log's display index after filtering, enrichment, or sorting.
+ * The input logs are fresh or caller-owned, so this avoids copying their
+ * complete metadata objects just to update the index.
+ */
+function assignSequentialLogValues(logs: LogOption[]): LogOption[] {
+  logs.forEach((log, index) => {
+    log.value = index
+  })
+  return logs
+}
+
+/**
  * Deduplicates logs by sessionId, keeping the entry with the newest
  * modified time. Returns sorted logs with sequential value indices.
  */
@@ -8004,11 +8005,7 @@ export async function getSessionFilesLite(
   }
 
   // logs are freshly pushed above — safe to mutate in place
-  const sorted = sortLogs(logs)
-  sorted.forEach((log, i) => {
-    log.value = i
-  })
-  return sorted
+  return assignSequentialLogValues(sortLogs(logs))
 }
 
 /**

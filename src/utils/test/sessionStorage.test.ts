@@ -1032,6 +1032,7 @@ test('loadSameRepoMessageLogsProgressive preserves branch metadata across worktr
     expect(new Set(result.logs.map(log => log.projectPath))).toEqual(
       new Set([branchProject, rootProject]),
     )
+    expect(result.logs.map(log => log.value)).toEqual([0, 1])
     expect(branchLog?.sessionBranch?.branchName).toBe('Worktree branch')
     expect(branchLog?.sessionBranch?.rootSessionId).toBe(rootId)
   } finally {
