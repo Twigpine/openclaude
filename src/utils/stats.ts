@@ -206,6 +206,15 @@ async function processSessionFiles(
         if (isTranscriptMessage(entry)) {
           messages.push(entry)
         } else if (entry.type === 'speculation-accept') {
+          const acceptedAt = new Date(entry.timestamp)
+          if (Number.isNaN(acceptedAt.getTime())) continue
+          const acceptedDate = toDateString(acceptedAt)
+          if (
+            (fromDate && isDateBefore(acceptedDate, fromDate)) ||
+            (toDate && isDateBefore(toDate, acceptedDate))
+          ) {
+            continue
+          }
           totalSpeculationTimeSavedMs += entry.timeSavedMs
         }
       }
