@@ -2,8 +2,6 @@
 // Produces reports/any-usage.{json,md} and a budget gate against
 // reports/any-usage.baseline.json.
 //
-// Part of the phased `any`-reduction work landing on fix/reduce-any-types.
-
 import { mkdir, readFile, writeFile } from 'fs/promises'
 import { resolve } from 'path'
 
@@ -26,6 +24,7 @@ const EXCLUDE_DIR_NAMES = new Set([
 
 type CategoryCounts = {
   annotation: number
+  typeAlias: number
   cast: number
   indexSig: number
   ignore: number
@@ -50,13 +49,21 @@ type Report = {
 const ANNOTATION_RE = /(?<![A-Za-z0-9_$])any(?![A-Za-z0-9_$])/m
 // `: any` annotation including optional whitespace.
 const ANNOTATION_NEAR_RE = /:\s*(?<![A-Za-z0-9_$.])any(?![A-Za-z0-9_$])/m
+const TYPE_ALIAS_RE = /\btype\s+[A-Za-z_$][A-Za-z0-9_$]*(?:\s*<[^>]*>)?\s*=\s*(?<![A-Za-z0-9_$.])any(?![A-Za-z0-9_$])/m
 const CAST_RE = /\bas\s+(?<![A-Za-z0-9_$.])any(?![A-Za-z0-9_$])/m
-const INDEX_SIG_RE = /\[\s*(?:k?e?y?[^:\]]*:\s*[^:\]]*)?:\s*(?<![A-Za-z0-9_$.])any(?![A-Za-z0-9_$])/m
+const INDEX_SIG_RE = /\[\s*[^:\]\r\n]+\s*:\s*[^\]\r\n]+\]\s*:\s*(?<![A-Za-z0-9_$.])any(?![A-Za-z0-9_$])/m
 const IGNORE_RE = /\/\/\s*@(ts-ignore|ts-expect-error|ts-nocheck)\b/m
 const GENERIC_RE = /<[^>]*\bany\b[^>]*>/m
 
 function emptyCategory(): CategoryCounts {
-  return { annotation: 0, cast: 0, indexSig: 0, ignore: 0, genericArg: 0 }
+  return {
+    annotation: 0,
+    typeAlias: 0,
+    cast: 0,
+    indexSig: 0,
+    ignore: 0,
+    genericArg: 0,
+  }
 }
 
 async function walk(dir: string, out: string[]): Promise<void> {
@@ -89,7 +96,7 @@ async function walk(dir: string, out: string[]): Promise<void> {
 // spaces of equal length so the type-annotation regex only matches real
 // TypeScript code. Newlines and offsets are preserved so report line numbers
 // stay correct.
-function stripNonCode(source: string): string {
+export function stripNonCode(source: string): string {
   let out = ''
   let i = 0
   const n = source.length
@@ -120,9 +127,9 @@ function stripNonCode(source: string): string {
       let end = i
       while (end < n && source[end] !== '\n') end++
       const segment = source.slice(i, end)
-      const isDirective = /^\s*\/\/\s*@(ts-ignore|ts-expect-error|ts-nocheck)\b/.test(segment)
-      if (isDirective) {
-        out += segment
+      const directive = segment.match(/^\/\/\s*@(ts-ignore|ts-expect-error|ts-nocheck)\b/)
+      if (directive) {
+        out += directive[0] + ' '.repeat(segment.length - directive[0].length)
       } else {
         out += ' '.repeat(segment.length)
       }
@@ -197,18 +204,27 @@ function countMatches(source: string, re: RegExp): number {
   return n
 }
 
-function categorize(source: string): CategoryCounts {
+export function categorize(source: string): CategoryCounts {
   const counts = emptyCategory()
-  counts.annotation = countMatches(source, ANNOTATION_NEAR_RE)
-  counts.cast = countMatches(source, CAST_RE)
   counts.indexSig = countMatches(source, INDEX_SIG_RE)
+  counts.annotation =
+    countMatches(source, ANNOTATION_NEAR_RE) - counts.indexSig
+  counts.typeAlias = countMatches(source, TYPE_ALIAS_RE)
+  counts.cast = countMatches(source, CAST_RE)
   counts.ignore = countMatches(source, IGNORE_RE)
   counts.genericArg = countMatches(source, GENERIC_RE)
   return counts
 }
 
-function totalOf(c: CategoryCounts): number {
-  return c.annotation + c.cast + c.indexSig + c.ignore + c.genericArg
+export function totalOf(c: CategoryCounts): number {
+  return (
+    c.annotation +
+    c.typeAlias +
+    c.cast +
+    c.indexSig +
+    c.ignore +
+    c.genericArg
+  )
 }
 
 async function scan(): Promise<Report> {
@@ -219,11 +235,19 @@ async function scan(): Promise<Report> {
     const found: string[] = []
     await walk(root, found)
     for (const absPath of found) {
+      if (absPath === resolve(ROOT, 'scripts/any-usage-report.ts')) continue
       const raw = await readFile(absPath, 'utf8')
       // Strip comments, strings, and template literals so `: any` in prose
       // and `': any'` literals don't count as type annotations.
       const source = stripNonCode(raw)
-      if (!ANNOTATION_RE.test(source) && !CAST_RE.test(source) && !IGNORE_RE.test(source)) {
+      if (
+        !ANNOTATION_RE.test(source) &&
+        !TYPE_ALIAS_RE.test(source) &&
+        !CAST_RE.test(source) &&
+        !INDEX_SIG_RE.test(source) &&
+        !GENERIC_RE.test(source) &&
+        !IGNORE_RE.test(source)
+      ) {
         continue
       }
       const byCategory = categorize(source)
@@ -259,6 +283,7 @@ function renderMarkdown(report: Report, baselineTotal: number | null): string {
   lines.push(`| Category | Count |`)
   lines.push(`| --- | ---: |`)
   lines.push(`| \`: any\` annotation | ${report.byCategory.annotation} |`)
+  lines.push(`| \`type Alias = any\` alias | ${report.byCategory.typeAlias} |`)
   lines.push(`| \`as any\` cast | ${report.byCategory.cast} |`)
   lines.push(`| \`[key: ...]: any\` index signature | ${report.byCategory.indexSig} |`)
   lines.push(`| \`// @ts-ignore\` (and friends) | ${report.byCategory.ignore} |`)
@@ -273,11 +298,11 @@ function renderMarkdown(report: Report, baselineTotal: number | null): string {
   lines.push('')
   lines.push(`## Top offenders (${Math.min(20, report.files.length)} of ${report.files.length})`)
   lines.push('')
-  lines.push('| File | Total | Annot | Cast | IndexSig | Ignore | Generic |')
-  lines.push('| --- | ---: | ---: | ---: | ---: | ---: | ---: |')
+  lines.push('| File | Total | Annot | Alias | Cast | IndexSig | Ignore | Generic |')
+  lines.push('| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |')
   for (const f of report.files.slice(0, 20)) {
     lines.push(
-      `| ${f.path} | ${f.total} | ${f.byCategory.annotation} | ${f.byCategory.cast} | ${f.byCategory.indexSig} | ${f.byCategory.ignore} | ${f.byCategory.genericArg} |`,
+      `| ${f.path} | ${f.total} | ${f.byCategory.annotation} | ${f.byCategory.typeAlias} | ${f.byCategory.cast} | ${f.byCategory.indexSig} | ${f.byCategory.ignore} | ${f.byCategory.genericArg} |`,
     )
   }
   lines.push('')
@@ -299,7 +324,7 @@ async function main(): Promise<void> {
   await mkdir(REPORT_DIR, { recursive: true })
 
   const report = await scan()
-  const baselineTotal = await readBaselineTotal()
+  const baselineTotal = checkMode ? await readBaselineTotal() : report.total
 
   await writeFile(JSON_OUT, JSON.stringify(report, null, 2) + '\n')
   await writeFile(MD_OUT, renderMarkdown(report, baselineTotal))
@@ -327,4 +352,6 @@ async function main(): Promise<void> {
   console.log(`any-usage report written: total=${report.total} files=${report.files.length}`)
 }
 
-await main()
+if (import.meta.main) {
+  await main()
+}

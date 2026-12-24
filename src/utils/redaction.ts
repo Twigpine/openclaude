@@ -171,6 +171,76 @@ function getKnownEnvVarPattern(): RegExp {
   return cachedEnvVarPattern;
 }
 
+// A private key is the whole block, so the generic passes (which stop at
+// whitespace) would leave most of the body behind. A block can also reach
+// redactSensitiveInfo without a `private_key:` label (a key file printed by
+// a command and captured in a tool result, an error, or a debug line) or
+// without its END line (callers slice error and debug text before
+// redacting), so the labelled pass alone does not cover it. Line breaks may
+// be real or JSON-escaped. The negative lookaheads make each run match
+// in full or not at all, which keeps matching linear. Trailing spaces or
+// tabs after the header and after a key line are consumed with that line, so
+// the next key line is still reached.
+//
+// In a serialized string a bare `"` ends the string, so a cut block stops
+// there. A match from BEGIN to END can still run over several JSON fields, see
+// redactPemBlock.
+const PEM_HEADER = "-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----";
+const PEM_FOOTER = "-----END[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----";
+const PEM_BLANK = String.raw`(?:[ \t]|\\t)*`;
+const PEM_LINE_BREAK = String.raw`(?:\r?\n|\\r\\n|\\n)`;
+// JSON can spell `/`, `+` and `=` with an escape, such as `\/` or `\u002f`.
+const PEM_CHAR = String.raw`(?:[A-Za-z0-9+/=]|\\/|\\u00(?:2[bf]|3d))`;
+const PEM_FIELD = "(?:Proc-Type|DEK-Info|Version|Comment): ";
+const LABELLED_PEM_BLOCK =
+  /(["']?private[-_]?key["']?\s*[:=]\s*["']?)(-{3,}BEGIN(?:(?!-{3,}BEGIN)[\s\S])*?-{3,}END\s+(?:\w+\s+)?PRIVATE\s+KEY-{3,})/gi;
+const BARE_PEM_BLOCK = new RegExp(
+  String.raw`${PEM_HEADER}(?:(?!-----BEGIN)[\s\S])*?${PEM_FOOTER}`,
+  "gi",
+);
+// A closing quote is preceded by an even number of backslashes. Only treat
+// it as a field boundary before a closing brace, bracket or another property.
+const JSON_FIELD_END = /(?<!\\)(?:\\\\)*"(?=\s*(?:[}\]]|,\s*"(?:[^"\\]|\\[\s\S])*"\s*:))/;
+// In JSON arrays a comma also separates values. Outside JSON a comma can
+// instead separate source literals that must be masked as a single block.
+const JSON_VALUE_END = /(?<!\\)(?:\\\\)*"(?=\s*[,}\]])/;
+// Look back from the banner only for split blocks. The property and its
+// opening quote are outside the match, even for a labelled key in a log.
+const PEM_OPENING_FIELD = /(?<="((?:[^"\\]|\\.)*)"\s*:\s*"(?:[^"\\]|\\.)*)/y;
+const PEM_KEY_RUN = /[A-Za-z0-9+/=]{16}/;
+const PEM_SHORT_LINE = /(?:^|\\[nrt]|\s)(?:[A-Za-z0-9+/]{2,}={1,2}|=[A-Za-z0-9+/]{4})(?=$|\\[nrt]|\s)/;
+const PEM_BODY_LINE = /(?:^|[\r\n]|\\[rn])(?:[ \t]|\\t)*[A-Za-z0-9+/=]+(?:\.{3})?(?:[ \t]|\\t)*(?=$|[\r\n]|\\[rn])/;
+// A short key line can sit in a field of its own. Plain words, numbers and
+// paths made of them, such as `info` or `/api/v1/users`, are ordinary values.
+const PEM_PLAIN_WORD = "(?:[A-Z]?[a-z]+|[A-Z]+|[0-9]+|v[0-9]{1,2})";
+const PEM_MIXED_LINE = new RegExp(
+  String.raw`(?:^|[\r\n]|\\[rn])${PEM_BLANK}(?!/?(?:${PEM_PLAIN_WORD}(?:/${PEM_PLAIN_WORD})*/?)?(?![A-Za-z0-9+/=]))[A-Za-z0-9+/=]+(?:\.{3})?${PEM_BLANK}(?=$|[\r\n]|\\[rn])`,
+);
+// The match ends at the PEM footer, before the last string's closing quote.
+// A colon distinguishes property names from values, including array elements.
+const PEM_RECORD_TOKEN = /"((?:[^"\\]|\\[\s\S])*)("|$)(\s*:\s*)?|[^\s"[\]{},:]+/g;
+// A key line may be cut by `...`, at its end or in the middle.
+const BARE_UNTERMINATED_PEM_BLOCK = new RegExp(
+  String.raw`${PEM_HEADER}${PEM_BLANK}(?:\r?\n${PEM_BLANK}${PEM_FIELD}[^\r\n]*|(?:\\r)?\\n${PEM_BLANK}${PEM_FIELD}(?:\\(?![rn])[^\r\n]|[^"\\\r\n])*|${PEM_LINE_BREAK}${PEM_BLANK}(?![ \t]|\\t)${PEM_CHAR}*(?:${PEM_BLANK}\.{3}${PEM_CHAR}*)?(?!${PEM_CHAR})${PEM_BLANK}(?=["'\r\n\\]|$))*`,
+  "gi",
+);
+const PEM_END_LINE = new RegExp(PEM_FOOTER, "i");
+// The end of a block whose header is missing, because the header went into
+// another field or was cut off. Real key lines are 64 characters or longer
+// except for the last one and the PGP checksum, so a run of long lines marks
+// it. The last lookbehind only lets a match start at the first line of a run,
+// which keeps matching linear.
+const BARE_HEADLESS_PEM_BLOCK = new RegExp(
+  String.raw`(?<=^|\\[nrt]|[^A-Za-z0-9+/=\\])(?=${PEM_CHAR}{16})(?<!${PEM_CHAR}{16}${PEM_BLANK}${PEM_LINE_BREAK}${PEM_BLANK})(?:${PEM_CHAR}{16,}${PEM_BLANK}${PEM_LINE_BREAK}${PEM_BLANK})+(?:${PEM_CHAR}+${PEM_BLANK}${PEM_LINE_BREAK}${PEM_BLANK}){0,2}${PEM_FOOTER}`,
+  "gi",
+);
+
+// Stands in for a block until the credential passes are done. The cleanup in
+// redactSensitiveInfo drops text that touches `[REDACTED]`, such as a closing
+// bracket, because it can be the tail of a credential value. A bare block has
+// no tail.
+export const BARE_PEM_PLACEHOLDER = "[REDACTED-PEM]";
+
 /**
  * Reset the cached env-var pattern. Test-only escape hatch; production code
  * should not need this.
@@ -178,6 +248,104 @@ function getKnownEnvVarPattern(): RegExp {
  */
 export function _resetRedactionCacheForTesting(): void {
   cachedEnvVarPattern = null;
+}
+
+// A field carrying the header or a long line can carry short fragments too.
+// Array indices are not field names. Require a key-shaped line before
+// treating another array element as a continuation.
+type PemFields = Set<string | undefined>;
+
+function redactPemContinuation(
+  fields: PemFields,
+  name: string | undefined,
+  value: string,
+  placeholder: string,
+): string {
+  if (PEM_KEY_RUN.test(value)) {
+    fields.add(name);
+  } else if (!PEM_SHORT_LINE.test(value) && !PEM_MIXED_LINE.test(value)) {
+    if (!fields.has(name) || /^\s*-----END/i.test(value)) return value;
+    if (name === undefined && !PEM_BODY_LINE.test(value)) return value;
+  }
+  // Retain any prose preceding a recognizable tail in the final field.
+  const tail = value.replace(BARE_HEADLESS_PEM_BLOCK, placeholder);
+  return tail !== value && !PEM_KEY_RUN.test(tail) ? tail : placeholder;
+}
+
+// Compare property names as JSON would, but keep their original spelling in
+// the output. An invalid escape makes the split unsafe to reconstruct.
+function decodePemField(raw: string | undefined): string | undefined | null {
+  if (raw === undefined) return undefined;
+  try {
+    return JSON.parse(`"${raw}"`) as string;
+  } catch {
+    return null;
+  }
+}
+
+// Complete blocks can span several quoted literals. Only split the match at
+// JSON field boundaries. In a log with one record per line the final key line
+// can be short, so remember which field held the key. Leave other fields and
+// a standalone END marker alone. Fall back to masking the entire block if
+// key material also appears outside the string fields.
+function redactPemBlock(
+  block: string,
+  placeholder: string,
+  offset: number,
+  source: string,
+): string {
+  const delimiter = /^\s*[[{]/.test(source) ? JSON_VALUE_END : JSON_FIELD_END;
+  const fieldEnd = delimiter.exec(block);
+  if (!fieldEnd) return placeholder;
+  const rest = block.slice(fieldEnd.index + fieldEnd[0].length);
+  PEM_OPENING_FIELD.lastIndex = offset;
+  const openingField = decodePemField(PEM_OPENING_FIELD.exec(source)?.[1]);
+  if (openingField === null) return placeholder;
+  const keyFields: PemFields = new Set([openingField]);
+  let field: string | undefined;
+  let result = placeholder + '"';
+  let start = 0;
+  for (const token of rest.matchAll(PEM_RECORD_TOKEN)) {
+    const [part, value, close, colon] = token;
+    const end = token.index + part.length;
+    if (value === undefined) {
+      if (/^(?:true|false|null)$/.test(part) || Number.isFinite(Number(part))) continue;
+      return placeholder;
+    }
+    if (colon) {
+      const decoded = decodePemField(value);
+      if (decoded === null) return placeholder;
+      field = rest[end] === '"' ? decoded : undefined;
+      continue;
+    }
+    // JSON can escape base64 characters, as in `\/`. Look for key lines in the
+    // decoded text, and keep the spelling of a string that is not masked.
+    const decoded = decodePemField(value);
+    const text = decoded ?? value;
+    const masked = redactPemContinuation(keyFields, field, text, placeholder);
+    field = undefined;
+    if (masked === text) continue;
+    const spelled = decoded === null ? masked : JSON.stringify(masked).slice(1, -1);
+    result += rest.slice(start, token.index) + '"' + spelled + close;
+    start = end;
+  }
+  return result + rest.slice(start);
+}
+
+/**
+ * Replace key blocks with BARE_PEM_PLACEHOLDER. Memory runs this before it
+ * protects URLs. The caller expands the placeholder when its passes are done.
+ */
+export function redactPrivateKeyBlocks(text: string): string {
+  const redacted = text
+    .replace(BARE_PEM_BLOCK, (block, offset, source) =>
+      redactPemBlock(block, BARE_PEM_PLACEHOLDER, offset, source),
+    )
+    .replace(BARE_UNTERMINATED_PEM_BLOCK, BARE_PEM_PLACEHOLDER);
+  // The headless pass has to look at every position, so skip it on the usual
+  // text without an END line.
+  if (!PEM_END_LINE.test(redacted)) return redacted;
+  return redacted.replace(BARE_HEADLESS_PEM_BLOCK, BARE_PEM_PLACEHOLDER);
 }
 
 /**
@@ -190,6 +358,24 @@ export function _resetRedactionCacheForTesting(): void {
  */
 export function redactSensitiveInfo(text: string): string {
   let redacted = text;
+
+  // PEM private keys run first. A private key is the whole block, and the
+  // single-line patterns below stop at whitespace, so a block that follows a
+  // field or variable name (`private_key: -----BEGIN ...`,
+  // `x-api-key: -----BEGIN ...`, `TLS_SECRET=-----BEGIN ...`) would lose its
+  // opening line to them and keep its key body.
+  redacted = redacted.replace(
+    LABELLED_PEM_BLOCK,
+    (_match, label: string, block: string, offset, source) =>
+      label + redactPemBlock(block, "[REDACTED]", offset + label.length, source),
+  );
+
+  // Bare blocks: the labelled pass needs the `private_key` label and the
+  // catch-all below needs a field name, so a block without either used to
+  // survive in full. A block cut before its END line loses the key lines
+  // that follow its header, and a block without its header loses the key
+  // lines before its END line (see the PEM constants above this function).
+  redacted = redactPrivateKeyBlocks(redacted);
 
   // Anthropic API keys (sk-ant...)
   redacted = redacted.replace(ANTHROPIC_KEY_PATTERN, "[REDACTED_API_KEY]");
@@ -238,16 +424,6 @@ export function redactSensitiveInfo(text: string): string {
 
   // Generic *_API_KEY / *_SECRET / *_TOKEN / *_PASSWORD env vars
   redacted = redacted.replace(GENERIC_CREDENTIAL_ENV_PATTERN, "$1[REDACTED]");
-
-  // PEM private keys — the generic header-field pattern below only captures
-  // up to the first whitespace, so a value like
-  // `private_key: -----BEGIN RSA PRIVATE KEY-----\n...` would redact only
-  // the `-----BEGIN` prefix and leak the rest. This pass consumes the full
-  // multi-line PEM block before the generic regex touches it.
-  redacted = redacted.replace(
-    /(["']?private[-_]?key["']?\s*[:=]\s*["']?)-{3,}BEGIN[\s\S]*?-{3,}END\s+(?:\w+\s+)?PRIVATE\s+KEY-{3,}/gi,
-    "$1[REDACTED]",
-  );
 
   // Cookie/Set-Cookie header values — permissive `;`-allowing pass runs
   // before GENERIC_HEADER_FIELD_PATTERN (which stops at `;`) so
@@ -302,7 +478,7 @@ export function redactSensitiveInfo(text: string): string {
     "$1",
   );
 
-  return redacted;
+  return redacted.replaceAll(BARE_PEM_PLACEHOLDER, "[REDACTED]");
 }
 
 /**

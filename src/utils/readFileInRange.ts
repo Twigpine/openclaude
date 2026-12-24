@@ -308,7 +308,11 @@ function streamOnData(this: StreamState, chunk: string | Buffer): void {
       // selection range, and discard the fragment to stop accumulation.
       if (this.truncateOnByteLimit && this.maxBytes !== undefined) {
         const sep = this.selectedLines.length > 0 ? 1 : 0
-        const fragBytes = this.selectedBytes + sep + Buffer.byteLength(fragment)
+        // A trailing CR may be the first half of a CRLF split across chunks.
+        // Both completed-line paths strip it, so reserve that decision until
+        // the next chunk (or EOF) instead of rejecting a line that still fits.
+        const fragBytes = this.selectedBytes + sep + Buffer.byteLength(fragment) -
+          (fragment.endsWith('\r') ? 1 : 0)
         if (fragBytes > this.maxBytes) {
           this.truncatedByBytes = true
           this.endLine = this.currentLineIndex

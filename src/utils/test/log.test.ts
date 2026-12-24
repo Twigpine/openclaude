@@ -1,6 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 
-import { sanitizeError } from '../log.js'
+import {
+  sanitizeError,
+  type ErrorLogSink,
+} from '../log.js'
+import { snapshotEnv } from '../../test/envSnapshot.js'
+import {
+  acquireSharedMutationLock,
+  releaseSharedMutationLock,
+} from '../../test/sharedMutationLock.js'
 
 // Test sanitizeError directly (an exported wrapper around the inline
 // redaction logic in logError). Direct unit testing avoids races on
@@ -107,4 +115,73 @@ describe('sanitizeError', () => {
     // Should have been replaced with a safe placeholder
     expect(obj["meta"] as string).toBe("[REDACTED]")
   })
+})
+
+test('queues log events until an error log sink is attached', async () => {
+  const {
+    _resetErrorLogForTesting,
+    attachErrorLogSink,
+    getInMemoryErrors,
+    logError,
+    logMCPDebug,
+    logMCPError,
+  } = await import(`../log.js?queue-test=${Date.now()}-${Math.random()}`)
+  await acquireSharedMutationLock('utils/log.test.ts')
+  const events: Array<
+    | { type: 'error'; serverName: string; error: unknown }
+    | { type: 'debug'; serverName: string; message: string }
+    | { type: 'globalError'; error: Error }
+  > = []
+  const sink: ErrorLogSink = {
+    logError: error => events.push({ type: 'globalError', error }),
+    logMCPError: (serverName, error) =>
+      events.push({ type: 'error', serverName, error }),
+    logMCPDebug: (serverName, message) =>
+      events.push({ type: 'debug', serverName, message }),
+    getErrorsPath: () => '/tmp/errors.log',
+    getMCPLogsPath: serverName => `/tmp/${serverName}.log`,
+  }
+  const restoreEnv = snapshotEnv(
+    [
+      'OPENCLAUDE_USE_BEDROCK',
+      'OPENCLAUDE_USE_VERTEX',
+      'OPENCLAUDE_USE_GEMINI_VERTEX',
+      'OPENCLAUDE_USE_FOUNDRY',
+      'DISABLE_ERROR_REPORTING',
+      'OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC',
+    ],
+    { clear: true },
+  )
+
+  _resetErrorLogForTesting()
+  try {
+    const error = new Error('connection failed')
+    logError(error)
+    logMCPError('test-server', error)
+    logMCPDebug('test-server', 'connected')
+
+    expect(events).toEqual([])
+    expect(getInMemoryErrors()).toHaveLength(1)
+
+    attachErrorLogSink(sink)
+    expect(events[0]).toMatchObject({
+      type: 'globalError',
+      error: { message: 'connection failed' },
+    })
+    expect(events.slice(1)).toEqual([
+      { type: 'error', serverName: 'test-server', error },
+      { type: 'debug', serverName: 'test-server', message: 'connected' },
+    ])
+
+    logMCPDebug('test-server', 'ready')
+    expect(events.at(-1)).toEqual({
+      type: 'debug',
+      serverName: 'test-server',
+      message: 'ready',
+    })
+  } finally {
+    _resetErrorLogForTesting()
+    restoreEnv()
+    releaseSharedMutationLock()
+  }
 })

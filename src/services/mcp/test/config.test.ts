@@ -3,6 +3,7 @@ import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
 } from '../../../test/sharedMutationLock.js'
+import type { ScopedMcpServerConfig } from '../types.js'
 type ConfigModule = typeof import('../../../utils/config.js')
 type McpConfigModule = typeof import('../config.js')
 
@@ -10,6 +11,8 @@ let realConfig: ConfigModule
 let incomingConfig: ConfigModule
 let isMcpServerDisabled: McpConfigModule['isMcpServerDisabled']
 let setMcpServerEnabled: McpConfigModule['setMcpServerEnabled']
+let dedupPluginMcpServers: McpConfigModule['dedupPluginMcpServers']
+let dedupClaudeAiMcpServers: McpConfigModule['dedupClaudeAiMcpServers']
 
 beforeAll(async () => {
   await acquireSharedMutationLock('services/mcp/config.test.ts')
@@ -19,6 +22,8 @@ beforeAll(async () => {
   const mcpConfig = await import(`../config.js?test=${Date.now()}-${Math.random()}`)
   isMcpServerDisabled = mcpConfig.isMcpServerDisabled
   setMcpServerEnabled = mcpConfig.setMcpServerEnabled
+  dedupPluginMcpServers = mcpConfig.dedupPluginMcpServers
+  dedupClaudeAiMcpServers = mcpConfig.dedupClaudeAiMcpServers
 })
 
 afterAll(() => {
@@ -58,6 +63,10 @@ afterEach(() => {
   if (savedNodeEnv === undefined) delete process.env.NODE_ENV
   else process.env.NODE_ENV = savedNodeEnv
 })
+
+function stdioServer(command: string, args: string[]): ScopedMcpServerConfig {
+  return { type: 'stdio', command, args, scope: 'user' }
+}
 
 test('without project or global lists, servers are enabled', () => {
   expect(isMcpServerDisabled('server')).toBe(false)
@@ -116,4 +125,58 @@ test('enabling the last inherited server keeps an explicit empty override', () =
   expect(realConfig.getCurrentProjectConfig().disabledMcpServers).toEqual([])
   expect(isMcpServerDisabled('a')).toBe(false)
   expect(realConfig.getGlobalConfig().disabledMcpServers).toEqual(['a'])
+})
+
+test('plugin MCP dedup keeps the first signature and reports its source', () => {
+  const sharedServer = stdioServer('npx', ['-y', 'shared-mcp'])
+  const pluginServer = stdioServer('node', ['plugin-server.js'])
+  const sdkServer: ScopedMcpServerConfig = {
+    type: 'sdk',
+    name: 'in-process',
+    scope: 'user',
+  }
+
+  const result = dedupPluginMcpServers(
+    {
+      'plugin:manual-copy': sharedServer,
+      'plugin:first': pluginServer,
+      'plugin:later': pluginServer,
+      'plugin:sdk': sdkServer,
+    },
+    {
+      'manual:first': sharedServer,
+      'manual:later': sharedServer,
+    },
+  )
+
+  expect(Object.keys(result.servers)).toEqual(['plugin:first', 'plugin:sdk'])
+  expect(result.suppressed).toEqual([
+    { name: 'plugin:manual-copy', duplicateOf: 'manual:first' },
+    { name: 'plugin:later', duplicateOf: 'plugin:first' },
+  ])
+})
+
+test('claude.ai MCP dedup ignores disabled manual signature entries', () => {
+  const enabledServer = stdioServer('npx', ['-y', 'enabled-mcp'])
+  const disabledServer = stdioServer('npx', ['-y', 'disabled-mcp'])
+  realConfig.saveGlobalConfig(current => ({
+    ...current,
+    disabledMcpServers: ['manual-disabled'],
+  }))
+
+  const result = dedupClaudeAiMcpServers(
+    {
+      'claude.ai Enabled': enabledServer,
+      'claude.ai Disabled': disabledServer,
+    },
+    {
+      'manual-enabled': enabledServer,
+      'manual-disabled': disabledServer,
+    },
+  )
+
+  expect(Object.keys(result.servers)).toEqual(['claude.ai Disabled'])
+  expect(result.suppressed).toEqual([
+    { name: 'claude.ai Enabled', duplicateOf: 'manual-enabled' },
+  ])
 })

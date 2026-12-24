@@ -110,6 +110,7 @@ export type ProviderProfileInput = {
   authHeaderValue?: ProviderProfile['authHeaderValue']
   customHeaders?: ProviderProfile['customHeaders']
   maxContextLength?: ProviderProfile['maxContextLength']
+  compactModel?: ProviderProfile['compactModel']
 }
 
 export type ProviderProfileWriteOptions = {
@@ -219,34 +220,42 @@ function isApismartProfile(profile: ProviderProfile): boolean {
   return !baseUrl || isCanonicalApismartInferenceBaseUrl(baseUrl)
 }
 
-function isConcentrateProfile(profile: ProviderProfile): boolean {
+function isCanonicalDedicatedRouteProfile(
+  profile: ProviderProfile,
+  routeId: string,
+  isCanonicalInferenceBaseUrl: (baseUrl: string) => boolean,
+): boolean {
   const { route } = resolveProfileCompatibility(profile.provider)
-  if (route.routeId !== 'concentrate') {
-    return false
-  }
+  if (route.routeId !== routeId) return false
   const baseUrl = profile.baseUrl?.trim()
+  return !baseUrl || isCanonicalInferenceBaseUrl(baseUrl)
+}
+
+function isConcentrateProfile(profile: ProviderProfile): boolean {
   // Missing base URL resolves to the Concentrate default, which is canonical.
   // Only the documented `/v1` inference URL may carry the dedicated key —
   // host-only or path-suffixed Concentrate URLs are treated as retargeted.
-  return !baseUrl || isCanonicalConcentrateInferenceBaseUrl(baseUrl)
+  return isCanonicalDedicatedRouteProfile(
+    profile,
+    'concentrate',
+    isCanonicalConcentrateInferenceBaseUrl,
+  )
 }
 
 function isApiRouteProfile(profile: ProviderProfile): boolean {
-  const { route } = resolveProfileCompatibility(profile.provider)
-  if (route.routeId !== 'api-route') {
-    return false
-  }
-  const baseUrl = profile.baseUrl?.trim()
-  return !baseUrl || isCanonicalApiRouteInferenceBaseUrl(baseUrl)
+  return isCanonicalDedicatedRouteProfile(
+    profile,
+    'api-route',
+    isCanonicalApiRouteInferenceBaseUrl,
+  )
 }
 
 function isLlmtrProfile(profile: ProviderProfile): boolean {
-  const { route } = resolveProfileCompatibility(profile.provider)
-  if (route.routeId !== 'llmtr') {
-    return false
-  }
-  const baseUrl = profile.baseUrl?.trim()
-  return !baseUrl || isCanonicalLlmtrInferenceBaseUrl(baseUrl)
+  return isCanonicalDedicatedRouteProfile(
+    profile,
+    'llmtr',
+    isCanonicalLlmtrInferenceBaseUrl,
+  )
 }
 
 function isMergeGatewayProfile(profile: ProviderProfile): boolean {
@@ -481,13 +490,21 @@ function sanitizeProfile(profile: ProviderProfile): ProviderProfile | null {
   const customHeaders = routeSupportsCustomHeaders(capabilityRouteId)
     ? sanitizeProfileCustomHeaders(profile.customHeaders)
     : undefined
+  const compactModel = trimOrUndefined(profile.compactModel)
 
   if (!id || !name || !baseUrl || !model || !provider) {
     return null
   }
 
   if (provider === 'chatgpt-plan') {
-    return { id, name, provider, model, baseUrl: getRouteDefaultBaseUrl(provider)! }
+    return {
+      id,
+      name,
+      provider,
+      model,
+      baseUrl: getRouteDefaultBaseUrl(provider)!,
+      ...(compactModel !== undefined ? { compactModel } : {}),
+    }
   }
 
   const maxContextLength =
@@ -525,6 +542,9 @@ function sanitizeProfile(profile: ProviderProfile): ProviderProfile | null {
   }
   if (maxContextLength !== undefined) {
     sanitized.maxContextLength = maxContextLength
+  }
+  if (compactModel !== undefined) {
+    sanitized.compactModel = compactModel
   }
   return sanitized
 }
@@ -602,6 +622,7 @@ function toProfile(
     authHeaderValue: input.authHeaderValue,
     customHeaders: input.customHeaders,
     maxContextLength: input.maxContextLength,
+    compactModel: input.compactModel,
   })
   return profile ? applyCommandcodeProfileWriteContract(profile, options) : null
 }
@@ -1207,6 +1228,50 @@ export function getActiveProviderProfile(
     return undefined
   }
   return profiles.find(profile => profile.id === activeId) ?? profiles[0]
+}
+
+/** The env vars that select each kind of profile and hold its endpoint. */
+const PROFILE_ENDPOINT_ENV: Record<
+  ProfileCompatibilityMode,
+  { flag?: string; baseUrl: string }
+> = {
+  anthropic: { baseUrl: 'ANTHROPIC_BASE_URL' },
+  bedrock: { flag: 'OPENCLAUDE_USE_BEDROCK', baseUrl: 'ANTHROPIC_BEDROCK_BASE_URL' },
+  gemini: { flag: 'OPENCLAUDE_USE_GEMINI', baseUrl: 'GEMINI_BASE_URL' },
+  github: { flag: 'OPENCLAUDE_USE_GITHUB', baseUrl: 'OPENAI_BASE_URL' },
+  'github-enterprise': { flag: 'OPENCLAUDE_USE_GITHUB', baseUrl: 'OPENAI_BASE_URL' },
+  mistral: { flag: 'OPENCLAUDE_USE_MISTRAL', baseUrl: 'MISTRAL_BASE_URL' },
+  openai: { flag: 'OPENCLAUDE_USE_OPENAI', baseUrl: 'OPENAI_BASE_URL' },
+  vertex: { flag: 'OPENCLAUDE_USE_VERTEX', baseUrl: 'ANTHROPIC_VERTEX_BASE_URL' },
+}
+
+/**
+ * The saved profile this session sends requests to, if any. It can differ from
+ * the active profile in config, because another session can switch the shared
+ * active id. The applied id alone is not enough either: `--provider` replaces
+ * the endpoint after the profile was applied and leaves the markers in place.
+ */
+export function getSessionProviderProfile(
+  processEnv: NodeJS.ProcessEnv = process.env,
+): ProviderProfile | undefined {
+  const appliedId = trimOrUndefined(processEnv[PROFILE_ENV_APPLIED_ID])
+  const profile = appliedId
+    ? getProviderProfiles().find(candidate => candidate.id === appliedId)
+    : getActiveProviderProfile()
+  if (!profile) {
+    return undefined
+  }
+
+  const { compatibilityMode } = resolveProfileCompatibility(profile.provider)
+  const { flag, baseUrl } = PROFILE_ENDPOINT_ENV[compatibilityMode]
+  // Any other selection flag can win the routing, so only the profile's may be on.
+  return PROVIDER_SELECTION_FLAGS.every(
+    name => isEnvTruthy(processEnv[name]) === (name === flag),
+  ) &&
+    normalizeBaseUrl(processEnv[baseUrl] ?? '') ===
+      normalizeXiaomiMimoBaseUrl(profile.baseUrl)
+    ? profile
+    : undefined
 }
 
 /**
@@ -1843,6 +1908,29 @@ export function updateProviderProfile(
   }
 
   return updatedProfile
+}
+
+/**
+ * Change only a saved profile's compaction model. Compaction reads it from
+ * config on each run, so unlike updateProviderProfile this does not re-apply
+ * the active profile to the running session.
+ */
+export function setProviderProfileCompactModel(
+  profileId: string,
+  compactModel: string | undefined,
+): ProviderProfile | null {
+  saveGlobalConfig(current => ({
+    ...current,
+    providerProfiles: getProviderProfiles(current).map(profile =>
+      profile.id === profileId ? { ...profile, compactModel } : profile,
+    ),
+  }))
+
+  // saveGlobalConfig only logs a failed write, so check what was saved.
+  const saved = getProviderProfiles().find(profile => profile.id === profileId)
+  return saved && saved.compactModel === trimOrUndefined(compactModel)
+    ? saved
+    : null
 }
 
 export function persistActiveProviderProfileModel(

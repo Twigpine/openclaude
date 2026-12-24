@@ -52,7 +52,7 @@ instead.
 | You.com | `YOU_API_KEY` | `X-API-Key` | GET |
 | Jina | `JINA_API_KEY` | `Authorization: Bearer` | GET |
 | Bing | `BING_API_KEY` | `Ocp-Apim-Subscription-Key` | GET |
-| Mojeek | `MOJEEK_API_KEY` | `Authorization: Bearer` | GET |
+| Mojeek | `MOJEEK_API_KEY` | `api_key` query parameter | GET |
 | Linkup | `LINKUP_API_KEY` | `Authorization: Bearer` | POST |
 | DuckDuckGo | *(none — last-resort fallback)* | — | SDK |
 
@@ -432,19 +432,19 @@ export MOJEEK_API_KEY=your-mojeek-key
 
 **Request:**
 ```
-GET https://www.mojeek.com/search?q=search+terms&fmt=json
-Authorization: Bearer your-mojeek-key
+GET https://api.mojeek.com/search?q=search+terms&fmt=json&t=10&api_key=your-mojeek-key
 ```
 
 **Response:**
 ```json
 {
   "response": {
+    "status": "OK",
     "results": [
       {
         "title": "Result Title",
         "url": "https://example.com/page",
-        "snippet": "Excerpt from the page..."
+        "desc": "Excerpt from the page..."
       }
     ]
   }
@@ -463,7 +463,7 @@ POST https://api.linkup.so/v1/search
 Authorization: Bearer your-linkup-key
 Content-Type: application/json
 
-{"q": "search terms", "search_type": "standard"}
+{"q": "search terms", "depth": "standard", "outputType": "searchResults"}
 ```
 
 **Response:**
@@ -473,7 +473,7 @@ Content-Type: application/json
     {
       "name": "Result Title",
       "url": "https://example.com/page",
-      "snippet": "A short description of the result..."
+      "content": "Text from the page..."
     }
   ]
 }

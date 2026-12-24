@@ -328,6 +328,168 @@ describe('sanitizeMemoryText', () => {
       )
     })
 
+    it('redacts a cut PEM block whose header line has trailing spaces', () => {
+      const lines = pemBlock.split('\n')
+      const cut = [`${lines[0]}   `, lines[1], lines[2]].join('\n')
+      expect(sanitizeMemoryText(`${cut}\nRotate it in March.`).text).toBe(
+        `${REDACTED}\nRotate it in March.`,
+      )
+    })
+
+    it('redacts the key lines after a body line with trailing whitespace', () => {
+      const lines = pemBlock.split('\n')
+      const cut = [lines[0], `${lines[1]}  `, `${lines[2]}\t`, lines[3]].join('\n')
+      expect(sanitizeMemoryText(`Deploy key:\n${cut}\nRotate it in March.`).text).toBe(
+        `Deploy key:\n${REDACTED}\nRotate it in March.`,
+      )
+    })
+
+    it('keeps the fields after a cut block inside a serialized memory value', () => {
+      const lines = pemBlock.split('\n')
+      const end = join('-----END ', 'PRIVATE KEY-----')
+      const value = `{"first":"${lines[0]}\\n${lines[1]}\\n","second":"${end}","third":"keep"}`
+      const parsed = JSON.parse(sanitizeMemoryText(value).text)
+      expect(parsed.first).toBe(REDACTED)
+      expect(parsed.second).toBe(end)
+      expect(parsed.third).toBe('keep')
+    })
+
+    it('keeps a serialized PEM block in its own field', () => {
+      const [header, body, ...rest] = pemBlock.split('\n')
+      const blocks = [
+        [header, 'Comment: "backup"', body, ...rest],
+        [header, 'Comment: "backup"', body],
+        [`${header}   `, 'Comment: deployment'],
+        [header, `${body}...`],
+      ]
+      for (const block of blocks) {
+        const value = JSON.stringify({ first: block.join('\n'), second: 'keep' })
+        expect(sanitizeMemoryText(value).text).toBe(
+          JSON.stringify({ first: REDACTED, second: 'keep' }),
+        )
+      }
+    })
+
+    it('redacts a PEM block that is split into string literals', () => {
+      const literals = pemBlock.split('\n').map(line => `"${line}\\n"`).join(' +\n  ')
+      expect(sanitizeMemoryText(`const pem = ${literals};`).text).toBe(
+        `const pem = "${REDACTED}\\n";`,
+      )
+    })
+
+    it('redacts a PEM block that is logged with one JSON record per line', () => {
+      const records = (lines: string[]) =>
+        lines.map(log => JSON.stringify({ log, stream: 'stdout', note: 'keep this text' })).join('\n')
+      const lines = pemBlock.split('\n')
+      const header = lines[0]!
+      const footer = lines.at(-1)!
+      const body = [...lines.slice(1, -1), 'abcd']
+      for (const wrap of [
+        (line: string) => line,
+        (line: string) => `  ${line}  `,
+        (line: string) => `\t${line} \n  `,
+        (line: string) => `12:01:02 ${line}`,
+        (line: string) => `${line} (key)`,
+      ]) {
+        const input = records([header, ...body.map(wrap), footer])
+        expect(sanitizeMemoryText(input).text).toBe(
+          records([REDACTED, ...body.map(() => REDACTED), footer]),
+        )
+      }
+    })
+
+    it('redacts the end of a PEM block that has no header', () => {
+      const tail = pemBlock.split('\n').slice(2).join('\n')
+      expect(sanitizeMemoryText(`Deploy key:\n${tail}\nRotate it in March.`).text).toBe(
+        `Deploy key:\n${REDACTED}\nRotate it in March.`,
+      )
+    })
+
+    it('keeps the text that touches a PEM block', () => {
+      const lines = pemBlock.split('\n')
+      for (const block of [pemBlock, lines.slice(1).join('\n'), lines.slice(0, 1).join('\n')]) {
+        expect(sanitizeMemoryText(`a (${block}) b`).text).toBe(`a (${REDACTED}) b`)
+        expect(sanitizeMemoryText(`${block}&note=keep`).text).toBe(`${REDACTED}&note=keep`)
+      }
+      expect(sanitizeMemoryText(`see https://example.test/?q=${pemBlock} now`).text).toBe(
+        `see https://example.test/?q=${REDACTED} now`,
+      )
+    })
+
+    it('redacts a short last key line in a field of its own', () => {
+      const [header, body] = pemBlock.split('\n')
+      const footer = pemBlock.split('\n').at(-1)
+      const record = (l1: string, l2: string, l3: string) =>
+        JSON.stringify({ l1, l2, level: 'info', l3, l4: footer })
+      expect(sanitizeMemoryText(record(header!, body!, 'AB12CD34')).text).toBe(
+        record(REDACTED, REDACTED, REDACTED),
+      )
+    })
+
+    it('tracks short lines from the opening record and keeps unrelated array prose', () => {
+      const [header, body] = pemBlock.split('\n')
+      const footer = pemBlock.split('\n').at(-1)
+      for (const [label, line] of [['private_key: ', mixed(8)], ['', body]]) {
+        const rows = [`${label}${header}`, mixed(12), line, footer].map(log => ({ log, note: 'keep' }))
+        const raw = rows.map(row => JSON.stringify(row)).join('\n')
+        expect(sanitizeMemoryText(raw).text.split('\n').map(row => JSON.parse(row))).toEqual(
+          [`${label}${REDACTED}`, REDACTED, REDACTED, footer].map(log => ({ log, note: 'keep' })),
+        )
+      }
+      const raw = JSON.stringify({ first: header, lines: [body, 'abcd', 'keep this prose'], last: footer })
+      expect(JSON.parse(sanitizeMemoryText(raw).text)).toEqual({
+        first: REDACTED, lines: [REDACTED, REDACTED, 'keep this prose'], last: footer,
+      })
+    })
+
+    it.each([
+      ['lo\\u0067', 'log'],
+      ['log', 'lo\\u0067'],
+    ])('recognizes the same field written as %s and %s in a split key', (first, next) => {
+      const lines = pemBlock.split('\n')
+      const records = (header: string, body: string) =>
+        `{"${first}":"${header}"}\n{"${next}":"${body}","note":"keep"}\n{"log":"${lines.at(-1)}"}`
+      expect(sanitizeMemoryText(records(lines[0]!, mixed(12))).text).toBe(records(REDACTED, REDACTED))
+    })
+
+    it('redacts a split PEM block whose key lines escape the slash', () => {
+      const [header, footer] = [pemBlock.split('\n')[0], pemBlock.split('\n').at(-1)]
+      const record = (first: string, second: string) =>
+        `{"first":"${first}","second":"${second}","last":"${footer}"}`
+      expect(sanitizeMemoryText(record(header!, 'Ab1\\/'.repeat(16))).text).toBe(record(REDACTED, REDACTED))
+    })
+
+    it('redacts a cut or headerless PEM block in one string whose key lines escape the slash', () => {
+      const [header, footer] = [pemBlock.split('\n')[0], pemBlock.split('\n').at(-1)]
+      const line = 'Ab1\\/'.repeat(16)
+      const record = (value: string) => `{"out":"${value}","note":"keep"}`
+      for (const block of [`${header}\\n${line}\\n${line}`, `${line}\\n${line}\\n${footer}`]) {
+        expect(sanitizeMemoryText(record(block)).text).toBe(record(REDACTED))
+      }
+    })
+
+    it('returns JSONL without a key exactly as it was written', () => {
+      const raw = [
+        '{"id":9007199254740993,"ratio": 1.0,"size":1e3,"maxTokens":"8192"}',
+        '{ "id" : 1, "a":1, "a":2 }',
+      ].join('\n')
+      expect(sanitizeMemoryText(raw)).toEqual({ text: raw, changed: false, wholeSecret: false })
+    })
+
+    it('redacts a complete encrypted key that is logged with indented labels', () => {
+      const [header, ...rest] = pemBlock.split('\n')
+      const lines = [header!, 'Proc-Type: 4,ENCRYPTED', 'DEK-Info: AES-128-CBC,0A1B', '', ...rest]
+      const text = lines.map(line => JSON.stringify({ log: `  [stdout] ${line}` })).join('\n')
+      const result = sanitizeMemoryText(text).text
+      for (const line of rest.slice(0, -1)) expect(result).not.toContain(line)
+    })
+
+    it('stays fast on many key lines without a PEM footer', () => {
+      const start = performance.now()
+      sanitizeMemoryText(`${mixed(64)}\n`.repeat(3_000))
+      expect(performance.now() - start).toBeLessThan(1_000)
+    })
+
     it('redacts the headers of a legacy encrypted PEM block with no END line', () => {
       const lines = pemBlock.split('\n')
       const legacy = [lines[0], 'Proc-Type: 4,ENCRYPTED', 'DEK-Info: AES-128-CBC,0A1B', '', lines[1]].join('\n')
@@ -342,6 +504,15 @@ describe('sanitizeMemoryText', () => {
         expect(sanitizeMemoryText(`${header}\n${spaces}${end}`).text).toStartWith(REDACTED)
         expect(performance.now() - start).toBeLessThan(1_000)
       }
+    })
+
+    // Bun gives up on a match that backtracks too much and leaves the text as it
+    // is, so a slow pattern shows up here as a key line that was not redacted.
+    it('redacts a split PEM block that also holds a long unclosed string', () => {
+      const lines = pemBlock.split('\n')
+      const unclosed = `"${'A'.repeat(50_000)} `
+      const input = `${lines[0]}"},${unclosed}"${lines[1]}"},"${lines.at(-1)}"`
+      expect(sanitizeMemoryText(input).text).not.toContain(lines[1]!)
     })
 
     it('redacts two PEM blocks without swallowing the text between them', () => {

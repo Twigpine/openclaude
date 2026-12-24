@@ -9,7 +9,8 @@ export type NonStreamingOpenAIResponse = {
   choices?: Array<{
     message?: {
       role?: string
-      content?: string | null | Array<{ type?: string; text?: string }>
+      content?: string | null | Array<{ type?: string; text?: string; refusal?: string }>
+      refusal?: string | null
       reasoning_content?: string | null
       extra_content?: Record<string, unknown>
       tool_calls?: Array<{
@@ -53,13 +54,22 @@ export function convertNonStreamingResponseToAnthropicMessage(
   const reasoning = choice?.message?.reasoning_content
   if (typeof reasoning === 'string' && reasoning) content.push({ type: 'thinking', thinking: reasoning })
 
+  const rawContent = choice?.message?.content !== '' && choice?.message?.content != null
+    ? choice.message.content : null
+  const refusalText = [
+    ...(Array.isArray(rawContent) ? rawContent.map(part => part?.type === 'refusal' && part.refusal) : []),
+    choice?.message?.refusal,
+  ].filter(refusal => typeof refusal === 'string' && refusal).join('\n')
+  // A reply that contains a refusal never runs a tool call written as text.
+  const canRecoverToolCalls = !hasStructuredToolCalls && !refusalText
+
   const appendTextOrRecoveredToolCalls = (rawText: string) => {
     const stripped = stripEchoedToolResultsMarker(deps.stripThinkTags(rawText))
     // A reply that only echoes the shim's old tool-results placeholder carries
     // no information — emit nothing rather than an empty terminal message.
     const echoedMarkerOnly =
       rawText.includes(TOOL_RESULTS_RECEIVED_MARKER) && !stripped.trim()
-    if (!hasStructuredToolCalls) {
+    if (canRecoverToolCalls) {
       const { calls, toolCallRanges } = deps.parseXmlToolCalls(stripped, deps.isHy3Model(model))
       if (calls.length) {
         const visibleText = deps.stripRanges(stripped, toolCallRanges).trim()
@@ -68,14 +78,12 @@ export function convertNonStreamingResponseToAnthropicMessage(
         return
       }
     }
-    const rawToolCalls = hasStructuredToolCalls ? null : deps.parseRawToolCalls(stripped)
+    const rawToolCalls = canRecoverToolCalls ? deps.parseRawToolCalls(stripped) : null
     if (rawToolCalls) {
       for (const call of rawToolCalls) content.push({ type: 'tool_use', id: call.id, name: call.name, input: JSON.parse(call.argumentsJson) })
     } else if (!echoedMarkerOnly) content.push({ type: 'text', text: stripped })
   }
 
-  const rawContent = choice?.message?.content !== '' && choice?.message?.content != null
-    ? choice.message.content : null
   if (typeof rawContent === 'string' && rawContent) appendTextOrRecoveredToolCalls(rawContent)
   else if (Array.isArray(rawContent)) {
     const text = rawContent
@@ -90,6 +98,7 @@ export function convertNonStreamingResponseToAnthropicMessage(
       .join('\n')
     if (text) appendTextOrRecoveredToolCalls(text)
   }
+  if (refusalText) appendTextOrRecoveredToolCalls(refusalText)
 
   if (hasStructuredToolCalls && choice?.message?.tool_calls) {
     for (const toolCall of choice.message.tool_calls) {
@@ -106,7 +115,7 @@ export function convertNonStreamingResponseToAnthropicMessage(
     }
   }
 
-  const stopReason = choice?.finish_reason === 'tool_calls' || content.some(block => block.type === 'tool_use')
+  const stopReason = (choice?.finish_reason === 'tool_calls' && !refusalText) || content.some(block => block.type === 'tool_use')
     ? 'tool_use' : choice?.finish_reason === 'length' ? 'max_tokens' : 'end_turn'
   if (choice?.finish_reason === 'content_filter' || choice?.finish_reason === 'safety') {
     content.push({ type: 'text', text: '\n\n[Content blocked by provider safety filter]' })

@@ -17,6 +17,7 @@ import {
   redactDiagnosticUrl,
   redactHomePath,
   redactJsonLines,
+  redactLikelySecrets,
   redactSensitiveInfo,
   summarizeSecretEnvPresence,
   _resetRedactionCacheForTesting,
@@ -311,6 +312,480 @@ describe("redactSensitiveInfo", () => {
     const jsonFormatted = JSON.stringify(redacted);
 
     expect(jsonFormatted).toBe('"private_key: [REDACTED]"');
+  });
+
+  // A key file printed by a command reaches these entry points without a
+  // `private_key:` label: tool results in a shared transcript, error text,
+  // debug lines. The labelled pass above and the generic field pattern both
+  // need the label, so a bare block used to survive redaction in full. The
+  // memory sanitizer uses the same block pass.
+  describe("bare PEM private key blocks", () => {
+    const DASHES = "-".repeat(5);
+    const BODY_LINE = "FAKEBAREKEYBODY0123456789abcdefABCDEF/+=\n";
+    const pemBlock = (kind: string) =>
+      `${DASHES}BEGIN ${kind}${DASHES}\n${BODY_LINE.repeat(4)}${DASHES}END ${kind}${DASHES}`;
+    const cutBeforeEnd = (block: string) =>
+      block.slice(0, block.lastIndexOf(`${DASHES}END`));
+
+    test.each([
+      "PRIVATE KEY",
+      "RSA PRIVATE KEY",
+      "EC PRIVATE KEY",
+      "OPENSSH PRIVATE KEY",
+      "ENCRYPTED PRIVATE KEY",
+      "PGP PRIVATE KEY BLOCK",
+    ])("redacts a bare %s block and keeps the text around it", (kind) => {
+      const input = `$ cat ~/.ssh/id_test\n${pemBlock(kind)}\nexit 0`;
+      expect(redactSensitiveInfo(input)).toBe(
+        `$ cat ~/.ssh/id_test\n[REDACTED]\nexit 0`,
+      );
+    });
+
+    test("redacts a bare block whose line breaks are JSON-escaped", () => {
+      const escaped = JSON.stringify(pemBlock("PRIVATE KEY")).slice(1, -1);
+      expect(redactSensitiveInfo(`content: ${escaped}`)).toBe(
+        "content: [REDACTED]",
+      );
+    });
+
+    test("redacts a bare block that was cut before its END line", () => {
+      expect(
+        redactSensitiveInfo(`debug: ${cutBeforeEnd(pemBlock("RSA PRIVATE KEY"))}`),
+      ).toBe("debug: [REDACTED]");
+    });
+
+    test("stops an unterminated block at the first non-key line", () => {
+      const input = `${DASHES}BEGIN PRIVATE KEY${DASHES}\n${BODY_LINE.repeat(2)}unrelated prose line`;
+      expect(redactSensitiveInfo(input)).toBe(
+        "[REDACTED]\nunrelated prose line",
+      );
+    });
+
+    test("redactLikelySecrets removes a bare block", () => {
+      expect(redactLikelySecrets(`error: ${pemBlock("PRIVATE KEY")}`)).toBe(
+        "error: [REDACTED]",
+      );
+    });
+
+    test("removes a bare block from a tool result passed through redactJsonLines", () => {
+      const line = JSON.stringify({
+        type: "user",
+        message: {
+          content: [
+            {
+              type: "tool_result",
+              content: `$ cat key\n${pemBlock("OPENSSH PRIVATE KEY")}`,
+            },
+          ],
+        },
+      });
+      const out = redactJsonLines(line);
+      expect(out).not.toContain("FAKEBAREKEYBODY");
+      expect(out).toContain("[REDACTED]");
+    });
+
+    test("removes a bare block from a string value passed through jsonRedactor", () => {
+      expect(
+        JSON.stringify({ message: pemBlock("PRIVATE KEY") }, jsonRedactor),
+      ).toBe('{"message":"[REDACTED]"}');
+    });
+
+    test("leaves bare public key and certificate blocks alone", () => {
+      expect(redactSensitiveInfo(pemBlock("PUBLIC KEY"))).toBe(
+        pemBlock("PUBLIC KEY"),
+      );
+      expect(redactSensitiveInfo(pemBlock("CERTIFICATE"))).toBe(
+        pemBlock("CERTIFICATE"),
+      );
+    });
+
+    test("leaves prose about private keys alone", () => {
+      const prose = "Store every private key in the vault, never in the repo.";
+      expect(redactSensitiveInfo(prose)).toBe(prose);
+    });
+  });
+
+  // A block often arrives after a field or variable name: an environment
+  // dump (`TLS_SECRET=-----BEGIN ...`), a header dump (`x-api-key: -----BEGIN
+  // ...`, `Authorization: Bearer -----BEGIN ...`). The single-line patterns
+  // stop at whitespace, so when they ran before the block passes they took
+  // the opening line and left the key body behind.
+  describe("PEM private key blocks after a field or variable name", () => {
+    const DASHES = "-".repeat(5);
+    const BODY_LINE = "FAKEBAREKEYBODY0123456789abcdefABCDEF/+=\n";
+    const block = `${DASHES}BEGIN PRIVATE KEY${DASHES}\n${BODY_LINE.repeat(2)}${DASHES}END PRIVATE KEY${DASHES}`;
+    const cut = block.slice(0, block.lastIndexOf(`${DASHES}END`));
+
+    test("removes a block that follows a credential variable name", () => {
+      expect(redactSensitiveInfo(`TLS_SECRET=${block}\nafter`)).toBe(
+        "TLS_SECRET=[REDACTED]\nafter",
+      );
+    });
+
+    test("removes a block that follows a provider-prefixed variable name", () => {
+      const out = redactSensitiveInfo(`GOOGLE_PRIVATE_KEY="${block}"\nafter`);
+      expect(out).not.toContain("FAKEBAREKEYBODY");
+      expect(out).not.toContain(DASHES);
+      expect(out.startsWith("GOOGLE_PRIVATE_KEY=")).toBe(true);
+      expect(out.endsWith("after")).toBe(true);
+    });
+
+    test("removes a block that follows x-api-key:", () => {
+      expect(redactSensitiveInfo(`x-api-key: ${block}\nafter`)).toBe(
+        "x-api-key: [REDACTED]\nafter",
+      );
+    });
+
+    test("removes a block that follows Authorization: Bearer", () => {
+      expect(
+        redactSensitiveInfo(`Authorization: Bearer ${block}\nafter`),
+      ).toBe("Authorization: [REDACTED]\nafter");
+    });
+
+    test("removes a cut block that follows a variable name", () => {
+      expect(redactSensitiveInfo(`TLS_SECRET=${cut}after prose`)).toBe(
+        "TLS_SECRET=[REDACTED]\nafter prose",
+      );
+    });
+  });
+
+  // The header line and the key lines can carry trailing spaces or tabs
+  // (pasted key text, padded log lines). The unterminated pass consumes that
+  // whitespace with its line, so the next key line is still reached; a prose
+  // line still ends the block.
+  describe("unterminated PEM blocks with trailing whitespace", () => {
+    const DASHES = "-".repeat(5);
+    const HEADER = `${DASHES}BEGIN PRIVATE KEY${DASHES}`;
+    const BODY = "FAKEBAREKEYBODY0123456789abcdefABCDEF/+=";
+
+    test.each([
+      ["spaces", "   "],
+      ["tabs", "\t"],
+    ])("reaches the key lines after a body line with trailing %s", (_kind, ws) => {
+      expect(
+        redactSensitiveInfo(`${HEADER}\n${BODY}${ws}\n${BODY}\nafter prose`),
+      ).toBe("[REDACTED]\nafter prose");
+    });
+
+    test("reaches the key lines after a header line with trailing spaces", () => {
+      expect(
+        redactSensitiveInfo(`${HEADER}   \n${BODY}\n${BODY}\nafter prose`),
+      ).toBe("[REDACTED]\nafter prose");
+    });
+
+    test("reaches the key lines in a CRLF cut block with a trailing-space line", () => {
+      expect(
+        redactSensitiveInfo(
+          `${HEADER}\r\n${BODY}   \r\n${BODY}\r\nafter prose`,
+        ),
+      ).toBe("[REDACTED]\r\nafter prose");
+    });
+
+    test.each([
+      ["spaces", "   "],
+      ["tabs", "\t"],
+    ])(
+      "reaches the key lines in a JSON-escaped cut block with a trailing-%s line",
+      (_kind, ws) => {
+        expect(
+          redactSensitiveInfo(
+            `content: ${HEADER}\\n${BODY}${ws}\\n${BODY}\\nafter prose`,
+          ),
+        ).toBe("content: [REDACTED]\\nafter prose");
+      },
+    );
+
+    test("redacts escaped tabs in a serialized cut block", () => {
+      const input = JSON.stringify({ message: `${HEADER}\n${BODY}\t\n${BODY}\n` });
+      expect(redactSensitiveInfo(input)).not.toContain(BODY);
+    });
+
+    test("redacts a key fragment followed by a truncation marker", () => {
+      expect(redactSensitiveInfo(`${HEADER}\n${BODY}...`)).toBe("[REDACTED]");
+      expect(redactSensitiveInfo(`${HEADER}\n${BODY}\nordinary prose...`)).toBe(
+        "[REDACTED]\nordinary prose...",
+      );
+    });
+
+    test("still stops at a prose line that has trailing whitespace", () => {
+      expect(
+        redactSensitiveInfo(`${HEADER}\n${BODY}\nunrelated prose line   `),
+      ).toBe("[REDACTED]\nunrelated prose line   ");
+    });
+
+    // Conservative on purpose: a short word after a lone header is shaped
+    // like the last base64 line of a key, so it goes with the block.
+    test("consumes a short base64-shaped word after a lone header", () => {
+      expect(
+        redactSensitiveInfo(`${HEADER}\nAAAA\nDone\nmore prose here`),
+      ).toBe("[REDACTED]\nmore prose here");
+    });
+
+    test("does not cross fields for a labelled cut block", () => {
+      const line = `{"first":"private_key: ${HEADER}\\n${BODY}\\n","second":"${DASHES}END PRIVATE KEY${DASHES}","third":"keep"}`;
+      const parsed = JSON.parse(redactSensitiveInfo(line));
+      expect(parsed.third).toBe("keep");
+      expect(parsed.second).toBe(`${DASHES}END PRIVATE KEY${DASHES}`);
+      expect(parsed.first).not.toContain(BODY);
+    });
+
+    test("keeps the fields after a cut block inside a serialized string", () => {
+      const line =
+        `{"first":"${HEADER}\\n${BODY}\\n${BODY}\\n",` +
+        `"second":"${DASHES}END PRIVATE KEY${DASHES}","third":"keep"}`;
+      expect(redactSensitiveInfo(line)).toBe(
+        `{"first":"[REDACTED]","second":"${DASHES}END PRIVATE KEY${DASHES}","third":"keep"}`,
+      );
+    });
+  });
+
+  // After a real line break a double quote is text. In a serialized string
+  // `\"` is text and a bare `"` ends the string.
+  describe("PEM blocks with quotes, `...` cuts or a missing header", () => {
+    const DASHES = "-".repeat(5);
+    const HEADER = `${DASHES}BEGIN PRIVATE KEY${DASHES}`;
+    const FOOTER = `${DASHES}END PRIVATE KEY${DASHES}`;
+    const PGP_HEADER = `${DASHES}BEGIN PGP PRIVATE KEY BLOCK${DASHES}`;
+    const PGP_FOOTER = `${DASHES}END PGP PRIVATE KEY BLOCK${DASHES}`;
+    const BODY = "FAKEBAREKEYBODY0123456789abcdefABCDEF/+=";
+    const quoted = `${PGP_HEADER}\nComment: "backup"\n\n${BODY}\n${BODY}`;
+
+    test("redacts a block with a quoted comment in plain text", () => {
+      expect(redactSensitiveInfo(`a\n${quoted}\n${PGP_FOOTER}\nb "c"`)).toBe(
+        'a\n[REDACTED]\nb "c"',
+      );
+    });
+
+    test.each([
+      ["complete", `${quoted}\n${PGP_FOOTER}`, "[REDACTED]"],
+      ["cut", quoted, "[REDACTED]"],
+      [
+        "labelled",
+        `private_key: ${quoted}\n${PGP_FOOTER}`,
+        "private_key: [REDACTED]",
+      ],
+      // Four dashes: only the labelled pass knows this header.
+      [
+        "labelled, with a nonstandard header",
+        `private_key: ${HEADER.slice(1, -1)}\nComment: "backup"\n${BODY}\n${FOOTER.slice(1, -1)}`,
+        "private_key: [REDACTED]",
+      ],
+      ["ending in a comment", `${HEADER}   \nComment: deployment`, "[REDACTED]"],
+      [
+        "with CRLF header fields",
+        `${HEADER}\r\nProc-Type: 4,ENCRYPTED\r\n\r\n${BODY}`,
+        "[REDACTED]",
+      ],
+      ["ending in `...`", `${HEADER}\n${BODY}...`, "[REDACTED]"],
+      ["ending in ` ...`", `${HEADER}\n${BODY} \t...`, "[REDACTED]"],
+      ["with a `...` line", `${HEADER}\n${BODY}...\nb c`, "[REDACTED]\nb c"],
+    ])("keeps a serialized block in its own field: %s", (_name, first, out) => {
+      expect(
+        redactSensitiveInfo(JSON.stringify({ first, second: "keep" })),
+      ).toBe(JSON.stringify({ first: out, second: "keep" }));
+    });
+
+    test.each([
+      ["adjacent literals", "", "\\n", "\n  "],
+      ["joined with +", "", "\\n", " +\n  "],
+      ["an array", "[", "", ", "],
+    ])("redacts a key split into %s", (_name, open, eol, separator) => {
+      const literals = [HEADER, BODY, BODY, FOOTER]
+        .map((line) => `"${line}${eol}"`)
+        .join(separator);
+      expect(redactSensitiveInfo(`x = ${open}${literals}; next`)).toBe(
+        `x = ${open}"[REDACTED]${eol}"; next`,
+      );
+      expect(redactSensitiveInfo(`private_key = ${literals}; next`)).toBe(
+        'private_key = "[REDACTED]"; next',
+      );
+    });
+
+    describe("a key that runs over several JSON records", () => {
+      const records = (name: string, lines: string[]) =>
+        lines
+          .map((line) =>
+            JSON.stringify({
+              [name]: line,
+              containerIdentifier: "keep",
+              note: "keep this text",
+            }).replace('"containerIdentifier":', '"containerIdentifier"  :'),
+          )
+          .join("\n");
+
+      test.each([
+        ["alone", (line: string) => `${line}\n`],
+        ["with leading spaces", (line: string) => `  ${line}\n`],
+        ["with spaces before a newline", (line: string) => `${line} \n`],
+        ["with spaces after a newline", (line: string) => `${line}\n  `],
+        ["with trailing spaces", (line: string) => `${line}  `],
+        ["after a timestamp", (line: string) => `12:01:02 "out" ${line}`],
+        ["after a stream label", (line: string) => `[stdout] ${line}`],
+        ["before other text", (line: string) => `${line} (key)`],
+      ])("redacts each key line %s", (_name, wrap) => {
+        const body = [BODY, `${BODY}...`, "abcd"].map(wrap);
+        const input = records("log", [HEADER, ...body, FOOTER]);
+        const expected = records("log", ["[REDACTED]", ...body.map(() => "[REDACTED]"), FOOTER]);
+        expect(redactSensitiveInfo(input)).toBe(expected);
+      });
+
+      test("keeps unrelated data alongside a split key and its short tail", () => {
+        const line = JSON.stringify({
+          first: HEADER,
+          note: "keep this text",
+          lines: [BODY, "abcd", "keep this prose"],
+          tail: "abcd==",
+          count: 3,
+          active: true,
+          last: FOOTER,
+        });
+        expect(JSON.parse(redactSensitiveInfo(line))).toEqual({
+          first: "[REDACTED]",
+          note: "keep this text",
+          lines: ["[REDACTED]", "[REDACTED]", "keep this prose"],
+          tail: "[REDACTED]",
+          count: 3,
+          active: true,
+          last: FOOTER,
+        });
+      });
+
+      test.each([
+        ["only short lines", ["a1B2c3D4e5F6", "g7H8i9J0"]],
+        ["a short line before a long one", ["a1B2c3D4e5F6", BODY]],
+      ] as const)("tracks the opening field for %s", (_name, body) => {
+        const input = records("log", [`private_key: ${HEADER}`, ...body, FOOTER]);
+        expect(redactSensitiveInfo(input)).toBe(
+          records("log", ["private_key: [REDACTED]", "[REDACTED]", "[REDACTED]", FOOTER]),
+        );
+      });
+
+      test.each([
+        ["lo\\u0067", "log"],
+        ["log", "lo\\u0067"],
+      ])("matches JSON field %s with %s without rewriting it", (first, next) => {
+        const input = `{"${first}":"private_key: ${HEADER}"}\n{"${next}":"a1B2c3D4e5F6","note":"keep"}\n{"log":"${FOOTER}"}`;
+        expect(redactSensitiveInfo(input)).toBe(
+          input.replace(HEADER, "[REDACTED]").replace("a1B2c3D4e5F6", "[REDACTED]"),
+        );
+      });
+
+      test.each(["\\/", "\\u002f"])("masks key lines that spell a slash as %s", (slash) => {
+        const body = `Ab1${slash}`.repeat(16);
+        const record = (first: string, line: string) =>
+          `{"first":"${first}","lines":["${line}"],"path":"a${slash}b c","last":"${FOOTER}"}`;
+        expect(redactSensitiveInfo(record(HEADER, body))).toBe(record("[REDACTED]", "[REDACTED]"));
+      });
+
+      test.each(["AB12CD34", "aBcD", "q/7+", `  a1B2\n${FOOTER}`])(
+        "masks the short key line %j in a field of its own",
+        (tail) => {
+          const context = { level: "info", method: "POST", path: "/api/v1/users", code: "200" };
+          const record = (header: string, body: string, last: string) =>
+            JSON.stringify({ l1: header, l2: body, ...context, l3: last, l4: FOOTER });
+          for (const label of ["", "private_key: "]) {
+            expect(redactSensitiveInfo(record(label + HEADER, BODY, tail))).toBe(
+              record(`${label}[REDACTED]`, "[REDACTED]", "[REDACTED]"),
+            );
+          }
+        },
+      );
+
+      test("masks the block when a split record has an invalid field escape", () => {
+        const input = `{"log":"${HEADER}"}\n{"lo\\q":"a1B2c3D4e5F6"}\n{"log":"${FOOTER}"}`;
+        expect(redactSensitiveInfo(input)).toBe('{"log":"[REDACTED]"}');
+      });
+
+      test("keeps array structure and masks short lines up to the footer", () => {
+        const input = JSON.stringify({ lines: [HEADER, BODY, `abcd\n${FOOTER}`, "keep this prose"] });
+        const expected = { lines: ["[REDACTED]", "[REDACTED]", "[REDACTED]", "keep this prose"] };
+        expect(JSON.parse(redactSensitiveInfo(input))).toEqual(expected);
+      });
+
+      test("redacts a labelled key with a nonstandard header", () => {
+        const body = [HEADER.slice(1, -1), BODY, BODY, FOOTER.slice(1, -1)];
+        expect(redactSensitiveInfo(records("private_key", body))).toBe(
+          records("private_key", body.map(() => "[REDACTED]")),
+        );
+      });
+
+      test("redacts the whole block when a key line is not a JSON value", () => {
+        const text = `{"log":"${HEADER}"}\n${BODY}\n{"log":"${FOOTER}"}`;
+        expect(redactSensitiveInfo(text)).toBe('{"log":"[REDACTED]"}');
+      });
+    });
+
+    test.each([
+      ["LF", `${BODY}...\n${BODY}`, "\n"],
+      ["CRLF", `${BODY}...\r\n${BODY}`, "\r\n"],
+      ["the rest of the line", `${BODY}...${BODY}`, "\n"],
+    ])("redacts a key line cut by `...` before %s", (_name, body, eol) => {
+      expect(redactSensitiveInfo(`${HEADER}${eol}${body}${eol}b c`)).toBe(
+        `[REDACTED]${eol}b c`,
+      );
+    });
+
+    test.each([
+      ["\\/", "/"],
+      ["\\u002f", "/"],
+      ["\\u002B", "+"],
+      ["\\u003d", "="],
+    ])("redacts a key in one JSON string that spells a character as %s", (escape, char) => {
+      const line = `Ab1${escape}`.repeat(16);
+      const body = `${line}\\n${line}\\nq83${escape}`;
+      const record = (value: string) => `{"out":"${value}","path":"a${escape}b c"}`;
+      for (const block of [
+        `${HEADER}\\n${body}`,
+        `${HEADER}\\n${line}\\nAb1${escape}Ab`,
+        `${HEADER}\\n${line}...`,
+        `${body}\\n${FOOTER}`,
+      ]) {
+        expect(redactSensitiveInfo(record(block))).toBe(record("[REDACTED]"));
+        const spelled = block.replaceAll(escape, char);
+        expect(redactSensitiveInfo(record(spelled))).toBe(record("[REDACTED]"));
+      }
+    });
+
+    test("redacts the rest of a key that continues in the next field", () => {
+      const line = JSON.stringify({
+        first: `${HEADER}\n${BODY}\n`,
+        second: `b c\n${BODY}\n${BODY}\n${FOOTER}`,
+        third: "keep",
+      });
+      const expected = JSON.stringify({
+        first: "[REDACTED]",
+        second: "b c\n[REDACTED]",
+        third: "keep",
+      });
+      expect(redactSensitiveInfo(line)).toBe(expected);
+    });
+
+    test.each([
+      ["a complete block", `${HEADER}\n${BODY}\n${FOOTER}`],
+      ["a header alone", HEADER],
+      ["a block without a header", `${BODY}\n${FOOTER}`],
+    ])("keeps the text that touches %s", (_name, block) => {
+      expect(redactSensitiveInfo(`a (${block}) b`)).toBe("a ([REDACTED]) b");
+      expect(redactSensitiveInfo(`${block}&note=keep`)).toBe(
+        "[REDACTED]&note=keep",
+      );
+    });
+
+    test("still drops the tail of a credential value that is a block", () => {
+      const block = `${HEADER}\n${BODY}\n${FOOTER}`;
+      expect(redactSensitiveInfo(`X_PASSWORD=${block}&tail`)).toBe(
+        "X_PASSWORD=[REDACTED]",
+      );
+    });
+
+    test("redacts the end of a key without a header, but not a certificate", () => {
+      const tail = `${BODY}\n${BODY}\nabcd\n=AbCd\n`;
+      expect(redactSensitiveInfo(`b c\n${tail}${PGP_FOOTER}\nd`)).toBe(
+        "b c\n[REDACTED]\nd",
+      );
+      const cert = `${tail}${DASHES}END CERTIFICATE${DASHES}`;
+      expect(redactSensitiveInfo(cert)).toBe(cert);
+    });
   });
 
   // Regression: GENERIC_HEADER_FIELD_PATTERN excludes `)`, `}`, `]` from
@@ -775,5 +1250,25 @@ describe("logForDebugging", () => {
     expect(capturedStderr).not.toContain("FAKE_SECRET_BODY");
     expect(capturedStderr).not.toContain("BEGIN RSA PRIVATE KEY");
     expect(capturedStderr).not.toContain("END RSA PRIVATE KEY");
+  });
+
+  test("redacts a bare PEM private key block from debug output", async () => {
+    const debug = await import(`../../debug.js?cache=${DEBUG_CACHE_KEY}`);
+
+    const bare = [
+      "tool output:",
+      "-----BEGIN OPENSSH PRIVATE KEY-----",
+      "FAKEBAREDEBUGKEYBODY0123456789abcdefABCDEF/+=",
+      "FAKEBAREDEBUGKEYBODY0123456789abcdefABCDEF/+=",
+      "-----END OPENSSH PRIVATE KEY-----",
+    ].join("\n");
+
+    debug.logForDebugging(bare);
+
+    expect(capturedStderr).toContain("tool output:");
+    expect(capturedStderr).toContain("[REDACTED]");
+    expect(capturedStderr).not.toContain("FAKEBAREDEBUGKEYBODY");
+    expect(capturedStderr).not.toContain("BEGIN OPENSSH PRIVATE KEY");
+    expect(capturedStderr).not.toContain("END OPENSSH PRIVATE KEY");
   });
 });

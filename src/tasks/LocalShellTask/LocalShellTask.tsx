@@ -7,6 +7,8 @@ import type { LocalShellSpawnInput, SetAppState, Task, TaskContext, TaskHandle }
 import { createTaskStateBase } from '../../Task.js';
 import type { AgentId } from '../../types/ids.js';
 import { registerCleanup } from '../../utils/cleanupRegistry.js';
+import { REDACTION_WINDOW_BYTES } from '../../utils/toolResultStorage.js';
+import { redactedShellTail, redactShellOutput } from '../../utils/shellOutputRedaction.js';
 import { tailFile } from '../../utils/fsOperations.js';
 import { logError } from '../../utils/log.js';
 import { enqueuePendingNotification } from '../../utils/messageQueueManager.js';
@@ -57,10 +59,13 @@ function startStallWatchdog(taskId: string, description: string, kind: BashTaskK
         return;
       }
       if (Date.now() - lastGrowth < STALL_THRESHOLD_MS) return;
-      void tailFile(outputPath, STALL_TAIL_BYTES).then(({
-        content
+      void tailFile(outputPath, REDACTION_WINDOW_BYTES).then(({
+        content: tail,
+        bytesRead,
+        bytesTotal
       }) => {
         if (cancelled) return;
+        const content = bytesTotal > bytesRead ? redactShellOutput(tail, 'start') : tail;
         if (!looksLikePrompt(content)) {
           // Not a prompt — keep watching. Reset so the next check is
           // 45s out instead of re-reading the tail on every tick.
@@ -83,7 +88,7 @@ function startStallWatchdog(taskId: string, description: string, kind: BashTaskK
 <${SUMMARY_TAG}>${escapeXml(summary)}</${SUMMARY_TAG}>
 </${TASK_NOTIFICATION_TAG}>
 Last output:
-${content.trimEnd()}
+${redactedShellTail(content.trimEnd(), STALL_TAIL_BYTES)}
 
 The command is likely blocked on an interactive prompt. Kill this task and re-run with piped input (e.g., \`echo y | command\`) or a non-interactive flag if one exists.`;
         enqueuePendingNotification({

@@ -9,7 +9,6 @@ web/*.tsbuildinfo
 auth.json
 .openclaude-profile.json
 .openclaude/
-reports/
 GEMINI.md
 CLAUDE.md
 package-lock.json

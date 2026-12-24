@@ -22,10 +22,15 @@ import {
   attachErrorLogSink,
   type ErrorLogSink,
 } from '../../../utils/log.js'
+import {
+  acquireSharedMutationLock,
+  releaseSharedMutationLock,
+} from '../../../test/sharedMutationLock.js'
 
-function withCapturedMcpLogEvents(
+async function withCapturedMcpLogEvents(
   fn: (events: Array<['debug' | 'error', string, unknown]>) => void,
-): void {
+): Promise<void> {
+  await acquireSharedMutationLock('services/mcp/client.test.ts')
   const events: Array<['debug' | 'error', string, unknown]> = []
   const sink: ErrorLogSink = {
     logError: error => events.push(['error', 'global', error]),
@@ -43,6 +48,7 @@ function withCapturedMcpLogEvents(
     fn(events)
   } finally {
     _resetErrorLogForTesting()
+    releaseSharedMutationLock()
   }
 }
 
@@ -330,8 +336,8 @@ test('cleanupFailedConnection closes in-process server and transport', async () 
   assert.equal(transportClosed, true)
 })
 
-test('successful MCP startup stderr is logged as debug, not error', () => {
-  withCapturedMcpLogEvents(events => {
+test('successful MCP startup stderr is logged as debug, not error', async () => {
+  await withCapturedMcpLogEvents(events => {
     logMcpServerStderr(
       'context7',
       'Context7 Documentation MCP Server running on stdio',
@@ -348,8 +354,8 @@ test('successful MCP startup stderr is logged as debug, not error', () => {
   })
 })
 
-test('failed MCP startup stderr remains error-level', () => {
-  withCapturedMcpLogEvents(events => {
+test('failed MCP startup stderr remains error-level', async () => {
+  await withCapturedMcpLogEvents(events => {
     logMcpServerStderr('context7', 'startup failed', false)
 
     assert.deepEqual(events, [

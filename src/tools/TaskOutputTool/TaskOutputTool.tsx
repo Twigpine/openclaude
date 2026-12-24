@@ -21,6 +21,7 @@ import { semanticBoolean } from '../../utils/semanticBoolean.js';
 import { sleep } from '../../utils/sleep.js';
 import { jsonParse } from '../../utils/slowOperations.js';
 import { countCharInString } from '../../utils/stringUtils.js';
+import { redactShellOutput } from '../../utils/shellOutputRedaction.js';
 import { getTaskOutput } from '../../utils/task/diskOutput.js';
 import { updateTaskState } from '../../utils/task/framework.js';
 import { formatTaskOutput } from '../../utils/task/outputFormatting.js';
@@ -69,8 +70,9 @@ async function getTaskOutputData(task: TaskState): Promise<TaskOutput> {
       const stderr = taskOutputObj.getStderr();
       output = [stdout, stderr].filter(Boolean).join('\n');
     } else {
-      output = await getTaskOutput(task.id);
+      output = await getTaskOutput(task.id, undefined, content => redactShellOutput(content, 'start'));
     }
+    output = redactShellOutput(output);
   } else {
     output = await getTaskOutput(task.id);
   }

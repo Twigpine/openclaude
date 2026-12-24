@@ -1213,6 +1213,166 @@ describe('compactConversation compactModel override', () => {
     expect(streamOptions.model).toBe(resolvedCompactModel)
     expect(streamOptions.maxOutputTokensOverride).toBe(4096)
   })
+
+  test('prefers the active provider profile compactModel over the global compactModel', async () => {
+    // A profile-level compactModel must win over the global compactModel: the
+    // active profile's endpoint only serves its own model set, so a global
+    // compactModel naming a model that endpoint does not serve would make every
+    // compaction call fail with a provider 400.
+    process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+    process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = 'compact_provider'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
+    process.env.OPENAI_BASE_URL = 'https://api.example.com/v1'
+    const profileCompactModel = 'claude-haiku-4-5'
+    const resolvedProfileCompactModel =
+      _realModelModule.parseUserSpecifiedModel(profileCompactModel)
+    const getMaxOutputTokensForModel = mock((model: string) =>
+      model === resolvedProfileCompactModel ? 4096 : 8192,
+    )
+    const queryModelWithStreaming = mock(async function* () {
+      yield {
+        type: 'assistant' as const,
+        message: {
+          role: 'assistant' as const,
+          content: [{ type: 'text' as const, text: 'Profile summary.' }],
+        },
+        uuid: `profile-${Math.random()}`,
+        timestamp: new Date().toISOString(),
+      }
+    })
+
+    const { compactConversation } = await importCompact({
+      getGlobalConfig: mock(() => ({
+        ..._realConfigModule.getGlobalConfig(),
+        compactModel: 'claude-opus-4-1',
+        providerProfiles: [
+          {
+            id: 'compact_provider',
+            name: 'Compact provider',
+            provider: 'openai',
+            baseUrl: 'https://api.example.com/v1',
+            model: 'example-model',
+            compactModel: profileCompactModel,
+          },
+        ],
+        activeProviderProfileId: 'compact_provider',
+      })),
+      getMaxOutputTokensForModel,
+      queryModelWithStreaming,
+    })
+
+    const messages = [userMessage('Hello'), assistantMessage('Hi there!')]
+    const ctx = toolUseContext()
+    const csp = cacheSafeParams(messages)
+
+    await compactConversation(messages, ctx, csp, false)
+
+    expect(queryModelWithStreaming).toHaveBeenCalled()
+    const [{ options: streamOptions }] = queryModelWithStreaming.mock.calls[0] as unknown as [
+      { options: { model: string; maxOutputTokensOverride: number } },
+    ]
+    expect(streamOptions.model).toBe(resolvedProfileCompactModel)
+    expect(streamOptions.maxOutputTokensOverride).toBe(4096)
+  })
+
+  test.each([
+    { globalCompactModel: 'global-compactor', expected: 'global-compactor' },
+    { globalCompactModel: undefined, expected: 'main' },
+  ])('ignores the saved profile compactModel when explicit env supplies another provider ($expected)', async ({ globalCompactModel, expected }) => {
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
+    process.env.OPENAI_BASE_URL = 'http://localhost:11434/v1'
+    process.env.OPENAI_MODEL = 'local-model'
+    const queryModelWithStreaming = mock(async function* () {
+      yield assistantMessage('Summary.')
+    })
+    const { compactConversation } = await importCompact({
+      getGlobalConfig: mock(() => ({
+        ..._realConfigModule.getGlobalConfig(),
+        compactModel: globalCompactModel,
+        providerProfiles: [
+          {
+            id: 'remote_provider',
+            name: 'Remote provider',
+            provider: 'openai',
+            baseUrl: 'https://api.example.com/v1',
+            model: 'remote-model',
+            compactModel: 'remote-compactor',
+          },
+        ],
+        activeProviderProfileId: 'remote_provider',
+      })),
+      queryModelWithStreaming,
+    })
+    const messages = [userMessage('Hello'), assistantMessage('Hi there!')]
+    const ctx = toolUseContext()
+
+    await compactConversation(messages, ctx, cacheSafeParams(messages), false)
+
+    const [{ options }] = queryModelWithStreaming.mock.calls[0] as unknown as [
+      { options: { model: string } },
+    ]
+    expect(options.model).toBe(
+      expected === 'main'
+        ? (ctx as { options: { mainLoopModel: string } }).options.mainLoopModel
+        : expected,
+    )
+  })
+
+  test('falls back to the global compactModel when the active profile has no compactModel', async () => {
+    process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED = '1'
+    process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = 'plain_provider'
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
+    process.env.OPENAI_BASE_URL = 'https://api.example.com/v1'
+    const globalCompactModel = 'claude-opus-4-1'
+    const resolvedGlobalCompactModel =
+      _realModelModule.parseUserSpecifiedModel(globalCompactModel)
+    const getMaxOutputTokensForModel = mock((model: string) =>
+      model === resolvedGlobalCompactModel ? 4096 : 8192,
+    )
+    const queryModelWithStreaming = mock(async function* () {
+      yield {
+        type: 'assistant' as const,
+        message: {
+          role: 'assistant' as const,
+          content: [{ type: 'text' as const, text: 'Global summary.' }],
+        },
+        uuid: `global-${Math.random()}`,
+        timestamp: new Date().toISOString(),
+      }
+    })
+
+    const { compactConversation } = await importCompact({
+      getGlobalConfig: mock(() => ({
+        ..._realConfigModule.getGlobalConfig(),
+        compactModel: globalCompactModel,
+        providerProfiles: [
+          {
+            id: 'plain_provider',
+            name: 'Plain provider',
+            provider: 'openai',
+            baseUrl: 'https://api.example.com/v1',
+            model: 'example-model',
+          },
+        ],
+        activeProviderProfileId: 'plain_provider',
+      })),
+      getMaxOutputTokensForModel,
+      queryModelWithStreaming,
+    })
+
+    const messages = [userMessage('Hello'), assistantMessage('Hi there!')]
+    const ctx = toolUseContext()
+    const csp = cacheSafeParams(messages)
+
+    await compactConversation(messages, ctx, csp, false)
+
+    expect(queryModelWithStreaming).toHaveBeenCalled()
+    const [{ options: streamOptions }] = queryModelWithStreaming.mock.calls[0] as unknown as [
+      { options: { model: string; maxOutputTokensOverride: number } },
+    ]
+    expect(streamOptions.model).toBe(resolvedGlobalCompactModel)
+    expect(streamOptions.maxOutputTokensOverride).toBe(4096)
+  })
 })
 
 

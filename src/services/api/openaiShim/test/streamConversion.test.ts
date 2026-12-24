@@ -5,6 +5,7 @@ import {
   openaiStreamToAnthropic,
   type StreamConversionDependencies,
 } from '../streamConversion.js'
+import { openaiStreamToAnthropic as adaptedStreamToAnthropic } from '../responseAdapters.js'
 import {
   geminiSseToAnthropic,
   type GeminiStreamDependencies,
@@ -843,4 +844,182 @@ test('continues a tool call whose chunks repeat its id and name', async () => {
   expect(events.map(e => e.delta?.partial_json ?? '').join('')).toBe(
     '{"file_path":"a.ts"}',
   )
+})
+
+test('emits delta.refusal chunks as text deltas and closes thinking block first', async () => {
+  const events = await collect(
+    openaiStreamToAnthropic(
+      makeSseResponse([
+        makeOpenAIChunk({ reasoning_content: 'Evaluating request.' }),
+        makeOpenAIChunk({ refusal: "I'm sorry, " }),
+        makeOpenAIChunk({ refusal: "I can't assist with that." }, 'stop'),
+        '[DONE]',
+      ]),
+      'test-model',
+      undefined,
+      false,
+      undefined,
+      createStreamDependencies(),
+    ),
+  )
+
+  expect(events).toEqual([
+    {
+      type: 'message_start',
+      message: {
+        id: 'msg_test',
+        type: 'message',
+        role: 'assistant',
+        content: [],
+        model: 'test-model',
+        stop_reason: null,
+        stop_sequence: null,
+        usage: ZERO_USAGE,
+      },
+    },
+    {
+      type: 'content_block_start',
+      index: 0,
+      content_block: { type: 'thinking', thinking: '' },
+    },
+    {
+      type: 'content_block_delta',
+      index: 0,
+      delta: { type: 'thinking_delta', thinking: 'Evaluating request.' },
+    },
+    { type: 'content_block_stop', index: 0 },
+    {
+      type: 'content_block_start',
+      index: 1,
+      content_block: { type: 'text', text: '' },
+    },
+    {
+      type: 'content_block_delta',
+      index: 1,
+      delta: { type: 'text_delta', text: "I'm sorry, " },
+    },
+    {
+      type: 'content_block_delta',
+      index: 1,
+      delta: { type: 'text_delta', text: "I can't assist with that." },
+    },
+    { type: 'content_block_stop', index: 1 },
+    {
+      type: 'message_delta',
+      delta: { stop_reason: 'end_turn', stop_sequence: null },
+      usage: ZERO_USAGE,
+    },
+    { type: 'message_stop' },
+  ])
+})
+
+async function readReply(
+  deltas: Array<Record<string, unknown>>,
+  { finish = 'stop' as string | null, ollama = false } = {},
+) {
+  const events = await collect(
+    adaptedStreamToAnthropic(
+      makeSseResponse([
+        ...deltas.map(delta => makeOpenAIChunk(delta)),
+        ...(finish ? [makeOpenAIChunk({}, finish)] : []),
+        '[DONE]',
+      ]),
+      'test-model',
+      undefined,
+      ollama,
+    ),
+  )
+  const blocks: string[] = []
+  for (const { type, index = 0, content_block, delta } of events) {
+    if (type === 'content_block_start') {
+      blocks[index] = content_block?.type === 'tool_use' ? `tool:${content_block.name} ` : ''
+    } else if (type === 'content_block_delta') {
+      blocks[index] += String(delta?.text ?? delta?.partial_json)
+    }
+  }
+  return { blocks, stopReason: events.find(event => event.type === 'message_delta')?.delta?.stop_reason }
+}
+
+test.each([
+  {
+    name: 'XML',
+    ollama: false,
+    call: '<tool_call><function=Bash><parameter=command>ls</parameter></function></tool_call>',
+  },
+  { name: 'raw list', ollama: false, call: 'Tool calls requested:\n- Read({"file_path":"a"}) [id: a]' },
+  { name: 'Ollama JSON', ollama: true, call: '{"name":"Read","arguments":{"file_path":"a"}}' },
+])('never runs a text-form tool call in a refused reply ($name)', async ({ call, ollama }) => {
+  expect((await readReply([{ content: call }], { ollama })).stopReason).toBe('tool_use')
+
+  for (const finish of ['stop', 'tool_calls']) {
+    for (let at = 0; at <= call.length; at++) {
+      const { blocks, stopReason } = await readReply(
+        [{ content: call.slice(0, at) }, { refusal: 'No.' }, { content: call.slice(at) }],
+        { finish, ollama },
+      )
+      expect(blocks.join('')).toContain('No.')
+      expect({ at, stopReason, blocks: blocks.map(text => text.replace('No.', '')) }).toEqual({
+        at,
+        stopReason: 'end_turn',
+        blocks: [call],
+      })
+    }
+  }
+})
+
+test('keeps reasoning hidden when content and a refusal split each other', async () => {
+  const reply = '<think>secret</think>Hi.'
+  for (const [split, other] of [['content', 'refusal'], ['refusal', 'content']] as const) {
+    for (let at = 0; at <= reply.length; at++) {
+      const { blocks } = await readReply([
+        { [split]: reply.slice(0, at) },
+        { [other]: 'No.' },
+        { [split]: reply.slice(at) },
+      ])
+      expect(blocks.join('')).toContain('No.')
+      expect({ at, text: blocks.join('').replace('No.', '') }).toEqual({ at, text: 'Hi.' })
+    }
+  }
+  const unclosed = await readReply([{ content: '<think>secret' }, { refusal: 'No.' }])
+  expect(unclosed.blocks).toEqual(['No.'])
+})
+
+const structuredToolCall = {
+  tool_calls: [{
+    index: 0,
+    id: 'call-a',
+    type: 'function',
+    function: { name: 'Glob', arguments: '{"pattern":"*"}' },
+  }],
+}
+
+test.each([false, true])('keeps reasoning hidden when a tool call follows a refusal (Ollama: %p)', async ollama => {
+  const reply = '<think>secret</think>Hi.'
+  for (let at = 0; at <= reply.length; at++) {
+    const { blocks } = await readReply([
+      { content: reply.slice(0, at) },
+      { refusal: 'No.' },
+      structuredToolCall,
+      { content: reply.slice(at) },
+    ], { ollama })
+    const text = blocks.filter(block => !block.startsWith('tool:')).join('')
+    expect(blocks).toContain('tool:Glob {"pattern":"*"}')
+    expect({ at, text: text.replace('No.', '') }).toEqual({ at, text: 'Hi.' })
+  }
+})
+
+test('still runs a structured tool call in a refused reply', async () => {
+  const { blocks, stopReason } = await readReply(
+    [{ refusal: 'No. <thi' }, structuredToolCall, { refusal: 'nk>secret</think>Bye.' }],
+    { finish: 'tool_calls' },
+  )
+  expect(blocks).toEqual(['No. ', 'tool:Glob {"pattern":"*"}', 'Bye.'])
+  expect(stopReason).toBe('tool_use')
+})
+
+test.each(['stop', null])('shows a refusal that ends in "<" (finish reason %p)', async finish => {
+  expect(await readReply([{ refusal: 'a <' }], { finish })).toEqual({
+    blocks: ['a <'],
+    stopReason: 'end_turn',
+  })
 })

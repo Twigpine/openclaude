@@ -94,6 +94,7 @@ import {
   getProviderProfiles,
   resolveProfileCapabilityRouteId,
   setActiveProviderProfile,
+  setProviderProfileCompactModel,
   type ProviderPreset,
   type ProviderProfileInput,
   updateProviderProfile,
@@ -176,6 +177,8 @@ type Screen =
   | 'select-active'
   | 'select-edit'
   | 'select-delete'
+  | 'select-compact-model'
+  | 'edit-compact-model'
 
 type CodexOAuthPersistenceResult = { warning?: string }
 type PersistCodexOAuthCredentials = (options?: {
@@ -186,6 +189,7 @@ type DraftField =
   | 'name'
   | 'baseUrl'
   | 'model'
+  | 'compactModel'
   | 'apiKey'
   | 'apiFormat'
   | 'authHeader'
@@ -250,6 +254,13 @@ const FORM_STEPS: Array<{
     helpText: 'Model name(s) to use. Separate multiple with ";" or ","; first is default.',
   },
   {
+    key: 'compactModel',
+    label: 'Compaction model',
+    placeholder: 'Leave empty to use the global compaction model or the default model',
+    helpText: 'Optional. Model used for conversation compaction when this profile is active. Leave empty to use the global compaction model setting.',
+    optional: true,
+  },
+  {
     key: 'apiFormat',
     label: 'API mode',
     placeholder: 'automatic',
@@ -303,6 +314,7 @@ function toDraft(profile: ProviderProfile): ProviderDraft {
     name: profile.name,
     baseUrl: profile.baseUrl,
     model: profile.model,
+    compactModel: profile.compactModel ?? '',
     apiKey: profile.apiKey ?? '',
     apiFormat: profile.apiFormat ?? 'auto',
     authHeader: profile.authHeader ?? '',
@@ -338,6 +350,7 @@ function presetToDraft(preset: ProviderPreset): ProviderDraft {
     name: defaults.name,
     baseUrl: defaults.baseUrl,
     model: defaults.model,
+    compactModel: '',
     apiKey: defaults.apiKey ?? '',
     apiFormat: 'chat_completions',
     authHeader: '',
@@ -1177,6 +1190,9 @@ export function ProviderManager({
 
   const formSteps = React.useMemo(
     () => {
+      if (screen === 'edit-compact-model') {
+        return FORM_STEPS.filter(step => step.key === 'compactModel')
+      }
       const routeId = resolveProviderEditorRouteId(draftProvider, draft.baseUrl)
       const showsAuthHeader = routeShowsAuthHeader(routeId)
       const showsAuthHeaderValue = routeShowsAuthHeaderValue(routeId)
@@ -1197,7 +1213,7 @@ export function ProviderManager({
         return true
       })
     },
-    [draft.baseUrl, draftProvider],
+    [draft.baseUrl, draftProvider, screen],
   )
   const currentStep = formSteps[formStepIndex] ?? formSteps[0] ?? FORM_STEPS[0]
   const currentStepKey = currentStep.key
@@ -1245,6 +1261,12 @@ export function ProviderManager({
         value: 'edit',
         label: 'Edit provider',
         description: 'Update URL, model, or key',
+        disabled: !hasProfiles,
+      },
+      {
+        value: 'edit-compact-model',
+        label: 'Set compaction model',
+        description: 'Use a specific model for compaction when this profile is active',
         disabled: !hasProfiles,
       },
       {
@@ -1602,6 +1624,12 @@ export function ProviderManager({
     })
   }
 
+  // OAuth activation drops the applied markers. Keep the id alone, so compaction
+  // still finds this session's profile after another session switches the active one.
+  function rememberOAuthSessionProfile(profileId: string): void {
+    process.env.OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID = profileId
+  }
+
   async function activateSelectedProvider(profileId: string): Promise<void> {
     let providerLabel = 'provider'
 
@@ -1725,6 +1753,9 @@ export function ProviderManager({
         ? await activateXaiOAuthSession({ model: newModel })
         : null
       const activationWarning = codexActivationWarning ?? xaiActivationWarning
+      if (isActiveCodexOAuth || isActiveXaiOAuth) {
+        rememberOAuthSessionProfile(active.id)
+      }
 
       refreshProfiles()
       const activationMessage = isActiveCodexOAuth
@@ -1902,6 +1933,7 @@ export function ProviderManager({
           ? resolveEndpoints().inferenceBaseUrl
           : defaults.baseUrl,
       model: defaults.model,
+      compactModel: '',
       apiKey: defaults.apiKey ?? '',
       apiFormat: preset === 'custom' ? 'auto' : 'chat_completions',
       authHeader: '',
@@ -2000,6 +2032,42 @@ export function ProviderManager({
     setScreen('form')
   }
 
+  function startCompactModelEdit(profileId: string): void {
+    const existing = profiles.find(profile => profile.id === profileId)
+    if (!existing) {
+      return
+    }
+
+    const nextDraft = toDraft(existing)
+    setEditingProfileId(profileId)
+    setDraftProvider(existing.provider ?? 'openai')
+    setDraft(nextDraft)
+    setPresetRequiresApiKey(false)
+    setErrorMessage(undefined)
+    setFormStepIndex(0)
+    setCursorOffset(nextDraft.compactModel.length)
+    setScreen('edit-compact-model')
+  }
+
+  function persistCompactModel(compactModel: string): void {
+    const saved = editingProfileId
+      ? setProviderProfileCompactModel(editingProfileId, compactModel || undefined)
+      : null
+    if (!saved) {
+      setErrorMessage('Could not save the compaction model.')
+      return
+    }
+
+    refreshProfiles()
+    setStatusMessage(
+      saved.compactModel
+        ? `Compaction model for ${saved.name}: ${saved.compactModel}`
+        : `Cleared the compaction model for ${saved.name}`,
+    )
+    setEditingProfileId(null)
+    returnToMenu()
+  }
+
   function persistDraft(
     nextDraft: ProviderDraft = draft,
     provider: ProviderProfile['provider'] = draftProvider,
@@ -2054,6 +2122,7 @@ export function ProviderManager({
       name: nextDraft.name,
       baseUrl: nextDraft.baseUrl,
       model: nextDraft.model,
+      compactModel: nextDraft.compactModel.trim() || undefined,
       apiKey: nextDraft.apiKey,
       apiFormat: selectedApiFormat,
       authHeader:
@@ -2331,6 +2400,11 @@ export function ProviderManager({
     setDraft(nextDraft)
     setErrorMessage(undefined)
 
+    if (screen === 'edit-compact-model') {
+      persistCompactModel(trimmed)
+      return
+    }
+
     if (formStepIndex < formSteps.length - 1) {
       const nextIndex = formStepIndex + 1
       const nextKey = formSteps[nextIndex]?.key ?? 'name'
@@ -2358,12 +2432,13 @@ export function ProviderManager({
       return
     }
 
+    setEditingProfileId(null)
     returnToMenu()
   }
 
   useKeybinding('confirm:no', handleBackFromForm, {
     context: 'Settings',
-    isActive: screen === 'form',
+    isActive: screen === 'form' || screen === 'edit-compact-model',
   })
 
   function handleBackFromPresetModel(): void {
@@ -2756,7 +2831,11 @@ export function ProviderManager({
     return (
       <Box flexDirection="column" gap={1}>
         <Text color="remember" bold>
-          {editingProfileId ? 'Edit provider profile' : 'Create provider profile'}
+          {screen === 'edit-compact-model'
+            ? `Set compaction model: ${draft.name}`
+            : editingProfileId
+              ? 'Edit provider profile'
+              : 'Create provider profile'}
         </Text>
         <Text dimColor>{displayStep.helpText}</Text>
         <Text dimColor>
@@ -4233,6 +4312,11 @@ export function ProviderManager({
                   setScreen('select-edit')
                 }
                 break
+              case 'edit-compact-model':
+                if (hasProfiles) {
+                  setScreen('select-compact-model')
+                }
+                break
               case 'delete':
                 if (hasSelectableProviders) {
                   setScreen('select-delete')
@@ -4436,6 +4520,7 @@ export function ProviderManager({
       name: chatGPTPlan.label,
       baseUrl: chatGPTPlan.defaultBaseUrl,
       model,
+      compactModel: planProfile?.compactModel ?? '',
       apiKey: '',
       apiFormat: 'auto',
       authHeader: '',
@@ -4497,7 +4582,10 @@ export function ProviderManager({
               storedXaiOAuthProfileId,
             )
             const saved = existing
-              ? updateProviderProfile(existing.id, payload)
+              ? updateProviderProfile(existing.id, {
+                  ...payload,
+                  compactModel: existing.compactModel,
+                })
               : addProviderProfile(payload, { makeActive: false })
 
             if (!saved) {
@@ -4527,6 +4615,7 @@ export function ProviderManager({
             const activationWarning = await activateXaiOAuthSession({
               model: saved.model,
             })
+            rememberOAuthSessionProfile(saved.id)
             // Update the running session's model — otherwise the next
             // request keeps hitting the previous provider's model name
             // (e.g. kimi-k2.6) and gets a 400 "Model not found" against
@@ -4586,7 +4675,10 @@ export function ProviderManager({
               storedCodexOAuthProfileId,
             )
             const saved = existing
-              ? updateProviderProfile(existing.id, payload)
+              ? updateProviderProfile(existing.id, {
+                  ...payload,
+                  compactModel: existing.compactModel,
+                })
               : addProviderProfile(payload, { makeActive: false })
 
             if (!saved) {
@@ -4619,6 +4711,7 @@ export function ProviderManager({
             const settingsOverrideError =
               clearStartupProviderOverrideFromUserSettings()
             const activationWarning = await activateCodexOAuthSession(tokens)
+            rememberOAuthSessionProfile(saved.id)
             setHasStoredCodexOAuthCredentials(true)
             setStoredCodexOAuthProfileId(saved.id)
             refreshProfiles()
@@ -4652,6 +4745,7 @@ export function ProviderManager({
       )
       break
     case 'form':
+    case 'edit-compact-model':
       content = renderForm()
       break
     case 'preset-model':
@@ -4700,6 +4794,15 @@ export function ProviderManager({
         'No providers available. Add one first.',
         profileId => {
           startEditProfile(profileId)
+        },
+      )
+      break
+    case 'select-compact-model':
+      content = renderProfileSelection(
+        'Set compaction model',
+        'No providers available. Add one first.',
+        profileId => {
+          startCompactModelEdit(profileId)
         },
       )
       break

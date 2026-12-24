@@ -1,7 +1,7 @@
 /**
  * Mojeek Search API adapter.
- * GET https://www.mojeek.com/search?q=...&fmt=json
- * Auth: optional Bearer for API tier
+ * GET https://api.mojeek.com/search?q=...&fmt=json
+ * Auth: api_key query parameter
  */
 
 import type { SearchInput, SearchProvider } from './types.js'
@@ -18,26 +18,30 @@ export const mojeekProvider: SearchProvider = {
   async search(input: SearchInput, signal?: AbortSignal): Promise<ProviderOutput> {
     const start = performance.now()
 
-    const url = new URL('https://www.mojeek.com/search')
+    const url = new URL('https://api.mojeek.com/search')
     url.searchParams.set('q', input.query)
     url.searchParams.set('fmt', 'json')
     url.searchParams.set('t', '10')
-
-    const headers: Record<string, string> = {
-      'Accept': 'application/json',
-    }
     if (process.env.MOJEEK_API_KEY) {
-      headers['Authorization'] = `Bearer ${process.env.MOJEEK_API_KEY}`
+      url.searchParams.set('api_key', process.env.MOJEEK_API_KEY)
     }
 
     const data = (await fetchJsonWithWebSearchTimeout(
       url.toString(),
       {
-        headers,
+        headers: { Accept: 'application/json' },
       },
       signal,
       { providerName: 'Mojeek' },
-    )) as { response?: { results?: unknown }; results?: unknown } | undefined
+    )) as
+      | { response?: { status?: unknown; results?: unknown }; results?: unknown }
+      | undefined
+
+    // Mojeek reports errors (bad key, daily limit) in the body of a 200 response.
+    const status = data?.response?.status
+    if (typeof status === 'string' && status !== 'OK') {
+      throw new Error(`Mojeek search error: ${status}`)
+    }
 
     const nestedResults = data?.response?.results
     const rawResults = Array.isArray(nestedResults)

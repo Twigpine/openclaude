@@ -1,7 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
 import type { BetaToolUnion } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
 import type { TextBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
-import type { QuerySource } from '../../../constants/querySource.js'
 import type { Message } from '../../../types/message.js'
 import type { DebugLogLevel } from '../../../utils/debug.js'
 import {
@@ -198,7 +197,7 @@ function snapshot(
   return {
     system: systemBlock('base system prompt'),
     toolSchemas: [tool('Read')],
-    querySource: 'repl_main_thread' as QuerySource,
+    querySource: 'repl_main_thread',
     model: 'claude-sonnet-4',
     ...overrides,
   }

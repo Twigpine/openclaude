@@ -1056,6 +1056,28 @@ everyone:
 export OPENCLAUDE_SAFETY_LEVEL=permissive   # relax benign-task false positives
 ```
 
+## Secrets in shell output
+
+OpenClaude replaces likely secrets in Bash and PowerShell output with
+`[REDACTED by OpenClaude]` before the model sees them. This covers private
+keys, known token formats (GitHub, AWS, Slack and others), `.env`-style lines
+such as `DB_PASSWORD=...`, and passwords in URLs. It also applies to saved
+copies of large output and to the TaskOutput tool. Where long output is cut, the
+text next to the cut is dropped, because half a secret cannot be recognized. This
+is usually the partial line; only part of a very long line is dropped.
+
+This is best effort, not a security boundary. A command can encode a secret
+before printing it, and secrets in other formats are not recognized. The raw
+output file of a background command is not redacted. To stop the model from
+reading a file, also restrict the commands that can reach it.
+
+To turn it off, set this in your user settings, managed settings or a
+`--settings` file. Project settings cannot turn it off:
+
+```json
+{ "redactShellSecrets": false }
+```
+
 ## Runtime Hardening
 
 Run the development diagnostics under Bun. Their subprocess probes capture output and
@@ -1223,6 +1245,26 @@ interactive `/model` picker — they are never returned to SDK/automation caller
 and are hidden from inline pickers (such as the prompt hotkey or Settings),
 which cannot switch the active profile. Simply having multiple profiles
 configured without the env workflow active does not surface them.
+
+### Provider Profile Compaction Model
+
+Each saved provider profile can name the model that summarizes the conversation
+during compaction. Use this when a profile's endpoint does not serve the global
+**Compaction model** from `/config`.
+
+Run `/provider`, choose **Set compaction model**, pick a profile and enter a
+model ID that its endpoint serves. The same field is in **Edit provider** and in
+the custom provider setup form.
+
+OpenClaude picks the compaction model in this order:
+
+1. the compaction model of the provider profile the session is using
+2. the global compaction model from `/config`
+3. the session's main model
+
+Submit an empty value to clear a profile's setting and return to the global one.
+A profile's setting does not apply when startup flags or environment variables
+point the session at a different endpoint.
 
 Use `--provider ollama` when you want a local-only path. Auto mode falls back to OpenAI when no viable local chat model is installed.
 
