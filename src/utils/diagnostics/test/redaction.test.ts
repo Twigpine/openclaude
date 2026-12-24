@@ -759,11 +759,16 @@ describe("redactSensitiveInfo", () => {
         expect(redactSensitiveInfo(text)).toBe('{"log":"[REDACTED]"}');
       });
 
-      test("redacts prefixed encrypted-key metadata and body lines in JSONL", () => {
+      test.each([
+        ["[stdout] ", "[stdout] "],
+        ["  [stdout] ", "  [stdout] "],
+        ["\t12:01:02 ", "\t12:01:02 "],
+        ["[stdout] ", "[stdout]"],
+        ["12:01:02 ", "12:01:02"],
+      ])("redacts encrypted-key records labelled %j with blank line %j", (prefix, blank) => {
         const longBody = "Ab1+".repeat(16);
         const rsaHeader = `${DASHES}BEGIN RSA PRIVATE KEY${DASHES}`;
         const rsaFooter = `${DASHES}END RSA PRIVATE KEY${DASHES}`;
-        const prefix = "[stdout] ";
         const rows = [
           rsaHeader,
           "Proc-Type: 4,ENCRYPTED",
@@ -772,7 +777,7 @@ describe("redactSensitiveInfo", () => {
           longBody,
           longBody,
           rsaFooter,
-        ].map((log) => JSON.stringify({ log: prefix + log }));
+        ].map((log) => JSON.stringify({ log: log ? prefix + log : blank }));
         const parsed = rows.map((r) => JSON.parse(r));
         const redacted = redactJsonLines(rows.join("\n"));
         expect(redacted).not.toContain(longBody);
@@ -799,6 +804,33 @@ describe("redactSensitiveInfo", () => {
         expect(JSON.parse(JSON.stringify(rows.map((r) => JSON.parse(r)), jsonRedactor))).toEqual(
           mapped,
         );
+      });
+
+      const LONG = "Ab1+".repeat(16);
+      const RSA_HEADER = `${DASHES}BEGIN RSA PRIVATE KEY${DASHES}`;
+      test.each([
+        ["a path after a key line", [HEADER, `${LONG}\n/abc/def`], ["[REDACTED]", "[REDACTED]\n/abc/def"]],
+        [
+          "a path between key lines",
+          [HEADER, `${LONG}\n/abc/def\n${LONG}\n${LONG}`, LONG],
+          ["[REDACTED]", "[REDACTED]\n/abc/def\n[REDACTED]", "[REDACTED]"],
+        ],
+        ["a path before a key line", [HEADER, LONG, `/abc/def\n${LONG}`], ["[REDACTED]", "[REDACTED]", "/abc/def\n[REDACTED]"]],
+        ["a path after a header with a key line", [`${HEADER}\n${LONG}`, "/abc/def", LONG], ["[REDACTED]", "/abc/def", "[REDACTED]"]],
+        ["a footer and the next header", [HEADER, `${LONG}\n${FOOTER}\n${RSA_HEADER}`, LONG], ["[REDACTED]", "[REDACTED]\n[REDACTED]", "[REDACTED]"]],
+        ["the next header alone", [HEADER, `${LONG}\nprivate_key: ${RSA_HEADER}`, LONG], ["[REDACTED]", "[REDACTED]\nprivate_key: [REDACTED]", "[REDACTED]"]],
+        ["a quoted banner", [HEADER, `${LONG}\nconst H = "${HEADER}";`, "Done"], ["[REDACTED]", '[REDACTED]\nconst H = "[REDACTED]";', "Done"]],
+        ["a message that only quotes a banner", [HEADER, `const H = "${HEADER}";`, "Done"], ["[REDACTED]", 'const H = "[REDACTED]";', "Done"]],
+      ])("masks the key lines of a cut key around %s", (_name, input, expected) => {
+        const rows = input.map((log) => ({ log }));
+        const raw = rows.map((row) => JSON.stringify(row)).join("\n");
+        expect(redactJsonLines(raw).split("\n").map((line) => JSON.parse(line).log)).toEqual(expected);
+        expect(JSON.parse(JSON.stringify(rows, jsonRedactor))).toEqual(expected.map((log) => ({ log })));
+      });
+
+      test("reads the text around a JSON record in the order of the line", () => {
+        const line = `${HEADER} {"log":"${LONG}","note":"keep this text"} ${LONG}`;
+        expect(redactJsonLines(line)).toBe('[REDACTED]{"log":"[REDACTED]","note":"keep this text"}[REDACTED]');
       });
 
       test("carries PEM context through malformed JSONL trailing text", () => {

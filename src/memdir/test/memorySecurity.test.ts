@@ -440,6 +440,35 @@ describe('sanitizeMemoryText', () => {
       expect(sanitizeMemoryText(raw).text).not.toContain(body)
     })
 
+    it('returns JSONL without a key exactly as it was written', () => {
+      const raw = [
+        '{"id":9007199254740993,"ratio": 1.0,"size":1e3,"maxTokens":"8192"}',
+        '{ "id" : 1, "a":1, "a":2 }',
+      ].join('\n')
+      expect(sanitizeMemoryText(raw)).toEqual({ text: raw, changed: false, wholeSecret: false })
+    })
+
+    it('replaces only the key lines of a cut key in JSON records', () => {
+      const header = pemBlock.split('\n')[0]!
+      const raw = (first: string, second: string) =>
+        [
+          `{"log":"private_key: ${first}","id":9007199254740993}`,
+          `{"log":"${second}","next": "${second}", "id":1.0}`,
+          '{"log":"\\u001b[31mred"}',
+        ].join('\n')
+      expect(sanitizeMemoryText(raw(header, mixed(64))).text).toBe(raw(REDACTED, REDACTED))
+      const record = (first: string, second: string) => JSON.stringify({ first, second, note: 'keep' })
+      expect(sanitizeMemoryText(record(header, mixed(64))).text).toBe(record(REDACTED, REDACTED))
+    })
+
+    it('redacts a complete encrypted key that is logged with indented labels', () => {
+      const [header, ...rest] = pemBlock.split('\n')
+      const lines = [header!, 'Proc-Type: 4,ENCRYPTED', 'DEK-Info: AES-128-CBC,0A1B', '', ...rest]
+      const text = lines.map(line => JSON.stringify({ log: `  [stdout] ${line}` })).join('\n')
+      const result = sanitizeMemoryText(text).text
+      for (const line of rest.slice(0, -1)) expect(result).not.toContain(line)
+    })
+
     it('stays fast on many key lines without a PEM footer', () => {
       const start = performance.now()
       sanitizeMemoryText(`${mixed(64)}\n`.repeat(3_000))

@@ -4,9 +4,8 @@ import {
   redactSecretSubstringsForDisplay,
 } from '../utils/providerSecrets.js'
 import {
-  redactJsonLinesIfApplicable,
   redactLikelySecrets,
-  redactPrivateKeyBlocks,
+  redactMemoryPrivateKeys,
   redactUrlForDisplay,
   shouldRedactUrlQueryParam,
 } from '../utils/redaction.js'
@@ -137,14 +136,8 @@ export function sanitizeMemoryText(value: unknown): SanitizedMemoryText {
     return { text: REDACTED_VALUE, changed: true, wholeSecret: true }
   }
 
-  // Cross-record PEM in JSONL uses the transcript path. Skip it when the text
-  // uses JSON unicode escapes in property names; re-parsing would change keys.
-  const jsonlScrubbed =
-    /"[^"\\]*\\u[0-9a-fA-F]{4}/.test(input)
-      ? input
-      : redactJsonLinesIfApplicable(input)
   // Mask whole keys before URL and credential passes can split them up.
-  const protectedUrls = protectUrls(redactPrivateKeyBlocks(jsonlScrubbed))
+  const protectedUrls = protectUrls(redactMemoryPrivateKeys(input))
   let text = redactSecretSubstringsForDisplay(protectedUrls.text, process.env) ?? protectedUrls.text
   text = redactLikelySecrets(text)
   text = redactCredentialContext(text)
