@@ -95,6 +95,17 @@ function isKeyLinePrefix(prefix: string, markerPrefix: string): boolean {
   )
 }
 
+// JSON-escaped "/" and "+" at the end of a line of key text: "\/", "\u002f"
+// and "\u002b" (any hex case). JSON output writes key text with these escapes.
+const KEY_TEXT_ESCAPE = /(?:\\\/|\\u002[fFbB])$/
+
+/** Width of the key text character ending at `end`, or 0 for any other text. */
+function keyTextCharWidth(line: string, end: number): number {
+  const escape = KEY_TEXT_ESCAPE.exec(line.slice(Math.max(0, end - 6), end))
+  if (escape) return escape[0].length
+  return /[A-Za-z0-9+/=]/.test(line[end - 1]!) ? 1 : 0
+}
+
 /**
  * Length of the key text at the end of a line, or -1 if the line cannot be part
  * of a key.
@@ -104,7 +115,11 @@ function keyTextLength(line: string, markerPrefix: string): number {
   let end = line.length
   while (end > 0 && ' \t\r'.includes(line[end - 1]!)) end--
   let start = end
-  while (start > 0 && /[A-Za-z0-9+/=]/.test(line[start - 1]!)) start--
+  while (start > 0) {
+    const width = keyTextCharWidth(line, start)
+    if (width === 0) break
+    start -= width
+  }
   const prefix = header ? header[1]! : line.slice(0, start)
   if (!isKeyLinePrefix(prefix, markerPrefix)) return -1
   return header ? 0 : end - start
