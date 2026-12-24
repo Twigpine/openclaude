@@ -1,8 +1,17 @@
 import { expect, test } from 'bun:test'
 import {
+  coerceNameToString,
   parseFrontmatter,
   splitPathInFrontmatter,
 } from '../frontmatterParser.ts'
+
+test('coerces only non-empty string frontmatter names', () => {
+  expect(coerceNameToString('  Custom style  ')).toBe('Custom style')
+  expect(coerceNameToString('   ')).toBeNull()
+  for (const invalid of [null, 12, true, ['Custom style'], { name: 'Custom' }]) {
+    expect(coerceNameToString(invalid)).toBeNull()
+  }
+})
 
 // splitPathInFrontmatter is the public entry that flatMaps each comma-separated
 // part through the (private) expandBraces helper, so it exercises the brace

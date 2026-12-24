@@ -2,7 +2,10 @@ import memoize from 'lodash-es/memoize.js'
 import { basename } from 'path'
 import type { OutputStyleConfig } from '../constants/outputStyles.js'
 import { logForDebugging } from '../utils/debug.js'
-import { coerceDescriptionToString } from '../utils/frontmatterParser.js'
+import {
+  coerceDescriptionToString,
+  coerceNameToString,
+} from '../utils/frontmatterParser.js'
 import { logError } from '../utils/log.js'
 import {
   extractDescriptionFromMarkdown,
@@ -38,7 +41,7 @@ export const getOutputStyleDirStyles = memoize(
             const styleName = fileName.replace(/\.md$/, '')
 
             // Get style configuration from frontmatter
-            const name = (frontmatter['name'] || styleName) as string
+            const name = coerceNameToString(frontmatter['name']) ?? styleName
             const description =
               coerceDescriptionToString(
                 frontmatter['description'],

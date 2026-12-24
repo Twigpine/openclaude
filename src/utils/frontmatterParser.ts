@@ -419,6 +419,14 @@ export function coerceDescriptionToString(
   return null
 }
 
+/** Return a non-empty frontmatter name, or null when the value is invalid. */
+export function coerceNameToString(value: unknown): string | null {
+  if (typeof value !== 'string') {
+    return null
+  }
+  return value.trim() || null
+}
+
 /**
  * Parse a boolean frontmatter value.
  * Only returns true for literal true or "true" string.

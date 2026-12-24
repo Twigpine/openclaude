@@ -5,6 +5,7 @@ import { getPluginErrorMessage } from '../../types/plugin.js'
 import { logForDebugging } from '../debug.js'
 import {
   coerceDescriptionToString,
+  coerceNameToString,
   parseFrontmatter,
 } from '../frontmatterParser.js'
 import { getFsImplementation, isDuplicatePath } from '../fsOperations.js'
@@ -50,7 +51,7 @@ async function loadOutputStyleFromFile(
     )
 
     const fileName = basename(filePath, '.md')
-    const baseStyleName = (frontmatter.name as string) || fileName
+    const baseStyleName = coerceNameToString(frontmatter.name) ?? fileName
     // Namespace output styles with plugin name, consistent with commands and agents
     const name = `${pluginName}:${baseStyleName}`
     const description =
