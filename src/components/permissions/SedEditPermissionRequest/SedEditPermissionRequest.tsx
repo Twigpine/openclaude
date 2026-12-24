@@ -6,6 +6,7 @@ import { getCwd } from 'src/utils/cwd.js';
 import { isENOENT } from 'src/utils/errors.js';
 import { detectEncodingForResolvedPath } from 'src/utils/fileRead.js';
 import { getFsImplementation } from 'src/utils/fsOperations.js';
+import { expandPath } from 'src/utils/path.js';
 import { Text } from '../../../ink.js';
 import { BashTool } from '../../../tools/BashTool/BashTool.js';
 import { applySedSubstitution, type SedEditInfo } from '../../../tools/BashTool/sedEditParser.js';
@@ -34,9 +35,7 @@ export function SedEditPermissionRequest(t0) {
     props = $[1];
     sedInfo = $[2];
   }
-  const {
-    filePath
-  } = sedInfo;
+  const filePath = expandPath(sedInfo.filePath);
   let t1;
   if ($[3] !== filePath) {
     t1 = (async () => {
@@ -77,7 +76,7 @@ function _temp(e) {
   };
 }
 function SedEditPermissionRequestInner(t0) {
-  const $ = _c(35);
+  const $ = _c(36);
   let contentPromise: Promise<{ oldContent: string; fileExists: boolean }>;
   let props;
   let sedInfo;
@@ -96,9 +95,7 @@ function SedEditPermissionRequestInner(t0) {
     props = $[2];
     sedInfo = $[3];
   }
-  const {
-    filePath
-  } = sedInfo;
+  const filePath = expandPath(sedInfo.filePath);
   const {
     oldContent,
     fileExists
@@ -152,19 +149,23 @@ function SedEditPermissionRequestInner(t0) {
   }
   const noChangesMessage = t3;
   let t4;
-  if ($[11] !== filePath || $[12] !== newContent) {
+  if ($[11] !== sedInfo.filePath || $[12] !== newContent || $[35] !== oldContent) {
     t4 = input => {
       const parsed = BashTool.inputSchema.parse(input);
       return {
         ...parsed,
         _simulatedSedEdit: {
-          filePath,
+          // As typed: an agent with its own working directory resolves it
+          // against that directory when the edit is applied.
+          filePath: sedInfo.filePath,
+          originalContent: oldContent,
           newContent
         }
       };
     };
-    $[11] = filePath;
+    $[11] = sedInfo.filePath;
     $[12] = newContent;
+    $[35] = oldContent;
     $[13] = t4;
   } else {
     t4 = $[13];
