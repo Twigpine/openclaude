@@ -1056,18 +1056,41 @@ export async function* openaiStreamToAnthropic(
           if (!isOllamaStream && xmlToolCallText !== null) {
             const buffered = xmlToolCallText
             xmlToolCallText = null
-            const { calls, toolCallRanges } = parseXmlToolCalls(
-              buffered,
-              allowHy3ToolCalls,
-            )
+            const rawParsed = parseXmlToolCalls(buffered, allowHy3ToolCalls)
+            let calls = rawParsed.calls
+            const toolCallRanges = rawParsed.toolCallRanges
+            if (calls.length > 0) {
+              // Exclude XML tool calls that opened inside reasoning tags,
+              // matching the Ollama fallback path above.
+              const visibleSource = visibleTextKeepingToolCallBlocks(
+                accumulatedText,
+                findXmlToolCallBlockRanges(accumulatedText, allowHy3ToolCalls),
+              )
+              const callKey = (tc: ParsedTextToolCall) =>
+                `${tc.name}\0${JSON.stringify(tc.arguments)}`
+              const rawCallKeys = new Set(calls.map(callKey))
+              if (visibleSource === null) {
+                calls = []
+              } else if (visibleSource !== accumulatedText) {
+                const visibleParsed = parseXmlToolCalls(
+                  visibleSource,
+                  allowHy3ToolCalls,
+                )
+                calls = visibleParsed.calls.some(tc => !rawCallKeys.has(callKey(tc)))
+                  ? []
+                  : visibleParsed.calls
+              }
+            }
             if (calls.length > 0) {
               const stripped = stripRanges(buffered, toolCallRanges).trim()
-              const strippedVisible = stripThinkTags(stripped).trim()
+              const strippedVisible = stripThinkTags(
+                thinkFilter.feed(stripped),
+              ).trim()
               if (strippedVisible) {
                 // emitTextDelta opens a text block if one is not already open;
                 // when prose preceded the opener the block is still open and we
                 // simply append the trailing prose to it.
-                yield* emitTextDelta(strippedVisible)
+                yield* emitTextDelta(strippedVisible, strippedVisible)
               }
               if (hasEmittedContentStart) {
                 yield* closeActiveContentBlock()

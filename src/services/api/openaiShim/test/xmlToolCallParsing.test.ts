@@ -597,6 +597,38 @@ describe('GLM streaming — XML tool calls', () => {
     },
   )
 
+  test('ignores XML tool calls inside <think> after buffered raw-prefix first chunk', async () => {
+    const events = await run([
+      glmChunk('\n'),
+      glmChunk(
+        '<think>Maybe <tool_call>{"name":"Bash","arguments":{"command":"echo speculative"}}</tool_call></think>Please confirm.',
+      ),
+      glmChunk('', 'stop'),
+    ])
+    expect(toolStarts(events)).toHaveLength(0)
+    expect(textOf(events)).toBe('\nPlease confirm.')
+    const stop = events.find(e => e.type === 'message_delta')
+    expect((stop?.delta as Record<string, string>)?.stop_reason).toBe('end_turn')
+  })
+
+  test('recovers visible XML tool call while ignoring an earlier one inside <think>', async () => {
+    const events = await run([
+      glmChunk('\n'),
+      glmChunk(
+        '<think>Maybe <tool_call>{"name":"Bash","arguments":{"command":"echo speculative"}}</tool_call></think>' +
+          'Let me check: <tool_call><function=Read><parameter=file_path>a.ts</parameter></function></tool_call>',
+      ),
+      glmChunk('', 'stop'),
+    ])
+    const starts = toolStarts(events)
+    expect(starts).toHaveLength(1)
+    expect((starts[0].content_block as Record<string, string>).name).toBe('Read')
+    expect(textOf(events)).toContain('Let me check:')
+    expect(textOf(events)).not.toContain('speculative')
+    const stop = events.find(e => e.type === 'message_delta')
+    expect((stop?.delta as Record<string, string>)?.stop_reason).toBe('tool_use')
+  })
+
   test('recovers split XML opener after a leading whitespace chunk', async () => {
     const events = await run([
       glmChunk('\n'),
