@@ -10,7 +10,10 @@ import type { NotebookCell, NotebookContent } from '../../types/notebook.js'
 import { getCwd } from '../../utils/cwd.js'
 import { isENOENT } from '../../utils/errors.js'
 import { getFileModificationTime, writeTextContent } from '../../utils/file.js'
-import { readFileSyncWithMetadata } from '../../utils/fileRead.js'
+import {
+  LOSSY_REWRITE_ERROR,
+  readFileSyncForRewrite,
+} from '../../utils/fileRead.js'
 import { safeParseJSON } from '../../utils/json.js'
 import { lazySchema } from '../../utils/lazySchema.js'
 import { parseCellId } from '../../utils/notebook.js'
@@ -238,7 +241,7 @@ export const NotebookEditTool = buildTool({
 
     let content: string
     try {
-      content = readFileSyncWithMetadata(fullPath).content
+      content = readFileSyncForRewrite(fullPath).content
     } catch (e) {
       if (isENOENT(e)) {
         return {
@@ -246,6 +249,9 @@ export const NotebookEditTool = buildTool({
           message: 'Notebook file does not exist.',
           errorCode: 1,
         }
+      }
+      if (e instanceof Error && e.message === LOSSY_REWRITE_ERROR) {
+        return { result: false, message: e.message, errorCode: 11 }
       }
       throw e
     }
@@ -317,12 +323,12 @@ export const NotebookEditTool = buildTool({
     }
 
     try {
-      // readFileSyncWithMetadata gives content + encoding + line endings in
+      // readFileSyncForRewrite gives content + encoding + line endings in
       // one safeResolvePath + readFileSync pass, replacing the previous
       // detectFileEncoding + readFile + detectLineEndings chain (each of
       // which redid safeResolvePath and/or a 4KB readSync).
       const { content, encoding, lineEndings } =
-        readFileSyncWithMetadata(fullPath)
+        readFileSyncForRewrite(fullPath)
       // Must use non-memoized jsonParse here: safeParseJSON caches by content
       // string and returns a shared object reference, but we mutate the
       // notebook in place below (cells.splice, targetCell.source = ...).
