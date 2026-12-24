@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test'
+import { pathToFileURL } from 'node:url'
 import type { Diagnostic, DiagnosticFile } from '../../diagnosticTracking.js'
 
 const debugMessages: string[] = []
@@ -544,6 +545,26 @@ describe('LSPDiagnosticRegistry storm control', () => {
 
     expect(diagnosticCount(files)).toBe(30)
     expect(files.some(file => file.uri === '/repo/recent.ts')).toBe(true)
+  })
+
+  test('matches recent filesystem activity to percent-encoded file URIs', () => {
+    const recentPath = '/repo/recent file.ts'
+    const recentUri = pathToFileURL(recentPath).href
+    registry.recordLSPDiagnosticFileActivity(recentPath)
+    registry.registerPendingLSPDiagnostic({
+      serverName: 'typescript',
+      files: [
+        ...Array.from({ length: 30 }, (_, index) =>
+          diagnosticFile(`/repo/old-${index}.ts`, [`old ${index}`]),
+        ),
+        diagnosticFile(recentUri, ['recent file should survive']),
+      ],
+    })
+
+    const files = registry.checkForLSPDiagnostics()[0]?.files ?? []
+
+    expect(diagnosticCount(files)).toBe(30)
+    expect(files.some(file => file.uri === recentUri)).toBe(true)
   })
 
   test('emits one compact storm summary with rolling top files and no diagnostic text', () => {

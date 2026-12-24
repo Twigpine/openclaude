@@ -1,4 +1,5 @@
 import { LRUCache } from 'lru-cache'
+import { fileURLToPath } from 'node:url'
 import * as path from 'path'
 import { logForDebugging } from '../../utils/debug.js'
 import { toError } from '../../utils/errors.js'
@@ -126,7 +127,17 @@ const diagnosticWindows = new Map<string, DiagnosticWindowState>()
 const coalescingLogTimestamps = new Map<string, number>()
 
 function normalizeDiagnosticUri(uri: string): string {
-  for (const prefix of ['file://', '_claude_fs_right:', '_claude_fs_left:']) {
+  if (uri.startsWith('file://')) {
+    try {
+      // Filesystem activity is recorded as a path, while LSP notifications
+      // use file URLs that may percent-encode spaces and other characters.
+      return fileURLToPath(uri)
+    } catch {
+      return uri.slice('file://'.length)
+    }
+  }
+
+  for (const prefix of ['_claude_fs_right:', '_claude_fs_left:']) {
     if (uri.startsWith(prefix)) {
       return uri.slice(prefix.length)
     }
