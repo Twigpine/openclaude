@@ -4,6 +4,7 @@ import type { SessionStats } from '../stats.js'
 import {
   mergeCacheWithNewStats,
   type PersistedStatsCache,
+  SPECULATION_TIME_CACHE_VERSION,
   STATS_CACHE_VERSION,
 } from '../statsCache.js'
 
@@ -257,6 +258,7 @@ describe('mergeCacheWithNewStats first-session selection', () => {
       firstSessionDate: null,
       hourCounts: {},
       totalSpeculationTimeSavedMs: 0,
+      speculationTimeCacheVersion: SPECULATION_TIME_CACHE_VERSION,
     } as PersistedStatsCache
   }
 

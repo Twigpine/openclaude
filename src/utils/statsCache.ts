@@ -11,7 +11,8 @@ import { logError } from './log.js'
 import { jsonParse, jsonStringify } from './slowOperations.js'
 import type { DailyActivity, DailyModelTokens, SessionStats } from './stats.js'
 
-export const STATS_CACHE_VERSION = 3
+export const STATS_CACHE_VERSION = 4
+export const SPECULATION_TIME_CACHE_VERSION = 1
 const MIN_MIGRATABLE_VERSION = 1
 const STATS_CACHE_FILENAME = 'stats-cache.json'
 
@@ -70,6 +71,9 @@ export type PersistedStatsCache = {
   hourCounts: { [hour: number]: number }
   // Speculation time saved across all sessions
   totalSpeculationTimeSavedMs: number
+  // Version of the date-filtered speculation total. Older caches may have
+  // counted events beyond lastComputedDate, so their total must be rebuilt.
+  speculationTimeCacheVersion: number
   // Shot distribution: map of shot count → number of sessions (internal-only)
   shotDistribution?: { [shotCount: number]: number }
 }
@@ -91,6 +95,7 @@ function getEmptyCache(): PersistedStatsCache {
     firstSessionDate: null,
     hourCounts: {},
     totalSpeculationTimeSavedMs: 0,
+    speculationTimeCacheVersion: SPECULATION_TIME_CACHE_VERSION,
     shotDistribution: {},
   }
 }
@@ -103,6 +108,9 @@ function getEmptyCache(): PersistedStatsCache {
  * transcript files have already aged out past cleanupPeriodDays.
  * Pre-migration days may undercount (e.g. v2 lacked subagent tokens);
  * we accept that rather than drop the history.
+ * Speculation totals are rebuilt separately because older versions did not
+ * filter events by date and cannot be reconciled from the cached sum alone.
+ * That rebuild can only include transcripts that are still retained.
  */
 function migrateStatsCache(
   parsed: Partial<PersistedStatsCache> & { version: number },
@@ -134,6 +142,7 @@ function migrateStatsCache(
     firstSessionDate: parsed.firstSessionDate ?? null,
     hourCounts: parsed.hourCounts ?? {},
     totalSpeculationTimeSavedMs: parsed.totalSpeculationTimeSavedMs ?? 0,
+    speculationTimeCacheVersion: 0,
     // Preserve undefined (don't default to {}) so the SHOT_STATS recompute
     // check in loadStatsCache fires for v1/v2 caches that lacked this field.
     shotDistribution: parsed.shotDistribution,
@@ -200,7 +209,15 @@ export async function loadStatsCache(): Promise<PersistedStatsCache> {
       return getEmptyCache()
     }
 
-    return parsed
+    return {
+      ...parsed,
+      // Treat a missing marker as a legacy total even when the overall cache
+      // version is current. This keeps interrupted/partial migrations safe.
+      speculationTimeCacheVersion:
+        typeof parsed.speculationTimeCacheVersion === 'number'
+          ? parsed.speculationTimeCacheVersion
+          : 0,
+    }
   } catch (error) {
     logForDebugging(`Failed to load stats cache: ${errorMessage(error)}`)
     return getEmptyCache()
@@ -392,6 +409,7 @@ export function mergeCacheWithNewStats(
     totalSpeculationTimeSavedMs:
       existingCache.totalSpeculationTimeSavedMs +
       newStats.totalSpeculationTimeSavedMs,
+    speculationTimeCacheVersion: existingCache.speculationTimeCacheVersion,
   }
 
   if (feature('SHOT_STATS')) {

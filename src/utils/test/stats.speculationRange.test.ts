@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { mkdir, mkdtemp, rm, writeFile } from 'fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import {
@@ -16,8 +16,10 @@ import {
 } from '../../test/sharedMutationLock.js'
 import {
   getYesterdayDateString,
+  SPECULATION_TIME_CACHE_VERSION,
   toDateString,
   STATS_CACHE_VERSION,
+  type PersistedStatsCache,
 } from '../statsCache.js'
 
 let configDir: string | undefined
@@ -151,6 +153,7 @@ test('cache catch-up persists speculation-only historical totals', async () => {
       firstSessionDate: null,
       hourCounts: {},
       totalSpeculationTimeSavedMs: 1_000,
+      speculationTimeCacheVersion: SPECULATION_TIME_CACHE_VERSION,
     }),
   )
   await writeSession('old-session.jsonl', [
@@ -173,4 +176,67 @@ test('cache catch-up persists speculation-only historical totals', async () => {
 
   expect(stats.totalSpeculationTimeSavedMs).toBe(3_500)
   expect(toDateString(new Date(yesterdayTimestamp))).toBe(yesterday)
+
+  const persistedCache = JSON.parse(
+    await readFile(join(configDir, 'stats-cache.json'), 'utf-8'),
+  ) as PersistedStatsCache
+  expect(persistedCache.totalSpeculationTimeSavedMs).toBe(3_500)
+  expect(persistedCache.lastComputedDate).toBe(yesterday)
+})
+
+test('legacy caches rebuild speculation totals without duplicating catch-up events', async () => {
+  const yesterday = getYesterdayDateString()
+  const lastComputed = toDateString(dateDaysAgo(2))
+  const oldTimestamp = dateDaysAgo(3).toISOString()
+  const yesterdayTimestamp = dateDaysAgo(1).toISOString()
+  if (!configDir) throw new Error('Test config directory is not initialized')
+
+  await writeFile(
+    join(configDir, 'stats-cache.json'),
+    JSON.stringify({
+      version: STATS_CACHE_VERSION - 1,
+      lastComputedDate: lastComputed,
+      dailyActivity: [],
+      dailyModelTokens: [],
+      modelUsage: {},
+      totalSessions: 4,
+      totalMessages: 17,
+      longestSession: null,
+      firstSessionDate: oldTimestamp,
+      hourCounts: {},
+      totalSpeculationTimeSavedMs: 6_000,
+    }),
+  )
+  await writeSession('legacy-session.jsonl', [
+    {
+      type: 'user',
+      timestamp: oldTimestamp,
+      message: { content: 'old session' },
+      uuid: 'legacy-session-user',
+      parentUuid: null,
+      isSidechain: false,
+    },
+    {
+      type: 'speculation-accept',
+      timestamp: yesterdayTimestamp,
+      timeSavedMs: 2_500,
+    },
+  ])
+
+  const stats = await aggregateClaudeCodeStats()
+
+  expect(stats.totalSpeculationTimeSavedMs).toBe(2_500)
+  expect(stats.totalSessions).toBe(4)
+  expect(stats.totalMessages).toBe(17)
+
+  const persistedCache = JSON.parse(
+    await readFile(join(configDir, 'stats-cache.json'), 'utf-8'),
+  ) as PersistedStatsCache
+  expect(persistedCache.totalSpeculationTimeSavedMs).toBe(2_500)
+  expect(persistedCache.lastComputedDate).toBe(yesterday)
+  expect(persistedCache.speculationTimeCacheVersion).toBe(
+    SPECULATION_TIME_CACHE_VERSION,
+  )
+  expect(persistedCache.totalSessions).toBe(4)
+  expect(persistedCache.totalMessages).toBe(17)
 })
