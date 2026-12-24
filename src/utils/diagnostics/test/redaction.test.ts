@@ -680,7 +680,7 @@ describe("redactSensitiveInfo", () => {
       test.each(["AB12CD34", "aBcD", "q/7+", `  a1B2\n${FOOTER}`])(
         "masks the short key line %j in a field of its own",
         (tail) => {
-          const context = { level: "info", method: "POST", path: "/api/users", code: "200" };
+          const context = { level: "info", method: "POST", path: "/api/v1/users", code: "200" };
           const record = (header: string, body: string, last: string) =>
             JSON.stringify({ l1: header, l2: body, ...context, l3: last, l4: FOOTER });
           for (const label of ["", "private_key: "]) {
@@ -723,6 +723,27 @@ describe("redactSensitiveInfo", () => {
       expect(redactSensitiveInfo(`${HEADER}${eol}${body}${eol}b c`)).toBe(
         `[REDACTED]${eol}b c`,
       );
+    });
+
+    test.each([
+      ["\\/", "/"],
+      ["\\u002f", "/"],
+      ["\\u002B", "+"],
+      ["\\u003d", "="],
+    ])("redacts a key in one JSON string that spells a character as %s", (escape, char) => {
+      const line = `Ab1${escape}`.repeat(16);
+      const body = `${line}\\n${line}\\nq83${escape}`;
+      const record = (value: string) => `{"out":"${value}","path":"a${escape}b c"}`;
+      for (const block of [
+        `${HEADER}\\n${body}`,
+        `${HEADER}\\n${line}\\nAb1${escape}Ab`,
+        `${HEADER}\\n${line}...`,
+        `${body}\\n${FOOTER}`,
+      ]) {
+        expect(redactSensitiveInfo(record(block))).toBe(record("[REDACTED]"));
+        const spelled = block.replaceAll(escape, char);
+        expect(redactSensitiveInfo(record(spelled))).toBe(record("[REDACTED]"));
+      }
     });
 
     test("redacts the rest of a key that continues in the next field", () => {

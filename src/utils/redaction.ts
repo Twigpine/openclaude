@@ -189,6 +189,8 @@ const PEM_HEADER = "-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----";
 const PEM_FOOTER = "-----END[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----";
 const PEM_BLANK = String.raw`(?:[ \t]|\\t)*`;
 const PEM_LINE_BREAK = String.raw`(?:\r?\n|\\r\\n|\\n)`;
+// JSON can spell `/`, `+` and `=` with an escape, such as `\/` or `\u002f`.
+const PEM_CHAR = String.raw`(?:[A-Za-z0-9+/=]|\\/|\\u00(?:2[bf]|3d))`;
 const PEM_FIELD = "(?:Proc-Type|DEK-Info|Version|Comment): ";
 const LABELLED_PEM_BLOCK =
   /(["']?private[-_]?key["']?\s*[:=]\s*["']?)(-{3,}BEGIN(?:(?!-{3,}BEGIN)[\s\S])*?-{3,}END\s+(?:\w+\s+)?PRIVATE\s+KEY-{3,})/gi;
@@ -209,8 +211,8 @@ const PEM_KEY_RUN = /[A-Za-z0-9+/=]{16}/;
 const PEM_SHORT_LINE = /(?:^|\\[nrt]|\s)(?:[A-Za-z0-9+/]{2,}={1,2}|=[A-Za-z0-9+/]{4})(?=$|\\[nrt]|\s)/;
 const PEM_BODY_LINE = /(?:^|[\r\n]|\\[rn])(?:[ \t]|\\t)*[A-Za-z0-9+/=]+(?:\.{3})?(?:[ \t]|\\t)*(?=$|[\r\n]|\\[rn])/;
 // A short key line can sit in a field of its own. Plain words, numbers and
-// paths made of them, such as `info` or `/api/users`, are ordinary values.
-const PEM_PLAIN_WORD = "(?:[A-Z]?[a-z]+|[A-Z]+|[0-9]+)";
+// paths made of them, such as `info` or `/api/v1/users`, are ordinary values.
+const PEM_PLAIN_WORD = "(?:[A-Z]?[a-z]+|[A-Z]+|[0-9]+|v[0-9]{1,2})";
 const PEM_MIXED_LINE = new RegExp(
   String.raw`(?:^|[\r\n]|\\[rn])${PEM_BLANK}(?!/?(?:${PEM_PLAIN_WORD}(?:/${PEM_PLAIN_WORD})*/?)?(?![A-Za-z0-9+/=]))[A-Za-z0-9+/=]+(?:\.{3})?${PEM_BLANK}(?=$|[\r\n]|\\[rn])`,
 );
@@ -219,16 +221,17 @@ const PEM_MIXED_LINE = new RegExp(
 const PEM_RECORD_TOKEN = /"((?:[^"\\]|\\[\s\S])*)("|$)(\s*:\s*)?|[^\s"[\]{},:]+/g;
 // A key line may be cut by `...`, at its end or in the middle.
 const BARE_UNTERMINATED_PEM_BLOCK = new RegExp(
-  String.raw`${PEM_HEADER}${PEM_BLANK}(?:\r?\n${PEM_BLANK}${PEM_FIELD}[^\r\n]*|(?:\\r)?\\n${PEM_BLANK}${PEM_FIELD}(?:\\(?![rn])[^\r\n]|[^"\\\r\n])*|${PEM_LINE_BREAK}${PEM_BLANK}(?![ \t]|\\t)[A-Za-z0-9+/=]*(?:${PEM_BLANK}\.{3}[A-Za-z0-9+/=]*)?(?![A-Za-z0-9+/=])${PEM_BLANK}(?=["'\r\n\\]|$))*`,
+  String.raw`${PEM_HEADER}${PEM_BLANK}(?:\r?\n${PEM_BLANK}${PEM_FIELD}[^\r\n]*|(?:\\r)?\\n${PEM_BLANK}${PEM_FIELD}(?:\\(?![rn])[^\r\n]|[^"\\\r\n])*|${PEM_LINE_BREAK}${PEM_BLANK}(?![ \t]|\\t)${PEM_CHAR}*(?:${PEM_BLANK}\.{3}${PEM_CHAR}*)?(?!${PEM_CHAR})${PEM_BLANK}(?=["'\r\n\\]|$))*`,
   "gi",
 );
+const PEM_END_LINE = new RegExp(PEM_FOOTER, "i");
 // The end of a block whose header is missing, because the header went into
 // another field or was cut off. Real key lines are 64 characters or longer
 // except for the last one and the PGP checksum, so a run of long lines marks
 // it. The last lookbehind only lets a match start at the first line of a run,
 // which keeps matching linear.
 const BARE_HEADLESS_PEM_BLOCK = new RegExp(
-  String.raw`(?=[A-Za-z0-9+/=]{16})(?<=^|\\[nrt]|[^A-Za-z0-9+/=\\])(?<![A-Za-z0-9+/=]{16}${PEM_BLANK}${PEM_LINE_BREAK}${PEM_BLANK})(?:[A-Za-z0-9+/=]{16,}${PEM_BLANK}${PEM_LINE_BREAK}${PEM_BLANK})+(?:[A-Za-z0-9+/=]+${PEM_BLANK}${PEM_LINE_BREAK}${PEM_BLANK}){0,2}${PEM_FOOTER}`,
+  String.raw`(?<=^|\\[nrt]|[^A-Za-z0-9+/=\\])(?=${PEM_CHAR}{16})(?<!${PEM_CHAR}{16}${PEM_BLANK}${PEM_LINE_BREAK}${PEM_BLANK})(?:${PEM_CHAR}{16,}${PEM_BLANK}${PEM_LINE_BREAK}${PEM_BLANK})+(?:${PEM_CHAR}+${PEM_BLANK}${PEM_LINE_BREAK}${PEM_BLANK}){0,2}${PEM_FOOTER}`,
   "gi",
 );
 
@@ -334,12 +337,15 @@ function redactPemBlock(
  * protects URLs. The caller expands the placeholder when its passes are done.
  */
 export function redactPrivateKeyBlocks(text: string): string {
-  return text
+  const redacted = text
     .replace(BARE_PEM_BLOCK, (block, offset, source) =>
       redactPemBlock(block, BARE_PEM_PLACEHOLDER, offset, source),
     )
-    .replace(BARE_UNTERMINATED_PEM_BLOCK, BARE_PEM_PLACEHOLDER)
-    .replace(BARE_HEADLESS_PEM_BLOCK, BARE_PEM_PLACEHOLDER);
+    .replace(BARE_UNTERMINATED_PEM_BLOCK, BARE_PEM_PLACEHOLDER);
+  // The headless pass has to look at every position, so skip it on the usual
+  // text without an END line.
+  if (!PEM_END_LINE.test(redacted)) return redacted;
+  return redacted.replace(BARE_HEADLESS_PEM_BLOCK, BARE_PEM_PLACEHOLDER);
 }
 
 /**
