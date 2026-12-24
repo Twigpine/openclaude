@@ -125,9 +125,11 @@ export async function processBashCommand(inputString: string, precedingInputBloc
           shouldQuery: false
         };
       }
+      // Without the exit code, a failed command looks like a successful one.
+      const stderr = [`Exit code ${e.code}`, e.stderr].filter(Boolean).join('\n');
       return {
         messages: [createSyntheticUserCaveatMessage(), userMessage, ...attachmentMessages, createUserMessage({
-          content: `<bash-stdout>${escapeXml(e.stdout)}</bash-stdout><bash-stderr>${escapeXml(e.stderr)}</bash-stderr>`
+          content: `<bash-stdout>${escapeXml(e.stdout)}</bash-stdout><bash-stderr>${escapeXml(stderr)}</bash-stderr>`
         })],
         shouldQuery: false
       };
