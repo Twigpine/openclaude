@@ -872,17 +872,19 @@ test.each([
 ])('never runs a text-form tool call in a refused reply ($name)', async ({ call, ollama }) => {
   expect((await readReply([{ content: call }], { ollama })).stopReason).toBe('tool_use')
 
-  for (let at = 0; at <= call.length; at++) {
-    const { blocks, stopReason } = await readReply(
-      [{ content: call.slice(0, at) }, { refusal: 'No.' }, { content: call.slice(at) }],
-      { ollama },
-    )
-    expect(blocks.join('')).toContain('No.')
-    expect({ at, stopReason, blocks: blocks.map(text => text.replace('No.', '')) }).toEqual({
-      at,
-      stopReason: 'end_turn',
-      blocks: [call],
-    })
+  for (const finish of ['stop', 'tool_calls']) {
+    for (let at = 0; at <= call.length; at++) {
+      const { blocks, stopReason } = await readReply(
+        [{ content: call.slice(0, at) }, { refusal: 'No.' }, { content: call.slice(at) }],
+        { finish, ollama },
+      )
+      expect(blocks.join('')).toContain('No.')
+      expect({ at, stopReason, blocks: blocks.map(text => text.replace('No.', '')) }).toEqual({
+        at,
+        stopReason: 'end_turn',
+        blocks: [call],
+      })
+    }
   }
 })
 
@@ -903,20 +905,33 @@ test('keeps reasoning hidden when content and a refusal split each other', async
   expect(unclosed.blocks).toEqual(['No.'])
 })
 
+const structuredToolCall = {
+  tool_calls: [{
+    index: 0,
+    id: 'call-a',
+    type: 'function',
+    function: { name: 'Glob', arguments: '{"pattern":"*"}' },
+  }],
+}
+
+test.each([false, true])('keeps reasoning hidden when a tool call follows a refusal (Ollama: %p)', async ollama => {
+  const reply = '<think>secret</think>Hi.'
+  for (let at = 0; at <= reply.length; at++) {
+    const { blocks } = await readReply([
+      { content: reply.slice(0, at) },
+      { refusal: 'No.' },
+      structuredToolCall,
+      { content: reply.slice(at) },
+    ], { ollama })
+    const text = blocks.filter(block => !block.startsWith('tool:')).join('')
+    expect(blocks).toContain('tool:Glob {"pattern":"*"}')
+    expect({ at, text: text.replace('No.', '') }).toEqual({ at, text: 'Hi.' })
+  }
+})
+
 test('still runs a structured tool call in a refused reply', async () => {
   const { blocks, stopReason } = await readReply(
-    [
-      { refusal: 'No. <thi' },
-      {
-        tool_calls: [{
-          index: 0,
-          id: 'call-a',
-          type: 'function',
-          function: { name: 'Glob', arguments: '{"pattern":"*"}' },
-        }],
-      },
-      { refusal: 'nk>secret</think>Bye.' },
-    ],
+    [{ refusal: 'No. <thi' }, structuredToolCall, { refusal: 'nk>secret</think>Bye.' }],
     { finish: 'tool_calls' },
   )
   expect(blocks).toEqual(['No. ', 'tool:Glob {"pattern":"*"}', 'Bye.'])

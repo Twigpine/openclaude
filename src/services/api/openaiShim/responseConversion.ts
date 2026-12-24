@@ -115,7 +115,7 @@ export function convertNonStreamingResponseToAnthropicMessage(
     }
   }
 
-  const stopReason = choice?.finish_reason === 'tool_calls' || content.some(block => block.type === 'tool_use')
+  const stopReason = (choice?.finish_reason === 'tool_calls' && !refusalText) || content.some(block => block.type === 'tool_use')
     ? 'tool_use' : choice?.finish_reason === 'length' ? 'max_tokens' : 'end_turn'
   if (choice?.finish_reason === 'content_filter' || choice?.finish_reason === 'safety') {
     content.push({ type: 'text', text: '\n\n[Content blocked by provider safety filter]' })

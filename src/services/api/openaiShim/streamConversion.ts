@@ -384,7 +384,8 @@ export async function* openaiStreamToAnthropic(
   const closeActiveContentBlock = async function* () {
     if (!hasEmittedContentStart) return
 
-    const tail = thinkFilter.flush()
+    // After a refusal the filters run on, so a tool call cannot expose reasoning.
+    const tail = hasRefusal ? '' : thinkFilter.flush()
     if (tail) {
       throwIfStreamAborted(signal)
       yield {
@@ -430,7 +431,8 @@ export async function* openaiStreamToAnthropic(
   }
 
   const emitRefusalTail = async function* () {
-    const tail = refusalFilter.flush()
+    if (!hasRefusal) return
+    const tail = thinkFilter.flush() + refusalFilter.flush()
     yield* emitTextDelta(tail, tail)
   }
 
@@ -1191,7 +1193,8 @@ export async function* openaiStreamToAnthropic(
           }
 
           const stopReason =
-            parsedBufferedToolCalls || choice.finish_reason === 'tool_calls'
+            parsedBufferedToolCalls ||
+            (choice.finish_reason === 'tool_calls' && (!hasRefusal || activeToolCalls.size > 0))
               ? 'tool_use'
               : choice.finish_reason === 'length'
                 ? 'max_tokens'

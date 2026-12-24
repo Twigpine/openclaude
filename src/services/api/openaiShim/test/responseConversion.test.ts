@@ -296,8 +296,8 @@ test.each([
   'Tool calls requested:\n- Read({"file_path":"a"}) [id: a]',
 ])('never runs a text-form tool call in a refused reply (%p)', call => {
   const read = (message: NonNullable<NonStreamingOpenAIResponse['choices']>[number]['message']) =>
-    convert({ choices: [{ message, finish_reason: 'stop' }] })
-  expect(read({ content: call }).stop_reason).toBe('tool_use')
+    convert({ choices: [{ message, finish_reason: 'tool_calls' }] })
+  expect(read({ content: call }).content).toEqual([expect.objectContaining({ type: 'tool_use' })])
 
   const expected = [{ type: 'text', text: call }, { type: 'text', text: 'No.' }]
   const refused = read({ content: call, refusal: 'No.' })
