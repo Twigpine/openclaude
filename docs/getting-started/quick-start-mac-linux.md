@@ -196,5 +196,5 @@ paru -Rns openclaude
 
 Use:
 
-- [Advanced Setup](advanced-setup.md)
+- [Advanced Setup](../setup/advanced-setup.md)
   For Codex, Gemini, Mistral, LiteLLM, provider profiles, and runtime diagnostics.

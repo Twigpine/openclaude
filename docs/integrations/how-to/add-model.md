@@ -190,7 +190,7 @@ Model lookup should prefer:
 4. documented user overrides from `src/utils/model/openaiContextWindows.ts` —
    the `OPENCLAUDE_OPENAI_CONTEXT_WINDOWS` / `OPENCLAUDE_OPENAI_MAX_OUTPUT_TOKENS`
    env vars and the `modelLimits` map in `settings.json` (see the
-   `modelLimits` section in `docs/advanced-setup.md` for key matching and
+   `modelLimits` section in `docs/setup/advanced-setup.md` for key matching and
    precedence).
 
 `openaiContextWindows.ts` is compatibility glue for user-provided overrides

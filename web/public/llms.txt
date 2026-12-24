@@ -14,21 +14,21 @@ OpenClaude originated from the Claude Code codebase and has since been substanti
 
 ## Install
 
-- [Quick start (Mac/Linux)](https://github.com/Twigpine/openclaude/blob/main/docs/quick-start-mac-linux.md)
-- [Quick start (Windows)](https://github.com/Twigpine/openclaude/blob/main/docs/quick-start-windows.md)
-- [Non-technical setup](https://github.com/Twigpine/openclaude/blob/main/docs/non-technical-setup.md)
-- [Android install](https://github.com/Twigpine/openclaude/blob/main/ANDROID_INSTALL.md)
+- [Quick start (Mac/Linux)](https://github.com/Twigpine/openclaude/blob/main/docs/getting-started/quick-start-mac-linux.md)
+- [Quick start (Windows)](https://github.com/Twigpine/openclaude/blob/main/docs/getting-started/quick-start-windows.md)
+- [Non-technical setup](https://github.com/Twigpine/openclaude/blob/main/docs/getting-started/non-technical-setup.md)
+- [Android install](https://github.com/Twigpine/openclaude/blob/main/docs/getting-started/android-install.md)
 - [npm install](https://www.npmjs.com/package/@twigpine/openclaude): `npm install -g @twigpine/openclaude@latest` (requires Node >= 24.22.1; Node 26 recommended/default)
 - [AUR package: openclaude](https://aur.archlinux.org/packages/openclaude)
 
 ## Documentation
 
 - [README](https://github.com/Twigpine/openclaude/blob/main/README.md): overview, supported providers, features
-- [Advanced setup](https://github.com/Twigpine/openclaude/blob/main/docs/advanced-setup.md)
-- [Smart routing](https://github.com/Twigpine/openclaude/blob/main/docs/smart-routing.md)
-- [Agent routing](https://github.com/Twigpine/openclaude/blob/main/docs/agent-routing.md)
-- [Headless gRPC server](https://github.com/Twigpine/openclaude/blob/main/docs/grpc-server.md)
-- [Repository map](https://github.com/Twigpine/openclaude/blob/main/docs/repo-map.md)
+- [Advanced setup](https://github.com/Twigpine/openclaude/blob/main/docs/setup/advanced-setup.md)
+- [Smart routing](https://github.com/Twigpine/openclaude/blob/main/docs/guides/smart-routing.md)
+- [Agent routing](https://github.com/Twigpine/openclaude/blob/main/docs/guides/agent-routing.md)
+- [Headless gRPC server](https://github.com/Twigpine/openclaude/blob/main/docs/guides/grpc-server.md)
+- [Repository map](https://github.com/Twigpine/openclaude/blob/main/docs/guides/repo-map.md)
 - [VS Code extension](https://github.com/Twigpine/openclaude/blob/main/vscode-extension/openclaude-vscode/README.md)
 
 ## Community

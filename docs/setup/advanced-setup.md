@@ -710,7 +710,7 @@ support `/v1/messages` and forced tool calls for the classifier. Its model
 can approve unsafe actions without a prompt, so use an isolated environment.
 The interactive CLI displays this warning when auto mode is active.
 
-![Auto mode warning on a third-party provider](images/self-hosted-auto-mode.png)
+![Auto mode warning on a third-party provider](../images/self-hosted-auto-mode.png)
 
 #### Keeping a subscription (OAuth) session through a local proxy
 
@@ -827,7 +827,7 @@ search (`/search test`). `/search` saves its choices to the `env` block of
 | `EXA_FREE_TIER` | No | Set to `0` so searches never go to Exa without a key. |
 | `WEB_SEARCH_TIMEOUT_SEC` | No | Timeout for built-in search backends in seconds (default `15`). |
 
-See [Web Search Providers](../src/tools/WebSearchTool/README_SEARCH_PROVIDERS.md)
+See [Web Search Providers](../../src/tools/WebSearchTool/README_SEARCH_PROVIDERS.md)
 for every backend, its key, and the custom-API options.
 
 ### Per-model limit overrides (`settings.json`)

@@ -1,6 +1,6 @@
 // Walk src/, tests/, scripts/ and report `any` usage by category.
 // Produces reports/any-usage.{json,md} and a budget gate against
-// reports/any-usage.baseline.json.
+// scripts/any-usage.baseline.json.
 //
 import { mkdir, readFile, writeFile } from 'fs/promises'
 import { resolve } from 'path'
@@ -9,7 +9,7 @@ const ROOT = process.cwd()
 const REPORT_DIR = resolve(ROOT, 'reports')
 const JSON_OUT = resolve(REPORT_DIR, 'any-usage.json')
 const MD_OUT = resolve(REPORT_DIR, 'any-usage.md')
-const BASELINE_PATH = resolve(REPORT_DIR, 'any-usage.baseline.json')
+const BASELINE_PATH = resolve(ROOT, 'scripts', 'any-usage.baseline.json')
 
 const SCAN_DIRS = ['src', 'tests', 'scripts']
 const EXCLUDE_DIR_NAMES = new Set([

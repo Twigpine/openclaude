@@ -314,7 +314,7 @@ export async function skillsVerifyHandler(options: VerifyOptions = {}): Promise<
   const binary = await findEyebrowBinary()
   if (!binary) {
     console.log(
-      'eyebrow not found; install it to check skill contents against a lockfile (see docs/skills.md).',
+      'eyebrow not found; install it to check skill contents against a lockfile (see docs/guides/skills.md).',
     )
     return
   }

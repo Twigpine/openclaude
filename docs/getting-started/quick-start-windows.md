@@ -33,7 +33,7 @@ npm install -g @twigpine/openclaude@latest
 
 If you set up the optional PowerShell aliases, your `$PROFILE` still loads them
 from the old package folder and will show an error in every new window. See
-[Upgrading from `@gitlawb/openclaude`](windows-aliases-and-launchers.md#upgrading-from-gitlawbopenclaude).
+[Upgrading from `@gitlawb/openclaude`](../setup/windows-aliases-and-launchers.md#upgrading-from-gitlawbopenclaude).
 
 ### Git Bash for shell commands
 
@@ -214,8 +214,8 @@ npm uninstall -g @twigpine/openclaude
 
 For advanced provider setup, custom endpoints, environment variables, and enterprise launch workflows, see the advanced setup guide:
 
-- [Advanced setup](advanced-setup.md)
+- [Advanced setup](../setup/advanced-setup.md)
 
 For Windows helper aliases and launcher shortcuts such as `oc`, `oc-init`, `oc-local`, `oc-provider`, and `oc-check`, see:
 
-- [Windows aliases and launchers](windows-aliases-and-launchers.md)
+- [Windows aliases and launchers](../setup/windows-aliases-and-launchers.md)

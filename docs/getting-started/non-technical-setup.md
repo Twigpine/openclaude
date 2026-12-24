@@ -148,7 +148,7 @@ Fix:
 
 If you want source builds, advanced provider profiles, diagnostics, or Bun-based workflows, use:
 
-- [Advanced Setup](advanced-setup.md)
+- [Advanced Setup](../setup/advanced-setup.md)
   This is also where to find Codex, Gemini, Mistral, LiteLLM, and profile-launcher setup.
 
 ## Getting Help

@@ -24,7 +24,7 @@ A practical VS Code companion for OpenClaude with a project-aware **Control Cent
   - Open Setup Guide
   - Open Command Palette
 - **Built-in dark theme**: `OpenClaude Terminal Black`
-- **Microsoft Foundry / Azure OpenAI**: optional wizard and settings store endpoint, API version, deployment name, and API key (Secret Storage); launch injects `OPENAI_*` and `AZURE_OPENAI_API_VERSION` into the OpenClaude terminal (see `docs/advanced-setup.md` on the repo).
+- **Microsoft Foundry / Azure OpenAI**: optional wizard and settings store endpoint, API version, deployment name, and API key (Secret Storage); launch injects `OPENAI_*` and `AZURE_OPENAI_API_VERSION` into the OpenClaude terminal (see `docs/setup/advanced-setup.md` on the repo).
 
 ## Requirements
 

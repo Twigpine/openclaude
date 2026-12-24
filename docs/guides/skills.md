@@ -104,7 +104,7 @@ $ openclaude skills verify
 Found 2 installed skills. Revocation list: https://raw.githubusercontent.com/Twigpine/openclaude-skills/main/revocations.json
   ci-fix     ok
   hand-made  skipped (no registry metadata)
-eyebrow not found; install it to check skill contents against a lockfile (see docs/skills.md).
+eyebrow not found; install it to check skill contents against a lockfile (see docs/guides/skills.md).
 ```
 
 When an executable named `eyebrow` is on `PATH`, or `OPENCLAUDE_EYEBROW_BIN` names one, and the project has a lockfile, `verify` runs `eyebrow verify --path . --lockfile eyebrowlock.json` in the project directory, shows its output, and prints the path of the binary it ran. `--lockfile` names another lockfile and `--policy` adds `--ci` and the policy file to the eyebrow run. `verify` does not check the eyebrow version. An eyebrow older than 0.4.4 finds no OpenClaude skills and reports every locked skill as removed, so use 0.4.6 or newer, as the next section explains. That section also shows how to create the lockfile and how to read the verdict.
