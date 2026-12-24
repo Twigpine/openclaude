@@ -5,6 +5,7 @@ import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
 } from '../../../test/sharedMutationLock.js'
+import { ShellError } from '../../errors.js'
 import { getContentText } from '../../messages.js'
 
 // Force bash routing regardless of platform/env — processBashCommand
@@ -114,4 +115,24 @@ test('processBashCommand preserves background task metadata', async () => {
   expect(visibleText).toContain('Command was manually backgrounded by user')
   expect(visibleText).toContain('bg-review-1')
   expect(visibleText).toContain('Output is being written to:')
+})
+
+test.each([
+  ['no output', '', '', '<bash-stdout></bash-stdout><bash-stderr>Exit code 3</bash-stderr>'],
+  [
+    'output',
+    '1 test failed\n',
+    'warning: <old>\n',
+    '<bash-stdout>1 test failed\n</bash-stdout><bash-stderr>Exit code 3\nwarning: &lt;old&gt;\n</bash-stderr>',
+  ],
+])('processBashCommand reports the exit code of a failed command with %s', async (_, stdout, stderr, expected) => {
+  BashTool.call = (async () => {
+    throw new ShellError(stdout, stderr, 3, false)
+  }) as unknown as typeof BashTool.call
+
+  const result = await processBashCommand('npm test', [], [], makeContext(), () => {})
+
+  expect(result.shouldQuery).toBe(false)
+  const output = result.messages.at(-1)
+  expect(output?.type === 'user' && getContentText(output.message.content)).toBe(expected)
 })
