@@ -431,6 +431,13 @@ describe('sanitizeMemoryText', () => {
       expect(sanitizeMemoryText(records(lines[0]!, mixed(12))).text).toBe(records(REDACTED, REDACTED))
     })
 
+    it('redacts a split PEM block whose key lines escape the slash', () => {
+      const [header, footer] = [pemBlock.split('\n')[0], pemBlock.split('\n').at(-1)]
+      const record = (first: string, second: string) =>
+        `{"first":"${first}","second":"${second}","last":"${footer}"}`
+      expect(sanitizeMemoryText(record(header!, 'Ab1\\/'.repeat(16))).text).toBe(record(REDACTED, REDACTED))
+    })
+
     it('returns JSONL without a key exactly as it was written', () => {
       const raw = [
         '{"id":9007199254740993,"ratio": 1.0,"size":1e3,"maxTokens":"8192"}',

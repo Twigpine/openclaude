@@ -670,6 +670,13 @@ describe("redactSensitiveInfo", () => {
         );
       });
 
+      test.each(["\\/", "\\u002f"])("masks key lines that spell a slash as %s", (slash) => {
+        const body = `Ab1${slash}`.repeat(16);
+        const record = (first: string, line: string) =>
+          `{"first":"${first}","lines":["${line}"],"path":"a${slash}b c","last":"${FOOTER}"}`;
+        expect(redactSensitiveInfo(record(HEADER, body))).toBe(record("[REDACTED]", "[REDACTED]"));
+      });
+
       test("masks the block when a split record has an invalid field escape", () => {
         const input = `{"log":"${HEADER}"}\n{"lo\\q":"a1B2c3D4e5F6"}\n{"log":"${FOOTER}"}`;
         expect(redactSensitiveInfo(input)).toBe('{"log":"[REDACTED]"}');

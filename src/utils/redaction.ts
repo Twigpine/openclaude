@@ -308,10 +308,15 @@ function redactPemBlock(
       field = rest[end] === '"' ? decoded : undefined;
       continue;
     }
-    const masked = redactPemContinuation(keyFields, field, value, placeholder);
+    // JSON can escape base64 characters, as in `\/`. Look for key lines in the
+    // decoded text, and keep the spelling of a string that is not masked.
+    const decoded = decodePemField(value);
+    const text = decoded ?? value;
+    const masked = redactPemContinuation(keyFields, field, text, placeholder);
     field = undefined;
-    if (masked === value) continue;
-    result += rest.slice(start, token.index) + '"' + masked + close;
+    if (masked === text) continue;
+    const spelled = decoded === null ? masked : JSON.stringify(masked).slice(1, -1);
+    result += rest.slice(start, token.index) + '"' + spelled + close;
     start = end;
   }
   return result + rest.slice(start);
