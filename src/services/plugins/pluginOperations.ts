@@ -412,7 +412,7 @@ export async function installPluginOp(
 
   return {
     success: true,
-    message: `Successfully installed plugin: ${pluginId} (scope: ${scope})${result.depNote}`,
+    message: `Successfully installed plugin: ${pluginId} (scope: ${scope})${result.depNote}${result.hookWarning ? `\n${result.hookWarning}` : ''}`,
     pluginId,
     pluginName: entry.name,
     scope,
