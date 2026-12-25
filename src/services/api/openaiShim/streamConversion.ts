@@ -5,7 +5,11 @@ import {
   buildOpenAICompatibilityErrorMessage,
   classifyOpenAIHttpFailure,
 } from '../openaiErrorClassification.js'
-import { createThinkTagFilter, stripThinkTags } from '../thinkTagSanitizer.js'
+import {
+  CLOSE_TAG_RE,
+  createThinkTagFilter,
+  stripThinkTags,
+} from '../thinkTagSanitizer.js'
 import {
   hasToolFieldMapping,
   normalizeToolArguments,
@@ -1078,10 +1082,18 @@ export async function* openaiStreamToAnthropic(
             if (calls.length > 0) {
               // Exclude XML tool calls that opened inside reasoning tags,
               // matching the Ollama fallback path above.
-              const visibleSource = visibleTextKeepingToolCallBlocks(
+              // Only treat reasoning as hiding a call when a reasoning close
+              // tag appears outside the tool-call blocks. An unclosed `<think>`
+              // (or a literal mention of the tag) must not drop a later call.
+              const blockRanges = findXmlToolCallBlockRanges(
                 accumulatedText,
-                findXmlToolCallBlockRanges(accumulatedText, allowHy3ToolCalls),
+                allowHy3ToolCalls,
               )
+              const visibleSource = CLOSE_TAG_RE.test(
+                stripRanges(accumulatedText, blockRanges),
+              )
+                ? visibleTextKeepingToolCallBlocks(accumulatedText, blockRanges)
+                : accumulatedText
               const callKey = (tc: ParsedTextToolCall) =>
                 `${tc.name}\0${JSON.stringify(tc.arguments)}`
               const rawCallKeys = new Set(calls.map(callKey))
