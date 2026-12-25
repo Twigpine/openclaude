@@ -1810,7 +1810,6 @@ export function REPL({
     // queryGuard.end() (onQuery finally) or cancelReservation() (executeUserInput
     // finally) have already transitioned the guard to idle by the time this runs.
     // External loading (remote/backgrounding) is reset separately by those hooks.
-    mainResponseProgress.finish();
     setIsExternalLoading(false);
     setUserInputOnProcessing(undefined);
     // Clear any in-flight compaction progress so an aborted/errored compaction
@@ -1958,6 +1957,7 @@ export function REPL({
     // QueryGuard calls this before forceEnd(); defer UI cleanup until after
     // the guard has released so the normal stale-generation finally path skips.
     queueMicrotask(() => {
+      mainResponseProgress.finish(timeout.generation);
       logQueryLifecycle('abort_acknowledged', timeout.context, formatQueryLifecycleAbortSignalReason(timeoutAbortReason));
       resetLoadingState();
       setAbortController(null);
@@ -2555,6 +2555,7 @@ export function REPL({
       logQueryLifecycle('abort_requested', cancelContext, formatQueryLifecycleAbortSignalReason('user-cancel'));
     }
     queryGuard.forceEnd('user-abort', 'user-cancel');
+    if (cancelContext) mainResponseProgress.finish(cancelContext.queryGeneration);
     skipIdleCheckRef.current = false;
 
     // Preserve partially-streamed text so the user can read what was
@@ -3244,7 +3245,6 @@ export function REPL({
     return () => idleCompactionAbortRef.current?.abort();
   }, [isLoading]);
   const onQueryEvent = useCallback((event: Parameters<typeof handleMessageFromStream>[0]) => {
-    mainResponseProgress.onEvent(event);
     handleMessageFromStream(event, newMessage => {
       if (isCompactBoundaryMessage(newMessage)) {
         // Fullscreen: keep pre-compact messages for scrollback. query.ts
@@ -3456,16 +3456,16 @@ export function REPL({
     const queryGenerator = query({
       messages: messagesIncludingNewMessages,
       requestOnlyMessages,
-      onModelRequestStart: interruptionCorrectionQueryId
-        ? () => {
-            interruptionCorrectionTracker.bindModelTurn({
-              shouldQuery,
-              isInterruptionCorrectionEligible: true,
-              queryId: interruptionCorrectionQueryId,
-            })
-            onModelRequestStart?.()
-          }
-        : undefined,
+      onModelRequestStart: () => {
+        mainResponseProgress.start(queryGeneration)
+        if (!interruptionCorrectionQueryId) return
+        interruptionCorrectionTracker.bindModelTurn({
+          shouldQuery,
+          isInterruptionCorrectionEligible: true,
+          queryId: interruptionCorrectionQueryId,
+        })
+        onModelRequestStart?.()
+      },
       systemPrompt,
       userContext,
       systemContext,
@@ -3484,7 +3484,10 @@ export function REPL({
     const queryTerminal = await driveQueryEvents(
       queryGenerator,
       reason => queryGuard.registerActivity(reason, queryGeneration),
-      onQueryEvent,
+      event => {
+        mainResponseProgress.onEvent(event, queryGeneration)
+        onQueryEvent(event)
+      },
     );
     if (isBuddyEnabled()) {
       void fireCompanionObserver(messagesRef.current, reaction => setAppState(prev => prev.companionReaction === reaction ? prev : {
@@ -3649,6 +3652,7 @@ export function REPL({
       }
       throw error;
     } finally {
+      mainResponseProgress.finish(thisGeneration)
       // The ref is only an ownership marker for the currently foregrounded
       // prompt. A background handoff already captured the budget object, so
       // clear the ref on every terminal path without disturbing a newer query.

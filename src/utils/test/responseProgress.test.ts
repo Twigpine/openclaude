@@ -4,7 +4,6 @@ import { ResponseProgressTracker } from '../responseProgress.js'
 
 type Event = Parameters<ResponseProgressTracker['onEvent']>[0]
 
-const requestStart = { type: 'stream_request_start' } as Event
 const stream = (event: object) => ({ type: 'stream_event', event }) as Event
 const messageStart = stream({ type: 'message_start', message: {} })
 const messageStop = stream({ type: 'message_stop' })
@@ -17,27 +16,29 @@ const assistant = (stop_reason: string | null) =>
 
 describe('ResponseProgressTracker', () => {
   let now = 0
-  let sessionId = 'first'
   let tracker: ResponseProgressTracker
-  const at = (time: number, event: Event) => {
+  const startAt = (time: number, queryId = 1) => {
     now = time
-    tracker.onEvent(event)
+    tracker.start(queryId)
+  }
+  const at = (time: number, event: Event, queryId = 1) => {
+    now = time
+    tracker.onEvent(event, queryId)
   }
 
   beforeEach(() => {
     now = 0
-    sessionId = 'first'
-    tracker = new ResponseProgressTracker(() => now, () => sessionId)
+    tracker = new ResponseProgressTracker(() => now)
   })
 
   test('reports nothing before the first request', () => {
     at(5, text(4))
-    tracker.finish()
+    tracker.finish(1)
     expect(tracker.get()).toBeUndefined()
   })
 
   test('waits until the first output, not until the stream opens', () => {
-    at(1000, requestStart)
+    startAt(1000)
     at(1200, messageStart)
     now = 46_000
     expect(tracker.get()).toEqual({
@@ -50,7 +51,7 @@ describe('ResponseProgressTracker', () => {
   })
 
   test('counts text, thinking and tool input while streaming', () => {
-    at(0, requestStart)
+    startAt(0)
     at(0, messageStart)
     at(3000, delta({ type: 'thinking_delta', thinking: 'x'.repeat(40) }))
     at(3500, delta({ type: 'signature_delta', signature: 'x'.repeat(400) }))
@@ -67,14 +68,14 @@ describe('ResponseProgressTracker', () => {
   })
 
   test('keeps the last response while idle, until the next request', () => {
-    at(0, requestStart)
+    startAt(0)
     at(1000, text(40))
     at(2000, text(40))
     at(2500, assistant(null))
     expect(tracker.get()?.state).toBe('streaming')
     at(2600, messageStop)
     now = 60_000
-    tracker.finish()
+    tracker.finish(1)
     expect(tracker.get()).toEqual({
       state: 'idle',
       elapsed_ms: 2600,
@@ -82,7 +83,7 @@ describe('ResponseProgressTracker', () => {
       estimated_output_tokens: 20,
       estimated_tokens_per_second: 20,
     })
-    at(61_000, requestStart)
+    startAt(61_000)
     expect(tracker.get()).toMatchObject({
       state: 'waiting',
       elapsed_ms: 0,
@@ -91,7 +92,7 @@ describe('ResponseProgressTracker', () => {
   })
 
   test('starts counting again when the stream is retried', () => {
-    at(0, requestStart)
+    startAt(0)
     at(1000, text(400))
     at(5000, messageStart)
     expect(tracker.get()).toMatchObject({
@@ -102,7 +103,7 @@ describe('ResponseProgressTracker', () => {
   })
 
   test('has no speed for an answer that replaced a broken stream', () => {
-    at(0, requestStart)
+    startAt(0)
     at(1000, text(400))
     at(9000, assistant('end_turn'))
     expect(tracker.get()).toEqual({
@@ -115,10 +116,10 @@ describe('ResponseProgressTracker', () => {
   })
 
   test('stops when the request is interrupted', () => {
-    at(0, requestStart)
+    startAt(0)
     at(1000, text(4))
     now = 3000
-    tracker.finish()
+    tracker.finish(1)
     now = 9000
     expect(tracker.get()).toMatchObject({ state: 'idle', elapsed_ms: 3000 })
   })
@@ -126,24 +127,40 @@ describe('ResponseProgressTracker', () => {
   test('announces the end of each request once', () => {
     let ends = 0
     const unsubscribe = tracker.onFinish(() => ends++)
-    tracker.finish()
+    tracker.finish(1)
     expect(ends).toBe(0)
-    at(0, requestStart)
+    startAt(0)
     at(1000, text(4))
     at(2000, messageStop)
-    tracker.finish()
+    tracker.finish(1)
     expect(ends).toBe(1)
-    at(3000, requestStart)
-    tracker.finish()
+    startAt(3000)
+    tracker.finish(1)
     expect(ends).toBe(2)
     unsubscribe()
-    at(4000, requestStart)
-    tracker.finish()
+    startAt(4000)
+    tracker.finish(1)
     expect(ends).toBe(2)
   })
 
+  test('ignores an interrupted query that ends after the next one started', () => {
+    startAt(0)
+    startAt(1000, 2)
+    at(1100, text(400))
+    at(1200, messageStop)
+    tracker.finish(1)
+    now = 1500
+    expect(tracker.get()).toMatchObject({
+      state: 'waiting',
+      elapsed_ms: 500,
+      estimated_output_tokens: 0,
+    })
+    at(2000, text(4), 2)
+    expect(tracker.get()?.state).toBe('streaming')
+  })
+
   test('has no speed when the whole reply arrives at once', () => {
-    at(0, requestStart)
+    startAt(0)
     at(1000, text(4000))
     at(1010, messageStop)
     expect(tracker.get()?.estimated_tokens_per_second).toBeNull()

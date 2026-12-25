@@ -1,4 +1,4 @@
-import { getSessionId } from '../bootstrap/state.js'
+import { getSessionId, onSessionSwitch } from '../bootstrap/state.js'
 import type { StatusLineCommandInput } from '../types/statusLine.js'
 import type { handleMessageFromStream } from './messages.js'
 
@@ -12,6 +12,9 @@ const MIN_SPEED_WINDOW_MS = 100
 /**
  * Timing of the main conversation's model request, current or last. Subagents
  * and side requests (titles, summaries) are not part of it.
+ *
+ * `queryId` is the query that sends the request. An interrupted query can still
+ * deliver events or clean up after the next one has started; those are ignored.
  */
 export class ResponseProgressTracker {
   private startedAt: number | undefined
@@ -19,13 +22,26 @@ export class ResponseProgressTracker {
   private lastTokenAt: number | undefined
   private endedAt: number | undefined
   private chars = 0
+  private queryId: number | undefined
   private sessionId: string | undefined
+  private stopWatchingSession: (() => void) | undefined
   private readonly finishListeners = new Set<() => void>()
 
-  constructor(
-    private readonly now: () => number = Date.now,
-    private readonly currentSessionId: () => string = getSessionId,
-  ) {}
+  constructor(private readonly now: () => number = Date.now) {}
+
+  /** Call when the request is sent, after any compaction before it. */
+  start(queryId: number): void {
+    this.queryId = queryId
+    this.sessionId = getSessionId()
+    this.startedAt = this.now()
+    this.endedAt = undefined
+    this.clearTokens()
+    // The session check in get() is not enough when /resume returns here later.
+    this.stopWatchingSession?.()
+    this.stopWatchingSession = onSessionSwitch(() => {
+      this.startedAt = undefined
+    })
+  }
 
   /** Calls back whenever a request ends. Returns the unsubscribe function. */
   onFinish(listener: () => void): () => void {
@@ -35,22 +51,18 @@ export class ResponseProgressTracker {
     }
   }
 
-  onEvent(message: Parameters<typeof handleMessageFromStream>[0]): void {
-    if (message.type === 'stream_request_start') {
-      this.sessionId = this.currentSessionId()
-      this.startedAt = this.now()
-      this.endedAt = undefined
-      this.clearTokens()
-      return
-    }
-    if (this.startedAt === undefined || this.endedAt !== undefined) return
+  onEvent(
+    message: Parameters<typeof handleMessageFromStream>[0],
+    queryId: number,
+  ): void {
+    if (!this.isRunning(queryId)) return
 
     if (message.type === 'assistant') {
       // Streamed messages arrive before their stop reason. One that already
       // has it is a whole answer: the non-streaming fallback or an API error.
       if (message.message.stop_reason !== null) {
         this.clearTokens()
-        this.finish()
+        this.finish(queryId)
       }
       return
     }
@@ -79,14 +91,14 @@ export class ResponseProgressTracker {
         return
       }
       case 'message_stop':
-        this.finish()
+        this.finish(queryId)
         return
     }
   }
 
   /** Ends the current request, also when it was interrupted. */
-  finish(): void {
-    if (this.startedAt === undefined || this.endedAt !== undefined) return
+  finish(queryId: number): void {
+    if (!this.isRunning(queryId)) return
     this.endedAt = this.now()
     for (const listener of this.finishListeners) listener()
   }
@@ -95,7 +107,7 @@ export class ResponseProgressTracker {
   get(): ResponseProgress | undefined {
     if (
       this.startedAt === undefined ||
-      this.sessionId !== this.currentSessionId()
+      this.sessionId !== getSessionId()
     ) {
       return undefined
     }
@@ -123,6 +135,14 @@ export class ResponseProgressTracker {
           ? null
           : Math.round((tokens / decodeMs) * 10_000) / 10,
     }
+  }
+
+  private isRunning(queryId: number): boolean {
+    return (
+      this.startedAt !== undefined &&
+      this.endedAt === undefined &&
+      this.queryId === queryId
+    )
   }
 
   private clearTokens(): void {
