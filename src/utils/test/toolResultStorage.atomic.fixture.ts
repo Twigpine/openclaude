@@ -18,6 +18,11 @@ const writeFile = fs.writeFile
 let releaseWrite: () => void = () => {}
 let pendingWrite: Promise<unknown> | undefined
 let restoreWrite: () => void = () => {}
+const fallbackLink = mode === 'no-direct-fallback-write' || mode === 'concurrent-fallback'
+  ? spyOn(fs, 'link').mockRejectedValue(
+      Object.assign(new Error('link denied'), { code: 'EOPNOTSUPP' }),
+    )
+  : undefined
 
 try {
   if (mode === 'unsupported-link-mcp' || mode === 'io-error-mcp') {
@@ -69,7 +74,7 @@ try {
     } finally {
       linkSpy.mockRestore()
     }
-  } else if (mode === 'no-direct-final-write') {
+  } else if (mode === 'no-direct-final-write' || mode === 'no-direct-fallback-write') {
     const finalPath = getToolResultPath('exclusive-publish', false)
     const writes: string[] = []
     const spy = spyOn(fs, 'writeFile').mockImplementation(async (path, data, options) => {
@@ -80,11 +85,12 @@ try {
       const result = await persistToolResult(content, 'exclusive-publish')
       assert(!('error' in result))
       assert.equal(await fs.readFile(finalPath, 'utf8'), content)
+      if (fallbackLink) assert.equal(fallbackLink.mock.calls.length, 1)
       assert(!writes.includes(finalPath), 'the final path must never be published with a direct write')
     } finally {
       spy.mockRestore()
     }
-  } else if (mode === 'partial-failure' || mode === 'concurrent') {
+  } else if (mode === 'partial-failure' || mode === 'concurrent' || mode === 'concurrent-fallback') {
     let notifyPartial!: () => void
     const partialWritten = new Promise<void>(resolve => { notifyPartial = resolve })
     const continueWrite = new Promise<void>(resolve => { releaseWrite = resolve })
@@ -123,6 +129,8 @@ try {
       const completed = await firstWrite
       assert(!('error' in completed))
       assert.deepEqual(completed, second)
+      if (fallbackLink) assert.equal(fallbackLink.mock.calls.length, 2)
+      assert.equal(await fs.readFile(second.filepath, 'utf8'), content)
       assert.deepEqual(await fs.readdir(getToolResultsDir()), ['atomic-spill.txt'])
     }
   } else {
@@ -144,5 +152,6 @@ try {
   releaseWrite()
   await pendingWrite
   restoreWrite()
+  fallbackLink?.mockRestore()
   await fs.rm(root, { recursive: true, force: true })
 }

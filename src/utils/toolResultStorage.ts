@@ -149,7 +149,7 @@ export async function ensureToolResultsDir(): Promise<void> {
   }
 }
 
-/** Publish a complete spill without replacing a prior invocation's output. */
+/** Publish complete spills atomically, reusing files already present on replay. */
 async function publishToolResult(filepath: string, content: string): Promise<void> {
   try {
     // Replays are common: retain the existing file without rewriting its data.
@@ -169,14 +169,20 @@ async function publishToolResult(filepath: string, content: string): Promise<voi
       await link(tempPath, filepath)
     } catch (error) {
       const code = getErrnoCode(error)
-      if (code !== 'EPERM' && code !== 'ENOSYS' && code !== 'EOPNOTSUPP' && code !== 'ENOTSUP') throw error
-      // Some config filesystems cannot hard-link. A racing replay has identical
-      // bytes for this id, so replacing a complete spill is safe and atomic.
+      // Android can deny link with EACCES even in a writable directory.
+      if (
+        code !== 'EACCES' && code !== 'EPERM' && code !== 'ENOSYS' &&
+        code !== 'EOPNOTSUPP' && code !== 'ENOTSUP'
+      ) throw error
+      // A racing replay can replace a complete spill with another complete
+      // copy. Never stream bytes directly into the visible destination.
       await rename(tempPath, filepath)
     }
   } finally {
     // Failed/partial writes must never become a reusable spill on a later turn.
-    await rm(tempDir, { recursive: true, force: true }).catch(() => {})
+    await rm(tempDir, { recursive: true, force: true }).catch(error => {
+      logForDebugging(`Failed to clean up temporary tool result: ${getErrnoCode(error) ?? 'unknown error'}`)
+    })
   }
 }
 
@@ -211,7 +217,7 @@ export async function persistToolResult(
   // tool_use_id is unique per invocation and content is deterministic for a
   // given id, so skip if the file already exists. This prevents re-writing
   // the same content on every API turn when microcompact replays the
-  // original messages. Publish exclusively after the write has completed.
+  // original messages. Publish only after the write has completed.
   try {
     await publishToolResult(filepath, contentStr)
     logForDebugging(

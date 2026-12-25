@@ -1,7 +1,12 @@
 import { expect, test } from 'bun:test'
 import { fileURLToPath } from 'node:url'
 
-test.each(['partial-failure', 'concurrent', 'replay', 'json', 'unsupported-link-mcp', 'io-error-mcp', 'unsupported-EPERM', 'unsupported-ENOSYS', 'unsupported-EOPNOTSUPP', 'unsupported-ENOTSUP', 'no-direct-final-write'] as const)(
+test.each([
+  'partial-failure', 'concurrent', 'concurrent-fallback', 'replay', 'json',
+  'unsupported-link-mcp', 'io-error-mcp', 'unsupported-EPERM', 'unsupported-EACCES',
+  'unsupported-ENOSYS', 'unsupported-EOPNOTSUPP', 'unsupported-ENOTSUP',
+  'no-direct-final-write', 'no-direct-fallback-write',
+] as const)(
   'publishes complete tool results: %s',
   async mode => {
     // Isolate filesystem fault injection and bootstrap state from other suites.
