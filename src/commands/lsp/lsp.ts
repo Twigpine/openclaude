@@ -568,13 +568,14 @@ async function installLspPlugin(
   }
 
   const installedId = result.pluginId ?? pluginId
+  const hookWarning = result.hookWarning ? `\n${result.hookWarning}` : ''
   let refresh: RefreshActivePluginsResult
   try {
     refresh = await deps.refreshActivePlugins(context.setAppState)
   } catch (error) {
     return `Installed ${installedId}, but plugin refresh failed: ${errorMessage(
       error,
-    )}. Run /reload-plugins after fixing the error.`
+    )}. Run /reload-plugins after fixing the error.${hookWarning}`
   }
 
   let message = `Installed ${installedId}. Activated ${refresh.lsp_count} ${plural(
@@ -589,7 +590,7 @@ async function installLspPlugin(
     )} during plugin refresh; run /doctor for details.`
   }
 
-  return message
+  return message + hookWarning
 }
 
 async function uninstallLspPlugin(

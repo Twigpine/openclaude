@@ -461,6 +461,31 @@ describe('/lsp install', () => {
     expect(output).toContain('Activated 1 plugin LSP server')
   })
 
+  test('says why hooks of the installed plugin do not load', async () => {
+    const hookWarning =
+      'Warning: some hooks of typescript-lsp could not be loaded. Hooks file not found: hooks/gone.json.'
+    const result = {
+      success: true,
+      message: `Installed plugin\n${hookWarning}`,
+      pluginId: 'typescript-lsp@claude-plugins-official',
+      scope: 'user' as const,
+      hookWarning,
+    }
+
+    installPluginOp.mockImplementationOnce(async () => result)
+    expect(
+      await run('install typescript-lsp@claude-plugins-official'),
+    ).toEndWith(`Activated 1 plugin LSP server.\n${hookWarning}`)
+
+    installPluginOp.mockImplementationOnce(async () => result)
+    refreshActivePlugins.mockImplementationOnce(async () => {
+      throw new Error('refresh exploded')
+    })
+    expect(
+      await run('install typescript-lsp@claude-plugins-official'),
+    ).toEndWith(`after fixing the error.\n${hookWarning}`)
+  })
+
   test('reports install operation exceptions', async () => {
     installPluginOp.mockImplementationOnce(async () => {
       throw new Error('install exploded')
