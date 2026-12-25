@@ -54,8 +54,18 @@ export const plainTextStorage = {
         }
       }
 
+      // Tighten an existing file before overwriting it. New files are created
+      // with mode 0600 directly so there is no permissive window before chmod.
+      try {
+        chmodSync(storagePath, 0o600)
+      } catch (e: unknown) {
+        if (getErrnoCode(e) !== 'ENOENT') {
+          throw e
+        }
+      }
       writeFileSync_DEPRECATED(storagePath, jsonStringify(data), {
         encoding: 'utf8',
+        mode: 0o600,
         flush: false,
       })
       chmodSync(storagePath, 0o600)

@@ -64,12 +64,13 @@ const unavailableSecureStorage: SecureStorage = {
 
 /**
  * Get the appropriate secure storage implementation for the current platform.
- * Prefers native OS vaults (Keychain, libsecret, Credential Locker) with a plaintext fallback.
+ * Prefers native OS vaults (Keychain, libsecret, Credential Locker) and fails
+ * closed when the vault is unavailable. Plaintext fallback is opt-in only.
  */
 export function getSecureStorage(options?: {
   allowPlainTextFallback?: boolean
 }): SecureStorage {
-  const allowPlainTextFallback = options?.allowPlainTextFallback ?? true
+  const allowPlainTextFallback = options?.allowPlainTextFallback ?? false
 
   if (process.platform === 'darwin') {
     return allowPlainTextFallback
