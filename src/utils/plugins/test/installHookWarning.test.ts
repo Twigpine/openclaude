@@ -115,6 +115,7 @@ test('long schema errors are left to plugin list', async () => {
 
 test('says when the hooks file named in the manifest is missing', async () => {
   const result = await installPluginOp('missing@hook-market')
+  expect(result.hookWarning).toBe(result.message.split('\n')[1])
   expect(result.message.split('\n')[1]).toBe(
     `Warning: some hooks of missing could not be loaded. Hooks file not found: ${join('hooks', 'gone.json')}.`,
   )

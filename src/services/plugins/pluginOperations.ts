@@ -146,6 +146,8 @@ export type PluginOperationResult = {
   scope?: PluginScope
   /** Plugins that declare this plugin as a dependency (warning on uninstall/disable) */
   reverseDependents?: string[]
+  /** Why hooks of the installed plugin do not load. Also part of `message`. */
+  hookWarning?: string
 }
 
 /**
@@ -416,6 +418,7 @@ export async function installPluginOp(
     pluginId,
     pluginName: entry.name,
     scope,
+    hookWarning: result.hookWarning,
   }
 }
 
