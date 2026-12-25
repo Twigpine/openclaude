@@ -3456,16 +3456,17 @@ export function REPL({
     const queryGenerator = query({
       messages: messagesIncludingNewMessages,
       requestOnlyMessages,
-      onModelRequestStart: () => {
-        mainResponseProgress.start(queryGeneration)
-        if (!interruptionCorrectionQueryId) return
-        interruptionCorrectionTracker.bindModelTurn({
-          shouldQuery,
-          isInterruptionCorrectionEligible: true,
-          queryId: interruptionCorrectionQueryId,
-        })
-        onModelRequestStart?.()
-      },
+      onModelRequestStart: interruptionCorrectionQueryId
+        ? () => {
+            interruptionCorrectionTracker.bindModelTurn({
+              shouldQuery,
+              isInterruptionCorrectionEligible: true,
+              queryId: interruptionCorrectionQueryId,
+            })
+            onModelRequestStart?.()
+          }
+        : undefined,
+      onProviderDispatchAccepted: () => mainResponseProgress.start(queryGeneration),
       systemPrompt,
       userContext,
       systemContext,
@@ -3485,8 +3486,8 @@ export function REPL({
       queryGenerator,
       reason => queryGuard.registerActivity(reason, queryGeneration),
       event => {
-        mainResponseProgress.onEvent(event, queryGeneration)
-        onQueryEvent(event)
+        mainResponseProgress.onEvent(event, queryGeneration);
+        onQueryEvent(event);
       },
     );
     if (isBuddyEnabled()) {
@@ -3652,7 +3653,7 @@ export function REPL({
       }
       throw error;
     } finally {
-      mainResponseProgress.finish(thisGeneration)
+      mainResponseProgress.finish(thisGeneration);
       // The ref is only an ownership marker for the currently foregrounded
       // prompt. A background handoff already captured the budget object, so
       // clear the ref on every terminal path without disturbing a newer query.

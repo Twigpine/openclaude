@@ -29,7 +29,7 @@ export class ResponseProgressTracker {
 
   constructor(private readonly now: () => number = Date.now) {}
 
-  /** Call when the request is sent, after any compaction before it. */
+  /** Call right before the request goes out, not for a query already cancelled. */
   start(queryId: number): void {
     this.queryId = queryId
     this.sessionId = getSessionId()
