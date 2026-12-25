@@ -27,12 +27,48 @@ import {
 import { parseEnvVars } from '../../utils/envUtils.js'
 import { jsonStringify } from '../../utils/slowOperations.js'
 
+// What a further value of -e and -H looks like. Anything else, such as the
+// server name or its URL, ends the list.
+const LIST_OPTIONS: Record<string, { flag: string; value: RegExp }> = {
+  '-e': { flag: '--env', value: /^[^\s=]+=/ },
+  '--env': { flag: '--env', value: /^[^\s=]+=/ },
+  '-H': { flag: '--header', value: /^[^\s:]+:(?!\/\/)/ },
+  '--header': { flag: '--header', value: /^[^\s:]+:(?!\/\/)/ },
+}
+
+/**
+ * Commander gives a variadic option every word up to the next dash, so
+ * `-e KEY=value my-server` also takes the server name. The `--env=KEY=value`
+ * form takes one value, so rewrite the list to that.
+ */
+function splitListOptions(argv: string[]): string[] {
+  const result: string[] = []
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!
+    if (arg === '--') return [...result, ...argv.slice(i)]
+    const list = Object.hasOwn(LIST_OPTIONS, arg) ? LIST_OPTIONS[arg] : undefined
+    const first = argv[i + 1]
+    if (!list || first === undefined || first.startsWith('-')) {
+      result.push(arg)
+      continue
+    }
+    // An invalid first value is kept, so that it is reported.
+    do {
+      result.push(`${list.flag}=${argv[++i]}`)
+    } while (list.value.test(argv[i + 1] ?? '') && !argv[i + 1]!.startsWith('-'))
+  }
+  return result
+}
+
 /**
  * Registers the `mcp add` subcommand on the given Commander command.
  */
 export function registerMcpAddCommand(mcp: Command): void {
-  mcp
-    .command('add <name> <commandOrUrl> [args...]')
+  const add = mcp.command('add <name> <commandOrUrl> [args...]')
+  const parseOptions = add.parseOptions.bind(add)
+  add.parseOptions = argv => parseOptions(splitListOptions(argv))
+
+  add
     .description(
       'Add an MCP server to OpenClaude.\n\n' +
         'Examples:\n' +
