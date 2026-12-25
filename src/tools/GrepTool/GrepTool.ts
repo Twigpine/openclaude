@@ -270,7 +270,11 @@ export const GrepTool = buildTool({
   ) {
     if (mode === 'content') {
       const limitInfo = formatLimitInfo(appliedLimit, appliedOffset)
-      const resultContent = content || `No matches found\n\n${GITIGNORE_SKIP_HINT}`
+      const resultContent =
+        content ||
+        (appliedOffset
+          ? 'No matches found'
+          : `No matches found\n\n${GITIGNORE_SKIP_HINT}`)
       const finalContent = limitInfo
         ? `${resultContent}\n\n[Showing results with pagination = ${limitInfo}]`
         : resultContent
@@ -288,7 +292,9 @@ export const GrepTool = buildTool({
       const files = numFiles ?? 0
       const summary = `\n\nFound ${matches} total ${matches === 1 ? 'occurrence' : 'occurrences'} across ${files} ${files === 1 ? 'file' : 'files'}.${limitInfo ? ` with pagination = ${limitInfo}` : ''}`
       const emptyHint =
-        !content && matches === 0 ? `\n\n${GITIGNORE_SKIP_HINT}` : ''
+        !content && matches === 0 && !appliedOffset
+          ? `\n\n${GITIGNORE_SKIP_HINT}`
+          : ''
       return {
         tool_use_id: toolUseID,
         type: 'tool_result',
@@ -302,7 +308,9 @@ export const GrepTool = buildTool({
       return {
         tool_use_id: toolUseID,
         type: 'tool_result',
-        content: `No files found\n\n${GITIGNORE_SKIP_HINT}`,
+        content: appliedOffset
+          ? 'No files found'
+          : `No files found\n\n${GITIGNORE_SKIP_HINT}`,
       }
     }
     // head_limit has already been applied in call() method, so just show all filenames

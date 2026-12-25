@@ -4,7 +4,7 @@ import { BASH_TOOL_NAME } from '../BashTool/toolName.js'
 export const GREP_TOOL_NAME = 'Grep'
 
 export const GITIGNORE_SKIP_HINT =
-  'Ignored files (e.g. listed in .gitignore) are skipped by default unless path points at them.'
+  'Ignored files (e.g. listed in .gitignore) are skipped by default unless path is the ignored file, or a folder that is itself ignored.'
 
 export function getDescription(): string {
   return `A powerful search tool built on ripgrep

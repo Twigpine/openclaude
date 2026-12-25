@@ -271,3 +271,44 @@ test('cwd search skips a gitignored-only match and path targeting still finds it
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('an offset past the last match does not claim ignored files were skipped', async () => {
+  const dir = await realpath(await mkdtemp(join(tmpdir(), 'openclaude-grep-offset-')))
+  try {
+    execFileSync('git', ['init'], {
+      cwd: dir,
+      env: gitFixtureEnv(),
+      stdio: 'ignore',
+    })
+    await writeFile(join(dir, 'visible.txt'), 'visible line\n')
+
+    const context = grepContext()
+    await runWithCwdOverride(dir, async () => {
+      for (const output_mode of ['files_with_matches', 'content', 'count'] as const) {
+        const { data: first } = await GrepTool.call(
+          { pattern: 'visible', output_mode },
+          context,
+        )
+        const firstText = mappedGrepContent(first)
+        expect(firstText).toContain('visible')
+        expect(firstText).not.toMatch(/\.gitignore/)
+
+        const { data } = await GrepTool.call(
+          { pattern: 'visible', output_mode, offset: 5 },
+          context,
+        )
+        expect(data.appliedOffset).toBe(5)
+        const text = mappedGrepContent(data)
+        if (output_mode === 'files_with_matches') {
+          expect(text.startsWith('No files found')).toBe(true)
+        } else {
+          expect(text.startsWith('No matches found')).toBe(true)
+        }
+        expect(text).not.toMatch(/\.gitignore/)
+        expect(text).not.toMatch(/skipped by default/)
+      }
+    })
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
