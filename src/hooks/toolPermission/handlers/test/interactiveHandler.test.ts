@@ -10,6 +10,7 @@ import {
 } from '../../../../services/mcp/channelPermissions.js'
 import { createToolFixture } from '../../../../test/toolFixtures.js'
 import { asSessionId } from '../../../../types/ids.js'
+import { runWithCwdOverride } from '../../../../utils/cwd.js'
 import {
   __getInterruptionTraceSnapshotForTests,
   __resetInterruptionTraceForTests,
@@ -28,6 +29,7 @@ import {
 // bypasses resolveOnce fails here instead of silently stranding the watchdog.
 
 type QueueItem = {
+  cwd?: string
   permissionSessionId?: string
   onAbort: (source?: string, causalEventId?: string) => void
   onAllow: (
@@ -182,6 +184,11 @@ describe('handleInteractivePermission watchdog suspension', () => {
   test('tags the queued prompt with its originating session', () => {
     const { getQueueItem } = setup({ permissionSessionId: 'session-a' })
     expect(getQueueItem().permissionSessionId).toBe('session-a')
+  })
+
+  test('tags the queued prompt with the working directory of the agent that asks', () => {
+    const { getQueueItem } = runWithCwdOverride('/agent/worktree', () => setup())
+    expect(getQueueItem().cwd).toBe('/agent/worktree')
   })
 
   test('suspends once when the dialog is shown, before any resolution', () => {

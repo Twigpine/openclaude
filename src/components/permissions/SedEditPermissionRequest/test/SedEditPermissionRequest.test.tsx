@@ -60,7 +60,7 @@ afterEach(async () => {
 })
 
 /** Shows the dialog for COMMAND, answers "Yes" and returns the approved input. */
-async function approve(): Promise<{ screen: string; input: BashToolInput }> {
+async function approve(cwd?: string): Promise<{ screen: string; input: BashToolInput }> {
   let screen = ''
   const stdout = new PassThrough()
   stdout.on('data', chunk => {
@@ -90,6 +90,7 @@ async function approve(): Promise<{ screen: string; input: BashToolInput }> {
         input: { command: COMMAND },
         toolUseContext: context,
         toolUseID: 'toolu_sed',
+        cwd,
         permissionResult: { behavior: 'ask', message: 'Permission required' },
         permissionPromptStartTimeMs: Date.now(),
         onUserInteraction: () => {},
@@ -170,7 +171,21 @@ test('refuses the edit when the file was created after the preview', async () =>
   expect(await readFile(file, 'utf8')).toBe('color = red\n')
 })
 
-test('an agent working in another directory never gets the previewed content', async () => {
+test("previews and edits the agent's file when it has its own directory", async () => {
+  await writeFile(file, 'main = red\n')
+  const agentDir = join(dir, 'agent')
+  await mkdir(agentDir)
+  await writeFile(join(agentDir, 'notes.txt'), 'agent = red\n')
+
+  const { screen, input } = await approve(agentDir)
+  await runWithCwdOverride(agentDir, () => run(input))
+
+  expect(screen).toContain(join('agent', 'notes.txt'))
+  expect(await readFile(file, 'utf8')).toBe('main = red\n')
+  expect(await readFile(join(agentDir, 'notes.txt'), 'utf8')).toBe('agent = blue\n')
+})
+
+test('an agent whose directory is not known never gets the previewed content', async () => {
   await writeFile(file, 'color = red\n')
   const agentDir = join(dir, 'agent')
   await mkdir(agentDir)

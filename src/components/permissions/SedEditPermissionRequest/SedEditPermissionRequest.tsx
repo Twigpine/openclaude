@@ -35,7 +35,7 @@ export function SedEditPermissionRequest(t0) {
     props = $[1];
     sedInfo = $[2];
   }
-  const filePath = expandPath(sedInfo.filePath);
+  const filePath = expandPath(sedInfo.filePath, props.toolUseConfirm.cwd);
   let t1;
   if ($[3] !== filePath) {
     t1 = (async () => {
@@ -95,7 +95,7 @@ function SedEditPermissionRequestInner(t0) {
     props = $[2];
     sedInfo = $[3];
   }
-  const filePath = expandPath(sedInfo.filePath);
+  const filePath = expandPath(sedInfo.filePath, props.toolUseConfirm.cwd);
   const {
     oldContent,
     fileExists
@@ -155,8 +155,7 @@ function SedEditPermissionRequestInner(t0) {
       return {
         ...parsed,
         _simulatedSedEdit: {
-          // As typed: an agent with its own working directory resolves it
-          // against that directory when the edit is applied.
+          // As typed: the edit resolves it in the same directory.
           filePath: sedInfo.filePath,
           originalContent: oldContent,
           newContent
