@@ -1,5 +1,6 @@
 import { z } from 'zod/v4'
-import { HooksSchema } from '../../schemas/hooks.js'
+import { HOOK_EVENTS } from '../../entrypoints/agentSdkTypes.js'
+import { HooksSchema, type HooksSettings } from '../../schemas/hooks.js'
 import { McpServerConfigSchema } from '../../services/mcp/types.js'
 import { lazySchema } from '../lazySchema.js'
 
@@ -393,6 +394,46 @@ export function describeModuleOnlyHooks(rawHooksConfig: unknown): string | null 
     return null
   }
   return 'This hooks file registers hooks through script modules ("modules"), which OpenClaude does not support. The modules in this file will not run.'
+}
+
+/**
+ * Parses a hooks file, leaving out events that OpenClaude does not know. One
+ * event from a newer or different host must not disable the plugin's other
+ * hooks. The caller has to report `unknownEvents`: such a hook may be a safety
+ * check, and the plugin must not look fully active without it.
+ *
+ * Any other mistake throws the same error as PluginHooksSchema.
+ */
+export function parsePluginHooks(rawHooksConfig: unknown): {
+  hooks: HooksSettings
+  unknownEvents: string[]
+} {
+  const result = PluginHooksSchema().safeParse(rawHooksConfig)
+  if (result.success) {
+    return { hooks: result.data.hooks as HooksSettings, unknownEvents: [] }
+  }
+
+  const rawHooks = (rawHooksConfig as { hooks?: unknown } | null)?.hooks
+  if (typeof rawHooks !== 'object' || rawHooks === null) throw result.error
+  const isKnown = (event: string) =>
+    (HOOK_EVENTS as readonly string[]).includes(event)
+  const known = PluginHooksSchema().safeParse({
+    ...(rawHooksConfig as object),
+    hooks: Object.fromEntries(
+      Object.entries(rawHooks).filter(([event]) => isKnown(event)),
+    ),
+  })
+  if (!known.success) throw result.error
+  return {
+    hooks: known.data.hooks as HooksSettings,
+    unknownEvents: Object.keys(rawHooks).filter(event => !isKnown(event)),
+  }
+}
+
+export function describeUnknownHookEvents(unknownEvents: string[]): string {
+  // Quoted with JSON.stringify because the names come from the plugin.
+  const names = unknownEvents.map(event => JSON.stringify(event)).join(', ')
+  return `OpenClaude does not support these hook events: ${names}. The plugin's hooks for them will not run, including any safety checks.`
 }
 
 /**

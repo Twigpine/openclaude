@@ -89,6 +89,9 @@ export function getErrorGuidance(error: PluginError): string | null {
         return `Remove "${error.duplicateOf}" from your MCP config if you want the plugin's version instead`;
       }
     case 'hook-load-failed':
+      if (error.reason.includes('does not support these hook events')) {
+        return 'Any other hooks of this plugin are loaded. Check with the plugin author what the missing ones do';
+      }
       return error.reason.includes('script modules') ? 'Ask the plugin author for a version that lists its hooks in hooks.json' : 'Check hooks.json file syntax and structure';
     case 'component-load-failed':
       return `Check ${error.component} directory structure and file permissions`;
