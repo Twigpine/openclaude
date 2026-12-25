@@ -4,8 +4,10 @@ import {
   setInterruptionErrorCausalEventId,
   traceInterruptionEvent,
 } from '../../../utils/interruptionTrace.js'
+import { isLocalProviderUrl } from '../providerConfig.js'
 
 const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 90_000
+const LOCAL_STREAM_IDLE_TIMEOUT_MS = 300_000
 const MAX_STREAM_IDLE_TIMEOUT_MS = 2_147_483_647
 
 export class StreamIdleTimeoutError extends Error {
@@ -55,13 +57,20 @@ export function createReaderCanceller(
   }
 }
 
-export function getStreamIdleTimeoutMs(): number {
+/**
+ * How long a stream may stay silent. A local server can need minutes to process
+ * a long prompt before its first token, so it gets more time by default.
+ */
+export function getStreamIdleTimeoutMs(responseUrl?: string): number {
+  const defaultTimeoutMs = isLocalProviderUrl(responseUrl)
+    ? LOCAL_STREAM_IDLE_TIMEOUT_MS
+    : DEFAULT_STREAM_IDLE_TIMEOUT_MS
   const raw = process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS?.trim()
-  if (!raw || !/^\d+$/.test(raw)) return DEFAULT_STREAM_IDLE_TIMEOUT_MS
+  if (!raw || !/^\d+$/.test(raw)) return defaultTimeoutMs
   const parsed = Number(raw)
   return Number.isSafeInteger(parsed) && parsed > 0
     ? Math.min(parsed, MAX_STREAM_IDLE_TIMEOUT_MS)
-    : DEFAULT_STREAM_IDLE_TIMEOUT_MS
+    : defaultTimeoutMs
 }
 
 export function createProviderStreamTrace(transport: string) {
@@ -218,7 +227,7 @@ export async function* anthropicSsePassthrough<T extends object>(
   const readerCanceller = createReaderCanceller(reader, signal)
   const decoder = new TextDecoder()
   let buffer = ''
-  const streamIdleTimeoutMs = getStreamIdleTimeoutMs()
+  const streamIdleTimeoutMs = getStreamIdleTimeoutMs(response.url)
   let lastDataTime = performance.now()
   let streamComplete = false
   let protocolComplete = false

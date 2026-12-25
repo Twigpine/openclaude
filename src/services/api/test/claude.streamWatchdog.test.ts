@@ -224,14 +224,19 @@ function makeCompleteStream(events = makeCompleteStreamEvents()): Stream<BetaRaw
   } as Stream<BetaRawMessageStreamEvent>
 }
 
-function makeWithResponse(stream: Stream<BetaRawMessageStreamEvent>) {
+function makeWithResponse(
+  stream: Stream<BetaRawMessageStreamEvent>,
+  responseUrl = '',
+) {
+  const response = new Response('', {
+    headers: { 'request-id': 'req-stream-watchdog' },
+  })
+  Object.defineProperty(response, 'url', { value: responseUrl })
   return {
     withResponse: async () => ({
       data: stream,
       request_id: 'req-stream-watchdog',
-      response: new Response('', {
-        headers: { 'request-id': 'req-stream-watchdog' },
-      }),
+      response,
     }),
   }
 }
@@ -489,6 +494,39 @@ describe('Claude stream watchdog', () => {
       await settleForCleanup(request)
     }
   })
+
+  for (const [server, url, timeoutMs] of [
+    ['local', 'http://127.0.0.1:8080/v1/chat/completions', 300_000],
+    ['remote', 'https://api.example.com/v1/chat/completions', 90_000],
+  ] as const) {
+    test(`waits ${timeoutMs / 1000}s by default for a silent ${server} server`, async () => {
+      delete process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS
+      const wedged = makeWedgedStream()
+      createHandler = params =>
+        params.stream === true
+          ? makeWithResponse(wedged.stream, url)
+          : Promise.resolve(
+              makeBetaMessage('msg-fallback', [
+                { type: 'text', text: 'fallback ok', citations: null },
+              ]),
+            )
+
+      const request = collectStreamingMessages(
+        new AbortController().signal,
+        makeOptions(),
+      )
+      await wedged.nextStarted
+      try {
+        jest.advanceTimersByTime(timeoutMs - 1)
+        expect(wedged.abortSignal.aborted).toBe(false)
+        jest.advanceTimersByTime(1)
+        expect(wedged.abortSignal.aborted).toBe(true)
+      } finally {
+        wedged.rejectPendingNext(new Error('test cleanup'))
+        await settleForCleanup(request)
+      }
+    })
+  }
 
   test('does not attempt fallback when the parent signal aborts first', async () => {
     process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS = '250'

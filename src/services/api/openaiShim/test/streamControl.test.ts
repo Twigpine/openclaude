@@ -179,6 +179,27 @@ test('stream idle timeout parser validates and bounds overrides', () => {
   }
 })
 
+test('local servers get a longer default stream idle timeout', () => {
+  const localUrls = [
+    'http://localhost:11434/v1/chat/completions',
+    'http://127.0.0.1:1234/v1/chat/completions',
+    'http://192.168.1.20:8080/v1/chat/completions',
+  ]
+  for (const url of localUrls) {
+    expect(getStreamIdleTimeoutMs(url)).toBe(300_000)
+  }
+  expect(
+    getStreamIdleTimeoutMs('https://api.openai.com/v1/chat/completions'),
+  ).toBe(90_000)
+  // A response that did not come from fetch has an empty URL.
+  expect(getStreamIdleTimeoutMs('')).toBe(90_000)
+
+  process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS = '25'
+  expect(getStreamIdleTimeoutMs(localUrls[0])).toBe(25)
+  process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS = '25ms'
+  expect(getStreamIdleTimeoutMs(localUrls[0])).toBe(300_000)
+})
+
 test('reader cancellation is idempotent and abort checks throw AbortError', () => {
   const cancelReasons: unknown[] = []
   const reader = new ReadableStream<Uint8Array>({

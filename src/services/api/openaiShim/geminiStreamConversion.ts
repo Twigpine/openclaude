@@ -19,7 +19,7 @@ export type GeminiStreamDependencies = {
   ): ReaderCanceller
   createProviderStreamTrace: typeof createProviderStreamTrace
   createStreamAbortError(): DOMException
-  getStreamIdleTimeoutMs(): number
+  getStreamIdleTimeoutMs(responseUrl?: string): number
   makeMessageId(): string
   readWithIdleTimeout(
     reader: ReadableStreamDefaultReader<Uint8Array>,
@@ -62,7 +62,7 @@ export async function* geminiSseToAnthropic(
   let hasToolUse = false
   let usage: Partial<AnthropicUsage> | undefined
   let finishReason: string | undefined
-  const streamIdleTimeoutMs = getStreamIdleTimeoutMs()
+  const streamIdleTimeoutMs = getStreamIdleTimeoutMs(response.url)
   let lastDataTime = performance.now()
   let streamComplete = false
   let protocolComplete = false
