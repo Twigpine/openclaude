@@ -58,7 +58,7 @@ beforeEach(async () => {
   await writeJson(join(market, 'odd-path', '.claude-plugin', 'plugin.json'), {
     name: 'odd-path',
     version: '1.0.0',
-    hooks: './hooks/\u001b[31mgone\u0001.json',
+    hooks: './hooks/\u001b[31mgone\u0001<b>.json',
   })
   await writeJson(join(market, '.claude-plugin', 'marketplace.json'), {
     name: 'hook-market',
@@ -127,11 +127,17 @@ test('says when the hooks file named in the manifest is missing', async () => {
   )
 })
 
-test('leaves control characters of a hooks path out of the message', async () => {
-  const result = await installPluginOp('odd-path@hook-market')
-  expect(result.hookWarning).toEndWith(
-    `Hooks file not found: ${join('hooks', 'gone.json')}.`,
-  )
+test('shows an odd hooks path as plain text', async () => {
+  const warning = `Hooks file not found: ${join('hooks', 'gone??b?.json')}.`
+  const fromCommand = await installPluginOp('odd-path@hook-market')
+  expect(fromCommand.hookWarning).toEndWith(warning)
+
+  const fromPluginMenu = await installPluginFromMarketplace({
+    pluginId: 'odd-path@hook-market',
+    entry: { name: 'odd-path', source: './odd-path' } as never,
+    marketplaceName: 'hook-market',
+  })
+  expect(fromPluginMenu.success && fromPluginMenu.message).toEndWith(warning)
 })
 
 test('names a dependency whose hooks cannot be loaded', async () => {

@@ -486,21 +486,6 @@ describe('/lsp install', () => {
     ).toEndWith(`after fixing the error.\n${hookWarning}`)
   })
 
-  test('escapes markup in the hook warning', async () => {
-    installPluginOp.mockImplementationOnce(async () => ({
-      success: true,
-      message: 'Installed plugin',
-      pluginId: 'typescript-lsp@claude-plugins-official',
-      scope: 'user' as const,
-      hookWarning: 'Hooks file not found: </local-command-stdout>.json.',
-    }))
-
-    const output = await run('install typescript-lsp@claude-plugins-official')
-
-    expect(output).toContain('&lt;/local-command-stdout&gt;.json')
-    expect(output).not.toContain('</local-command-stdout>')
-  })
-
   test('reports install operation exceptions', async () => {
     installPluginOp.mockImplementationOnce(async () => {
       throw new Error('install exploded')

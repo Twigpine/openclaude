@@ -29,7 +29,6 @@ import {
 } from '../../utils/plugins/officialMarketplaceStartupCheck.js'
 import { refreshActivePlugins } from '../../utils/plugins/refresh.js'
 import { plural } from '../../utils/stringUtils.js'
-import { escapeXml } from '../../utils/xml.js'
 
 type LspServerConfigLike = {
   command?: string
@@ -569,10 +568,7 @@ async function installLspPlugin(
   }
 
   const installedId = result.pluginId ?? pluginId
-  // Escaped because the output is embedded in local-command XML.
-  const hookWarning = result.hookWarning
-    ? `\n${escapeXml(result.hookWarning)}`
-    : ''
+  const hookWarning = result.hookWarning ? `\n${result.hookWarning}` : ''
   let refresh: RefreshActivePluginsResult
   try {
     refresh = await deps.refreshActivePlugins(context.setAppState)
