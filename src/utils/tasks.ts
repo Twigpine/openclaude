@@ -88,6 +88,16 @@ export function normalizeTaskSubject(subject: string): string {
   return subject.trim().replace(/\s+/g, ' ')
 }
 
+// activeForm takes the subject's place in the spinner, so it has to stay on one
+// line too. A blank one counts as missing: the spinner then shows the subject.
+export function normalizeTaskActiveForm(
+  activeForm: string | undefined,
+): string | undefined {
+  return activeForm === undefined
+    ? undefined
+    : normalizeTaskSubject(activeForm) || undefined
+}
+
 export const TaskSchema = lazySchema(() =>
   z.object({
     id: z.string(),
@@ -310,7 +320,12 @@ export async function createTask(
     // Read highest ID from disk while holding the lock
     const highestId = await findHighestTaskId(taskListId)
     const id = String(highestId + 1)
-    const task: Task = { ...taskData, subject: normalizeTaskSubject(taskData.subject), id }
+    const task: Task = {
+      ...taskData,
+      subject: normalizeTaskSubject(taskData.subject),
+      activeForm: normalizeTaskActiveForm(taskData.activeForm),
+      id,
+    }
     const path = getTaskPath(taskListId, id)
     await writeFile(path, jsonStringify(task, null, 2))
     notifyTasksUpdated()
@@ -352,12 +367,13 @@ export async function getTask(
       )
       return null
     }
-    // Existing records may carry subjects with embedded newlines, leading or
+    // Existing records may carry labels with embedded newlines, leading or
     // trailing whitespace, or isolated whitespace runs (a single tab between
     // single spaces passes a consecutive-whitespace check); repair them on
     // read so the spinner/task list stays single-line. The stored JSON is
     // only rewritten by a later mutation, not by this read.
     parsed.data.subject = normalizeTaskSubject(parsed.data.subject)
+    parsed.data.activeForm = normalizeTaskActiveForm(parsed.data.activeForm)
     return parsed.data
   } catch (e) {
     const code = getErrnoCode(e)
@@ -389,6 +405,7 @@ async function updateTaskUnsafe(
       : normalizeTaskSubject(updates.subject),
     id: taskId,
   }
+  updated.activeForm = normalizeTaskActiveForm(updated.activeForm)
   const path = getTaskPath(taskListId, taskId)
   await writeFile(path, jsonStringify(updated, null, 2))
   notifyTasksUpdated()
