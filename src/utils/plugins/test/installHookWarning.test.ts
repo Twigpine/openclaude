@@ -50,6 +50,11 @@ beforeEach(async () => {
     })
     await writeJson(join(market, name, 'hooks', 'hooks.json'), hooksJson)
   }
+  await writeJson(join(market, 'missing', '.claude-plugin', 'plugin.json'), {
+    name: 'missing',
+    version: '1.0.0',
+    hooks: './hooks/gone.json',
+  })
   await writeJson(join(market, '.claude-plugin', 'marketplace.json'), {
     name: 'hook-market',
     owner: { name: 'test' },
@@ -57,6 +62,7 @@ beforeEach(async () => {
       { name: 'modules', source: './modules' },
       { name: 'ordinary', source: './ordinary' },
       { name: 'unknown-event', source: './unknown-event' },
+      { name: 'missing', source: './missing' },
       { name: 'parent', source: './ordinary', dependencies: ['modules'] },
     ],
   })
@@ -104,6 +110,13 @@ test('long schema errors are left to plugin list', async () => {
   const result = await installPluginOp('unknown-event@hook-market')
   expect(result.message.split('\n')[1]).toBe(
     'Warning: some hooks of unknown-event could not be loaded. Run "openclaude plugin list" for details.',
+  )
+})
+
+test('says when the hooks file named in the manifest is missing', async () => {
+  const result = await installPluginOp('missing@hook-market')
+  expect(result.message.split('\n')[1]).toBe(
+    `Warning: some hooks of missing could not be loaded. Hooks file not found: ${join('hooks', 'gone.json')}.`,
   )
 })
 

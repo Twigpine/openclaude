@@ -7,7 +7,7 @@
 
 import { randomBytes } from 'crypto'
 import { rename, rm } from 'fs/promises'
-import { dirname, join, resolve, sep } from 'path'
+import { dirname, join, relative, resolve, sep } from 'path'
 import {
   type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
   type AnalyticsMetadata_I_VERIFIED_THIS_IS_PII_TAGGED,
@@ -347,9 +347,13 @@ async function getHookWarning(
       entry.name,
       entry.strict ?? true,
     )
-    const reasons = errors.flatMap(error =>
-      error.type === 'hook-load-failed' ? [error.reason] : [],
-    )
+    const reasons = errors.flatMap(error => {
+      if (error.type === 'hook-load-failed') return [error.reason]
+      if (error.type === 'path-not-found' && error.component === 'hooks') {
+        return [`Hooks file not found: ${relative(installPath, error.path)}.`]
+      }
+      return []
+    })
     if (reasons.length === 0) return undefined
     // Schema errors are multi-line JSON, too long for an install message.
     const detail = reasons.some(reason => reason.includes('\n'))
