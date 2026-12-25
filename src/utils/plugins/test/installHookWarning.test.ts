@@ -55,6 +55,11 @@ beforeEach(async () => {
     version: '1.0.0',
     hooks: './hooks/gone.json',
   })
+  await writeJson(join(market, 'odd-path', '.claude-plugin', 'plugin.json'), {
+    name: 'odd-path',
+    version: '1.0.0',
+    hooks: './hooks/\u001b[31mgone\u0001.json',
+  })
   await writeJson(join(market, '.claude-plugin', 'marketplace.json'), {
     name: 'hook-market',
     owner: { name: 'test' },
@@ -63,6 +68,7 @@ beforeEach(async () => {
       { name: 'ordinary', source: './ordinary' },
       { name: 'unknown-event', source: './unknown-event' },
       { name: 'missing', source: './missing' },
+      { name: 'odd-path', source: './odd-path' },
       { name: 'parent', source: './ordinary', dependencies: ['modules'] },
     ],
   })
@@ -118,6 +124,13 @@ test('says when the hooks file named in the manifest is missing', async () => {
   expect(result.hookWarning).toBe(result.message.split('\n')[1])
   expect(result.message.split('\n')[1]).toBe(
     `Warning: some hooks of missing could not be loaded. Hooks file not found: ${join('hooks', 'gone.json')}.`,
+  )
+})
+
+test('leaves control characters of a hooks path out of the message', async () => {
+  const result = await installPluginOp('odd-path@hook-market')
+  expect(result.hookWarning).toEndWith(
+    `Hooks file not found: ${join('hooks', 'gone.json')}.`,
   )
 })
 

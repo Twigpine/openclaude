@@ -8,6 +8,7 @@
 import { randomBytes } from 'crypto'
 import { rename, rm } from 'fs/promises'
 import { dirname, join, relative, resolve, sep } from 'path'
+import { stripVTControlCharacters } from 'util'
 import {
   type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
   type AnalyticsMetadata_I_VERIFIED_THIS_IS_PII_TAGGED,
@@ -358,7 +359,10 @@ async function getHookWarning(
     // Schema errors are multi-line JSON, too long for an install message.
     const detail = reasons.some(reason => reason.includes('\n'))
       ? 'Run "openclaude plugin list" for details.'
-      : reasons.join(' ')
+      : // Reasons can quote paths from the plugin's manifest.
+        stripVTControlCharacters(reasons.join(' '))
+          .replace(/[\u0000-\u001F\u007F-\u009F]/g, '')
+          .slice(0, 1000)
     return `Warning: some hooks of ${entry.name} could not be loaded. ${detail}`
   } catch (error) {
     logError(toError(error))
