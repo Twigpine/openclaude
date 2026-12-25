@@ -162,6 +162,120 @@ function visibleTextKeepingToolCallBlocks(
   return visible + filter.feed(text.slice(position))
 }
 
+
+const REASONING_OPEN_TAG_RE =
+  /<\s*(?:think|thinking|reasoning|thought|reasoning_scratchpad)\b[^>]*>/i
+
+/**
+ * Whether a reasoning close tag appears after `from`, ignoring text inside
+ * tool-call blocks (a tag there is block content, not a reasoning boundary).
+ */
+function reasoningClosesAfter(
+  text: string,
+  from: number,
+  blockRanges: Array<[number, number]>,
+): boolean {
+  let rest = ''
+  let position = from
+  for (const [start, end] of blockRanges) {
+    if (end <= position) continue
+    if (start > position) rest += text.slice(position, start)
+    position = Math.max(position, end)
+  }
+  rest += text.slice(position)
+  return CLOSE_TAG_RE.test(rest)
+}
+
+/**
+ * Top-level tool-call block ranges in source order, or null when blocks
+ * partially overlap.
+ */
+function topLevelBlockRanges(
+  blockRanges: Array<[number, number]>,
+): Array<[number, number]> | null {
+  const top: Array<[number, number]> = []
+  let position = 0
+  for (const [start, end] of blockRanges) {
+    if (start < position) {
+      if (end > position) return null
+      continue
+    }
+    top.push([start, end])
+    position = end
+  }
+  return top
+}
+
+/**
+ * Visible projection of `text` for the non-Ollama XML fallback.
+ *
+ * Tool-call blocks stay opaque units: a block that opens in visible text is
+ * copied verbatim, and a block that opens inside reasoning is dropped only
+ * when that reasoning block closes afterwards. Reasoning that never closes (an
+ * unclosed `<think>`, or a literal mention of the tag) does not hide a later
+ * call, even when an earlier reasoning block closed. Closed reasoning is
+ * removed, and a reasoning region that is still open at the end of the text is
+ * kept only when `keepTrailingReasoning` is set (call recovery); trailing prose
+ * passes false so unterminated reasoning stays hidden.
+ *
+ * Returns null when reasoning markup touches a block or blocks partially
+ * overlap, so the caller can refuse to attribute calls to visible text.
+ */
+function projectReasoningAwareText(
+  text: string,
+  blockRanges: Array<[number, number]>,
+  keepTrailingReasoning: boolean,
+  validateFrom = 0,
+): string | null {
+  const blocks = topLevelBlockRanges(blockRanges)
+  if (blocks === null) return null
+  let out = ''
+  let position = 0
+  let inside = false
+
+  const consumeProse = (segment: string) => {
+    let offset = 0
+    while (offset < segment.length) {
+      const rest = segment.slice(offset)
+      if (!inside) {
+        const open = REASONING_OPEN_TAG_RE.exec(rest)
+        if (!open) {
+          out += rest
+          return
+        }
+        out += rest.slice(0, open.index)
+        out += ' '.repeat(open[0].length)
+        inside = true
+        offset += open.index + open[0].length
+      } else {
+        const close = CLOSE_TAG_RE.exec(rest)
+        if (!close) {
+          out += keepTrailingReasoning ? rest : ' '.repeat(rest.length)
+          return
+        }
+        out += ' '.repeat(close.index + close[0].length)
+        inside = false
+        offset += close.index + close[0].length
+      }
+    }
+  }
+
+  for (const [start, end] of blocks) {
+    const block = text.slice(start, end)
+    if (start >= validateFrom && reasoningMarkupTouchesBlock(text, start, block)) return null
+    consumeProse(text.slice(position, start))
+    if (!inside || !reasoningClosesAfter(text, end, blocks)) {
+      out += block
+    } else {
+      // Keep offsets stable for callers that locate the held region.
+      out += ' '.repeat(block.length)
+    }
+    position = end
+  }
+  consumeProse(text.slice(position))
+  return out
+}
+
 export function convertOpenAIStreamUsage(
   usage: Record<string, unknown> | undefined,
 ): Partial<AnthropicUsage> | undefined {
@@ -1074,7 +1188,8 @@ export async function* openaiStreamToAnthropic(
           // path: convert buffered XML to tool_use blocks and strip the raw XML.
           let xmlClosedContentBlock = false
           if (!isOllamaStream && xmlToolCallText !== null) {
-            const buffered = xmlToolCallText
+            const buffered: string = xmlToolCallText
+            const bufferedLength = buffered.length
             xmlToolCallText = null
             const rawParsed = parseXmlToolCalls(buffered, allowHy3ToolCalls)
             let calls = rawParsed.calls
@@ -1085,34 +1200,80 @@ export async function* openaiStreamToAnthropic(
               // Only treat reasoning as hiding a call when a reasoning close
               // tag appears outside the tool-call blocks. An unclosed `<think>`
               // (or a literal mention of the tag) must not drop a later call.
+              // Boundary validation always runs: a block whose markup crosses a
+              // reasoning boundary is rejected even when the only close tag
+              // sits inside a tool-call block. Unclosed reasoning recovery is
+              // scoped to the reasoning block that contains each call.
               const blockRanges = findXmlToolCallBlockRanges(
                 accumulatedText,
                 allowHy3ToolCalls,
               )
-              const visibleSource = CLOSE_TAG_RE.test(
-                stripRanges(accumulatedText, blockRanges),
+              const heldStart = accumulatedText.endsWith(buffered)
+                ? accumulatedText.length - bufferedLength
+                : Math.max(0, accumulatedText.lastIndexOf(buffered))
+              // Earlier XML regions may already have been flushed as text
+              // (for example when a structured tool call arrived). Mask those
+              // blocks so they cannot affect held-region recovery.
+              let scopedText = accumulatedText
+              for (const [start, end] of blockRanges) {
+                if (start >= heldStart) break
+                const maskedEnd = Math.min(end, heldStart)
+                scopedText =
+                  scopedText.slice(0, start) +
+                  ' '.repeat(maskedEnd - start) +
+                  scopedText.slice(maskedEnd)
+              }
+              const visibleSource = projectReasoningAwareText(
+                scopedText,
+                blockRanges,
+                true,
+                heldStart,
               )
-                ? visibleTextKeepingToolCallBlocks(accumulatedText, blockRanges)
-                : accumulatedText
               const callKey = (tc: ParsedTextToolCall) =>
                 `${tc.name}\0${JSON.stringify(tc.arguments)}`
               const rawCallKeys = new Set(calls.map(callKey))
               if (visibleSource === null) {
                 calls = []
-              } else if (visibleSource !== accumulatedText) {
+              } else {
+                const heldVisible = visibleSource.slice(heldStart)
                 const visibleParsed = parseXmlToolCalls(
-                  visibleSource,
+                  heldVisible,
                   allowHy3ToolCalls,
                 )
-                calls = visibleParsed.calls.some(tc => !rawCallKeys.has(callKey(tc)))
-                  ? []
-                  : visibleParsed.calls
+                const crossesHeldBoundary = parseXmlToolCalls(
+                  visibleSource,
+                  allowHy3ToolCalls,
+                ).toolCallRanges.some(
+                  ([start, end]) => start < heldStart && end > heldStart,
+                )
+                calls =
+                  crossesHeldBoundary ||
+                  visibleParsed.calls.some(tc => !rawCallKeys.has(callKey(tc)))
+                    ? []
+                    : visibleParsed.calls
               }
             }
             if (calls.length > 0) {
               const stripped = stripRanges(buffered, toolCallRanges).trim()
-              const strippedVisible = stripThinkTags(
-                thinkFilter.feed(stripped),
+              // Advance the streaming filter, but emit prose from a projection
+              // that treats hidden XML blocks as opaque, so a `</think>` inside
+              // an unparsed hidden block cannot expose reasoning text.
+              thinkFilter.feed(stripped)
+              // Project the whole reply so reasoning opened before the held
+              // region still hides it, then keep only the held suffix.
+              const proseHeldStart = accumulatedText.endsWith(buffered)
+                ? accumulatedText.length - bufferedLength
+                : Math.max(0, accumulatedText.lastIndexOf(buffered))
+              const proseProjection = projectReasoningAwareText(
+                accumulatedText,
+                findXmlToolCallBlockRanges(accumulatedText, allowHy3ToolCalls),
+                false,
+              )
+              const heldProjection =
+                proseProjection === null ? '' : proseProjection.slice(proseHeldStart)
+              const strippedVisible = stripRanges(
+                heldProjection,
+                parseXmlToolCalls(heldProjection, allowHy3ToolCalls).toolCallRanges,
               ).trim()
               if (strippedVisible) {
                 // emitTextDelta opens a text block if one is not already open;
