@@ -215,8 +215,7 @@ function topLevelBlockRanges(
  * unclosed `<think>`, or a literal mention of the tag) does not hide a later
  * call, even when an earlier reasoning block closed. Closed reasoning is
  * removed, and a reasoning region that is still open at the end of the text is
- * kept only when `keepTrailingReasoning` is set (call recovery); trailing prose
- * passes false so unterminated reasoning stays hidden.
+ * kept so it does not hide a later call.
  *
  * Returns null when reasoning markup touches a block or blocks partially
  * overlap, so the caller can refuse to attribute calls to visible text.
@@ -224,7 +223,6 @@ function topLevelBlockRanges(
 function projectReasoningAwareText(
   text: string,
   blockRanges: Array<[number, number]>,
-  keepTrailingReasoning: boolean,
   validateFrom = 0,
 ): string | null {
   const blocks = topLevelBlockRanges(blockRanges)
@@ -250,7 +248,7 @@ function projectReasoningAwareText(
       } else {
         const close = CLOSE_TAG_RE.exec(rest)
         if (!close) {
-          out += keepTrailingReasoning ? rest : ' '.repeat(rest.length)
+          out += rest
           return
         }
         out += ' '.repeat(close.index + close[0].length)
@@ -1226,7 +1224,6 @@ export async function* openaiStreamToAnthropic(
               const visibleSource = projectReasoningAwareText(
                 scopedText,
                 blockRanges,
-                true,
                 heldStart,
               )
               const callKey = (tc: ParsedTextToolCall) =>
@@ -1254,27 +1251,30 @@ export async function* openaiStreamToAnthropic(
               }
             }
             if (calls.length > 0) {
-              const stripped = stripRanges(buffered, toolCallRanges).trim()
-              // Advance the streaming filter, but emit prose from a projection
-              // that treats hidden XML blocks as opaque, so a `</think>` inside
-              // an unparsed hidden block cannot expose reasoning text.
-              thinkFilter.feed(stripped)
-              // Project the whole reply so reasoning opened before the held
-              // region still hides it, then keep only the held suffix.
-              const proseHeldStart = accumulatedText.endsWith(buffered)
-                ? accumulatedText.length - bufferedLength
-                : Math.max(0, accumulatedText.lastIndexOf(buffered))
-              const proseProjection = projectReasoningAwareText(
-                accumulatedText,
-                findXmlToolCallBlockRanges(accumulatedText, allowHy3ToolCalls),
-                false,
-              )
-              const heldProjection =
-                proseProjection === null ? '' : proseProjection.slice(proseHeldStart)
-              const strippedVisible = stripRanges(
-                heldProjection,
-                parseXmlToolCalls(heldProjection, allowHy3ToolCalls).toolCallRanges,
-              ).trim()
+              // Emit the text around the held calls through the streaming think
+              // filter, which already tracks whether it is inside reasoning.
+              // Tool-call blocks stay away from the filter: parsed calls are
+              // dropped, and an unparsed block is fed only when it opens in
+              // visible text, so markup inside hidden reasoning stays hidden
+              // and cannot end that reasoning early.
+              let prose = ''
+              let position = 0
+              for (const [start, end] of findXmlToolCallBlockRanges(
+                buffered,
+                allowHy3ToolCalls,
+              )) {
+                if (start < position) continue
+                prose += thinkFilter.feed(buffered.slice(position, start))
+                const isCall = toolCallRanges.some(
+                  ([from, to]) => from < end && to > start,
+                )
+                if (!isCall && !thinkFilter.isInsideBlock()) {
+                  prose += thinkFilter.feed(buffered.slice(start, end))
+                }
+                position = end
+              }
+              prose += thinkFilter.feed(buffered.slice(position).trimEnd())
+              const strippedVisible = prose.trim()
               if (strippedVisible) {
                 // emitTextDelta opens a text block if one is not already open;
                 // when prose preceded the opener the block is still open and we
