@@ -44,6 +44,7 @@ import {
 } from '../../utils/plugins/pluginIdentifier.js'
 import {
   formatResolutionError,
+  getHookWarning,
   installResolvedPlugin,
 } from '../../utils/plugins/pluginInstallationHelpers.js'
 import {
@@ -1073,7 +1074,8 @@ async function performPluginUpdate({
     }
 
     const scopeDesc = projectPath ? `${scope} (${projectPath})` : scope
-    const message = `Plugin "${pluginName}" updated from ${oldVersion || 'unknown'} to ${newVersion} for scope ${scopeDesc}. Restart to apply changes.`
+    const hookWarning = await getHookWarning(versionedPath, pluginId, entry)
+    const message = `Plugin "${pluginName}" updated from ${oldVersion || 'unknown'} to ${newVersion} for scope ${scopeDesc}. Restart to apply changes.${hookWarning ? `\n${hookWarning}` : ''}`
 
     return {
       success: true,
