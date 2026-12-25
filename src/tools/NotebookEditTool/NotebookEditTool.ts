@@ -423,13 +423,19 @@ export const NotebookEditTool = buildTool({
         // Find the specified cell
         const targetCell = notebook.cells[cellIndex]! // validateInput ensures cell_number is in bounds
         targetCell.source = new_source
+        if (cell_type) {
+          targetCell.cell_type = cell_type
+        }
+        // The notebook format requires these fields on code cells and rejects
+        // them on others, and allows attachments only on the others.
         if (targetCell.cell_type === 'code') {
           // Reset execution count and clear outputs since cell was modified
           targetCell.execution_count = null
           targetCell.outputs = []
-        }
-        if (cell_type && cell_type !== targetCell.cell_type) {
-          targetCell.cell_type = cell_type
+          delete targetCell.attachments
+        } else {
+          delete targetCell.execution_count
+          delete targetCell.outputs
         }
       }
       // Write back to file
@@ -451,7 +457,11 @@ export const NotebookEditTool = buildTool({
         cell_type: cell_type ?? 'code',
         language,
         edit_mode: edit_mode ?? 'replace',
-        cell_id: new_cell_id || undefined,
+        // Notebooks older than nbformat 4.5 have no cell ids: name the cell by
+        // its position, as Read does.
+        cell_id:
+          new_cell_id ??
+          (edit_mode === 'insert' ? `cell-${cellIndex}` : cell_id),
         error: '',
         notebook_path: fullPath,
         original_file: content,
