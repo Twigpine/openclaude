@@ -113,6 +113,8 @@ export type ToolUseConfirm<Input extends AnyObject = AnyObject> = {
   input: z.infer<Input>;
   toolUseContext: ToolUseContext;
   toolUseID: string;
+  /** Working directory the tool will run in. An agent can have its own. */
+  cwd?: string;
   /** Originating session for forwarded agent prompts. */
   permissionSessionId?: SessionId;
   permissionResult: PermissionDecision;

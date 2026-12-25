@@ -23,6 +23,7 @@ import {
   setClassifierChecking,
   setYoloClassifierApproval,
 } from '../../../utils/classifierApprovals.js'
+import { getCwd } from '../../../utils/cwd.js'
 import { errorMessage } from '../../../utils/errors.js'
 import type { PermissionDecision } from '../../../utils/permissions/PermissionResult.js'
 import type { PermissionUpdate } from '../../../utils/permissions/PermissionUpdateSchema.js'
@@ -174,6 +175,7 @@ function handleInteractivePermission(
       input: displayInput,
       toolUseContext: ctx.toolUseContext,
       toolUseID: ctx.toolUseID,
+      cwd: getCwd(),
       ...(ctx.toolUseContext.options?.permissionSessionId && {
         permissionSessionId:
           ctx.toolUseContext.options.permissionSessionId,
