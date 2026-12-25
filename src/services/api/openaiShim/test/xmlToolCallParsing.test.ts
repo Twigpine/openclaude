@@ -629,6 +629,38 @@ describe('GLM streaming — XML tool calls', () => {
     expect((stop?.delta as Record<string, string>)?.stop_reason).toBe('tool_use')
   })
 
+  test('recovers XML tool call after an unclosed <think> block', async () => {
+    const events = await run([
+      glmChunk('\n'),
+      glmChunk(
+        '<think>plan\n<tool_call><function=Bash><parameter=command>ls</parameter></function></tool_call>',
+      ),
+      glmChunk('', 'stop'),
+    ])
+    const starts = toolStarts(events)
+    expect(starts).toHaveLength(1)
+    expect((starts[0].content_block as Record<string, string>).name).toBe('Bash')
+    const stop = events.find(e => e.type === 'message_delta')
+    expect((stop?.delta as Record<string, string>)?.stop_reason).toBe('tool_use')
+  })
+
+  test('recovers XML tool call after a literal <think> mention', async () => {
+    const events = await run([
+      glmChunk('\n'),
+      glmChunk(
+        'The model wraps it in a `<think>` tag. Let me check. ' +
+          '<tool_call><function=Bash><parameter=command>ls</parameter></function></tool_call>',
+      ),
+      glmChunk('', 'stop'),
+    ])
+    const starts = toolStarts(events)
+    expect(starts).toHaveLength(1)
+    expect((starts[0].content_block as Record<string, string>).name).toBe('Bash')
+    expect(textOf(events)).toContain('The model wraps it in a')
+    const stop = events.find(e => e.type === 'message_delta')
+    expect((stop?.delta as Record<string, string>)?.stop_reason).toBe('tool_use')
+  })
+
   test('recovers split XML opener after a leading whitespace chunk', async () => {
     const events = await run([
       glmChunk('\n'),
