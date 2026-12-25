@@ -571,4 +571,322 @@ describe('GLM streaming — XML tool calls', () => {
       description: 'Run the live test',
     })
   })
+
+  test.each([
+    ['leading newline', '\n'],
+    ['leading double newline', '\n\n'],
+    ['leading space', ' '],
+    ['partial Tool calls requested prefix', 'T'],
+    ['longer Tool calls requested prefix', 'Tool calls'],
+  ])(
+    'recovers XML tool call after buffered raw-prefix first chunk (%s)',
+    async (_label, firstChunk) => {
+      const events = await run([
+        glmChunk(firstChunk),
+        glmChunk(
+          '<tool_call><function=Bash><parameter=command>ls</parameter></function></tool_call>',
+        ),
+        glmChunk('', 'stop'),
+      ])
+      const starts = toolStarts(events)
+      expect(starts).toHaveLength(1)
+      expect((starts[0].content_block as Record<string, string>).name).toBe('Bash')
+      expect(textOf(events)).not.toContain('<tool_call>')
+      const stop = events.find(e => e.type === 'message_delta')
+      expect((stop?.delta as Record<string, string>)?.stop_reason).toBe('tool_use')
+    },
+  )
+
+  test('ignores XML tool calls inside <think> after buffered raw-prefix first chunk', async () => {
+    const events = await run([
+      glmChunk('\n'),
+      glmChunk(
+        '<think>Maybe <tool_call>{"name":"Bash","arguments":{"command":"echo speculative"}}</tool_call></think>Please confirm.',
+      ),
+      glmChunk('', 'stop'),
+    ])
+    expect(toolStarts(events)).toHaveLength(0)
+    expect(textOf(events)).toBe('\nPlease confirm.')
+    const stop = events.find(e => e.type === 'message_delta')
+    expect((stop?.delta as Record<string, string>)?.stop_reason).toBe('end_turn')
+  })
+
+  test('recovers visible XML tool call while ignoring an earlier one inside <think>', async () => {
+    const events = await run([
+      glmChunk('\n'),
+      glmChunk(
+        '<think>Maybe <tool_call>{"name":"Bash","arguments":{"command":"echo speculative"}}</tool_call></think>' +
+          'Let me check: <tool_call><function=Read><parameter=file_path>a.ts</parameter></function></tool_call>',
+      ),
+      glmChunk('', 'stop'),
+    ])
+    const starts = toolStarts(events)
+    expect(starts).toHaveLength(1)
+    expect((starts[0].content_block as Record<string, string>).name).toBe('Read')
+    expect(textOf(events)).toContain('Let me check:')
+    expect(textOf(events)).not.toContain('speculative')
+    const stop = events.find(e => e.type === 'message_delta')
+    expect((stop?.delta as Record<string, string>)?.stop_reason).toBe('tool_use')
+  })
+
+  test('recovers XML tool call after an unclosed <think> block', async () => {
+    const events = await run([
+      glmChunk('\n'),
+      glmChunk(
+        '<think>plan\n<tool_call><function=Bash><parameter=command>ls</parameter></function></tool_call>',
+      ),
+      glmChunk('', 'stop'),
+    ])
+    const starts = toolStarts(events)
+    expect(starts).toHaveLength(1)
+    expect((starts[0].content_block as Record<string, string>).name).toBe('Bash')
+    const stop = events.find(e => e.type === 'message_delta')
+    expect((stop?.delta as Record<string, string>)?.stop_reason).toBe('tool_use')
+  })
+
+  test('recovers XML tool call after a literal <think> mention', async () => {
+    const events = await run([
+      glmChunk('\n'),
+      glmChunk(
+        'The model wraps it in a `<think>` tag. Let me check. ' +
+          '<tool_call><function=Bash><parameter=command>ls</parameter></function></tool_call>',
+      ),
+      glmChunk('', 'stop'),
+    ])
+    const starts = toolStarts(events)
+    expect(starts).toHaveLength(1)
+    expect((starts[0].content_block as Record<string, string>).name).toBe('Bash')
+    expect(textOf(events)).toContain('The model wraps it in a')
+    const stop = events.find(e => e.type === 'message_delta')
+    expect((stop?.delta as Record<string, string>)?.stop_reason).toBe('tool_use')
+  })
+
+  test('recovers split XML opener after a leading whitespace chunk', async () => {
+    const events = await run([
+      glmChunk('\n'),
+      glmChunk('<tool_'),
+      glmChunk(
+        'call><function=Bash><parameter=command>pwd</parameter></function></tool_call>',
+      ),
+      glmChunk('', 'stop'),
+    ])
+    const starts = toolStarts(events)
+    expect(starts).toHaveLength(1)
+    expect((starts[0].content_block as Record<string, string>).name).toBe('Bash')
+    expect(textOf(events)).not.toContain('<tool_')
+    const stop = events.find(e => e.type === 'message_delta')
+    expect((stop?.delta as Record<string, string>)?.stop_reason).toBe('tool_use')
+  })
+
+  test('recovers JSON-form XML tool call after a leading whitespace chunk', async () => {
+    const events = await run([
+      glmChunk('\n'),
+      glmChunk('<tool_call>{"name":"Bash","arguments":{"command":"ls"}}</tool_call>'),
+      glmChunk('', 'stop'),
+    ])
+    const starts = toolStarts(events)
+    expect(starts).toHaveLength(1)
+    expect((starts[0].content_block as Record<string, string>).name).toBe('Bash')
+    expect(textOf(events)).not.toContain('<tool_call>')
+    const stop = events.find(e => e.type === 'message_delta')
+    expect((stop?.delta as Record<string, string>)?.stop_reason).toBe('tool_use')
+  })
+
+  test('keeps literal <tool_call> mentions as prose when the stream ends without finish_reason', async () => {
+    const events = await run([
+      glmChunk('\n'),
+      glmChunk('The <tool_call> tag describes the format.'),
+    ])
+    expect(toolStarts(events)).toHaveLength(0)
+    expect(textOf(events)).toContain('The <tool_call> tag describes the format.')
+  })
+
+  test('still rejects a complete held XML tool call when the stream ends without finish_reason', async () => {
+    await expect(
+      run([
+        glmChunk('\n'),
+        glmChunk('<tool_call>{"name":"Bash","arguments":{"command":"ls"}}</tool_call>'),
+      ]),
+    ).rejects.toThrow('ended before a tool call completed')
+  })
+
+  test('recovers an XML tool call that follows a complete raw-prefix line', async () => {
+    const events = await run([
+      glmChunk('\n'),
+      glmChunk(
+        'Tool calls requested:\n<tool_call>{"name":"Bash","arguments":{"command":"ls"}}</tool_call>',
+      ),
+      glmChunk('', 'stop'),
+    ])
+    const starts = toolStarts(events)
+    expect(starts).toHaveLength(1)
+    expect((starts[0].content_block as Record<string, string>).name).toBe('Bash')
+    expect(textOf(events)).not.toContain('<tool_call>')
+    const stop = events.find(e => e.type === 'message_delta')
+    expect((stop?.delta as Record<string, string>)?.stop_reason).toBe('tool_use')
+  })
+
+  test('rejects a tool-call block whose markup crosses a reasoning boundary', async () => {
+    const events = await run([
+      glmChunk('\n'),
+      glmChunk('<think><tool_call></think>{"name":"Bash","arguments":{"command":"ls"}}</tool_call>'),
+      glmChunk('', 'stop'),
+    ])
+    expect(toolStarts(events)).toHaveLength(0)
+  })
+
+  test('keeps hidden XML blocks opaque when filtering trailing prose', async () => {
+    const events = await run([
+      glmChunk(
+        '<think>Maybe <tool_call>{"note":"</think>"}</tool_call>PRIVATE</think>Public.' +
+          '<tool_call><function=Read><parameter=file_path>a.ts</parameter></function></tool_call>',
+      ),
+      glmChunk('', 'stop'),
+    ])
+    const starts = toolStarts(events)
+    expect(starts).toHaveLength(1)
+    expect((starts[0].content_block as Record<string, string>).name).toBe('Read')
+    expect(textOf(events)).toBe('Public.')
+    expect(textOf(events)).not.toContain('PRIVATE')
+    const stop = events.find(e => e.type === 'message_delta')
+    expect((stop?.delta as Record<string, string>)?.stop_reason).toBe('tool_use')
+  })
+
+  test('recovers a later held XML call after an earlier XML call was flushed as text', async () => {
+    const events = await run([
+      glmChunk('<tool_call><function=Read><parameter=file_path>a.ts</parameter></function></tool_call>'),
+      glmToolChunk([
+        {
+          index: 0,
+          id: 'call_bash',
+          type: 'function',
+          function: { name: 'Bash', arguments: '{"command":"ls"}' },
+        },
+      ]),
+      glmChunk(
+        '<think>hidden</think><tool_call><function=Read><parameter=file_path>b.ts</parameter></function></tool_call>',
+      ),
+      glmChunk('', 'tool_calls'),
+    ])
+    const names = toolStarts(events).map(
+      e => (e.content_block as Record<string, string>).name,
+    )
+    expect(names).toEqual(['Bash', 'Read'])
+    expect(textOf(events)).toContain('a.ts')
+    expect(textOf(events)).not.toContain('b.ts')
+  })
+
+  test('recovers XML tool call inside a later unclosed <think> after an earlier closed block', async () => {
+    const events = await run([
+      glmChunk(
+        '<think>done</think><think>plan<tool_call><function=Bash><parameter=command>ls</parameter></function></tool_call>',
+      ),
+      glmChunk('', 'stop'),
+    ])
+    const starts = toolStarts(events)
+    expect(starts).toHaveLength(1)
+    expect((starts[0].content_block as Record<string, string>).name).toBe('Bash')
+    const stop = events.find(e => e.type === 'message_delta')
+    expect((stop?.delta as Record<string, string>)?.stop_reason).toBe('tool_use')
+  })
+
+  test('recovers XML tool call after a closed <think> and a later literal <think> mention', async () => {
+    const events = await run([
+      glmChunk(
+        '<think>plan</think>It wraps it in a `<think>` tag. ' +
+          '<tool_call><function=Bash><parameter=command>ls</parameter></function></tool_call>',
+      ),
+      glmChunk('', 'stop'),
+    ])
+    const starts = toolStarts(events)
+    expect(starts).toHaveLength(1)
+    expect((starts[0].content_block as Record<string, string>).name).toBe('Bash')
+  })
+
+  test('does not recover a hidden <think><tool_call> block released after leading whitespace', async () => {
+    const events = await run([
+      glmChunk('\n'),
+      glmChunk(
+        '<think><tool_call>{"name":"Bash","arguments":{"command":"echo private"}}</tool_call></think>',
+      ),
+      glmChunk('', 'stop'),
+    ])
+    expect(toolStarts(events)).toHaveLength(0)
+    expect(textOf(events)).not.toContain('<tool_call>')
+    expect(textOf(events)).not.toContain('private')
+  })
+
+  test('keeps an unparsed XML block inside unclosed reasoning hidden after a recovered call', async () => {
+    const events = await run([
+      glmChunk(
+        '<tool_call>{"name":"Read","arguments":{"file_path":"a.ts"}}</tool_call>' +
+          '<think><tool_call>{"note":"PRIVATE"}</tool_call>',
+      ),
+      glmChunk('', 'stop'),
+    ])
+    const starts = toolStarts(events)
+    expect(starts).toHaveLength(1)
+    expect((starts[0].content_block as Record<string, string>).name).toBe('Read')
+    expect(textOf(events)).toBe('')
+  })
+
+  test('emits a trailing partial tag after a recovered call only once', async () => {
+    const events = await run([
+      glmChunk(
+        '<tool_call><function=Read><parameter=file_path>a.ts</parameter></function></tool_call>x<',
+      ),
+      glmChunk('', 'stop'),
+    ])
+    expect(toolStarts(events)).toHaveLength(1)
+    expect(textOf(events)).toBe('x<')
+  })
+
+  test('removes a closed reasoning block between visible fragments after a recovered call', async () => {
+    const events = await run([
+      glmChunk(
+        '<tool_call><function=Read><parameter=file_path>a.ts</parameter></function></tool_call>' +
+          'A<think>secret</think>B',
+      ),
+      glmChunk('', 'stop'),
+    ])
+    expect(toolStarts(events)).toHaveLength(1)
+    expect(textOf(events)).toBe('AB')
+  })
+
+  test('keeps trailing prose after a held call when an earlier flushed XML block contains reasoning markup', async () => {
+    const events = await run([
+      glmChunk(
+        '<tool_call><think></think>{"name":"Read","arguments":{"file_path":"a.ts"}}</tool_call>',
+      ),
+      glmToolChunk([
+        {
+          index: 0,
+          id: 'call_bash',
+          type: 'function',
+          function: { name: 'Bash', arguments: '{"command":"ls"}' },
+        },
+      ]),
+      glmChunk(
+        '<tool_call><function=Read><parameter=file_path>b.ts</parameter></function></tool_call>Done.',
+      ),
+      glmChunk('', 'tool_calls'),
+    ])
+    const names = toolStarts(events).map(
+      e => (e.content_block as Record<string, string>).name,
+    )
+    expect(names).toEqual(['Bash', 'Read'])
+    expect(textOf(events)).toBe(
+      '<tool_call>{"name":"Read","arguments":{"file_path":"a.ts"}}</tool_call>Done.',
+    )
+  })
+
+  test('keeps a valid raw "Tool calls requested:" list working', async () => {
+    const events = await run([
+      glmChunk('Tool calls requested:\n- Bash({"command":"ls"}) [id: call_raw_1]'),
+      glmChunk('', 'stop'),
+    ])
+    const starts = toolStarts(events)
+    expect(starts).toHaveLength(1)
+    expect((starts[0].content_block as Record<string, string>).name).toBe('Bash')
+  })
 })
