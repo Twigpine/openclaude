@@ -355,7 +355,7 @@ async function getHookWarning(
     const detail = reasons.some(reason => reason.includes('\n'))
       ? 'Run "openclaude plugin list" for details.'
       : reasons.join(' ')
-    return `Warning: some hooks of this plugin could not be loaded. ${detail}`
+    return `Warning: some hooks of ${entry.name} could not be loaded. ${detail}`
   } catch (error) {
     logError(toError(error))
     return undefined
@@ -481,7 +481,7 @@ export async function installResolvedPlugin({
 
   // ── Materialize: cache each closure member ──
   const projectPath = scope !== 'user' ? getCwd() : undefined
-  let hookWarning: string | undefined
+  const hookWarnings: string[] = []
   for (const id of resolution.closure) {
     let info = depInfo.get(id)
     // Root wasn't pre-seeded (caller didn't pass marketplaceInstallLocation
@@ -507,9 +507,8 @@ export async function installResolvedPlugin({
       projectPath,
       localSourcePath,
     )
-    if (id === pluginId) {
-      hookWarning = await getHookWarning(installPath, id, info.entry)
-    }
+    const hookWarning = await getHookWarning(installPath, id, info.entry)
+    if (hookWarning) hookWarnings.push(hookWarning)
   }
 
   clearAllCaches()
@@ -517,7 +516,12 @@ export async function installResolvedPlugin({
   const depNote = formatDependencyCountSuffix(
     resolution.closure.filter(id => id !== pluginId),
   )
-  return { ok: true, closure: resolution.closure, depNote, hookWarning }
+  return {
+    ok: true,
+    closure: resolution.closure,
+    depNote,
+    hookWarning: hookWarnings.join('\n') || undefined,
+  }
 }
 
 /**

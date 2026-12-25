@@ -16,6 +16,7 @@ import {
 import { installPluginFromMarketplace } from '../pluginInstallationHelpers.js'
 
 const savedConfigDir = process.env.OPENCLAUDE_CONFIG_DIR
+const savedZipCache = process.env.OPENCLAUDE_PLUGIN_USE_ZIP_CACHE
 let root: string
 
 function resetCaches() {
@@ -33,6 +34,7 @@ beforeEach(async () => {
   await acquireSharedMutationLock('plugins/installHookWarning.test.ts')
   root = await realpath(await mkdtemp(join(tmpdir(), 'install-hooks-')))
   process.env.OPENCLAUDE_CONFIG_DIR = join(root, 'config')
+  delete process.env.OPENCLAUDE_PLUGIN_USE_ZIP_CACHE
   resetCaches()
 
   const hooks = { Stop: [{ hooks: [{ type: 'command', command: 'true' }] }] }
@@ -55,6 +57,7 @@ beforeEach(async () => {
       { name: 'modules', source: './modules' },
       { name: 'ordinary', source: './ordinary' },
       { name: 'unknown-event', source: './unknown-event' },
+      { name: 'parent', source: './ordinary', dependencies: ['modules'] },
     ],
   })
   await addMarketplaceSource({ source: 'directory', path: market })
@@ -64,6 +67,8 @@ afterEach(async () => {
   try {
     if (savedConfigDir === undefined) delete process.env.OPENCLAUDE_CONFIG_DIR
     else process.env.OPENCLAUDE_CONFIG_DIR = savedConfigDir
+    if (savedZipCache !== undefined)
+      process.env.OPENCLAUDE_PLUGIN_USE_ZIP_CACHE = savedZipCache
     resetCaches()
     await rm(root, { recursive: true, force: true })
   } finally {
@@ -98,6 +103,12 @@ test('ordinary hooks install without a warning', async () => {
 test('long schema errors are left to plugin list', async () => {
   const result = await installPluginOp('unknown-event@hook-market')
   expect(result.message.split('\n')[1]).toBe(
-    'Warning: some hooks of this plugin could not be loaded. Run "openclaude plugin list" for details.',
+    'Warning: some hooks of unknown-event could not be loaded. Run "openclaude plugin list" for details.',
   )
+})
+
+test('names a dependency whose hooks cannot be loaded', async () => {
+  const result = await installPluginOp('parent@hook-market')
+  expect(result.message).toContain('Warning: some hooks of modules could')
+  expect(result.message).not.toContain('some hooks of parent')
 })
