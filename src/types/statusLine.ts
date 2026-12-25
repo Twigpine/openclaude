@@ -73,7 +73,7 @@ export type StatusLineCommandInput = {
   exceeds_200k_tokens: boolean
   /**
    * The main conversation's current model request or, when idle, the last one.
-   * Absent before the first request. Set `statusLine.refreshInterval` to see it
+   * Absent before the session's first request. Set `statusLine.refreshInterval` to see it
    * change during a response.
    */
   response?: {

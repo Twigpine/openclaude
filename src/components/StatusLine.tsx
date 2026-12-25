@@ -396,6 +396,10 @@ function StatusLineInner({
     if (transition.action === 'schedule') scheduleUpdate();
   }, [active, lastAssistantMessageId, permissionMode, vimMode, mainLoopModel, settings?.outputStyle, additionalWorkingDirectories, statusLineCommand, cancelPendingUpdate, doUpdate, scheduleUpdate]);
 
+  // The last message can arrive before its request ends, so its own update may
+  // still report the response as streaming.
+  useEffect(() => mainResponseProgress.onFinish(scheduleUpdate), [scheduleUpdate]);
+
   // Periodic refresh: re-run the command on a timer so the line reflects
   // state that changes without TUI events (e.g. background workers).
   // Ticks route through the same 300ms-debounced scheduleUpdate used by

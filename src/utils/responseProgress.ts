@@ -1,3 +1,4 @@
+import { getSessionId } from '../bootstrap/state.js'
 import type { StatusLineCommandInput } from '../types/statusLine.js'
 import type { handleMessageFromStream } from './messages.js'
 
@@ -18,11 +19,25 @@ export class ResponseProgressTracker {
   private lastTokenAt: number | undefined
   private endedAt: number | undefined
   private chars = 0
+  private sessionId: string | undefined
+  private readonly finishListeners = new Set<() => void>()
 
-  constructor(private readonly now: () => number = Date.now) {}
+  constructor(
+    private readonly now: () => number = Date.now,
+    private readonly currentSessionId: () => string = getSessionId,
+  ) {}
+
+  /** Calls back whenever a request ends. Returns the unsubscribe function. */
+  onFinish(listener: () => void): () => void {
+    this.finishListeners.add(listener)
+    return () => {
+      this.finishListeners.delete(listener)
+    }
+  }
 
   onEvent(message: Parameters<typeof handleMessageFromStream>[0]): void {
     if (message.type === 'stream_request_start') {
+      this.sessionId = this.currentSessionId()
       this.startedAt = this.now()
       this.endedAt = undefined
       this.clearTokens()
@@ -71,12 +86,19 @@ export class ResponseProgressTracker {
 
   /** Ends the current request, also when it was interrupted. */
   finish(): void {
-    if (this.startedAt !== undefined) this.endedAt ??= this.now()
+    if (this.startedAt === undefined || this.endedAt !== undefined) return
+    this.endedAt = this.now()
+    for (const listener of this.finishListeners) listener()
   }
 
-  /** Undefined until the first request. */
+  /** Undefined until the session's first request, also after /clear or /resume. */
   get(): ResponseProgress | undefined {
-    if (this.startedAt === undefined) return undefined
+    if (
+      this.startedAt === undefined ||
+      this.sessionId !== this.currentSessionId()
+    ) {
+      return undefined
+    }
     const ended = this.endedAt !== undefined
     const end = this.endedAt ?? this.now()
     const tokens = Math.round(this.chars / CHARS_PER_TOKEN)

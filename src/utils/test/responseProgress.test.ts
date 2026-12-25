@@ -17,6 +17,7 @@ const assistant = (stop_reason: string | null) =>
 
 describe('ResponseProgressTracker', () => {
   let now = 0
+  let sessionId = 'first'
   let tracker: ResponseProgressTracker
   const at = (time: number, event: Event) => {
     now = time
@@ -25,7 +26,8 @@ describe('ResponseProgressTracker', () => {
 
   beforeEach(() => {
     now = 0
-    tracker = new ResponseProgressTracker(() => now)
+    sessionId = 'first'
+    tracker = new ResponseProgressTracker(() => now, () => sessionId)
   })
 
   test('reports nothing before the first request', () => {
@@ -119,6 +121,25 @@ describe('ResponseProgressTracker', () => {
     tracker.finish()
     now = 9000
     expect(tracker.get()).toMatchObject({ state: 'idle', elapsed_ms: 3000 })
+  })
+
+  test('announces the end of each request once', () => {
+    let ends = 0
+    const unsubscribe = tracker.onFinish(() => ends++)
+    tracker.finish()
+    expect(ends).toBe(0)
+    at(0, requestStart)
+    at(1000, text(4))
+    at(2000, messageStop)
+    tracker.finish()
+    expect(ends).toBe(1)
+    at(3000, requestStart)
+    tracker.finish()
+    expect(ends).toBe(2)
+    unsubscribe()
+    at(4000, requestStart)
+    tracker.finish()
+    expect(ends).toBe(2)
   })
 
   test('has no speed when the whole reply arrives at once', () => {

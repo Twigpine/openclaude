@@ -66,7 +66,7 @@ How to use the statusLine command:
        "used_percentage": number | null,      // Pre-calculated: % of context used (0-100), null if no messages yet
        "remaining_percentage": number | null  // Pre-calculated: % of context remaining (0-100), null if no messages yet
      },
-     "response": {                // Optional: current model request, or the last one when idle. Absent before the first request. To see it change during a response, set "refreshInterval" (seconds) next to "command"
+     "response": {                // Optional: current model request, or the last one when idle. Absent before the session's first request. To see it change during a response, set "refreshInterval" (seconds) next to "command"
        "state": "idle" | "waiting" | "streaming", // waiting: no output yet
        "elapsed_ms": number,
        "time_to_first_token_ms": number | null,   // null until output arrives, or when the answer was not streamed

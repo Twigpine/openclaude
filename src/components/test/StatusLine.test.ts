@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mainResponseProgress } from '../../utils/responseProgress.js'
+import { regenerateSessionId, switchSession } from '../../bootstrap/state.js'
+import type { SessionId } from '../../types/ids.js'
 import { resetStateForTests } from '../../cost-tracker.js'
 import { getUnreportedSessionUsage } from '../../utils/tokens.js'
 import { createCompactBoundaryMessage } from '../../utils/messages/systemFactories.js'
@@ -159,6 +161,19 @@ describe('buildStatusLineCommandInput', () => {
     })
     mainResponseProgress.finish()
     expect(build().response?.state).toBe('idle')
+  })
+
+  it.each([
+    ['/clear', () => regenerateSessionId({ setCurrentAsParent: true })],
+    ['/resume', () => switchSession('resumed-session' as SessionId)],
+  ])('drops the response of the previous conversation after %s', (_name, change) => {
+    const build = () =>
+      buildStatusLineCommandInput('default', false, {}, [], [], 'test-model')
+    mainResponseProgress.onEvent({ type: 'stream_request_start' })
+    mainResponseProgress.finish()
+    expect(build().response).toBeDefined()
+    change()
+    expect(build().response).toBeUndefined()
   })
 
   it('emits estimated cumulative totals for unreported provider usage', () => {
