@@ -70,7 +70,7 @@ How to use the statusLine command:
        "state": "idle" | "waiting" | "streaming", // waiting: no output yet
        "elapsed_ms": number,
        "time_to_first_token_ms": number | null,   // null until output arrives, or when the answer was not streamed
-       "estimated_output_tokens": number,         // Estimated from the length of the streamed text
+       "estimated_output_tokens": number,         // Estimated from the length of the streamed text, thinking and tool input
        "estimated_tokens_per_second": number | null // Average since the first token
      },
      "rate_limits": {             // Optional: Claude.ai subscription usage limits. Only present for subscribers after first API response.
