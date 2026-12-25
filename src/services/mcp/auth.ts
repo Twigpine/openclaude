@@ -26,7 +26,7 @@ import {
 import type { FetchLike } from '@modelcontextprotocol/sdk/shared/transport.js'
 import axios from 'axios'
 import { createHash, randomBytes, randomUUID } from 'crypto'
-import { createServer, type Server } from 'http'
+import type { Server } from 'http'
 import { parse } from 'url'
 import xss from 'xss'
 import { MCP_CLIENT_METADATA_URL } from '../../constants/oauth.js'
@@ -35,7 +35,6 @@ import { throwIfAborted } from '../../utils/boundedAsync.js'
 import { createCombinedAbortSignal } from '../../utils/combinedAbortSignal.js'
 import { errorMessage, isAbortError } from '../../utils/errors.js'
 import { logMCPDebug } from '../../utils/log.js'
-import { getPlatform } from '../../utils/platform.js'
 import { getSecureStorage } from '../../utils/secureStorage/index.js'
 import { clearKeychainCache } from '../../utils/secureStorage/macOsKeychainHelpers.js'
 import type { SecureStorageData } from '../../utils/secureStorage/index.js'
@@ -45,7 +44,7 @@ import { jsonRedactor } from '../../utils/redaction.js'
 import { logEvent } from '../analytics/index.js'
 import type { AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS } from '../analytics/metadata.js'
 import { type CredentialScope, resumeIn } from './credentialScope.js'
-import { buildRedirectUri, findAvailablePort } from './oauthPort.js'
+import { buildRedirectUri, openCallbackServer } from './oauthPort.js'
 import type { McpHTTPServerConfig, McpSSEServerConfig } from './types.js'
 import { getLoggingSafeMcpBaseUrl } from './utils.js'
 import { performCrossAppAccess, XaaTokenExchangeError } from './xaa.js'
@@ -1093,10 +1092,23 @@ export async function performMCPOAuthFlow(
   // attribute the failure reason correctly.
   let authorizationCodeObtained = false
 
+  let callbackServer: Server | undefined
+  // Release the port at once, also while discovery is still running: a newer
+  // sign-in that replaces this one may need the same configured port.
+  const closeCallbackServer = () => {
+    abortSignal?.removeEventListener('abort', closeCallbackServer)
+    callbackServer?.close()
+  }
+
   try {
     // Use configured callback port for pre-configured OAuth, otherwise find an available port
     const configuredCallbackPort = serverConfig.oauth?.callbackPort
-    const port = configuredCallbackPort ?? (await findAvailablePort())
+    const { server: listeningServer, port } = await openCallbackServer(
+      configuredCallbackPort,
+    )
+    callbackServer = listeningServer
+    if (abortSignal?.aborted) throw new AuthenticationCancelledError()
+    abortSignal?.addEventListener('abort', closeCallbackServer)
     const redirectUri = buildRedirectUri(port)
     logMCPDebug(
       serverName,
@@ -1145,7 +1157,7 @@ export async function performMCPOAuthFlow(
     const oauthState = await provider.state()
 
     // Store the server, timeout, and abort listener references for cleanup
-    let server: Server | null = null
+    let server: Server | null = listeningServer
     let timeoutId: NodeJS.Timeout | null = null
     let abortHandler: (() => void) | null = null
 
@@ -1154,7 +1166,7 @@ export async function performMCPOAuthFlow(
         server.removeAllListeners()
         // Defensive: removeAllListeners() strips the error handler, so swallow any late error during close
         server.on('error', () => {})
-        server.close()
+        closeCallbackServer()
         server = null
       }
       if (timeoutId) {
@@ -1168,7 +1180,7 @@ export async function performMCPOAuthFlow(
       logMCPDebug(serverName, `MCP OAuth server cleaned up`)
     }
 
-    // Setup a server to receive the callback
+    // Receive the callback on the server that is already listening
     const authorizationCode = await new Promise<string>((resolve, reject) => {
       let resolved = false
       const resolveOnce = (code: string) => {
@@ -1240,7 +1252,7 @@ export async function performMCPOAuthFlow(
         })
       }
 
-      server = createServer((req, res) => {
+      listeningServer.on('request', (req, res) => {
         const parsedUrl = parse(req.url || '', true)
 
         if (parsedUrl.pathname === '/callback') {
@@ -1290,25 +1302,12 @@ export async function performMCPOAuthFlow(
         }
       })
 
-      server.on('error', (err: NodeJS.ErrnoException) => {
+      listeningServer.on('error', err => {
         cleanup()
-        if (err.code === 'EADDRINUSE') {
-          const findCmd =
-            getPlatform() === 'windows'
-              ? `netstat -ano | findstr :${port}`
-              : `lsof -ti:${port} -sTCP:LISTEN`
-          rejectOnce(
-            new Error(
-              `OAuth callback port ${port} is already in use — another process may be holding it. ` +
-                `Run \`${findCmd}\` to find it.`,
-            ),
-          )
-        } else {
-          rejectOnce(new Error(`OAuth callback server failed: ${err.message}`))
-        }
+        rejectOnce(new Error(`OAuth callback server failed: ${err.message}`))
       })
 
-      server.listen(port, '127.0.0.1', async () => {
+      const startAuth = async () => {
         try {
           logMCPDebug(serverName, `Starting SDK auth`)
           logMCPDebug(serverName, `Server URL: ${serverConfig.url}`)
@@ -1339,13 +1338,13 @@ export async function performMCPOAuthFlow(
           cleanup()
           rejectOnce(new Error(`SDK auth failed: ${errorMessage(error)}`))
         }
-      })
+      }
 
       // Don't let the callback server or timeout pin the event loop — if the UI
       // component unmounts without aborting (e.g. parent intercepts Esc), we'd
       // rather let the process exit than stay alive for 5 minutes holding the
       // port. The abortSignal is the intended lifecycle management.
-      server.unref()
+      listeningServer.unref()
 
       timeoutId = setTimeout(
         (cleanup, rejectOnce) => {
@@ -1357,6 +1356,8 @@ export async function performMCPOAuthFlow(
         rejectOnce,
       )
       timeoutId.unref()
+
+      void startAuth()
     })
 
     authorizationCodeObtained = true
@@ -1414,6 +1415,7 @@ export async function performMCPOAuthFlow(
       }
     })
   } catch (error) {
+    closeCallbackServer()
     logMCPDebug(serverName, `Error during auth completion: ${error}`)
 
     // Determine failure reason for attribution telemetry. The try block covers

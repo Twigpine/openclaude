@@ -3,7 +3,7 @@
  * auth.ts ↔ xaaIdpLogin.ts circular dependency.
  */
 import { randomInt } from 'crypto'
-import { createServer } from 'http'
+import { createServer, type Server } from 'http'
 import { getPlatform } from '../../utils/platform.js'
 
 // Windows dynamic port range 49152-65535 is reserved
@@ -32,57 +32,109 @@ function getMcpOAuthCallbackPort(): number | undefined {
   return Number.isInteger(port) && port >= 1 && port <= 65535 ? port : undefined
 }
 
-function probePort(port: number, host?: string): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    const testServer = createServer()
-    testServer.once('error', reject)
-    testServer.listen(port, host, () => {
-      testServer.close(error => error ? reject(error) : resolve())
+function listen(port: number, host?: string): Promise<Server> {
+  return new Promise<Server>((resolve, reject) => {
+    const server = createServer()
+    server.once('error', reject)
+    server.listen(port, host, () => {
+      server.removeListener('error', reject)
+      resolve(server)
     })
   })
 }
 
 /**
- * Finds an available port in the specified range for OAuth redirect
- * Uses random selection for better security.
- * An invalid or unavailable MCP_OAUTH_CALLBACK_PORT falls back to random/fallback
- * selection, so the redirect URI can change. Providers requiring an exact
- * pre-registered redirect URI may reject that flow; keep their configured port free.
+ * Listens for the OAuth callback. The caller adds its own handlers later, once
+ * it knows the state to expect. Until then a request gets a 503 instead of
+ * hanging with its socket open, and a late error cannot crash the process.
  */
-export async function findAvailablePort(): Promise<number> {
-  // First, try the configured port if specified
-  const configuredPort = getMcpOAuthCallbackPort()
-  if (configuredPort) {
+async function listenForCallback(port: number): Promise<Server> {
+  const server = await listen(port, '127.0.0.1')
+  server.on('error', () => {})
+  server.on('request', (_req, res) => {
+    if (server.listenerCount('request') > 1) return
+    res.writeHead(503, { Connection: 'close' })
+    res.end()
+  })
+  return server
+}
+
+async function probePort(port: number, host?: string): Promise<void> {
+  const server = await listen(port, host)
+  await new Promise<void>((resolve, reject) => {
+    server.close(error => (error ? reject(error) : resolve()))
+  })
+}
+
+/**
+ * The browser is sent to `localhost`, which can mean ::1, so another process
+ * must not hold the port there or on all addresses. macOS lets a wildcard
+ * bind succeed while only ::1 is taken, hence the separate check.
+ */
+async function assertPortFreeForLocalhost(port: number): Promise<void> {
+  await probePort(port)
+  try {
+    await probePort(port, '::1')
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException
+    // No IPv6 on this machine.
+    if (code !== 'EADDRNOTAVAIL' && code !== 'EAFNOSUPPORT') throw error
+  }
+}
+
+/**
+ * Starts the local server for an OAuth callback. It is already listening on
+ * 127.0.0.1 when this returns, so no other process can take the port before
+ * the browser comes back. The caller adds the request handler and closes it.
+ *
+ * `configuredPort` is used as given or fails: the provider may only accept
+ * that redirect URI. An invalid or unavailable MCP_OAUTH_CALLBACK_PORT falls
+ * back to a random port, so the redirect URI can change.
+ */
+export async function openCallbackServer(
+  configuredPort?: number,
+): Promise<{ server: Server; port: number }> {
+  if (configuredPort !== undefined) {
     try {
-      await probePort(configuredPort, '127.0.0.1')
-      return configuredPort
+      return { server: await listenForCallback(configuredPort), port: configuredPort }
+    } catch (error) {
+      const { code, message } = error as NodeJS.ErrnoException
+      if (code !== 'EADDRINUSE') {
+        throw new Error(`OAuth callback server failed: ${message}`)
+      }
+      const findCmd =
+        getPlatform() === 'windows'
+          ? `netstat -ano | findstr :${configuredPort}`
+          : `lsof -ti:${configuredPort} -sTCP:LISTEN`
+      throw new Error(
+        `OAuth callback port ${configuredPort} is already in use — another process may be holding it. ` +
+          `Run \`${findCmd}\` to find it.`,
+      )
+    }
+  }
+
+  const envPort = getMcpOAuthCallbackPort()
+  if (envPort) {
+    try {
+      return { server: await listenForCallback(envPort), port: envPort }
     } catch {
       // The override is unavailable; use the usual random/fallback selection.
     }
   }
 
-  // Preserve wildcard probes for random/fallback ports advertised as localhost.
   const { min, max } = REDIRECT_PORT_RANGE
-  const range = max - min + 1
-  const maxAttempts = Math.min(range, 100) // Don't try forever
+  const maxAttempts = Math.min(max - min + 1, 100) // Don't try forever
 
-  for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    const port = randomInt(min, max + 1)
-
+  for (let attempt = 0; attempt <= maxAttempts; attempt++) {
+    // Random selection for better security, then the fallback port.
+    const port =
+      attempt < maxAttempts ? randomInt(min, max + 1) : REDIRECT_PORT_FALLBACK
     try {
-      await probePort(port)
-      return port
+      await assertPortFreeForLocalhost(port)
+      return { server: await listenForCallback(port), port }
     } catch {
-      // Port in use, try another random port
-      continue
+      // Port in use, try another one
     }
   }
-
-  // If random selection failed, try the fallback port
-  try {
-    await probePort(REDIRECT_PORT_FALLBACK)
-    return REDIRECT_PORT_FALLBACK
-  } catch {
-    throw new Error(`No available ports for OAuth redirect`)
-  }
+  throw new Error(`No available ports for OAuth redirect`)
 }
