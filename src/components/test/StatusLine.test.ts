@@ -1,4 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { mainResponseProgress } from '../../utils/responseProgress.js'
+import {
+  getSessionId,
+  regenerateSessionId,
+  switchSession,
+} from '../../bootstrap/state.js'
+import type { SessionId } from '../../types/ids.js'
 import { resetStateForTests } from '../../cost-tracker.js'
 import { getUnreportedSessionUsage } from '../../utils/tokens.js'
 import { createCompactBoundaryMessage } from '../../utils/messages/systemFactories.js'
@@ -146,6 +153,42 @@ describe('buildStatusLineCommandInput', () => {
     } else {
       delete macroGlobal.MACRO
     }
+  })
+
+  it('passes the timing of the current response', () => {
+    const build = () =>
+      buildStatusLineCommandInput('default', false, {}, [], [], 'test-model')
+    mainResponseProgress.start(1)
+    expect(build().response).toMatchObject({
+      state: 'waiting',
+      time_to_first_token_ms: null,
+    })
+    mainResponseProgress.finish(1)
+    expect(build().response?.state).toBe('idle')
+  })
+
+  it.each([
+    ['/clear', () => regenerateSessionId({ setCurrentAsParent: true })],
+    ['/resume', () => switchSession('resumed-session' as SessionId)],
+  ])('drops the response of the previous conversation after %s', (_name, change) => {
+    const build = () =>
+      buildStatusLineCommandInput('default', false, {}, [], [], 'test-model')
+    mainResponseProgress.start(1)
+    mainResponseProgress.finish(1)
+    expect(build().response).toBeDefined()
+    change()
+    expect(build().response).toBeUndefined()
+  })
+
+  it('does not bring the old response back when its session is resumed', () => {
+    const build = () =>
+      buildStatusLineCommandInput('default', false, {}, [], [], 'test-model')
+    const first = getSessionId()
+    mainResponseProgress.start(1)
+    mainResponseProgress.finish(1)
+    switchSession('another-session' as SessionId)
+    switchSession(first)
+    expect(build().response).toBeUndefined()
   })
 
   it('emits estimated cumulative totals for unreported provider usage', () => {

@@ -145,6 +145,7 @@ import { formatCacheMetricsCompact, formatCacheMetricsFull } from '../services/a
 import { generateSessionTitle, titleOrNullForPromptFallback } from '../utils/sessionTitle.js';
 import { BASH_INPUT_TAG, COMMAND_MESSAGE_TAG, COMMAND_NAME_TAG, LOCAL_COMMAND_STDOUT_TAG } from '../constants/xml.js';
 import { escapeXml } from '../utils/xml.js';
+import { mainResponseProgress } from '../utils/responseProgress.js';
 import type { ThinkingConfig } from '../utils/thinking.js';
 import { gracefulShutdownSync, isShuttingDown } from '../utils/gracefulShutdown.js';
 import { buildConcurrentRequeuedPrompt, handlePromptSubmit, isNormalLocalUserPrompt, type PromptInputHelpers } from '../utils/handlePromptSubmit.js';
@@ -1956,6 +1957,7 @@ export function REPL({
     // QueryGuard calls this before forceEnd(); defer UI cleanup until after
     // the guard has released so the normal stale-generation finally path skips.
     queueMicrotask(() => {
+      mainResponseProgress.finish(timeout.generation);
       logQueryLifecycle('abort_acknowledged', timeout.context, formatQueryLifecycleAbortSignalReason(timeoutAbortReason));
       resetLoadingState();
       setAbortController(null);
@@ -2553,6 +2555,7 @@ export function REPL({
       logQueryLifecycle('abort_requested', cancelContext, formatQueryLifecycleAbortSignalReason('user-cancel'));
     }
     queryGuard.forceEnd('user-abort', 'user-cancel');
+    if (cancelContext) mainResponseProgress.finish(cancelContext.queryGeneration);
     skipIdleCheckRef.current = false;
 
     // Preserve partially-streamed text so the user can read what was
@@ -3463,6 +3466,7 @@ export function REPL({
             onModelRequestStart?.()
           }
         : undefined,
+      onProviderDispatchAccepted: () => mainResponseProgress.start(queryGeneration),
       systemPrompt,
       userContext,
       systemContext,
@@ -3481,7 +3485,10 @@ export function REPL({
     const queryTerminal = await driveQueryEvents(
       queryGenerator,
       reason => queryGuard.registerActivity(reason, queryGeneration),
-      onQueryEvent,
+      event => {
+        mainResponseProgress.onEvent(event, queryGeneration);
+        onQueryEvent(event);
+      },
     );
     if (isBuddyEnabled()) {
       void fireCompanionObserver(messagesRef.current, reaction => setAppState(prev => prev.companionReaction === reaction ? prev : {
@@ -3646,6 +3653,7 @@ export function REPL({
       }
       throw error;
     } finally {
+      mainResponseProgress.finish(thisGeneration);
       // The ref is only an ownership marker for the currently foregrounded
       // prompt. A background handoff already captured the budget object, so
       // clear the ref on every terminal path without disturbing a newer query.
