@@ -11,20 +11,23 @@
 
 import { randomUUID } from 'crypto'
 import { readFileSync } from 'fs'
-import { mkdir, writeFile } from 'fs/promises'
-import { join } from 'path'
+import { mkdir } from 'fs/promises'
+import { dirname, join } from 'path'
 import {
   addSessionCronTask,
   getProjectRoot,
   getSessionCronTasks,
   removeSessionCronTasks,
 } from '../bootstrap/state.js'
+import { replaceFileAtomic } from './atomicReplace.js'
 import { computeNextCronRun, parseCronExpression } from './cron.js'
 import { logForDebugging } from './debug.js'
-import { getErrnoCode, isFsInaccessible } from './errors.js'
+import { errorMessage, getErrnoCode, isFsInaccessible } from './errors.js'
 import { getFsImplementation } from './fsOperations.js'
 import { safeParseJSON } from './json.js'
+import { lock } from './lockfile.js'
 import { logError } from './log.js'
+import { sleep } from './sleep.js'
 import { jsonStringify } from './slowOperations.js'
 
 export type CronTask = {
@@ -57,7 +60,7 @@ export type CronTask = {
   permanent?: boolean
   /**
    * Runtime-only flag. false → session-scoped (never written to disk).
-   * File-backed tasks leave this undefined; writeCronTasks strips it so
+   * File-backed tasks leave this undefined and addCronTask never sets it, so
    * the on-disk shape stays { id, cron, prompt, createdAt, lastFiredAt?, recurring?, permanent? }.
    */
   durable?: boolean
@@ -69,7 +72,15 @@ export type CronTask = {
   agentId?: string
 }
 
-type CronFile = { tasks: CronTask[] }
+/** The file as stored. Entries are unchecked: see schedulableTasks. */
+type CronFile = { tasks: unknown[] }
+
+type CronFileRead =
+  | { ok: true; file: CronFile }
+  | { ok: false; reason: string }
+
+// Longer than the 10 s after which a crashed process's lock counts as stale.
+const LOCK_WAIT_MS = 15_000
 
 export type CronTasksReadResult =
   | { ok: true; tasks: CronTask[] }
@@ -86,36 +97,51 @@ export function getCronFilePath(dir?: string): string {
   return join(dir ?? getProjectRoot(), CRON_FILE_REL)
 }
 
-/**
- * Read and parse .openclaude/scheduled_tasks.json. Returns an empty task list if the file
- * is missing, empty, or malformed. Tasks with invalid cron strings are
- * silently dropped (logged at debug level) so a single bad entry never
- * blocks the whole file.
- */
-export async function readCronTasks(dir?: string): Promise<CronTask[]> {
-  const result = await readCronTasksResult(dir)
-  return result.ok ? result.tasks : []
-}
-
-/** Distinguish an observed empty schedule from an unreadable or partial file. */
-export async function readCronTasksResult(dir?: string): Promise<CronTasksReadResult> {
+/** Read the file, telling a missing one (no tasks) from one that is unreadable. */
+async function readCronFile(dir?: string): Promise<CronFileRead> {
   const fs = getFsImplementation()
   let raw: string
   try {
     raw = await fs.readFile(getCronFilePath(dir), { encoding: 'utf-8' })
   } catch (e: unknown) {
-    if (getErrnoCode(e) === 'ENOENT') return { ok: true, tasks: [] }
+    if (getErrnoCode(e) === 'ENOENT') return { ok: true, file: { tasks: [] } }
     if (!isFsInaccessible(e)) logError(e)
-    return { ok: false }
+    return { ok: false, reason: errorMessage(e) }
   }
 
   const parsed = safeParseJSON(raw, false)
-  if (!parsed || typeof parsed !== 'object') return { ok: false }
-  const file = parsed as Partial<CronFile>
-  if (!Array.isArray(file.tasks)) return { ok: false }
+  if (!parsed || typeof parsed !== 'object') {
+    return { ok: false, reason: 'it is not valid JSON' }
+  }
+  const { tasks } = parsed as Partial<CronFile>
+  if (!Array.isArray(tasks)) {
+    return { ok: false, reason: 'it has no "tasks" list' }
+  }
+  return { ok: true, file: { tasks } }
+}
 
+/**
+ * Read and parse .openclaude/scheduled_tasks.json. Returns an empty task list if the file
+ * is missing, empty, or malformed. Tasks with invalid cron strings are
+ * silently dropped (logged at debug level) so a single bad entry never
+ * blocks the whole file. Never write this list back: use updateCronFile.
+ */
+export async function readCronTasks(dir?: string): Promise<CronTask[]> {
+  const result = await readCronFile(dir)
+  return result.ok ? schedulableTasks(result.file) : []
+}
+
+/** Distinguish an observed empty schedule from an unreadable or partial file. */
+export async function readCronTasksResult(dir?: string): Promise<CronTasksReadResult> {
+  const result = await readCronFile(dir)
+  return result.ok
+    ? { ok: true, tasks: schedulableTasks(result.file) }
+    : { ok: false }
+}
+
+function schedulableTasks(file: CronFile): CronTask[] {
   const out: CronTask[] = []
-  for (const t of file.tasks) {
+  for (const t of file.tasks as Partial<CronTask>[]) {
     if (
       !t ||
       typeof t.id !== 'string' ||
@@ -146,7 +172,7 @@ export async function readCronTasksResult(dir?: string): Promise<CronTasksReadRe
       ...(t.permanent ? { permanent: true } : {}),
     })
   }
-  return { ok: true, tasks: out }
+  return out
 }
 
 /**
@@ -168,27 +194,92 @@ export function hasCronTasksSync(dir?: string): boolean {
 }
 
 /**
- * Overwrite .openclaude/scheduled_tasks.json with the given tasks. Creates .openclaude/ if
+ * Replace .openclaude/scheduled_tasks.json with the given entries, atomically:
+ * readers see the old or the new file, never part of one. Creates .openclaude/ if
  * missing. Empty task list writes an empty file (rather than deleting) so
  * the file watcher sees a change event on last-task-removed.
  */
 export async function writeCronTasks(
-  tasks: CronTask[],
+  tasks: unknown[],
   dir?: string,
 ): Promise<void> {
-  const root = dir ?? getProjectRoot()
-  await mkdir(join(root, '.openclaude'), { recursive: true })
-  // Strip the runtime-only `durable` flag — everything on disk is durable
-  // by definition, and keeping the flag out means readCronTasks() naturally
-  // yields durable: undefined without having to set it explicitly.
-  const body: CronFile = {
-    tasks: tasks.map(({ durable: _durable, ...rest }) => rest),
+  const path = getCronFilePath(dir)
+  await mkdir(dirname(path), { recursive: true })
+  await replaceFileAtomic(path, jsonStringify({ tasks }, null, 2) + '\n')
+}
+
+/**
+ * Why the file cannot be changed right now, or null if it can. For callers
+ * that would otherwise report an unreadable file as an empty schedule.
+ */
+export async function getCronFileProblem(dir?: string): Promise<string | null> {
+  const result = await readCronFile(dir)
+  return result.ok ? null : describeProblem(result.reason)
+}
+
+function describeProblem(reason: string): string {
+  return `Could not read .openclaude/scheduled_tasks.json: ${reason}. The file was left unchanged, so its tasks are not lost. The user should check it before it is changed or removed.`
+}
+
+async function lockCronFile(path: string): Promise<() => Promise<void>> {
+  const deadline = Date.now() + LOCK_WAIT_MS
+  for (;;) {
+    try {
+      return await lock(path, {
+        realpath: false,
+        // The default handler throws from a timer, which would end the session.
+        onCompromised: e =>
+          logForDebugging(`[ScheduledTasks] file lock compromised: ${e}`),
+      })
+    } catch (e: unknown) {
+      // proper-lockfile's own retries would also repeat permission errors.
+      if (getErrnoCode(e) !== 'ELOCKED') throw e
+      if (Date.now() > deadline) {
+        throw new Error(
+          'Another process is changing .openclaude/scheduled_tasks.json. Try again.',
+        )
+      }
+      await sleep(10 + Math.random() * 40)
+    }
   }
-  await writeFile(
-    getCronFilePath(root),
-    jsonStringify(body, null, 2) + '\n',
-    'utf-8',
-  )
+}
+
+/**
+ * Change .openclaude/scheduled_tasks.json. `update` gets the stored entries and
+ * returns the new ones, or null for no change. It must be pure. Entries we
+ * cannot schedule are passed too, so that a change does not drop them.
+ * Processes sharing a project take turns.
+ *
+ * @throws if the file exists but cannot be read. It is left as it is.
+ */
+async function updateCronFile(
+  dir: string | undefined,
+  update: (entries: unknown[]) => unknown[] | null,
+): Promise<void> {
+  const next = async () => {
+    const result = await readCronFile(dir)
+    if (!result.ok) throw new Error(describeProblem(result.reason))
+    return update(result.file.tasks)
+  }
+  // Nothing to change: do not create .openclaude/ just for the lock.
+  if (!(await next())) return
+
+  const path = getCronFilePath(dir)
+  await mkdir(dirname(path), { recursive: true })
+  const release = await lockCronFile(path)
+  try {
+    const entries = await next()
+    if (entries) await writeCronTasks(entries, dir)
+  } finally {
+    await release().catch(e =>
+      logForDebugging(`[ScheduledTasks] failed to release file lock: ${e}`),
+    )
+  }
+}
+
+function hasId(entry: unknown, ids: Set<string>): entry is CronTask {
+  const id = (entry as Partial<CronTask> | null)?.id
+  return typeof id === 'string' && ids.has(id)
 }
 
 /**
@@ -222,9 +313,7 @@ export async function addCronTask(
     addSessionCronTask({ ...task, ...(agentId ? { agentId } : {}) })
     return id
   }
-  const tasks = await readCronTasks()
-  tasks.push(task)
-  await writeCronTasks(tasks)
+  await updateCronFile(undefined, entries => [...entries, task])
   return id
 }
 
@@ -251,10 +340,10 @@ export async function removeCronTasks(
     return
   }
   const idSet = new Set(ids)
-  const tasks = await readCronTasks(dir)
-  const remaining = tasks.filter(t => !idSet.has(t.id))
-  if (remaining.length === tasks.length) return
-  await writeCronTasks(remaining, dir)
+  await updateCronFile(dir, entries => {
+    const remaining = entries.filter(t => !hasId(t, idSet))
+    return remaining.length === entries.length ? null : remaining
+  })
 }
 
 /**
@@ -275,16 +364,11 @@ export async function markCronTasksFired(
 ): Promise<void> {
   if (ids.length === 0) return
   const idSet = new Set(ids)
-  const tasks = await readCronTasks(dir)
-  let changed = false
-  for (const t of tasks) {
-    if (idSet.has(t.id)) {
-      t.lastFiredAt = firedAt
-      changed = true
-    }
-  }
-  if (!changed) return
-  await writeCronTasks(tasks, dir)
+  await updateCronFile(dir, entries =>
+    entries.some(t => hasId(t, idSet))
+      ? entries.map(t => (hasId(t, idSet) ? { ...t, lastFiredAt: firedAt } : t))
+      : null,
+  )
 }
 
 /**

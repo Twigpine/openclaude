@@ -3,6 +3,7 @@ import type { ValidationResult } from '../../Tool.js'
 import { buildTool, type ToolDef } from '../../Tool.js'
 import {
   getCronFilePath,
+  getCronFileProblem,
   listAllCronTasks,
   removeCronTasks,
 } from '../../utils/cronTasks.js'
@@ -64,7 +65,9 @@ export const CronDeleteTool = buildTool({
     if (!task) {
       return {
         result: false,
-        message: `No scheduled job with id '${input.id}'`,
+        message:
+          (await getCronFileProblem()) ??
+          `No scheduled job with id '${input.id}'`,
         errorCode: 1,
       }
     }

@@ -1,0 +1,125 @@
+import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { getProjectRoot, setProjectRoot } from '../../bootstrap/state.js'
+import {
+  acquireSharedMutationLock,
+  releaseSharedMutationLock,
+} from '../../test/sharedMutationLock.js'
+// Load the registry first: the tools import each other in a cycle.
+import '../../tools.js'
+import { CronDeleteTool } from '../../tools/ScheduleCronTool/CronDeleteTool.js'
+import {
+  resetAtomicReplaceFaultInjectorForTesting,
+  setAtomicReplaceFaultInjectorForTesting,
+} from '../atomicReplace.js'
+import {
+  addCronTask,
+  getCronFilePath,
+  markCronTasksFired,
+  readCronTasks,
+  removeCronTasks,
+} from '../cronTasks.js'
+
+const task = (id: string, extra = {}) => ({
+  id, cron: '0 9 1 1 *', prompt: `prompt ${id}`, createdAt: 1000, recurring: true, ...extra,
+})
+const good = JSON.stringify({ tasks: [task('a'), task('b')] })
+let savedRoot: string
+let root: string
+let file: string
+
+beforeEach(async () => {
+  await acquireSharedMutationLock('utils/cronTasksFile.test.ts')
+  savedRoot = getProjectRoot()
+  root = await realpath(await mkdtemp(join(tmpdir(), 'cron-tasks-')))
+  setProjectRoot(root)
+  file = getCronFilePath()
+  await mkdir(dirname(file))
+})
+
+afterEach(async () => {
+  try {
+    resetAtomicReplaceFaultInjectorForTesting()
+    setProjectRoot(savedRoot)
+    await rm(root, { recursive: true, force: true })
+  } finally {
+    releaseSharedMutationLock()
+  }
+})
+
+const add = () => addCronTask('0 10 1 1 *', 'new', true, true)
+const stored = async () => JSON.parse(await readFile(file, 'utf8')).tasks
+
+for (const [name, content] of [
+  ['truncated', good.slice(0, 60)],
+  ['empty', ''],
+  ['an array', '[1,2]'],
+  ['without a task list', '{"jobs":[]}'],
+] as const) {
+  test(`a file that is ${name} is reported and left alone`, async () => {
+    await writeFile(file, content)
+    const message = 'Could not read .openclaude/scheduled_tasks.json'
+    await expect(add()).rejects.toThrow(message)
+    await expect(removeCronTasks(['a'])).rejects.toThrow(message)
+    await expect(markCronTasksFired(['a'], 2000)).rejects.toThrow(message)
+    expect(await readFile(file, 'utf8')).toBe(content)
+
+    const validation = await CronDeleteTool.validateInput!({ id: 'a' })
+    expect(validation).toMatchObject({ result: false, message: expect.stringContaining(message) })
+    // The scheduler keeps its lenient reader.
+    expect(await readCronTasks()).toEqual([])
+  })
+}
+
+test('a path that cannot be read as a file is reported', async () => {
+  await mkdir(file)
+  await expect(add()).rejects.toThrow('Could not read .openclaude/scheduled_tasks.json')
+})
+
+test('a missing file means no tasks', async () => {
+  await rm(dirname(file), { recursive: true })
+  await removeCronTasks(['a'])
+  await markCronTasksFired(['a'], 2000)
+  expect(await readdir(root)).toEqual([])
+  await add()
+  expect(await stored()).toMatchObject([{ prompt: 'new' }])
+})
+
+test('entries that cannot be scheduled survive add, fire and remove', async () => {
+  const kept = [task('bad-cron', { cron: 'nope' }), task('extra', { note: 'mine' }), null]
+  await writeFile(file, JSON.stringify({ tasks: [...kept, task('a')] }))
+  await add()
+  await markCronTasksFired(['a'], 2000)
+  expect((await stored())[3]).toMatchObject({ id: 'a', lastFiredAt: 2000 })
+  await removeCronTasks(['a'])
+  const after = await stored()
+  expect(after.slice(0, 3)).toEqual(kept)
+  expect(after.slice(3)).toMatchObject([{ prompt: 'new' }])
+})
+
+test('a write that fails half-way keeps the old file', async () => {
+  await writeFile(file, good)
+  setAtomicReplaceFaultInjectorForTesting(stage => {
+    if (stage === 'data-flush') throw new Error('disk full')
+  })
+  await expect(add()).rejects.toThrow('disk full')
+  expect(await readFile(file, 'utf8')).toBe(good)
+  expect(await readdir(dirname(file))).toEqual(['scheduled_tasks.json'])
+})
+
+test('processes adding at the same time keep every task', async () => {
+  await writeFile(file, good)
+  const children = Array.from({ length: 4 }, (_, i) =>
+    Bun.spawn({
+      cmd: [process.execPath, join(import.meta.dir, 'cronTasksAdd.fixture.ts'), root, `p${i}`, '5'],
+      stdin: 'ignore', stdout: 'ignore', stderr: 'pipe', timeout: 30_000,
+    }),
+  )
+  for (const child of children) {
+    const stderr = await new Response(child.stderr).text()
+    expect(await child.exited, stderr).toBe(0)
+  }
+  expect(await stored()).toHaveLength(2 + 4 * 5)
+}, 35_000)

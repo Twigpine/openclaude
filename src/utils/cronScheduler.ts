@@ -365,15 +365,17 @@ export function createCronScheduler(
       } else {
         // One-shot (or aged-out recurring) file task: delete from disk.
         // inFlight guards against double-fire during the async
-        // removeCronTasks + chokidar reload.
+        // removeCronTasks + chokidar reload. If the removal fails, the id stays
+        // in flight: the task is still in the file and would fire every tick.
+        // The next session start then lists it as missed.
         inFlight.add(t.id)
-        void removeCronTasks([t.id], dir)
-          .catch(e =>
+        void removeCronTasks([t.id], dir).then(
+          () => inFlight.delete(t.id),
+          e =>
             logForDebugging(
               `[ScheduledTasks] failed to remove task ${t.id}: ${e}`,
             ),
-          )
-          .finally(() => inFlight.delete(t.id))
+        )
         nextFireAt.delete(t.id)
       }
     }
