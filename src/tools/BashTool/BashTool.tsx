@@ -42,6 +42,7 @@ import { getTaskOutputPath } from '../../utils/task/diskOutput.js';
 import { TaskOutput } from '../../utils/task/TaskOutput.js';
 import { isOutputLineTruncated } from '../../utils/terminal.js';
 import { buildLargeToolResultMessage, ensureToolResultsDir, generateFilePreview, generatePreview, getToolResultPath, PREVIEW_SIZE_BYTES, type PreviewStrategy } from '../../utils/toolResultStorage.js';
+import { FILE_UNEXPECTEDLY_MODIFIED_ERROR } from '../FileEditTool/constants.js';
 import { userFacingName as fileEditUserFacingName } from '../FileEditTool/UI.js';
 import { trackGitOperations } from '../shared/gitOperationTracking.js';
 import { bashToolHasPermission, commandHasAnyCd, matchWildcardPattern, permissionRuleExtractPrefix } from './bashPermissions.js';
@@ -248,6 +249,7 @@ For commands that are harder to parse at a glance (piped commands, obscure flags
   _dangerouslyDisableSandboxApproved: z.boolean().optional().describe('Internal: user-approved sandbox override'),
   _simulatedSedEdit: z.object({
     filePath: z.string(),
+    originalContent: z.string(),
     newContent: z.string()
   }).optional().describe('Internal: pre-computed sed edit result from preview')
 }));
@@ -521,6 +523,8 @@ type SimulatedSedEditContext = Pick<ToolUseContext, 'readFileState' | 'updateFil
  */
 async function applySedEdit(simulatedEdit: {
   filePath: string;
+  /** What the preview was computed from, with LF line endings. */
+  originalContent: string;
   newContent: string;
 }, toolUseContext: SimulatedSedEditContext, parentMessage?: AssistantMessage): Promise<SimulatedSedEditResult> {
   const {
@@ -553,6 +557,15 @@ async function applySedEdit(simulatedEdit: {
   // Track file history before making changes (for undo support)
   if (fileHistoryEnabled() && parentMessage) {
     await fileHistoryTrackEdit(toolUseContext.updateFileHistoryState, absoluteFilePath, parentMessage.uuid);
+  }
+
+  // newContent replaces the whole file, so the file must still hold what the
+  // preview was computed from. No awaits between this check and the write.
+  const currentContent = fs.readFileSync(absoluteFilePath, {
+    encoding
+  });
+  if (currentContent.replaceAll('\r\n', '\n') !== simulatedEdit.originalContent) {
+    throw new Error(FILE_UNEXPECTEDLY_MODIFIED_ERROR);
   }
 
   // Detect line endings and write new content
