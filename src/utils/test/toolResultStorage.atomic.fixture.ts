@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { spyOn } from 'bun:test'
 import { setProjectRoot } from '../../bootstrap/state.js'
 import { setClaudeConfigHomeDirForTesting } from '../envUtils.js'
-import { getToolResultsDir, persistToolResult } from '../toolResultStorage.js'
+import { getToolResultsDir, getToolResultPath, persistToolResult, processPreMappedToolResultBlock } from '../toolResultStorage.js'
 import { snapshotEnv } from '../../test/envSnapshot.js'
 import * as tokenEstimation from '../../services/tokenEstimation.js'
 
@@ -20,7 +20,7 @@ let pendingWrite: Promise<unknown> | undefined
 let restoreWrite: () => void = () => {}
 
 try {
-  if (mode === 'unsupported-link-mcp') {
+  if (mode === 'unsupported-link-mcp' || mode === 'io-error-mcp') {
     const restoreEnv = snapshotEnv([
       'ENABLE_MCP_LARGE_OUTPUT_FILES', 'MAX_MCP_OUTPUT_TOKENS', 'OPENCLAUDE_TEST_FIXTURES_ROOT',
     ], { clear: true })
@@ -29,7 +29,7 @@ try {
     // The token-count API is outside this persistence regression's boundary.
     const countSpy = spyOn(tokenEstimation, 'countMessagesTokensWithAPI').mockResolvedValue(1_000_000)
     const linkSpy = spyOn(fs, 'link').mockRejectedValue(
-      Object.assign(new Error('hard links unsupported'), { code: 'EOPNOTSUPP' }),
+      Object.assign(new Error('injected link failure'), { code: mode === 'io-error-mcp' ? 'EIO' : 'EOPNOTSUPP' }),
     )
     try {
       const { processMCPResult } = await import('../../services/mcp/client.js')
@@ -38,15 +38,51 @@ try {
       assert(countSpy.mock.calls.length > 0)
       assert.equal(typeof fallback, 'string')
       assert(typeof fallback === 'string')
-      assert(fallback.includes('MCP_OUTPUT_HEAD'), 'persistence failure must retain output inline')
-      assert(fallback.includes('MCP_OUTPUT_TAIL'), 'retain the tail with a bounded preview')
-      assert(fallback.includes('Failed to save output'))
       assert(Buffer.byteLength(fallback) < 16_000, 'fallback must remain bounded')
-      assert.deepEqual(await fs.readdir(getToolResultsDir()), [], 'failed publication leaves no partial spill')
+      if (mode === 'io-error-mcp') {
+        assert(fallback.includes('MCP_OUTPUT_HEAD'), 'persistence failure must retain output inline')
+        assert(fallback.includes('MCP_OUTPUT_TAIL'), 'retain the tail with a bounded preview')
+        assert(fallback.includes('Failed to save output'))
+        assert.deepEqual(await fs.readdir(getToolResultsDir()), [], 'failed publication leaves no partial spill')
+      } else {
+        assert(fallback.includes('Output has been saved to'))
+        const files = await fs.readdir(getToolResultsDir())
+        assert.equal(files.length, 1)
+        const stored = JSON.parse(await fs.readFile(join(getToolResultsDir(), files[0]!), 'utf8'))
+        assert.equal(stored[0].text, output, 'unsupported links must retain the complete MCP spill')
+      }
     } finally {
       linkSpy.mockRestore()
       countSpy.mockRestore()
       restoreEnv()
+    }
+  } else if (mode?.startsWith('unsupported-')) {
+    const code = mode.slice('unsupported-'.length)
+    const linkSpy = spyOn(fs, 'link').mockRejectedValue(Object.assign(new Error('unsupported hard links'), { code }))
+    try {
+      const large = 'large grep result\n'.repeat(25_000)
+      const result = await processPreMappedToolResultBlock({ type: 'tool_result', tool_use_id: 'unsupported-spill', content: large }, 'Grep', 100)
+      assert(typeof result.content === 'string')
+      assert(result.content.length < 16_000, 'the normal tool budget must still replace oversized output')
+      assert.equal(await fs.readFile(getToolResultPath('unsupported-spill', false), 'utf8'), large)
+      assert.deepEqual(await fs.readdir(getToolResultsDir()), ['unsupported-spill.txt'])
+    } finally {
+      linkSpy.mockRestore()
+    }
+  } else if (mode === 'no-direct-final-write') {
+    const finalPath = getToolResultPath('exclusive-publish', false)
+    const writes: string[] = []
+    const spy = spyOn(fs, 'writeFile').mockImplementation(async (path, data, options) => {
+      writes.push(String(path))
+      return writeFile(path, data, options)
+    })
+    try {
+      const result = await persistToolResult(content, 'exclusive-publish')
+      assert(!('error' in result))
+      assert.equal(await fs.readFile(finalPath, 'utf8'), content)
+      assert(!writes.includes(finalPath), 'the final path must never be published with a direct write')
+    } finally {
+      spy.mockRestore()
     }
   } else if (mode === 'partial-failure' || mode === 'concurrent') {
     let notifyPartial!: () => void

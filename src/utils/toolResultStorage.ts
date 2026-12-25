@@ -4,7 +4,7 @@
 
 import type { ToolResultBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import { isUtf8 } from 'node:buffer'
-import { link, lstat, mkdir, mkdtemp, open, rm, writeFile, type FileHandle } from 'fs/promises'
+import { link, lstat, mkdir, mkdtemp, open, rename, rm, writeFile, type FileHandle } from 'fs/promises'
 import { dirname, join } from 'path'
 import { getProjectRoot, getSessionId } from '../bootstrap/state.js'
 import {
@@ -165,7 +165,15 @@ async function publishToolResult(filepath: string, content: string): Promise<voi
     await writeFile(tempPath, content, { encoding: 'utf-8', flag: 'wx' })
     // link is an atomic exclusive publish on the same filesystem. A racing
     // replay either wins with complete bytes or observes the complete winner.
-    await link(tempPath, filepath)
+    try {
+      await link(tempPath, filepath)
+    } catch (error) {
+      const code = getErrnoCode(error)
+      if (code !== 'EPERM' && code !== 'ENOSYS' && code !== 'EOPNOTSUPP' && code !== 'ENOTSUP') throw error
+      // Some config filesystems cannot hard-link. A racing replay has identical
+      // bytes for this id, so replacing a complete spill is safe and atomic.
+      await rename(tempPath, filepath)
+    }
   } finally {
     // Failed/partial writes must never become a reusable spill on a later turn.
     await rm(tempDir, { recursive: true, force: true }).catch(() => {})
