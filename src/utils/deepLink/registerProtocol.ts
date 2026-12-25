@@ -20,6 +20,7 @@ import {
   type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
   logEvent,
 } from 'src/services/analytics/index.js'
+import { isInBundledMode } from '../bundledMode.js'
 import { logForDebugging } from '../debug.js'
 import { getClaudeConfigHomeDir } from '../envUtils.js'
 import { getErrnoCode } from '../errors.js'
@@ -295,12 +296,32 @@ export async function isProtocolHandlerCurrent(
 }
 
 /**
+ * Whether this build can open a link that the OS hands to it. If it cannot,
+ * registering it would also replace a working `claude-cli://` handler, because
+ * Claude Code uses the same scheme and the same registration paths.
+ *
+ *   - An npm install runs a script, so process.execPath is Node: the handler
+ *     would be `node --handle-uri <url>`, which Node rejects.
+ *   - macOS delivers the URL as an Apple Event, and the url-handler-napi module
+ *     that reads it is a stub in our builds (scripts/build.ts).
+ */
+export function canOpenDeepLinks(
+  platform: NodeJS.Platform = process.platform,
+  standalone: boolean = isInBundledMode(),
+): boolean {
+  return standalone && platform !== 'darwin'
+}
+
+/**
  * Auto-register the claude-cli:// deep link protocol handler when missing
  * or stale. Runs every session from backgroundHousekeeping (fire-and-forget),
  * but the artifact check makes it a no-op after the first successful run
  * unless the install path moves or the OS artifact is deleted.
  */
-export async function ensureDeepLinkProtocolRegistered(): Promise<void> {
+export async function ensureDeepLinkProtocolRegistered(
+  canOpenLinks: boolean = canOpenDeepLinks(),
+): Promise<void> {
+  if (!canOpenLinks) return
   if (getInitialSettings().disableDeepLinkRegistration === 'disable') {
     return
   }
