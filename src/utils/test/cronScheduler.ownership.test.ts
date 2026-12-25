@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { fileURLToPath } from 'node:url'
 
-test.each(['passive', 'owner', 'filtered', 'takeover', 'stopped-takeover', 'overlapping-takeover'] as const)(
+test.each(['passive', 'owner', 'filtered', 'takeover', 'stopped-takeover', 'overlapping-takeover', 'failed-takeover', 'stopped-retry', 'failed-startup', 'stale-passive-read', 'restart-pending-read', 'due-during-takeover'] as const)(
   'cron missed-task handling respects scheduler ownership: %s',
   async mode => {
     // Keep fake timers, module spies and watcher state out of the shared runner.
