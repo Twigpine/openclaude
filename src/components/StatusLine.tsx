@@ -23,6 +23,7 @@ import { isFullscreenEnvEnabled } from '../utils/fullscreen.js';
 import { createBaseHookInput, executeStatusLineCommand } from '../utils/hooks.js';
 import { getLastAssistantMessage, getMessagesAfterCompactBoundary } from '../utils/messages.js';
 import { getRuntimeMainLoopModel, type ModelName, renderModelName } from '../utils/model/model.js';
+import { mainResponseProgress } from '../utils/responseProgress.js';
 import { getCurrentSessionTitle } from '../utils/sessionStorage.js';
 import { doesMostRecentAssistantMessageExceed200k, getCurrentUsage, getUnreportedSessionUsage, type SessionUsage } from '../utils/tokens.js';
 import { getCurrentWorktreeSession } from '../utils/worktree.js';
@@ -123,6 +124,7 @@ export function buildStatusLineCommandInput(permissionMode: PermissionMode, exce
   const resolvedTokenTotals = resolveStatusLineTokenTotals(totalInputTokens, totalOutputTokens, getUnreportedSessionUsage(messages));
   const sessionId = getSessionId();
   const sessionName = getCurrentSessionTitle(sessionId);
+  const response = mainResponseProgress.get();
   const rawUtil = getRawUtilization();
   const rateLimits: StatusLineCommandInput['rate_limits'] = {
     ...(rawUtil.five_hour && {
@@ -173,6 +175,9 @@ export function buildStatusLineCommandInput(permissionMode: PermissionMode, exce
       remaining_percentage: contextPercentages.remaining
     },
     exceeds_200k_tokens: exceeds200kTokens,
+    ...(response && {
+      response
+    }),
     ...((rateLimits.five_hour || rateLimits.seven_day) && {
       rate_limits: rateLimits
     }),

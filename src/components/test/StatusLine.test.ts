@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { mainResponseProgress } from '../../utils/responseProgress.js'
 import { resetStateForTests } from '../../cost-tracker.js'
 import { getUnreportedSessionUsage } from '../../utils/tokens.js'
 import { createCompactBoundaryMessage } from '../../utils/messages/systemFactories.js'
@@ -146,6 +147,18 @@ describe('buildStatusLineCommandInput', () => {
     } else {
       delete macroGlobal.MACRO
     }
+  })
+
+  it('passes the timing of the current response', () => {
+    const build = () =>
+      buildStatusLineCommandInput('default', false, {}, [], [], 'test-model')
+    mainResponseProgress.onEvent({ type: 'stream_request_start' })
+    expect(build().response).toMatchObject({
+      state: 'waiting',
+      time_to_first_token_ms: null,
+    })
+    mainResponseProgress.finish()
+    expect(build().response?.state).toBe('idle')
   })
 
   it('emits estimated cumulative totals for unreported provider usage', () => {

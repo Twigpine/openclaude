@@ -66,6 +66,13 @@ How to use the statusLine command:
        "used_percentage": number | null,      // Pre-calculated: % of context used (0-100), null if no messages yet
        "remaining_percentage": number | null  // Pre-calculated: % of context remaining (0-100), null if no messages yet
      },
+     "response": {                // Optional: current model request, or the last one when idle. Absent before the first request. To see it change during a response, set "refreshInterval" (seconds) next to "command"
+       "state": "idle" | "waiting" | "streaming", // waiting: no output yet
+       "elapsed_ms": number,
+       "time_to_first_token_ms": number | null,   // null until output arrives, or when the answer was not streamed
+       "estimated_output_tokens": number,         // Estimated from the length of the streamed text
+       "estimated_tokens_per_second": number | null // Average since the first token
+     },
      "rate_limits": {             // Optional: Claude.ai subscription usage limits. Only present for subscribers after first API response.
        "five_hour": {             // Optional: 5-hour session limit (may be absent)
          "used_percentage": number,   // Percentage of limit used (0-100)

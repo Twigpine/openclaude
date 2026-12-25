@@ -71,6 +71,22 @@ export type StatusLineCommandInput = {
     remaining_percentage: number | null
   }
   exceeds_200k_tokens: boolean
+  /**
+   * The main conversation's current model request or, when idle, the last one.
+   * Absent before the first request. Set `statusLine.refreshInterval` to see it
+   * change during a response.
+   */
+  response?: {
+    /** `waiting`: request sent, no output yet. Running a tool counts as idle. */
+    state: 'idle' | 'waiting' | 'streaming'
+    elapsed_ms: number
+    /** Null until output arrives, and when the answer was not streamed. */
+    time_to_first_token_ms: number | null
+    /** From the length of the streamed text, thinking and tool input. */
+    estimated_output_tokens: number
+    /** Average since the first token. Null when there is too little to measure. */
+    estimated_tokens_per_second: number | null
+  }
   rate_limits?: {
     five_hour?: StatusLineRateLimitWindow
     seven_day?: StatusLineRateLimitWindow

@@ -145,6 +145,7 @@ import { formatCacheMetricsCompact, formatCacheMetricsFull } from '../services/a
 import { generateSessionTitle, titleOrNullForPromptFallback } from '../utils/sessionTitle.js';
 import { BASH_INPUT_TAG, COMMAND_MESSAGE_TAG, COMMAND_NAME_TAG, LOCAL_COMMAND_STDOUT_TAG } from '../constants/xml.js';
 import { escapeXml } from '../utils/xml.js';
+import { mainResponseProgress } from '../utils/responseProgress.js';
 import type { ThinkingConfig } from '../utils/thinking.js';
 import { gracefulShutdownSync, isShuttingDown } from '../utils/gracefulShutdown.js';
 import { buildConcurrentRequeuedPrompt, handlePromptSubmit, isNormalLocalUserPrompt, type PromptInputHelpers } from '../utils/handlePromptSubmit.js';
@@ -1809,6 +1810,7 @@ export function REPL({
     // queryGuard.end() (onQuery finally) or cancelReservation() (executeUserInput
     // finally) have already transitioned the guard to idle by the time this runs.
     // External loading (remote/backgrounding) is reset separately by those hooks.
+    mainResponseProgress.finish();
     setIsExternalLoading(false);
     setUserInputOnProcessing(undefined);
     // Clear any in-flight compaction progress so an aborted/errored compaction
@@ -3242,6 +3244,7 @@ export function REPL({
     return () => idleCompactionAbortRef.current?.abort();
   }, [isLoading]);
   const onQueryEvent = useCallback((event: Parameters<typeof handleMessageFromStream>[0]) => {
+    mainResponseProgress.onEvent(event);
     handleMessageFromStream(event, newMessage => {
       if (isCompactBoundaryMessage(newMessage)) {
         // Fullscreen: keep pre-compact messages for scrollback. query.ts
