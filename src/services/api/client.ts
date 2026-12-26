@@ -5,6 +5,7 @@ import {
   getAnthropicApiKey,
   getApiKeyFromApiKeyHelper,
   getClaudeAIOAuthTokens,
+  isApiKeyHelperBlockedByWorkspaceTrust,
   isClaudeAISubscriber,
   refreshAndGetAwsCredentials,
   refreshGcpCredentialsIfNeeded,
@@ -32,6 +33,7 @@ import {
   getSessionId,
 } from '../../bootstrap/state.js'
 import { getOauthConfig } from '../../constants/oauth.js'
+import { reportWorkspaceTrustDenied } from '../../utils/config.js'
 import { isDebugToStdErr, logForDebugging } from '../../utils/debug.js'
 import {
   getAWSRegion,
@@ -1075,7 +1077,13 @@ async function configureApiKeyHeaders(
   isNonInteractiveSession: boolean,
   authToken?: string,
 ): Promise<void> {
-  const token = authToken || (await getApiKeyFromApiKeyHelper(isNonInteractiveSession))
+  let token: string | null | undefined = authToken
+  if (!token) {
+    if (isApiKeyHelperBlockedByWorkspaceTrust()) {
+      throw new Error(reportWorkspaceTrustDenied('apiKeyHelper'))
+    }
+    token = await getApiKeyFromApiKeyHelper(isNonInteractiveSession)
+  }
   if (token) {
     removeManagedAnthropicAuthHeaders(headers)
     headers['Authorization'] = `Bearer ${token}`

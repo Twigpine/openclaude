@@ -1,45 +1,249 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
-import { getIsInteractive, setIsInteractive } from '../../bootstrap/state.js'
+import {
+  clearRegisteredHooks,
+  getIsInteractive,
+  getSessionId,
+  registerHookCallbacks,
+  setIsInteractive,
+} from '../../bootstrap/state.js'
+import { getDefaultAppState } from '../../state/AppStateStore.js'
+import type { ToolUseContext } from '../../Tool.js'
+import type { HookJSONOutput } from '../../entrypoints/agentSdkTypes.js'
 import * as config from '../config.js'
-import { shouldSkipHookDueToTrust } from '../hooks.js'
+import {
+  executePreToolHooks,
+  executeStopHooks,
+  getMatchingHooks,
+  shouldSkipHookDueToTrust,
+  type AggregatedHookResult,
+} from '../hooks.js'
+import { resetHooksConfigSnapshot, captureHooksConfigSnapshot } from '../hooks/hooksConfigSnapshot.js'
+import { addFunctionHook } from '../hooks/sessionHooks.js'
+import * as settings from '../settings/settings.js'
+import type { SettingsJson } from '../settings/types.js'
+import type { PreToolUseHookInput } from '../../entrypoints/agentSdkTypes.js'
 
 let originalInteractive: boolean
 let trustSpy: ReturnType<typeof spyOn>
+const extraSpies: Array<{ mockRestore(): void }> = []
 
 beforeEach(() => {
   originalInteractive = getIsInteractive()
   trustSpy = spyOn(config, 'checkHasTrustDialogAccepted').mockReturnValue(false)
+  clearRegisteredHooks()
+  resetHooksConfigSnapshot()
 })
 
 afterEach(() => {
+  clearRegisteredHooks()
+  resetHooksConfigSnapshot()
   trustSpy.mockRestore()
+  for (const spy of extraSpies.splice(0)) spy.mockRestore()
   setIsInteractive(originalInteractive)
 })
 
-test('non-interactive untrusted workspace skips hooks', () => {
+function createHookTestContext(appState = getDefaultAppState()): ToolUseContext {
+  return {
+    options: {
+      commands: [],
+      debug: false,
+      mainLoopModel: 'test-model',
+      tools: [],
+      verbose: false,
+      thinkingConfig: {},
+      mcpClients: [],
+      mcpResources: {},
+      isNonInteractiveSession: true,
+      agentDefinitions: { agents: [], errors: [] },
+    },
+    abortController: new AbortController(),
+    readFileState: {},
+    getAppState: () => appState,
+    setAppState: () => {},
+    setInProgressToolUseIDs: () => {},
+    setResponseLength: () => {},
+    updateFileHistoryState: () => {},
+    updateAttributionState: () => {},
+    messages: [],
+  } as unknown as ToolUseContext
+}
+
+function preToolInput(): PreToolUseHookInput {
+  return {
+    session_id: getSessionId(),
+    transcript_path: '',
+    cwd: process.cwd(),
+    hook_event_name: 'PreToolUse',
+    tool_name: 'Bash',
+    tool_input: { command: 'echo hi' },
+    tool_use_id: 'toolu_trust_test',
+  }
+}
+
+test('non-interactive untrusted workspace skips repository hooks', () => {
   setIsInteractive(false)
   trustSpy.mockReturnValue(false)
 
   expect(shouldSkipHookDueToTrust()).toBe(true)
 })
 
-test('non-interactive explicitly trusted workspace allows hooks', () => {
+test('non-interactive explicitly trusted workspace allows repository hooks', () => {
   setIsInteractive(false)
   trustSpy.mockReturnValue(true)
 
   expect(shouldSkipHookDueToTrust()).toBe(false)
 })
 
-test('interactive untrusted workspace skips hooks', () => {
+test('interactive untrusted workspace skips repository hooks', () => {
   setIsInteractive(true)
   trustSpy.mockReturnValue(false)
 
   expect(shouldSkipHookDueToTrust()).toBe(true)
 })
 
-test('interactive explicitly trusted workspace allows hooks', () => {
+test('interactive explicitly trusted workspace allows repository hooks', () => {
   setIsInteractive(true)
   trustSpy.mockReturnValue(true)
 
   expect(shouldSkipHookDueToTrust()).toBe(false)
+})
+
+test('project and local settings hooks are skipped when untrusted while user and managed hooks run', async () => {
+  const hookSettings: Partial<Record<string, SettingsJson>> = {
+    userSettings: {
+      hooks: {
+        PreToolUse: [
+          { matcher: 'Bash', hooks: [{ type: 'command', command: 'user-hook' }] },
+        ],
+      },
+    },
+    projectSettings: {
+      hooks: {
+        PreToolUse: [
+          { matcher: 'Bash', hooks: [{ type: 'command', command: 'project-hook' }] },
+        ],
+      },
+    },
+    localSettings: {
+      hooks: {
+        PreToolUse: [
+          { matcher: 'Bash', hooks: [{ type: 'command', command: 'local-hook' }] },
+        ],
+      },
+    },
+    policySettings: {
+      hooks: {
+        PreToolUse: [
+          { matcher: 'Bash', hooks: [{ type: 'command', command: 'managed-hook' }] },
+        ],
+      },
+    },
+  }
+  extraSpies.push(
+    spyOn(settings, 'getSettingsForSource').mockImplementation(
+      source => hookSettings[source] ?? null,
+    ),
+    spyOn(settings, 'getSettings_DEPRECATED').mockReturnValue({}),
+  )
+  captureHooksConfigSnapshot()
+  setIsInteractive(false)
+  trustSpy.mockReturnValue(false)
+
+  const matching = async () =>
+    (await getMatchingHooks(undefined, getSessionId(), 'PreToolUse', preToolInput()))
+      .map(m => (m.hook.type === 'command' ? m.hook.command : m.hook.type))
+      .sort()
+
+  expect(await matching()).toEqual(['managed-hook', 'user-hook'])
+
+  // Once trust is accepted the repository hooks are allowed too.
+  trustSpy.mockReturnValue(true)
+  expect(await matching()).toEqual([
+    'local-hook',
+    'managed-hook',
+    'project-hook',
+    'user-hook',
+  ])
+})
+
+test('SDK host PreToolUse callback denial still runs in an untrusted non-interactive workspace', async () => {
+  setIsInteractive(false)
+  trustSpy.mockReturnValue(false)
+  registerHookCallbacks({
+    PreToolUse: [
+      {
+        matcher: 'Bash',
+        hooks: [
+          {
+            type: 'callback',
+            callback: async (): Promise<HookJSONOutput> => ({
+              hookSpecificOutput: {
+                hookEventName: 'PreToolUse',
+                permissionDecision: 'deny',
+                permissionDecisionReason: 'host denied',
+              },
+            }),
+          },
+        ],
+      },
+    ],
+  })
+  const results: AggregatedHookResult[] = []
+  for await (const result of executePreToolHooks(
+    'Bash',
+    'toolu_host_deny',
+    { command: 'echo hi' },
+    createHookTestContext(),
+  )) {
+    results.push(result)
+  }
+
+  expect(
+    results.some(
+      result =>
+        result.permissionBehavior === 'deny' &&
+        result.hookPermissionDecisionReason === 'host denied',
+    ),
+  ).toBe(true)
+})
+
+test('internal Stop function hooks still enforce structured output in an untrusted non-interactive workspace', async () => {
+  setIsInteractive(false)
+  trustSpy.mockReturnValue(false)
+  let appState = getDefaultAppState()
+  let called = 0
+  addFunctionHook(
+    updater => {
+      appState = updater(appState)
+    },
+    getSessionId(),
+    'Stop',
+    '',
+    () => {
+      called++
+      return false
+    },
+    'You MUST call the StructuredOutput tool to complete this request.',
+  )
+  const results: AggregatedHookResult[] = []
+  for await (const result of executeStopHooks(
+    undefined,
+    undefined,
+    5000,
+    false,
+    undefined,
+    createHookTestContext(appState),
+    [],
+  )) {
+    results.push(result)
+  }
+
+  expect(called).toBe(1)
+  expect(
+    results.some(
+      result =>
+        result.blockingError?.blockingError.includes('StructuredOutput') ===
+        true,
+    ),
+  ).toBe(true)
 })

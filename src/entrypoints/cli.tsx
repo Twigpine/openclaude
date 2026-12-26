@@ -73,6 +73,7 @@ const SKILLS_LEADING_BOOLEAN_FLAGS = new Set([
   '--no-session-persistence',
   '--replay-user-messages',
   '--strict-mcp-config',
+  '--trust-workspace',
   '--verbose',
 ])
 

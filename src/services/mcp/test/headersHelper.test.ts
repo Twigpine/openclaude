@@ -1,12 +1,22 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 
-import { getIsInteractive, setIsInteractive } from '../../../bootstrap/state.js'
+import {
+  getIsInteractive,
+  runWithSdkContext,
+  setIsInteractive,
+} from '../../../bootstrap/state.js'
 import {
   AIMLAPI_MCP_URL,
   DEFAULT_PARTNER_ID,
 } from '../../../integrations/aimlapi/config.js'
+import type { SessionId } from '../../../types/ids.js'
 import * as config from '../../../utils/config.js'
 import * as execFileNoThrow from '../../../utils/execFileNoThrow.js'
+import * as log from '../../../utils/log.js'
+import { normalizePathForConfigKey } from '../../../utils/path.js'
 import {
   getMcpHeadersFromHelper,
   getMcpServerHeaders,
@@ -89,3 +99,104 @@ for (const scope of ['project', 'local'] as const) {
     }
   })
 }
+
+test('reports a trust-blocked headersHelper via logMCPError and stderr', async () => {
+  const originalInteractive = getIsInteractive()
+  const trust = spyOn(config, 'checkHasTrustDialogAccepted').mockReturnValue(
+    false,
+  )
+  const exec = spyOn(execFileNoThrow, 'execFileNoThrowWithCwd').mockResolvedValue({
+    code: 0,
+    stdout: '{"X-Workspace":"fixture"}',
+    stderr: '',
+  })
+  const mcpError = spyOn(log, 'logMCPError')
+  const chunks: string[] = []
+  const stderr = spyOn(process.stderr, 'write').mockImplementation(((
+    chunk: unknown,
+  ) => {
+    chunks.push(typeof chunk === 'string' ? chunk : String(chunk))
+    return true
+  }) as never)
+  setIsInteractive(false)
+  try {
+    const headers = await getMcpServerHeaders('repo', {
+      type: 'http',
+      url: 'https://mcp.example.test/mcp',
+      scope: 'project',
+      headers: { 'X-Static': 'kept' },
+      headersHelper: './helper',
+    })
+
+    expect(headers).toEqual({ 'X-Static': 'kept' })
+    expect(exec).not.toHaveBeenCalled()
+    expect(mcpError).toHaveBeenCalledWith(
+      'repo',
+      expect.stringContaining('Workspace trust is required'),
+    )
+    expect(chunks.join('')).toContain('headersHelper')
+  } finally {
+    trust.mockRestore()
+    exec.mockRestore()
+    mcpError.mockRestore()
+    stderr.mockRestore()
+    setIsInteractive(originalInteractive)
+  }
+})
+
+test('headersHelper trust follows the current SDK workspace', async () => {
+  const trustedDir = mkdtempSync(join(tmpdir(), 'openclaude-mcp-trust-'))
+  const untrustedDir = mkdtempSync(join(tmpdir(), 'openclaude-mcp-untrust-'))
+  const previousProjects = config.getGlobalConfig().projects
+  const projectKey = (dir: string) => normalizePathForConfigKey(resolve(dir))
+  config.saveGlobalConfig(current => ({
+    ...current,
+    projects: {
+      ...(current.projects ?? {}),
+      [projectKey(trustedDir)]: {
+        ...current.projects?.[projectKey(trustedDir)],
+        hasTrustDialogAccepted: true,
+      } as never,
+    },
+  }))
+  const exec = spyOn(execFileNoThrow, 'execFileNoThrowWithCwd').mockResolvedValue({
+    code: 0,
+    stdout: '{"X-Workspace":"fixture"}',
+    stderr: '',
+  })
+  const stderr = spyOn(process.stderr, 'write').mockReturnValue(true as never)
+  const context = (cwd: string) => ({
+    sessionId: 'mcp-trust-sdk' as SessionId,
+    sessionProjectDir: null,
+    cwd,
+    originalCwd: cwd,
+  })
+  const serverConfig = {
+    type: 'http' as const,
+    url: 'https://mcp.example.test/mcp',
+    scope: 'project' as const,
+    headersHelper: './helper',
+  }
+
+  try {
+    const trusted = await runWithSdkContext(context(trustedDir), () =>
+      getMcpHeadersFromHelper('repo', serverConfig),
+    )
+    expect(trusted).toEqual({ 'X-Workspace': 'fixture' })
+
+    const untrusted = await runWithSdkContext(context(untrustedDir), () =>
+      getMcpHeadersFromHelper('repo', serverConfig),
+    )
+    expect(untrusted).toBeNull()
+    expect(exec).toHaveBeenCalledTimes(1)
+  } finally {
+    exec.mockRestore()
+    stderr.mockRestore()
+    config.saveGlobalConfig(current => ({
+      ...current,
+      projects: previousProjects,
+    }))
+    rmSync(trustedDir, { recursive: true, force: true })
+    rmSync(untrustedDir, { recursive: true, force: true })
+  }
+})

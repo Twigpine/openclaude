@@ -46,6 +46,7 @@ import {
   type AccountInfo,
   checkHasTrustDialogAccepted,
   getGlobalConfig,
+  reportWorkspaceTrustDenied,
   saveGlobalConfig,
 } from './config.js'
 import { logAntError, logForDebugging } from './debug.js'
@@ -71,6 +72,7 @@ import {
   getMacOsKeychainStorageServiceName,
   getUsername,
 } from './secureStorage/macOsKeychainHelpers.js'
+import { getEnabledSettingSources } from './settings/constants.js'
 import {
   getSettings_DEPRECATED,
   getSettingsForSource,
@@ -374,20 +376,65 @@ export function getConfiguredApiKeyHelper(): string | undefined {
   return mergedSettings.apiKeyHelper
 }
 
+type RepositoryTrustGatedHelper =
+  | 'apiKeyHelper'
+  | 'awsAuthRefresh'
+  | 'awsCredentialExport'
+  | 'gcpAuthRefresh'
+  | 'otelHeadersHelper'
+
 /**
- * Check if the configured apiKeyHelper comes from project settings (projectSettings or localSettings)
+ * Check whether the effective value of a trust-gated settings helper came from
+ * repository-controlled project/local settings. Uses merge precedence so a
+ * managed/flag/user override wins even when project/local contains the same
+ * command string.
  */
-function isApiKeyHelperFromProjectOrLocalSettings(): boolean {
-  const apiKeyHelper = getConfiguredApiKeyHelper()
-  if (!apiKeyHelper) {
+function isSettingFromProjectOrLocalSettings(
+  key: RepositoryTrustGatedHelper,
+  effectiveValue: string | undefined,
+): boolean {
+  if (!effectiveValue) {
+    return false
+  }
+  // --bare only consults flag settings for apiKeyHelper.
+  if (isBareMode() && key === 'apiKeyHelper') {
     return false
   }
 
+  let winningSource: string | null = null
+  let winningValue: string | undefined
+  for (const source of getEnabledSettingSources()) {
+    const value = getSettingsForSource(source)?.[key]
+    if (typeof value === 'string' && value.length > 0) {
+      winningSource = source
+      winningValue = value
+    }
+  }
+
+  if (winningSource !== null && winningValue === effectiveValue) {
+    return (
+      winningSource === 'projectSettings' || winningSource === 'localSettings'
+    )
+  }
+
+  // If the winning source could not be resolved to the effective value
+  // (for example a test harness stubbing only some sources), fail closed when
+  // a repository-controlled source still supplies the same effective command.
   const projectSettings = getSettingsForSource('projectSettings')
   const localSettings = getSettingsForSource('localSettings')
   return (
-    projectSettings?.apiKeyHelper === apiKeyHelper ||
-    localSettings?.apiKeyHelper === apiKeyHelper
+    projectSettings?.[key] === effectiveValue ||
+    localSettings?.[key] === effectiveValue
+  )
+}
+
+function isRepositoryHelperTrustBlocked(
+  key: RepositoryTrustGatedHelper,
+  effectiveValue: string | undefined,
+): boolean {
+  return (
+    isSettingFromProjectOrLocalSettings(key, effectiveValue) &&
+    !checkHasTrustDialogAccepted()
   )
 }
 
@@ -403,16 +450,9 @@ function getConfiguredAwsAuthRefresh(): string | undefined {
  * Check if the configured awsAuthRefresh comes from project settings
  */
 export function isAwsAuthRefreshFromProjectSettings(): boolean {
-  const awsAuthRefresh = getConfiguredAwsAuthRefresh()
-  if (!awsAuthRefresh) {
-    return false
-  }
-
-  const projectSettings = getSettingsForSource('projectSettings')
-  const localSettings = getSettingsForSource('localSettings')
-  return (
-    projectSettings?.awsAuthRefresh === awsAuthRefresh ||
-    localSettings?.awsAuthRefresh === awsAuthRefresh
+  return isSettingFromProjectOrLocalSettings(
+    'awsAuthRefresh',
+    getConfiguredAwsAuthRefresh(),
   )
 }
 
@@ -428,16 +468,9 @@ function getConfiguredAwsCredentialExport(): string | undefined {
  * Check if the configured awsCredentialExport comes from project settings
  */
 export function isAwsCredentialExportFromProjectSettings(): boolean {
-  const awsCredentialExport = getConfiguredAwsCredentialExport()
-  if (!awsCredentialExport) {
-    return false
-  }
-
-  const projectSettings = getSettingsForSource('projectSettings')
-  const localSettings = getSettingsForSource('localSettings')
-  return (
-    projectSettings?.awsCredentialExport === awsCredentialExport ||
-    localSettings?.awsCredentialExport === awsCredentialExport
+  return isSettingFromProjectOrLocalSettings(
+    'awsCredentialExport',
+    getConfiguredAwsCredentialExport(),
   )
 }
 
@@ -480,10 +513,47 @@ export function getApiKeyHelperElapsedMs(): number {
   return startedAt ? Date.now() - startedAt : 0
 }
 
+function logRepositoryHelperTrustDenied(
+  helper:
+    | 'apiKeyHelper'
+    | 'awsAuthRefresh'
+    | 'awsCredentialExport'
+    | 'gcpAuthRefresh',
+): void {
+  const error = new Error(
+    `Security: ${helper} executed before workspace trust is confirmed. If you see this message, post in ${MACRO.FEEDBACK_CHANNEL}.`,
+  )
+  logAntError(`${helper} invoked before trust check`, error)
+  const eventName =
+    helper === 'apiKeyHelper'
+      ? 'tengu_apiKeyHelper_missing_trust11'
+      : helper === 'awsAuthRefresh'
+        ? 'tengu_awsAuthRefresh_missing_trust'
+        : helper === 'awsCredentialExport'
+          ? 'tengu_awsCredentialExport_missing_trust'
+          : 'tengu_gcpAuthRefresh_missing_trust'
+  logEvent(eventName, {})
+}
+
+export function isApiKeyHelperBlockedByWorkspaceTrust(): boolean {
+  return isRepositoryHelperTrustBlocked(
+    'apiKeyHelper',
+    getConfiguredApiKeyHelper(),
+  )
+}
+
 export async function getApiKeyFromApiKeyHelper(
   _isNonInteractiveSession: boolean,
 ): Promise<string | null> {
-  if (!getConfiguredApiKeyHelper()) return null
+  const apiKeyHelper = getConfiguredApiKeyHelper()
+  if (!apiKeyHelper) return null
+  // SECURITY: block repository-controlled apiKeyHelper before consulting the
+  // process-wide cache or launching a helper process. Do not cache the denial.
+  if (isRepositoryHelperTrustBlocked('apiKeyHelper', apiKeyHelper)) {
+    reportWorkspaceTrustDenied('apiKeyHelper')
+    logRepositoryHelperTrustDenied('apiKeyHelper')
+    return null
+  }
   const ttl = calculateApiKeyHelperTTL()
   if (_apiKeyHelperCache) {
     if (Date.now() - _apiKeyHelperCache.timestamp < ttl) {
@@ -550,21 +620,6 @@ async function _executeApiKeyHelper(): Promise<string | null> {
     return null
   }
 
-  // SECURITY: Project/local settings are repository-controlled. Shell helpers
-  // declared there must wait for explicit workspace trust in every session
-  // mode; non-interactive/SDK sessions do not bypass the trust gate.
-  if (
-    isApiKeyHelperFromProjectOrLocalSettings() &&
-    !checkHasTrustDialogAccepted()
-  ) {
-    const error = new Error(
-      `Security: apiKeyHelper executed before workspace trust is confirmed. If you see this message, post in ${MACRO.FEEDBACK_CHANNEL}.`,
-    )
-    logAntError('apiKeyHelper invoked before trust check', error)
-    logEvent('tengu_apiKeyHelper_missing_trust11', {})
-    return null
-  }
-
   const result = await execa(apiKeyHelper, {
     shell: true,
     timeout: 10 * 60 * 1000,
@@ -601,12 +656,13 @@ export function clearApiKeyHelperCache(): void {
 export function prefetchApiKeyFromApiKeyHelperIfSafe(
   isNonInteractiveSession: boolean,
 ): void {
-  // Skip if trust not yet accepted — the inner _executeApiKeyHelper check
-  // would catch this too, but would fire a false-positive analytics event.
-  // Non-interactive/SDK sessions do not bypass this trust gate.
+  // Skip if trust not yet accepted — non-interactive/SDK sessions do not
+  // bypass this trust gate. The actual call reports the denial to the user.
   if (
-    isApiKeyHelperFromProjectOrLocalSettings() &&
-    !checkHasTrustDialogAccepted()
+    isRepositoryHelperTrustBlocked(
+      'apiKeyHelper',
+      getConfiguredApiKeyHelper(),
+    )
   ) {
     return
   }
@@ -630,15 +686,9 @@ async function runAwsAuthRefresh(): Promise<boolean> {
   // SECURITY: Project/local settings are repository-controlled. Shell helpers
   // declared there must wait for explicit workspace trust in every session
   // mode; non-interactive/SDK sessions do not bypass the trust gate.
-  if (
-    isAwsAuthRefreshFromProjectSettings() &&
-    !checkHasTrustDialogAccepted()
-  ) {
-    const error = new Error(
-      `Security: awsAuthRefresh executed before workspace trust is confirmed. If you see this message, post in ${MACRO.FEEDBACK_CHANNEL}.`,
-    )
-    logAntError('awsAuthRefresh invoked before trust check', error)
-    logEvent('tengu_awsAuthRefresh_missing_trust', {})
+  if (isRepositoryHelperTrustBlocked('awsAuthRefresh', awsAuthRefresh)) {
+    reportWorkspaceTrustDenied('awsAuthRefresh')
+    logRepositoryHelperTrustDenied('awsAuthRefresh')
     return false
   }
 
@@ -729,14 +779,10 @@ async function getAwsCredsFromCredentialExport(): Promise<{
   // declared there must wait for explicit workspace trust in every session
   // mode; non-interactive/SDK sessions do not bypass the trust gate.
   if (
-    isAwsCredentialExportFromProjectSettings() &&
-    !checkHasTrustDialogAccepted()
+    isRepositoryHelperTrustBlocked('awsCredentialExport', awsCredentialExport)
   ) {
-    const error = new Error(
-      `Security: awsCredentialExport executed before workspace trust is confirmed. If you see this message, post in ${MACRO.FEEDBACK_CHANNEL}.`,
-    )
-    logAntError('awsCredentialExport invoked before trust check', error)
-    logEvent('tengu_awsCredentialExport_missing_trust', {})
+    reportWorkspaceTrustDenied('awsCredentialExport')
+    logRepositoryHelperTrustDenied('awsCredentialExport')
     return null
   }
 
@@ -797,30 +843,61 @@ async function getAwsCredsFromCredentialExport(): Promise<{
  * This combines runAwsAuthRefresh, getAwsCredsFromCredentialExport, and clearAwsIniCache
  * to ensure fresh credentials are always used
  */
-export const refreshAndGetAwsCredentials = memoizeWithTTLAsync(
+async function refreshAndGetAwsCredentialsUncached(): Promise<{
+  accessKeyId: string
+  secretAccessKey: string
+  sessionToken: string
+} | null> {
+  // First run auth refresh if needed
+  const refreshed = await runAwsAuthRefresh()
+
+  // Get credentials from export
+  const credentials = await getAwsCredsFromCredentialExport()
+
+  // Clear AWS INI cache to ensure fresh credentials are used
+  if (refreshed || credentials) {
+    await clearAwsIniCache()
+  }
+
+  return credentials
+}
+
+const refreshAndGetAwsCredentialsMemoized = memoizeWithTTLAsync(
+  refreshAndGetAwsCredentialsUncached,
+  DEFAULT_AWS_STS_TTL,
+)
+
+function hasTrustBlockedAwsRepositoryHelper(): boolean {
+  return (
+    isRepositoryHelperTrustBlocked(
+      'awsAuthRefresh',
+      getConfiguredAwsAuthRefresh(),
+    ) ||
+    isRepositoryHelperTrustBlocked(
+      'awsCredentialExport',
+      getConfiguredAwsCredentialExport(),
+    )
+  )
+}
+
+export const refreshAndGetAwsCredentials = Object.assign(
   async (): Promise<{
     accessKeyId: string
     secretAccessKey: string
     sessionToken: string
   } | null> => {
-    // First run auth refresh if needed
-    const refreshed = await runAwsAuthRefresh()
-
-    // Get credentials from export
-    const credentials = await getAwsCredsFromCredentialExport()
-
-    // Clear AWS INI cache to ensure fresh credentials are used
-    if (refreshed || credentials) {
-      await clearAwsIniCache()
+    // Do not consult or populate the process-wide credential cache when a
+    // repository-controlled helper is trust-blocked in the current workspace.
+    if (hasTrustBlockedAwsRepositoryHelper()) {
+      return refreshAndGetAwsCredentialsUncached()
     }
-
-    return credentials
+    return refreshAndGetAwsCredentialsMemoized()
   },
-  DEFAULT_AWS_STS_TTL,
+  { cache: refreshAndGetAwsCredentialsMemoized.cache },
 )
 
 export function clearAwsCredentialsCache(): void {
-  refreshAndGetAwsCredentials.cache.clear()
+  refreshAndGetAwsCredentialsMemoized.cache.clear()
 }
 
 /**
@@ -835,16 +912,9 @@ function getConfiguredGcpAuthRefresh(): string | undefined {
  * Check if the configured gcpAuthRefresh comes from project settings
  */
 export function isGcpAuthRefreshFromProjectSettings(): boolean {
-  const gcpAuthRefresh = getConfiguredGcpAuthRefresh()
-  if (!gcpAuthRefresh) {
-    return false
-  }
-
-  const projectSettings = getSettingsForSource('projectSettings')
-  const localSettings = getSettingsForSource('localSettings')
-  return (
-    projectSettings?.gcpAuthRefresh === gcpAuthRefresh ||
-    localSettings?.gcpAuthRefresh === gcpAuthRefresh
+  return isSettingFromProjectOrLocalSettings(
+    'gcpAuthRefresh',
+    getConfiguredGcpAuthRefresh(),
   )
 }
 
@@ -898,15 +968,9 @@ async function runGcpAuthRefresh(): Promise<boolean> {
   // SECURITY: Project/local settings are repository-controlled. Shell helpers
   // declared there must wait for explicit workspace trust in every session
   // mode; non-interactive/SDK sessions do not bypass the trust gate.
-  if (
-    isGcpAuthRefreshFromProjectSettings() &&
-    !checkHasTrustDialogAccepted()
-  ) {
-    const error = new Error(
-      `Security: gcpAuthRefresh executed before workspace trust is confirmed. If you see this message, post in ${MACRO.FEEDBACK_CHANNEL}.`,
-    )
-    logAntError('gcpAuthRefresh invoked before trust check', error)
-    logEvent('tengu_gcpAuthRefresh_missing_trust', {})
+  if (isRepositoryHelperTrustBlocked('gcpAuthRefresh', gcpAuthRefresh)) {
+    reportWorkspaceTrustDenied('gcpAuthRefresh')
+    logRepositoryHelperTrustDenied('gcpAuthRefresh')
     return false
   }
 
@@ -987,17 +1051,36 @@ export function refreshGcpAuth(gcpAuthRefresh: string): Promise<boolean> {
  * This function checks if credentials are valid and runs the refresh command if not.
  * Memoized with TTL to avoid excessive refresh attempts.
  */
-export const refreshGcpCredentialsIfNeeded = memoizeWithTTLAsync(
-  async (): Promise<boolean> => {
-    // Run auth refresh if needed
-    const refreshed = await runGcpAuthRefresh()
-    return refreshed
-  },
+const refreshGcpCredentialsIfNeededUncached = async (): Promise<boolean> => {
+  // Run auth refresh if needed
+  const refreshed = await runGcpAuthRefresh()
+  return refreshed
+}
+
+const refreshGcpCredentialsIfNeededMemoized = memoizeWithTTLAsync(
+  refreshGcpCredentialsIfNeededUncached,
   DEFAULT_GCP_CREDENTIAL_TTL,
 )
 
+export const refreshGcpCredentialsIfNeeded = Object.assign(
+  async (): Promise<boolean> => {
+    // Do not consult or populate the process-wide credential cache when the
+    // repository-controlled helper is trust-blocked in the current workspace.
+    if (
+      isRepositoryHelperTrustBlocked(
+        'gcpAuthRefresh',
+        getConfiguredGcpAuthRefresh(),
+      )
+    ) {
+      return refreshGcpCredentialsIfNeededUncached()
+    }
+    return refreshGcpCredentialsIfNeededMemoized()
+  },
+  { cache: refreshGcpCredentialsIfNeededMemoized.cache },
+)
+
 export function clearGcpCredentialsCache(): void {
-  refreshGcpCredentialsIfNeeded.cache.clear()
+  refreshGcpCredentialsIfNeededMemoized.cache.clear()
 }
 
 /**
@@ -1015,15 +1098,10 @@ export function prefetchGcpCredentialsIfSafe(): void {
     return
   }
 
-  // Check if gcpAuthRefresh is from project settings
-  if (isGcpAuthRefreshFromProjectSettings()) {
-    // Only prefetch after explicit workspace trust has been established.
-    // Non-interactive/SDK sessions show no trust dialog, so they must not
-    // bypass the gate and run a repository-supplied command early.
-    if (!checkHasTrustDialogAccepted()) {
-      // Don't prefetch - wait for trust to be established first
-      return
-    }
+  // Check if gcpAuthRefresh is repository-controlled and still untrusted
+  if (isRepositoryHelperTrustBlocked('gcpAuthRefresh', gcpAuthRefresh)) {
+    // Don't prefetch - wait for trust to be established first
+    return
   }
 
   // Safe to prefetch - either not from project settings or trust already established
@@ -1046,18 +1124,16 @@ export function prefetchAwsCredentialsAndBedRockInfoIfSafe(): void {
     return
   }
 
-  // Check if either command is from project settings
+  // Skip prefetch when any repository-controlled command is untrusted
   if (
-    isAwsAuthRefreshFromProjectSettings() ||
-    isAwsCredentialExportFromProjectSettings()
+    isRepositoryHelperTrustBlocked('awsAuthRefresh', awsAuthRefresh) ||
+    isRepositoryHelperTrustBlocked(
+      'awsCredentialExport',
+      awsCredentialExport,
+    )
   ) {
-    // Only prefetch after explicit workspace trust has been established.
-    // Non-interactive/SDK sessions show no trust dialog, so they must not
-    // bypass the gate and run repository-supplied commands early.
-    if (!checkHasTrustDialogAccepted()) {
-      // Don't prefetch - wait for trust to be established first
-      return
-    }
+    // Don't prefetch - wait for trust to be established first
+    return
   }
 
   // Safe to prefetch - either not from project settings or trust already established
@@ -1790,16 +1866,9 @@ function getConfiguredOtelHeadersHelper(): string | undefined {
  * Check if the configured otelHeadersHelper comes from project settings (projectSettings or localSettings)
  */
 export function isOtelHeadersHelperFromProjectOrLocalSettings(): boolean {
-  const otelHeadersHelper = getConfiguredOtelHeadersHelper()
-  if (!otelHeadersHelper) {
-    return false
-  }
-
-  const projectSettings = getSettingsForSource('projectSettings')
-  const localSettings = getSettingsForSource('localSettings')
-  return (
-    projectSettings?.otelHeadersHelper === otelHeadersHelper ||
-    localSettings?.otelHeadersHelper === otelHeadersHelper
+  return isSettingFromProjectOrLocalSettings(
+    'otelHeadersHelper',
+    getConfiguredOtelHeadersHelper(),
   )
 }
 

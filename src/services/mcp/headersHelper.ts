@@ -2,6 +2,7 @@ import { resolveAimlapiMcpHeaders } from '../../integrations/aimlapi/config.js'
 import {
   checkHasTrustDialogAccepted,
   isWorkspaceTrusted,
+  reportWorkspaceTrustDenied,
 } from '../../utils/config.js'
 import { logAntError } from '../../utils/debug.js'
 import { errorMessage } from '../../utils/errors.js'
@@ -46,6 +47,10 @@ export async function getMcpHeadersFromHelper(
     const error = new Error(
       `Security: headersHelper for MCP server '${serverName}' executed before workspace trust is confirmed. If you see this message, post in ${MACRO.FEEDBACK_CHANNEL}.`,
     )
+    const message = reportWorkspaceTrustDenied(
+      `MCP headersHelper for server '${serverName}'`,
+    )
+    logMCPError(serverName, message)
     logAntError('MCP headersHelper invoked before trust check', error)
     logEvent('tengu_mcp_headersHelper_missing_trust', {})
     return null

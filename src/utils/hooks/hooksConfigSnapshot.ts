@@ -1,11 +1,57 @@
 import { resetSdkInitState } from '../../bootstrap/state.js'
+import {
+  getEnabledSettingSources,
+  type SettingSource,
+} from '../settings/constants.js'
 import { isRestrictedToPluginOnly } from '../settings/pluginOnlyPolicy.js'
 // Import as module object so spyOn works in tests (direct imports bypass spies)
 import * as settingsModule from '../settings/settings.js'
 import { resetSettingsCache } from '../settings/settingsCache.js'
 import type { HooksSettings } from '../settings/types.js'
+import type { HookEvent } from '../../entrypoints/agentSdkTypes.js'
 
 let initialHooksConfig: HooksSettings | null = null
+
+type HooksSourceSnapshot = {
+  source: SettingSource
+  hooks: HooksSettings
+}
+
+// Matcher objects that came from repository-controlled settings files
+// (projectSettings / localSettings). WeakMap keeps provenance beside the
+// captured snapshot without changing the persisted HooksSettings shape.
+let matcherSources = new WeakMap<object, SettingSource>()
+
+function mergeHooksSettings(
+  sources: HooksSourceSnapshot[],
+): HooksSettings {
+  const merged: HooksSettings = {}
+  for (const { hooks } of sources) {
+    for (const [event, matchers] of Object.entries(hooks)) {
+      if (!matchers || matchers.length === 0) continue
+      const hookEvent = event as HookEvent
+      merged[hookEvent] = [
+        ...(merged[hookEvent] ?? []),
+        ...matchers,
+      ]
+    }
+  }
+  return merged
+}
+
+function buildHooksSnapshot(sources: HooksSourceSnapshot[]): HooksSettings {
+  for (const { source, hooks } of sources) {
+    for (const matchers of Object.values(hooks)) {
+      if (!matchers) continue
+      for (const matcher of matchers) {
+        if (matcher && typeof matcher === 'object') {
+          matcherSources.set(matcher, source)
+        }
+      }
+    }
+  }
+  return mergeHooksSettings(sources)
+}
 
 /**
  * Get hooks from allowed sources.
@@ -15,17 +61,25 @@ let initialHooksConfig: HooksSettings | null = null
  * (non-managed settings cannot disable managed hooks).
  * Otherwise, returns merged hooks from all sources (backwards compatible).
  */
-function getHooksFromAllowedSources(): HooksSettings {
+function getHooksFromAllowedSources(): {
+  hooks: HooksSettings
+  sources: HooksSourceSnapshot[]
+} {
   const policySettings = settingsModule.getSettingsForSource('policySettings')
+  const policyHooks = policySettings?.hooks ?? {}
+  const policySources: HooksSourceSnapshot[] =
+    Object.keys(policyHooks).length > 0
+      ? [{ source: 'policySettings', hooks: policyHooks }]
+      : []
 
   // If managed settings disables all hooks, return empty
   if (policySettings?.disableAllHooks === true) {
-    return {}
+    return { hooks: {}, sources: [] }
   }
 
   // If allowManagedHooksOnly is set in managed settings, only use managed hooks
   if (policySettings?.allowManagedHooksOnly === true) {
-    return policySettings.hooks ?? {}
+    return { hooks: policyHooks, sources: policySources }
   }
 
   // strictPluginOnlyCustomization: block user/project/local settings hooks.
@@ -37,7 +91,7 @@ function getHooksFromAllowedSources(): HooksSettings {
   // agents skip registration under ["hooks"]. A blanket execution-time
   // block here would over-kill plugin agents' hooks.
   if (isRestrictedToPluginOnly('hooks')) {
-    return policySettings?.hooks ?? {}
+    return { hooks: policyHooks, sources: policySources }
   }
 
   const mergedSettings = settingsModule.getSettings_DEPRECATED()
@@ -45,11 +99,32 @@ function getHooksFromAllowedSources(): HooksSettings {
   // If disableAllHooks is set in non-managed settings, only managed hooks still run
   // (non-managed settings cannot override managed hooks)
   if (mergedSettings.disableAllHooks === true) {
-    return policySettings?.hooks ?? {}
+    return { hooks: policyHooks, sources: policySources }
   }
 
-  // Otherwise, use all hooks (merged from all sources) - backwards compatible
-  return mergedSettings.hooks ?? {}
+  // Build the merged hooks from per-source settings so each matcher keeps its
+  // provenance for the workspace-trust gate.
+  const sources: HooksSourceSnapshot[] = []
+  for (const source of getEnabledSettingSources()) {
+    const sourceHooks = settingsModule.getSettingsForSource(source)?.hooks
+    if (sourceHooks && Object.keys(sourceHooks).length > 0) {
+      sources.push({ source, hooks: sourceHooks })
+    }
+  }
+  const hooks = buildHooksSnapshot(sources)
+
+  // Fall back to the legacy merged settings when per-source reads return
+  // nothing (e.g. a test that stubs only getSettings_DEPRECATED). Untagged
+  // matchers are treated as non-repository hooks by the trust gate.
+  if (
+    Object.keys(hooks).length === 0 &&
+    mergedSettings.hooks &&
+    Object.keys(mergedSettings.hooks).length > 0
+  ) {
+    return { hooks: mergedSettings.hooks, sources: [] }
+  }
+
+  return { hooks, sources }
 }
 
 /**
@@ -93,7 +168,34 @@ export function shouldDisableAllHooksIncludingManaged(): boolean {
  * Respects the allowManagedHooksOnly setting
  */
 export function captureHooksConfigSnapshot(): void {
-  initialHooksConfig = getHooksFromAllowedSources()
+  matcherSources = new WeakMap()
+  const { hooks, sources } = getHooksFromAllowedSources()
+  initialHooksConfig = hooks
+  // buildHooksSnapshot tags matchers when called above; tag here too for
+  // policy-only / fallback paths that skipped buildHooksSnapshot.
+  for (const { source, hooks: sourceHooks } of sources) {
+    for (const matchers of Object.values(sourceHooks)) {
+      if (!matchers) continue
+      for (const matcher of matchers) {
+        if (matcher && typeof matcher === 'object') {
+          matcherSources.set(matcher, source)
+        }
+      }
+    }
+  }
+}
+
+/** Settings source that supplied a matcher in the current snapshot, if known. */
+export function getHookMatcherSettingSource(
+  matcher: object,
+): SettingSource | undefined {
+  return matcherSources.get(matcher)
+}
+
+/** Whether a matcher came from repository-controlled project/local settings. */
+export function isRepositoryControlledHookMatcher(matcher: object): boolean {
+  const source = matcherSources.get(matcher)
+  return source === 'projectSettings' || source === 'localSettings'
 }
 
 /**
@@ -108,7 +210,19 @@ export function updateHooksConfigSnapshot(): void {
   // may not have been invalidated yet (e.g., if the file watcher's stability
   // threshold hasn't elapsed).
   resetSettingsCache()
-  initialHooksConfig = getHooksFromAllowedSources()
+  matcherSources = new WeakMap()
+  const { hooks, sources } = getHooksFromAllowedSources()
+  initialHooksConfig = hooks
+  for (const { source, hooks: sourceHooks } of sources) {
+    for (const matchers of Object.values(sourceHooks)) {
+      if (!matchers) continue
+      for (const matcher of matchers) {
+        if (matcher && typeof matcher === 'object') {
+          matcherSources.set(matcher, source)
+        }
+      }
+    }
+  }
 }
 
 /**
@@ -129,5 +243,6 @@ export function getHooksConfigFromSnapshot(): HooksSettings | null {
  */
 export function resetHooksConfigSnapshot(): void {
   initialHooksConfig = null
+  matcherSources = new WeakMap()
   resetSdkInitState()
 }
