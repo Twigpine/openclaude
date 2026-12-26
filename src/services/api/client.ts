@@ -3,8 +3,10 @@ import { randomUUID } from 'crypto'
 import {
   checkAndRefreshOAuthTokenIfNeeded,
   getAnthropicApiKey,
+  getAnthropicApiKeyWithSource,
   getApiKeyFromApiKeyHelper,
   getClaudeAIOAuthTokens,
+  isApiKeyHelperBlockedByWorkspaceTrust,
   isClaudeAISubscriber,
   refreshAndGetAwsCredentials,
   refreshGcpCredentialsIfNeeded,
@@ -32,6 +34,7 @@ import {
   getSessionId,
 } from '../../bootstrap/state.js'
 import { getOauthConfig } from '../../constants/oauth.js'
+import { reportWorkspaceTrustDenied } from '../../utils/config.js'
 import { isDebugToStdErr, logForDebugging } from '../../utils/debug.js'
 import {
   getAWSRegion,
@@ -730,6 +733,7 @@ export async function getAnthropicClient({
       defaultHeaders,
       getIsNonInteractiveSession(),
       usesCustomAnthropicAuthToken ? anthropicAuthToken : undefined,
+      apiKey,
     )
   } else if (apiProvider === 'firstParty' && !isFirstPartyBaseUrl) {
     removeManagedAnthropicAuthHeaders(defaultHeaders)
@@ -1070,12 +1074,51 @@ export async function getAnthropicClient({
   return new Anthropic(clientConfig)
 }
 
+function resolveAllowedCredentialWithoutApiKeyHelper(
+  apiKey?: string,
+): string | null {
+  const directCredential =
+    apiKey?.trim() || process.env.ANTHROPIC_API_KEY?.trim()
+  if (directCredential) {
+    return directCredential
+  }
+  try {
+    const { key, source } = getAnthropicApiKeyWithSource({
+      skipRetrievingKeyFromApiKeyHelper: true,
+    })
+    if (source === 'apiKeyHelper' || source === 'none') {
+      return null
+    }
+    return key?.trim() || null
+  } catch {
+    // No allowed non-helper credential is available (for example the CI/test
+    // resolver throws when no API key is configured).
+    return null
+  }
+}
+
 async function configureApiKeyHeaders(
   headers: Record<string, string>,
   isNonInteractiveSession: boolean,
   authToken?: string,
+  apiKey?: string,
 ): Promise<void> {
-  const token = authToken || (await getApiKeyFromApiKeyHelper(isNonInteractiveSession))
+  let token: string | null | undefined = authToken
+  if (!token) {
+    if (isApiKeyHelperBlockedByWorkspaceTrust()) {
+      // Skip the repository-controlled helper. Keep the diagnostic visible,
+      // but only fail when no allowed credential can authenticate the request.
+      const diagnostic = reportWorkspaceTrustDenied('apiKeyHelper')
+      const allowedCredential = resolveAllowedCredentialWithoutApiKeyHelper(
+        apiKey,
+      )
+      if (!allowedCredential) {
+        throw new Error(diagnostic)
+      }
+      return
+    }
+    token = await getApiKeyFromApiKeyHelper(isNonInteractiveSession)
+  }
   if (token) {
     removeManagedAnthropicAuthHeaders(headers)
     headers['Authorization'] = `Bearer ${token}`

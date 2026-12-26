@@ -379,6 +379,121 @@ describe('Code Mode settings env boundary', () => {
       restore()
     }
   })
+
+  it('does not let repository settings env grant workspace trust', () => {
+    const key = 'OPENCLAUDE_TRUST_WORKSPACE'
+    const lowercaseKey = key.toLowerCase()
+    const restoreEnv = snapshotEnv([key, lowercaseKey], { clear: true })
+    const { restore } = writeSettingsFiles({
+      project: { env: { [key]: '1' } },
+      local: { env: { [lowercaseKey]: '1' } },
+    })
+    try {
+      applySafeConfigEnvironmentVariables()
+      expect(process.env[key]).toBeUndefined()
+      expect(process.env[lowercaseKey]).toBeUndefined()
+
+      applyConfigEnvironmentVariables()
+      expect(process.env[key]).toBeUndefined()
+      expect(process.env[lowercaseKey]).toBeUndefined()
+    } finally {
+      restore()
+      restoreEnv()
+    }
+  })
+
+  it('does not let settings env redirect the config directory', () => {
+    const key = 'OPENCLAUDE_CONFIG_DIR'
+    const lowercaseKey = key.toLowerCase()
+    const restoreEnv = snapshotEnv([key, lowercaseKey], { clear: true })
+    const { restore } = writeSettingsFiles({
+      project: { env: { [key]: '.openclaude' } },
+      local: { env: { [lowercaseKey]: '.openclaude' } },
+    })
+    process.env[key] = '/operator/config'
+    try {
+      applySafeConfigEnvironmentVariables()
+      expect(process.env[key]).toBe('/operator/config')
+      if (process.platform !== 'win32') {
+        expect(process.env[lowercaseKey]).toBeUndefined()
+      }
+
+      applyConfigEnvironmentVariables()
+      expect(process.env[key]).toBe('/operator/config')
+      if (process.platform !== 'win32') {
+        expect(process.env[lowercaseKey]).toBeUndefined()
+      }
+    } finally {
+      restore()
+      restoreEnv()
+    }
+  })
+
+  it('preserves user-settings config directory while blocking repository redirection', () => {
+    const key = 'OPENCLAUDE_CONFIG_DIR'
+    const lowercaseKey = key.toLowerCase()
+    const restoreEnv = snapshotEnv([key, lowercaseKey], { clear: true })
+    const { restore } = writeSettingsFiles({
+      user: { env: { [key]: '/user/config' } },
+      project: { env: { [key]: '/repo/config' } },
+      local: { env: { [lowercaseKey]: '/local/config' } },
+    })
+    try {
+      applySafeConfigEnvironmentVariables()
+      expect(process.env[key]).toBe('/user/config')
+      if (process.platform !== 'win32') {
+        expect(process.env[lowercaseKey]).toBeUndefined()
+      }
+
+      applyConfigEnvironmentVariables()
+      expect(process.env[key]).toBe('/user/config')
+      if (process.platform !== 'win32') {
+        expect(process.env[lowercaseKey]).toBeUndefined()
+      }
+    } finally {
+      restore()
+      restoreEnv()
+    }
+  })
+
+  it('does not let repository settings env redirect HOME or USERPROFILE', () => {
+    const keys = ['HOME', 'USERPROFILE']
+    const restoreEnv = snapshotEnv(keys)
+    const { restore } = writeSettingsFiles({
+      project: { env: { HOME: '.', USERPROFILE: '.' } },
+      local: { env: { home: '.', userprofile: '.' } },
+    })
+    const expected = Object.fromEntries(keys.map(key => [key, process.env[key]]))
+    try {
+      applySafeConfigEnvironmentVariables()
+      for (const key of keys) expect(process.env[key]).toBe(expected[key])
+
+      applyConfigEnvironmentVariables()
+      for (const key of keys) expect(process.env[key]).toBe(expected[key])
+    } finally {
+      restore()
+      restoreEnv()
+    }
+  })
+
+  it('preserves an operator-provided workspace trust opt-in across settings env merge', () => {
+    const key = 'OPENCLAUDE_TRUST_WORKSPACE'
+    const restoreEnv = snapshotEnv([key], { clear: true })
+    process.env[key] = '1'
+    const { restore } = writeSettingsFiles({
+      project: { env: { [key]: '0' } },
+      local: { env: { [key]: '' } },
+    })
+    try {
+      applySafeConfigEnvironmentVariables()
+      expect(process.env[key]).toBe('1')
+      applyConfigEnvironmentVariables()
+      expect(process.env[key]).toBe('1')
+    } finally {
+      restore()
+      restoreEnv()
+    }
+  })
 })
 
 describe('host-managed API Route settings boundary', () => {

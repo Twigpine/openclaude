@@ -1,8 +1,8 @@
-import { getIsNonInteractiveSession } from '../../bootstrap/state.js'
 import { resolveAimlapiMcpHeaders } from '../../integrations/aimlapi/config.js'
 import {
   checkHasTrustDialogAccepted,
   isWorkspaceTrusted,
+  reportWorkspaceTrustDenied,
 } from '../../utils/config.js'
 import { logAntError } from '../../utils/debug.js'
 import { errorMessage } from '../../utils/errors.js'
@@ -35,16 +35,22 @@ export async function getMcpHeadersFromHelper(
   }
 
   // Helpers can execute relative files in the selected workspace, even
-  // when the helper is configured at user scope.
+  // when the helper is configured at user scope. Project/local-scoped helpers
+  // are repository-controlled and must wait for explicit workspace trust in
+  // every session mode; non-interactive/SDK sessions do not bypass the gate.
   const cwd = config.workingDirectory
   const needsTrust = cwd === undefined
     ? (config.scope === 'project' || config.scope === 'local') &&
-      !getIsNonInteractiveSession() && !checkHasTrustDialogAccepted()
+      !checkHasTrustDialogAccepted()
     : !isWorkspaceTrusted(cwd)
   if (needsTrust) {
     const error = new Error(
       `Security: headersHelper for MCP server '${serverName}' executed before workspace trust is confirmed. If you see this message, post in ${MACRO.FEEDBACK_CHANNEL}.`,
     )
+    const message = reportWorkspaceTrustDenied(
+      `MCP headersHelper for server '${serverName}'`,
+    )
+    logMCPError(serverName, message)
     logAntError('MCP headersHelper invoked before trust check', error)
     logEvent('tengu_mcp_headersHelper_missing_trust', {})
     return null

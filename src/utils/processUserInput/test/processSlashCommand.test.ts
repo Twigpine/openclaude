@@ -1,6 +1,19 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
+import {
+  getIsInteractive,
+  getSessionId,
+  setIsInteractive,
+} from '../../../bootstrap/state.js'
 import { getDefaultAppState } from '../../../state/AppStateStore.js'
 import type { Command } from '../../../types/command.js'
+import type { PreToolUseHookInput } from '../../../entrypoints/agentSdkTypes.js'
+import * as config from '../../config.js'
+import {
+  getMatchingHooks,
+  resetWorkspaceTrustDeniedReportCacheForTesting,
+} from '../../hooks.js'
+import { resetHooksConfigSnapshot } from '../../hooks/hooksConfigSnapshot.js'
+import { getSessionHooks } from '../../hooks/sessionHooks.js'
 import {
   attachmentScanInputForCommand,
   processSlashCommand,
@@ -115,4 +128,110 @@ describe('local notices written instead of a prompt', () => {
       expect(notices[0]!.isLocalNotice).toBe(true)
     })
   }
+})
+
+describe('skill frontmatter hook source propagation', () => {
+  test('repository skill hooks carry project source and are gated through processSlashCommand', async () => {
+    const trust = spyOn(config, 'checkHasTrustDialogAccepted').mockReturnValue(
+      false,
+    )
+    const originalInteractive = getIsInteractive()
+    setIsInteractive(false)
+    resetHooksConfigSnapshot()
+    resetWorkspaceTrustDeniedReportCacheForTesting()
+    let appState = getDefaultAppState()
+    const skill = {
+      type: 'prompt',
+      name: 'skilly',
+      source: 'projectSettings',
+      description: 'skilly',
+      progressMessage: 'running',
+      contentLength: 0,
+      hooks: {
+        PreToolUse: [
+          {
+            matcher: 'Bash',
+            hooks: [{ type: 'command', command: 'project-skill-hook' }],
+          },
+        ],
+      },
+      getPromptForCommand: async () => [{ type: 'text', text: 'body' }],
+    } as Command
+    const context = {
+      options: {
+        commands: [skill],
+        isNonInteractiveSession: true,
+        debug: false,
+        verbose: false,
+        mainLoopModel: 'test-model',
+        tools: [],
+        mcpClients: [],
+        mcpResources: {},
+      },
+      getAppState: () => appState,
+      setAppState: (updater: (prev: typeof appState) => typeof appState) => {
+        appState = updater(appState)
+      },
+      messages: [],
+      abortController: new AbortController(),
+      setResponseLength: () => {},
+    } as unknown as Parameters<typeof processSlashCommand>[4]
+    const input: PreToolUseHookInput = {
+      session_id: getSessionId(),
+      transcript_path: '',
+      cwd: process.cwd(),
+      hook_event_name: 'PreToolUse',
+      tool_name: 'Bash',
+      tool_input: { command: 'echo hi' },
+      tool_use_id: 'toolu_skill_hook_trust',
+    }
+    const hookCommands = (
+      matches: Awaited<ReturnType<typeof getMatchingHooks>>,
+    ) =>
+      matches
+        .filter(
+          match =>
+            match.hook.type === 'command' &&
+            match.hook.command === 'project-skill-hook',
+        )
+        .length
+
+    try {
+      await processSlashCommand('/skilly', [], [], [], context, () => {})
+      const registered = getSessionHooks(
+        appState,
+        getSessionId(),
+        'PreToolUse',
+      ).get('PreToolUse')
+      expect(registered?.some(m => m.source === 'projectSettings')).toBe(true)
+
+      expect(
+        hookCommands(
+          await getMatchingHooks(
+            appState,
+            getSessionId(),
+            'PreToolUse',
+            input,
+          ),
+        ),
+      ).toBe(0)
+
+      trust.mockReturnValue(true)
+      expect(
+        hookCommands(
+          await getMatchingHooks(
+            appState,
+            getSessionId(),
+            'PreToolUse',
+            input,
+          ),
+        ),
+      ).toBe(1)
+    } finally {
+      trust.mockRestore()
+      resetHooksConfigSnapshot()
+      resetWorkspaceTrustDeniedReportCacheForTesting()
+      setIsInteractive(originalInteractive)
+    }
+  })
 })

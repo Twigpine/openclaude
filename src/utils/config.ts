@@ -3,8 +3,9 @@ import { randomBytes } from 'crypto'
 import { unwatchFile, watchFile } from 'fs'
 import memoize from 'lodash-es/memoize.js'
 import pickBy from 'lodash-es/pickBy.js'
+import { homedir } from 'os'
 import { basename, dirname, join, resolve } from 'path'
-import { getOriginalCwd, getSessionTrustAccepted } from '../bootstrap/state.js'
+import { getOriginalCwd, getSdkContext, getSessionTrustAccepted, setSessionTrustAccepted } from '../bootstrap/state.js'
 import { getAutoMemEntrypoint } from '../memdir/paths.js'
 import { logEvent } from '../services/analytics/index.js'
 import type { McpServerConfig } from '../services/mcp/types.js'
@@ -911,6 +912,26 @@ export function resetTrustDialogAcceptedCacheForTesting(): void {
 }
 
 export function checkHasTrustDialogAccepted(): boolean {
+  // Explicit opt-in for headless/CI runs where the interactive dialog cannot
+  // be shown. Environment variables are trusted input; this only grants trust
+  // when the operator explicitly sets the variable for this process.
+  if (isEnvTruthy(process.env.OPENCLAUDE_TRUST_WORKSPACE)) {
+    return true
+  }
+
+  // SDK queries carry their own workspace/cwd in AsyncLocalStorage. Trust must
+  // be evaluated for that workspace instead of the process-wide latch (which
+  // would let a trusted query authorize a different untrusted workspace).
+  const sdkContext = getSdkContext()
+  if (sdkContext) {
+    const directory = getCwd()
+    const projectDirectory = sdkContext.originalCwd || directory
+    return computeTrustDialogAcceptedForDirectory(
+      directory,
+      projectConfigKey(projectDirectory),
+    )
+  }
+
   // Trust only transitions false→true during a session (never the reverse),
   // so once true we can latch it. false is not cached — it gets re-checked
   // on every call so that trust dialog acceptance is picked up mid-session.
@@ -918,19 +939,34 @@ export function checkHasTrustDialogAccepted(): boolean {
   return (_trustAccepted ||= computeTrustDialogAccepted())
 }
 
-function computeTrustDialogAccepted(): boolean {
-  // Check session-level trust (for home directory case where trust is not persisted)
-  // When running from home dir, trust dialog is shown but acceptance is stored
-  // in memory only. This allows hooks and other features to work during the session.
-  if (getSessionTrustAccepted()) {
-    return true
+/**
+ * Record explicit workspace trust for the current directory (CLI
+ * `--trust-workspace` / accepted interactive dialog). Persists the same trust
+ * record used by the dialog regardless of process-scoped env opt-in.
+ */
+export function recordWorkspaceTrustForCurrentWorkspace(): void {
+  setSessionTrustAccepted(true)
+  // Match the trust dialog's home-directory exception: accepting trust in the
+  // home directory stays session-scoped so it cannot authorize every
+  // descendant workspace on future runs.
+  if (resolve(getCwd()) === resolve(homedir())) {
+    return
   }
+  saveCurrentProjectConfig(current =>
+    current.hasTrustDialogAccepted === true
+      ? current
+      : { ...current, hasTrustDialogAccepted: true },
+  )
+}
 
+function computeTrustDialogAcceptedForDirectory(
+  directory: string,
+  projectPath: string,
+): boolean {
   const config = getGlobalConfig()
 
   // Always check where trust would be saved (git root or original cwd)
   // This is the primary location where trust is persisted by saveCurrentProjectConfig
-  const projectPath = getProjectPathForConfig()
   const projectConfig = config.projects?.[projectPath]
   if (projectConfig?.hasTrustDialogAccepted) {
     return true
@@ -938,7 +974,7 @@ function computeTrustDialogAccepted(): boolean {
 
   // Now check from current working directory and its parents
   // Normalize paths for consistent JSON key lookup
-  let currentPath = normalizePathForConfigKey(getCwd())
+  let currentPath = normalizePathForConfigKey(resolve(directory))
 
   // Traverse all parent directories
   while (true) {
@@ -958,6 +994,44 @@ function computeTrustDialogAccepted(): boolean {
   return false
 }
 
+function computeTrustDialogAccepted(): boolean {
+  // Check session-level trust (for home directory case where trust is not persisted)
+  // When running from home dir, trust dialog is shown but acceptance is stored
+  // in memory only. This allows hooks and other features to work during the session.
+  if (getSessionTrustAccepted()) {
+    return true
+  }
+
+  return computeTrustDialogAcceptedForDirectory(
+    getCwd(),
+    getProjectPathForConfig(),
+  )
+}
+
+/**
+ * Build the user-facing diagnostic for a repository-controlled helper blocked
+ * by the workspace-trust gate, including the way to opt in.
+ */
+export function formatWorkspaceTrustDeniedMessage(feature: string): string {
+  const safeFeature = feature.replace(/[\r\n]+/g, ' ').trim() || 'this helper'
+  return (
+    `Workspace trust is required before running ${safeFeature} from project or local settings. ` +
+    'Trust this workspace by running OpenClaude interactively in this directory and accepting the trust dialog, ' +
+    'running `openclaude --trust-workspace` in this directory, setting OPENCLAUDE_TRUST_WORKSPACE=1 for this headless run, ' +
+    'or moving the setting to user-level settings.'
+  )
+}
+
+/**
+ * Write a one-line workspace-trust diagnostic to stderr so headless callers
+ * see why a repository-controlled helper/header was skipped.
+ */
+export function reportWorkspaceTrustDenied(feature: string): string {
+  const message = formatWorkspaceTrustDeniedMessage(feature)
+  process.stderr.write(`${message}\n`)
+  return message
+}
+
 /**
  * Check trust for an arbitrary directory (not the session cwd).
  * Walks up from `dir`, returning true if any ancestor has trust persisted.
@@ -966,6 +1040,9 @@ function computeTrustDialogAccepted(): boolean {
  * /assistant installing into a user-typed path).
  */
 export function isPathTrusted(dir: string): boolean {
+  if (isEnvTruthy(process.env.OPENCLAUDE_TRUST_WORKSPACE)) {
+    return true
+  }
   const config = getGlobalConfig()
   let currentPath = normalizePathForConfigKey(resolve(dir))
   while (true) {
@@ -978,6 +1055,9 @@ export function isPathTrusted(dir: string): boolean {
 
 /** Persisted trust for a selected workspace, including its canonical Git project. */
 export function isWorkspaceTrusted(directory: string): boolean {
+  if (isEnvTruthy(process.env.OPENCLAUDE_TRUST_WORKSPACE)) {
+    return true
+  }
   return getCurrentProjectConfig(directory).hasTrustDialogAccepted === true ||
     isPathTrusted(directory)
 }

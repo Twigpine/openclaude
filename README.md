@@ -260,6 +260,22 @@ Set `OPENCLAUDE_PRINT_BACKGROUND_SHELL_WAIT_MS` in milliseconds (default
 `60000`). Use `0` to stop the shells immediately or a negative value to wait
 indefinitely, for example when a long build must finish.
 
+### Workspace trust in headless runs
+
+Non-interactive runs (`-p`/`--print`, the Agent SDK, and `stream-json`) do not
+show the workspace trust dialog. Repository-controlled hooks and settings shell
+helpers (`.openclaude/settings.json` and `.openclaude/settings.local.json`
+`hooks`, `apiKeyHelper`, `awsAuthRefresh`, `awsCredentialExport`,
+`gcpAuthRefresh`, `headersHelper`, `statusLine`, and `fileSuggestion`) run only
+after the workspace is trusted.
+
+To opt in explicitly: run `openclaude` interactively in the directory and
+accept the trust dialog, run `openclaude --trust-workspace` once (this records
+trust for the current workspace), or set `OPENCLAUDE_TRUST_WORKSPACE=1` for a
+single headless process. Only trust directories you have reviewed. When a
+repository-controlled helper is blocked, OpenClaude prints the reason and these
+options to stderr.
+
 ### Background sessions
 
 Run long non-interactive prompts detached from the current terminal:
