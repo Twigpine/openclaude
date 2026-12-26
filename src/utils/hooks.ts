@@ -1750,6 +1750,7 @@ function getTrustedSnapshotHooks(hookEvent: HookEvent): HookMatcher[] {
         logForDebugging(
           `Skipping repository-controlled ${hookEvent} hook matcher - workspace trust not accepted`,
         )
+        reportWorkspaceTrustDeniedOnce(`${hookEvent} hook`)
         continue
       }
     }
@@ -1827,6 +1828,7 @@ function getHooksConfig(
             logForDebugging(
               `Skipping repository-controlled session ${hookEvent} hook matcher - workspace trust not accepted`,
             )
+            reportWorkspaceTrustDeniedOnce(`${hookEvent} hook`)
             continue
           }
         }

@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto'
 import {
   checkAndRefreshOAuthTokenIfNeeded,
   getAnthropicApiKey,
+  getAnthropicApiKeyWithSource,
   getApiKeyFromApiKeyHelper,
   getClaudeAIOAuthTokens,
   isApiKeyHelperBlockedByWorkspaceTrust,
@@ -1073,6 +1074,29 @@ export async function getAnthropicClient({
   return new Anthropic(clientConfig)
 }
 
+function resolveAllowedCredentialWithoutApiKeyHelper(
+  apiKey?: string,
+): string | null {
+  const directCredential =
+    apiKey?.trim() || process.env.ANTHROPIC_API_KEY?.trim()
+  if (directCredential) {
+    return directCredential
+  }
+  try {
+    const { key, source } = getAnthropicApiKeyWithSource({
+      skipRetrievingKeyFromApiKeyHelper: true,
+    })
+    if (source === 'apiKeyHelper' || source === 'none') {
+      return null
+    }
+    return key?.trim() || null
+  } catch {
+    // No allowed non-helper credential is available (for example the CI/test
+    // resolver throws when no API key is configured).
+    return null
+  }
+}
+
 async function configureApiKeyHeaders(
   headers: Record<string, string>,
   isNonInteractiveSession: boolean,
@@ -1085,8 +1109,9 @@ async function configureApiKeyHeaders(
       // Skip the repository-controlled helper. Keep the diagnostic visible,
       // but only fail when no allowed credential can authenticate the request.
       const diagnostic = reportWorkspaceTrustDenied('apiKeyHelper')
-      const allowedCredential =
-        apiKey?.trim() || process.env.ANTHROPIC_API_KEY?.trim()
+      const allowedCredential = resolveAllowedCredentialWithoutApiKeyHelper(
+        apiKey,
+      )
       if (!allowedCredential) {
         throw new Error(diagnostic)
       }

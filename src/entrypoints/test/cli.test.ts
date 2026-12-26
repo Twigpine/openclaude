@@ -727,13 +727,39 @@ describe('cli.tsx — background routing behavior', () => {
   })
 
   it('records --trust-workspace before subcommand and fast-path dispatch', async () => {
+    let recordedAtDispatch = false
+    mockCliMain.mockImplementationOnce(async () => {
+      expect(mockRecordWorkspaceTrustForCurrentWorkspace).toHaveBeenCalledTimes(1)
+      expect(mockEnableConfigs).toHaveBeenCalled()
+      recordedAtDispatch = true
+    })
+
     await runCliEntrypoint(
       ['--trust-workspace', '--model', 'preview', 'auth', 'chatgpt-plan', 'login'],
       bgOptions,
     )
 
+    expect(recordedAtDispatch).toBe(true)
     expect(mockRecordWorkspaceTrustForCurrentWorkspace).toHaveBeenCalledTimes(1)
     expect(mockEnableConfigs).toHaveBeenCalled()
+  })
+
+  it('does not record trust from subcommand-owned option values or unknown flags', async () => {
+    await runCliEntrypoint(
+      ['doctor', 'report', '--out', '--trust-workspace'],
+      bgOptions,
+    )
+    await runCliEntrypoint(['mcp', 'list', '--trust-workspace'], bgOptions)
+
+    expect(mockRecordWorkspaceTrustForCurrentWorkspace).not.toHaveBeenCalled()
+  })
+
+  it('does not record trust for a command-first early-return fast path', async () => {
+    await runCliEntrypoint(['wait', '--trust-workspace'], bgOptions)
+
+    expect(mockWaitHandler).toHaveBeenCalledTimes(1)
+    expect(mockRecordWorkspaceTrustForCurrentWorkspace).not.toHaveBeenCalled()
+    expect(mockCliMain).not.toHaveBeenCalled()
   })
 
   it('records --trust-workspace even when OPENCLAUDE_TRUST_WORKSPACE is set', async () => {

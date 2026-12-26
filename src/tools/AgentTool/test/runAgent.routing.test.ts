@@ -1,9 +1,9 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test'
 import type { ToolUseContext } from '../../../Tool.js'
-import type { AppState } from '../../../state/AppStateStore.js'
+import { getDefaultAppState, type AppState } from '../../../state/AppStateStore.js'
 import { snapshotEnv } from '../../../test/envSnapshot.js'
 import { createToolFixture } from '../../../test/toolFixtures.js'
-import { asSessionId } from '../../../types/ids.js'
+import { asAgentId, asSessionId } from '../../../types/ids.js'
 import { z } from 'zod/v4'
 import { getSessionId, switchSession } from '../../../bootstrap/state.js'
 import {
@@ -18,6 +18,14 @@ import { createAssistantMessage, createUserMessage } from '../../../utils/messag
 import {
   resetSettingsCache,
 } from '../../../utils/settings/settingsCache.js'
+import * as config from '../../../utils/config.js'
+import {
+  getMatchingHooks,
+  resetWorkspaceTrustDeniedReportCacheForTesting,
+} from '../../../utils/hooks.js'
+import { resetHooksConfigSnapshot } from '../../../utils/hooks/hooksConfigSnapshot.js'
+import { getSessionHooks } from '../../../utils/hooks/sessionHooks.js'
+import type { PreToolUseHookInput } from '../../../entrypoints/agentSdkTypes.js'
 import { QueryLifecycleOperationTracker } from '../../../utils/queryLifecycle.js'
 import type { SettingsJson } from '../../../utils/settings/types.js'
 import type { AgentDefinition } from '../loadAgentsDir.js'
@@ -575,6 +583,102 @@ describe('runAgent provider routing', () => {
       ).toBe('acceptEdits')
     } finally {
       switchSession(originSessionId)
+    }
+  })
+
+  test('repository agent frontmatter hooks carry project source and are trust-gated through runAgent', async () => {
+    const trust = spyOn(config, 'checkHasTrustDialogAccepted').mockReturnValue(
+      false,
+    )
+    resetHooksConfigSnapshot()
+    resetWorkspaceTrustDeniedReportCacheForTesting()
+    const agentId = asAgentId('project-agent-hook-trust')
+    const baseContext = createToolUseContext('parent-model')
+    let appState: AppState = {
+      ...getDefaultAppState(),
+      mainLoopModel: 'parent-model',
+      mainLoopModelForSession: 'parent-model',
+    }
+    const setAppState = (updater: (prev: AppState) => AppState) => {
+      appState = updater(appState)
+    }
+    const parentContext = {
+      ...baseContext,
+      getAppState: () => appState,
+      setAppState,
+      setAppStateForTasks: setAppState,
+    } as ToolUseContext
+    const projectAgent = {
+      ...createAgentDefinition(),
+      agentType: 'project-agent',
+      source: 'projectSettings',
+      hooks: {
+        PreToolUse: [
+          {
+            matcher: 'Bash',
+            hooks: [{ type: 'command', command: 'project-agent-hook' }],
+          },
+        ],
+      },
+    } as AgentDefinition
+    const input: PreToolUseHookInput = {
+      session_id: getSessionId(),
+      transcript_path: '',
+      cwd: process.cwd(),
+      hook_event_name: 'PreToolUse',
+      tool_name: 'Bash',
+      tool_input: { command: 'echo hi' },
+      tool_use_id: 'toolu_agent_hook_trust',
+    }
+    const hookCount = (
+      matches: Awaited<ReturnType<typeof getMatchingHooks>>,
+    ) =>
+      matches.filter(
+        match =>
+          match.hook.type === 'command' &&
+          match.hook.command === 'project-agent-hook',
+      ).length
+    const stop = new Error('stop after hook registration')
+    const runAgent = await importRunAgent()
+    try {
+      const generator = runAgent({
+        agentDefinition: projectAgent,
+        promptMessages: [createUserMessage({ content: 'inspect hooks' })],
+        toolUseContext: parentContext,
+        canUseTool: async () => ({ behavior: 'allow' }),
+        isAsync: false,
+        querySource: 'agent:builtin:general-purpose',
+        availableTools: [],
+        override: { agentId },
+        onCacheSafeParams: () => {
+          throw stop
+        },
+      })
+
+      await expect(generator.next()).rejects.toBe(stop)
+      const registered = getSessionHooks(
+        appState,
+        agentId,
+        'PreToolUse',
+      ).get('PreToolUse')
+      expect(registered?.some(m => m.source === 'projectSettings')).toBe(true)
+
+      expect(
+        hookCount(
+          await getMatchingHooks(appState, agentId, 'PreToolUse', input),
+        ),
+      ).toBe(0)
+
+      trust.mockReturnValue(true)
+      expect(
+        hookCount(
+          await getMatchingHooks(appState, agentId, 'PreToolUse', input),
+        ),
+      ).toBe(1)
+    } finally {
+      trust.mockRestore()
+      resetHooksConfigSnapshot()
+      resetWorkspaceTrustDeniedReportCacheForTesting()
     }
   })
 })

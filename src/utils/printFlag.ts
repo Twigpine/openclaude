@@ -230,11 +230,54 @@ export function parseRootOptionValue(
   return value
 }
 
+// Top-level subcommands that own their remaining argv once Commander selects
+// them. Root boolean flags appearing after one of these tokens are parsed by
+// the subcommand (and generally rejected), so root flag scanners must stop
+// before treating subcommand option values as root flags.
+const ROOT_SUBCOMMAND_NAMES = new Set([
+  'agents',
+  'aimlapi',
+  'assistant',
+  'attach',
+  'auth',
+  'auto-mode',
+  'bridge',
+  'daemon',
+  'doctor',
+  'environment-runner',
+  'install',
+  'kill',
+  'list',
+  'logs',
+  'mcp',
+  'new',
+  'open',
+  'plugin',
+  'plugins',
+  'ps',
+  'rc',
+  'remote',
+  'remote-control',
+  'reply',
+  'report',
+  'self-hosted-runner',
+  'server',
+  'setup-token',
+  'skills',
+  'ssh',
+  'sync',
+  'update',
+  'upgrade',
+  'wait',
+])
+
 function hasRootBooleanFlagMatching(
   argv: readonly string[],
   matches: (arg: string) => boolean,
+  stopAtSubcommand = false,
 ): boolean {
   let i = 0
+  let seenRootPositional = false
   while (i < argv.length) {
     const arg = argv[i]!
     if (arg === '--') break
@@ -275,6 +318,13 @@ function hasRootBooleanFlagMatching(
       return true
     }
 
+    if (!arg.startsWith('-') && !seenRootPositional) {
+      seenRootPositional = true
+      if (stopAtSubcommand && ROOT_SUBCOMMAND_NAMES.has(arg)) {
+        break
+      }
+    }
+
     i++
   }
   return false
@@ -289,5 +339,5 @@ export function hasRootBooleanFlag(
   argv: readonly string[],
   flag: string,
 ): boolean {
-  return hasRootBooleanFlagMatching(argv, arg => arg === flag)
+  return hasRootBooleanFlagMatching(argv, arg => arg === flag, true)
 }

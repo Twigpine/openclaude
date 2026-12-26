@@ -3,7 +3,7 @@ import { exec } from 'child_process'
 import { execa } from 'execa'
 import { mkdir, stat } from 'fs/promises'
 import memoize from 'lodash-es/memoize.js'
-import { join } from 'path'
+import { join, resolve } from 'path'
 import { CLAUDE_AI_PROFILE_SCOPE } from 'src/constants/oauth.js'
 import {
   type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
@@ -82,6 +82,7 @@ import {
 } from './settings/constants.js'
 import {
   getSettings_DEPRECATED,
+  getSettingsFilePathForSource,
   getSettingsForSource,
 } from './settings/settings.js'
 import { sleep } from './sleep.js'
@@ -426,6 +427,27 @@ type RepositoryTrustGatedHelper =
   | 'otelHeadersHelper'
 
 /**
+ * In the home directory, project settings resolve to the same
+ * `~/.openclaude/settings.json` file as user settings. Treat that shared file
+ * as user-owned so the user's own helpers do not require project trust.
+ */
+function isAuthSettingsSourceSharedWithUserSettings(
+  source: SettingSource,
+): boolean {
+  if (source !== 'projectSettings' && source !== 'localSettings') {
+    return false
+  }
+  const workspace = getSdkWorkspaceDirectory()
+  const sourcePath = getSettingsFilePathForSource(source, workspace)
+  const userPath = getSettingsFilePathForSource('userSettings')
+  return (
+    sourcePath !== undefined &&
+    userPath !== undefined &&
+    resolve(sourcePath) === resolve(userPath)
+  )
+}
+
+/**
  * Check whether the effective value of a trust-gated settings helper came from
  * repository-controlled project/local settings. Uses merge precedence so a
  * managed/flag/user override wins even when project/local contains the same
@@ -448,7 +470,9 @@ function isSettingFromProjectOrLocalSettings(
   for (const source of getEnabledSettingSources()) {
     const value = getAuthSettingsFromSource(source)?.[key]
     if (typeof value === 'string' && value.length > 0) {
-      winningSource = source
+      winningSource = isAuthSettingsSourceSharedWithUserSettings(source)
+        ? 'userSettings'
+        : source
       winningValue = value
     }
   }
@@ -465,8 +489,10 @@ function isSettingFromProjectOrLocalSettings(
   const projectSettings = getAuthSettingsFromSource('projectSettings')
   const localSettings = getAuthSettingsFromSource('localSettings')
   return (
-    projectSettings?.[key] === effectiveValue ||
-    localSettings?.[key] === effectiveValue
+    (projectSettings?.[key] === effectiveValue &&
+      !isAuthSettingsSourceSharedWithUserSettings('projectSettings')) ||
+    (localSettings?.[key] === effectiveValue &&
+      !isAuthSettingsSourceSharedWithUserSettings('localSettings'))
   )
 }
 
@@ -556,8 +582,8 @@ let _apiKeyHelperCache = new Map<
 let _apiKeyHelperInflight = new Map<string, ApiKeyHelperInflight>()
 let _apiKeyHelperEpoch = 0
 
-function getApiKeyHelperCacheKey(apiKeyHelper: string): string {
-  const workspace =
+function getSdkScopedWorkspaceKey(): string {
+  return (
     getSdkWorkspaceDirectory() ??
     (() => {
       try {
@@ -566,7 +592,11 @@ function getApiKeyHelperCacheKey(apiKeyHelper: string): string {
         return ''
       }
     })()
-  return `${workspace}\0${apiKeyHelper}`
+  )
+}
+
+function getApiKeyHelperCacheKey(apiKeyHelper: string): string {
+  return `${getSdkScopedWorkspaceKey()}\0${apiKeyHelper}`
 }
 
 export function getApiKeyHelperElapsedMs(): number {
@@ -695,6 +725,7 @@ async function _executeApiKeyHelper(apiKeyHelper: string): Promise<string | null
     shell: true,
     timeout: 10 * 60 * 1000,
     reject: false,
+    cwd: getSdkWorkspaceDirectory(),
   })
   if (result.failed) {
     // reject:false — execa resolves on exit≠0/timeout, stderr is on result
@@ -793,6 +824,7 @@ export function refreshAwsAuth(awsAuthRefresh: string): Promise<boolean> {
   return new Promise(resolve => {
     const refreshProc = exec(awsAuthRefresh, {
       timeout: AWS_AUTH_REFRESH_TIMEOUT_MS,
+      cwd: getSdkWorkspaceDirectory(),
     })
     refreshProc.stdout!.on('data', data => {
       const output = data.toString().trim()
@@ -877,6 +909,7 @@ async function getAwsCredsFromCredentialExport(): Promise<{
       const result = await execa(awsCredentialExport, {
         shell: true,
         reject: false,
+        cwd: getSdkWorkspaceDirectory(),
       })
       if (result.exitCode !== 0 || !result.stdout) {
         throw new Error('awsCredentialExport did not return a valid value')
@@ -938,20 +971,21 @@ async function refreshAndGetAwsCredentialsUncached(): Promise<{
 }
 
 const refreshAndGetAwsCredentialsMemoized = memoizeWithTTLAsync(
-  refreshAndGetAwsCredentialsUncached,
+  async (
+    _workspace: string,
+    _awsAuthRefresh: string | undefined,
+    _awsCredentialExport: string | undefined,
+  ) => refreshAndGetAwsCredentialsUncached(),
   DEFAULT_AWS_STS_TTL,
 )
 
-function hasTrustBlockedAwsRepositoryHelper(): boolean {
+function hasTrustBlockedAwsRepositoryHelper(
+  awsAuthRefresh: string | undefined = getConfiguredAwsAuthRefresh(),
+  awsCredentialExport: string | undefined = getConfiguredAwsCredentialExport(),
+): boolean {
   return (
-    isRepositoryHelperTrustBlocked(
-      'awsAuthRefresh',
-      getConfiguredAwsAuthRefresh(),
-    ) ||
-    isRepositoryHelperTrustBlocked(
-      'awsCredentialExport',
-      getConfiguredAwsCredentialExport(),
-    )
+    isRepositoryHelperTrustBlocked('awsAuthRefresh', awsAuthRefresh) ||
+    isRepositoryHelperTrustBlocked('awsCredentialExport', awsCredentialExport)
   )
 }
 
@@ -961,12 +995,20 @@ export const refreshAndGetAwsCredentials = Object.assign(
     secretAccessKey: string
     sessionToken: string
   } | null> => {
-    // Do not consult or populate the process-wide credential cache when a
+    const awsAuthRefresh = getConfiguredAwsAuthRefresh()
+    const awsCredentialExport = getConfiguredAwsCredentialExport()
+    // Do not consult or populate the credential cache when a
     // repository-controlled helper is trust-blocked in the current workspace.
-    if (hasTrustBlockedAwsRepositoryHelper()) {
+    if (
+      hasTrustBlockedAwsRepositoryHelper(awsAuthRefresh, awsCredentialExport)
+    ) {
       return refreshAndGetAwsCredentialsUncached()
     }
-    return refreshAndGetAwsCredentialsMemoized()
+    return refreshAndGetAwsCredentialsMemoized(
+      getSdkScopedWorkspaceKey(),
+      awsAuthRefresh,
+      awsCredentialExport,
+    )
   },
   { cache: refreshAndGetAwsCredentialsMemoized.cache },
 )
@@ -1079,6 +1121,7 @@ export function refreshGcpAuth(gcpAuthRefresh: string): Promise<boolean> {
   return new Promise(resolve => {
     const refreshProc = exec(gcpAuthRefresh, {
       timeout: GCP_AUTH_REFRESH_TIMEOUT_MS,
+      cwd: getSdkWorkspaceDirectory(),
     })
     refreshProc.stdout!.on('data', data => {
       const output = data.toString().trim()
@@ -1133,23 +1176,23 @@ const refreshGcpCredentialsIfNeededUncached = async (): Promise<boolean> => {
 }
 
 const refreshGcpCredentialsIfNeededMemoized = memoizeWithTTLAsync(
-  refreshGcpCredentialsIfNeededUncached,
+  async (_workspace: string, _gcpAuthRefresh: string | undefined) =>
+    refreshGcpCredentialsIfNeededUncached(),
   DEFAULT_GCP_CREDENTIAL_TTL,
 )
 
 export const refreshGcpCredentialsIfNeeded = Object.assign(
   async (): Promise<boolean> => {
-    // Do not consult or populate the process-wide credential cache when the
+    const gcpAuthRefresh = getConfiguredGcpAuthRefresh()
+    // Do not consult or populate the credential cache when the
     // repository-controlled helper is trust-blocked in the current workspace.
-    if (
-      isRepositoryHelperTrustBlocked(
-        'gcpAuthRefresh',
-        getConfiguredGcpAuthRefresh(),
-      )
-    ) {
+    if (isRepositoryHelperTrustBlocked('gcpAuthRefresh', gcpAuthRefresh)) {
       return refreshGcpCredentialsIfNeededUncached()
     }
-    return refreshGcpCredentialsIfNeededMemoized()
+    return refreshGcpCredentialsIfNeededMemoized(
+      getSdkScopedWorkspaceKey(),
+      gcpAuthRefresh,
+    )
   },
   { cache: refreshGcpCredentialsIfNeededMemoized.cache },
 )
@@ -1982,6 +2025,7 @@ export function getOtelHeadersFromHelper(): Record<string, string> {
   try {
     const result = execSyncWithDefaults_DEPRECATED(otelHeadersHelper, {
       timeout: 30000, // 30 seconds - allows for auth service latency
+      cwd: getSdkWorkspaceDirectory(),
     })
       ?.toString()
       .trim()

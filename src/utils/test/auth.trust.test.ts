@@ -12,6 +12,7 @@ import * as auth from '../auth.js'
 import * as aws from '../aws.js'
 import * as config from '../config.js'
 import { getClaudeConfigHomeDirOverrideForTesting, setClaudeConfigHomeDirForTesting } from '../envUtils.js'
+import { snapshotEnv } from '../../test/envSnapshot.js'
 import { normalizePathForConfigKey } from '../path.js'
 import * as settings from '../settings/settings.js'
 import { resetSettingsCache } from '../settings/settingsCache.js'
@@ -773,6 +774,267 @@ describe('SDK workspace trust isolation', () => {
       } else {
         process.env.OPENCLAUDE_TRUST_WORKSPACE = previous
       }
+    }
+  })
+})
+
+
+function configureIsolatedConfigHome(): { configDir: string; restore: () => void } {
+  const configDir = createTempDir()
+  const previousOverride = getClaudeConfigHomeDirOverrideForTesting()
+  const previousConfigDir = process.env.OPENCLAUDE_CONFIG_DIR
+  process.env.OPENCLAUDE_CONFIG_DIR = configDir
+  setClaudeConfigHomeDirForTesting(configDir)
+  resetSettingsCache()
+  return {
+    configDir,
+    restore: () => {
+      setClaudeConfigHomeDirForTesting(previousOverride)
+      if (previousConfigDir === undefined) {
+        delete process.env.OPENCLAUDE_CONFIG_DIR
+      } else {
+        process.env.OPENCLAUDE_CONFIG_DIR = previousConfigDir
+      }
+      resetSettingsCache()
+    },
+  }
+}
+
+function writeWorkspaceSettings(dir: string, value: SettingsJson): void {
+  mkdirSync(join(dir, '.openclaude'), { recursive: true })
+  writeFileSync(
+    join(dir, '.openclaude', 'settings.json'),
+    JSON.stringify(value),
+  )
+}
+
+function sdkContextFor(dir: string) {
+  return {
+    sessionId: `sdk-auth-${Math.random()}` as SessionId,
+    sessionProjectDir: null,
+    cwd: dir,
+    originalCwd: dir,
+    projectRoot: dir,
+  }
+}
+
+describe('home-directory shared user and project settings file', () => {
+  test('helpers in ~/.openclaude/settings.json are treated as user-owned', async () => {
+    const homeDir = createTempDir()
+    const configDir = join(homeDir, '.openclaude')
+    mkdirSync(configDir, { recursive: true })
+    const markerPath = join(homeDir, 'home-helper-ran')
+    const command = createHelperCommand(
+      configDir,
+      'home-helper.cjs',
+      markerPath,
+      API_KEY_HELPER_SCRIPT,
+    )
+    writeFileSync(
+      join(configDir, 'settings.json'),
+      JSON.stringify({
+        apiKeyHelper: command,
+        awsAuthRefresh: command,
+        awsCredentialExport: command,
+        gcpAuthRefresh: command,
+        otelHeadersHelper: command,
+      }),
+    )
+    const isolated = configureIsolatedConfigHome()
+    const previousOverride = getClaudeConfigHomeDirOverrideForTesting()
+    setClaudeConfigHomeDirForTesting(configDir)
+    mockTrust(false)
+    try {
+      const { configDir: _unused, restore: restoreConfig } = isolated
+      void _unused
+      const context = sdkContextFor(homeDir)
+      const value = await runWithSdkContext(context, () =>
+        auth.getApiKeyFromApiKeyHelper(true),
+      )
+      expect(value).toBe('test-api-key')
+      expect(existsSync(markerPath)).toBe(true)
+      runWithSdkContext(context, () => {
+        expect(auth.isApiKeyHelperBlockedByWorkspaceTrust()).toBe(false)
+        expect(auth.isAwsAuthRefreshFromProjectSettings()).toBe(false)
+        expect(auth.isAwsCredentialExportFromProjectSettings()).toBe(false)
+        expect(auth.isGcpAuthRefreshFromProjectSettings()).toBe(false)
+        expect(
+          auth.isOtelHeadersHelperFromProjectOrLocalSettings(),
+        ).toBe(false)
+      })
+      restoreConfig()
+    } finally {
+      setClaudeConfigHomeDirForTesting(previousOverride)
+      resetSettingsCache()
+    }
+  })
+})
+
+describe('SDK workspace helper working directory', () => {
+  test('runs apiKeyHelper, AWS, GCP, and OTel helpers in the selected SDK workspace', async () => {
+    const workspace = createTempDir()
+    const isolated = configureIsolatedConfigHome()
+    const stamp = `${Date.now()}-${Math.random().toString(16).slice(2)}`
+    const writeHelper = (name: string, body: string, marker?: string) => {
+      const scriptName = `sdk-cwd-${stamp}-${name}.cjs`
+      writeFileSync(join(workspace, scriptName), body)
+      return `"${process.execPath}" ./${scriptName}${marker ? ` "${marker}"` : ''}`
+    }
+    const apiKeyCommand = writeHelper(
+      'api-key',
+      "process.stdout.write('sdk-cwd-key')",
+    )
+    const awsRefreshMarker = join(workspace, 'aws-refresh-ran')
+    const awsExportMarker = join(workspace, 'aws-export-ran')
+    const gcpMarker = join(workspace, 'gcp-refresh-ran')
+    const otelMarker = join(workspace, 'otel-ran')
+    writeWorkspaceSettings(workspace, {
+      apiKeyHelper: apiKeyCommand,
+      awsAuthRefresh: writeHelper(
+        'aws-refresh',
+        WRITE_MARKER_SCRIPT,
+        awsRefreshMarker,
+      ),
+      awsCredentialExport: writeHelper(
+        'aws-export',
+        `${AWS_CREDENTIAL_EXPORT_SCRIPT}`,
+        awsExportMarker,
+      ),
+      gcpAuthRefresh: writeHelper(
+        'gcp-refresh',
+        WRITE_MARKER_SCRIPT,
+        gcpMarker,
+      ),
+      otelHeadersHelper: writeHelper(
+        'otel',
+        `${WRITE_MARKER_SCRIPT}; process.stdout.write(JSON.stringify({'X-Sdk-Cwd':'yes'}))`,
+        otelMarker,
+      ),
+    })
+    const restoreEnv = snapshotEnv(
+      ['OPENCLAUDE_OTEL_HEADERS_HELPER_DEBOUNCE_MS'],
+      { clear: true },
+    )
+    process.env.OPENCLAUDE_OTEL_HEADERS_HELPER_DEBOUNCE_MS = '0'
+    mockTrust(true)
+    const sts = spyOn(aws, 'checkStsCallerIdentity').mockRejectedValue(
+      new Error('refresh required'),
+    )
+    const ini = spyOn(aws, 'clearAwsIniCache').mockResolvedValue(undefined)
+    spies.push(sts, ini)
+    try {
+      const context = sdkContextFor(workspace)
+      const apiKey = await runWithSdkContext(context, () =>
+        auth.getApiKeyFromApiKeyHelper(true),
+      )
+      expect(apiKey).toBe('sdk-cwd-key')
+
+      const credentials = await runWithSdkContext(context, () =>
+        auth.refreshAndGetAwsCredentials(),
+      )
+      expect(credentials).toEqual({
+        accessKeyId: 'test-access-key-id',
+        secretAccessKey: 'test-secret-key',
+        sessionToken: 'test-session-token',
+      })
+      expect(existsSync(awsRefreshMarker)).toBe(true)
+      expect(existsSync(awsExportMarker)).toBe(true)
+
+      const gcpRefreshed = await runWithSdkContext(context, () =>
+        auth.refreshGcpCredentialsIfNeeded(),
+      )
+      expect(gcpRefreshed).toBe(true)
+      expect(existsSync(gcpMarker)).toBe(true)
+
+      const otelHeaders = runWithSdkContext(context, () =>
+        auth.getOtelHeadersFromHelper(),
+      )
+      expect(otelHeaders).toEqual({ 'X-Sdk-Cwd': 'yes' })
+      expect(existsSync(otelMarker)).toBe(true)
+    } finally {
+      restoreEnv()
+      isolated.restore()
+    }
+  })
+})
+
+describe('SDK workspace credential cache isolation', () => {
+  test('AWS credential export cache is scoped to workspace and helper commands', async () => {
+    const dirA = createTempDir()
+    const dirB = createTempDir()
+    const isolated = configureIsolatedConfigHome()
+    const commandA = createHelperCommand(
+      dirA,
+      'aws-export-a.cjs',
+      join(dirA, 'marker-a'),
+      "process.stdout.write(JSON.stringify({Credentials:{AccessKeyId:'key-a',SecretAccessKey:'secret-a',SessionToken:'token-a'}}))",
+    )
+    const commandB = createHelperCommand(
+      dirB,
+      'aws-export-b.cjs',
+      join(dirB, 'marker-b'),
+      "process.stdout.write(JSON.stringify({Credentials:{AccessKeyId:'key-b',SecretAccessKey:'secret-b',SessionToken:'token-b'}}))",
+    )
+    writeWorkspaceSettings(dirA, { awsCredentialExport: commandA })
+    writeWorkspaceSettings(dirB, { awsCredentialExport: commandB })
+    mockTrust(true)
+    const sts = spyOn(aws, 'checkStsCallerIdentity').mockRejectedValue(
+      new Error('export required'),
+    )
+    const ini = spyOn(aws, 'clearAwsIniCache').mockResolvedValue(undefined)
+    spies.push(sts, ini)
+    try {
+      const contextA = sdkContextFor(dirA)
+      const contextB = sdkContextFor(dirB)
+      const credsA = await runWithSdkContext(contextA, () =>
+        auth.refreshAndGetAwsCredentials(),
+      )
+      const credsB = await runWithSdkContext(contextB, () =>
+        auth.refreshAndGetAwsCredentials(),
+      )
+      expect(credsA?.accessKeyId).toBe('key-a')
+      expect(credsB?.accessKeyId).toBe('key-b')
+    } finally {
+      isolated.restore()
+    }
+  })
+
+  test('GCP refresh cache is scoped to workspace and helper commands', async () => {
+    const dirA = createTempDir()
+    const dirB = createTempDir()
+    const isolated = configureIsolatedConfigHome()
+    const markerA = join(dirA, 'gcp-refresh-a')
+    const markerB = join(dirB, 'gcp-refresh-b')
+    const commandA = createHelperCommand(
+      dirA,
+      'gcp-refresh-a.cjs',
+      markerA,
+      WRITE_MARKER_SCRIPT,
+    )
+    const commandB = createHelperCommand(
+      dirB,
+      'gcp-refresh-b.cjs',
+      markerB,
+      WRITE_MARKER_SCRIPT,
+    )
+    writeWorkspaceSettings(dirA, { gcpAuthRefresh: commandA })
+    writeWorkspaceSettings(dirB, { gcpAuthRefresh: commandB })
+    mockTrust(true)
+    try {
+      const contextA = sdkContextFor(dirA)
+      const contextB = sdkContextFor(dirB)
+      const refreshedA = await runWithSdkContext(contextA, () =>
+        auth.refreshGcpCredentialsIfNeeded(),
+      )
+      const refreshedB = await runWithSdkContext(contextB, () =>
+        auth.refreshGcpCredentialsIfNeeded(),
+      )
+      expect(refreshedA).toBe(true)
+      expect(refreshedB).toBe(true)
+      expect(existsSync(markerA)).toBe(true)
+      expect(existsSync(markerB)).toBe(true)
+    } finally {
+      isolated.restore()
     }
   })
 })

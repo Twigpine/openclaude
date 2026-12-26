@@ -3,6 +3,7 @@ import {
   argsBeforeModelOwningSubcommand,
   findRootCommandPathIndex,
   hasPrintFlag,
+  hasRootBooleanFlag,
   parseRootOptionValue,
 } from '../printFlag.js'
 
@@ -213,5 +214,35 @@ describe('hasPrintFlag', () => {
     // is detected normally.
     expect(hasPrintFlag(['--channels', 'server1', '--print'])).toBe(true)
     expect(hasPrintFlag(['--channels', 'server1', 'server2', '--print'])).toBe(true)
+  })
+})
+
+describe('hasRootBooleanFlag', () => {
+  test('detects genuine root flags before subcommands and after prompt text', () => {
+    expect(hasRootBooleanFlag(['--trust-workspace', 'doctor', 'report'], '--trust-workspace')).toBe(true)
+    expect(hasRootBooleanFlag(['prompt text', '--trust-workspace'], '--trust-workspace')).toBe(true)
+    expect(hasRootBooleanFlag(['--name', 'doctor', '--trust-workspace'], '--trust-workspace')).toBe(true)
+    expect(hasRootBooleanFlag(['--', '--trust-workspace'], '--trust-workspace')).toBe(false)
+  })
+
+  test('ignores flags owned by subcommands and their option values', () => {
+    expect(
+      hasRootBooleanFlag(
+        ['doctor', 'report', '--out', '--trust-workspace'],
+        '--trust-workspace',
+      ),
+    ).toBe(false)
+    expect(
+      hasRootBooleanFlag(
+        ['doctor', 'report', '--out=--trust-workspace'],
+        '--trust-workspace',
+      ),
+    ).toBe(false)
+    expect(
+      hasRootBooleanFlag(['mcp', 'list', '--trust-workspace'], '--trust-workspace'),
+    ).toBe(false)
+    expect(
+      hasRootBooleanFlag(['wait', '--trust-workspace'], '--trust-workspace'),
+    ).toBe(false)
   })
 })
