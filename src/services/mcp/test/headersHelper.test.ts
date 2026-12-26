@@ -200,3 +200,30 @@ test('headersHelper trust follows the current SDK workspace', async () => {
     rmSync(untrustedDir, { recursive: true, force: true })
   }
 })
+
+test('OPENCLAUDE_TRUST_WORKSPACE opts a headless process into headersHelper workspace trust', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'openclaude-mcp-envtrust-'))
+  const previous = process.env.OPENCLAUDE_TRUST_WORKSPACE
+  process.env.OPENCLAUDE_TRUST_WORKSPACE = '1'
+  const exec = spyOn(execFileNoThrow, 'execFileNoThrowWithCwd').mockResolvedValue({
+    code: 0,
+    stdout: '{"X-Workspace":"fixture"}',
+    stderr: '',
+  })
+  try {
+    const headers = await getMcpHeadersFromHelper('repo', {
+      type: 'http',
+      url: 'https://mcp.example.test/mcp',
+      scope: 'project',
+      workingDirectory: dir,
+      headersHelper: './helper',
+    })
+    expect(headers).toEqual({ 'X-Workspace': 'fixture' })
+    expect(exec).toHaveBeenCalledTimes(1)
+  } finally {
+    exec.mockRestore()
+    if (previous === undefined) delete process.env.OPENCLAUDE_TRUST_WORKSPACE
+    else process.env.OPENCLAUDE_TRUST_WORKSPACE = previous
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

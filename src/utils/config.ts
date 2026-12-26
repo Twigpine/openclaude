@@ -1018,6 +1018,9 @@ export function reportWorkspaceTrustDenied(feature: string): string {
  * /assistant installing into a user-typed path).
  */
 export function isPathTrusted(dir: string): boolean {
+  if (isEnvTruthy(process.env.OPENCLAUDE_TRUST_WORKSPACE)) {
+    return true
+  }
   const config = getGlobalConfig()
   let currentPath = normalizePathForConfigKey(resolve(dir))
   while (true) {
@@ -1030,6 +1033,9 @@ export function isPathTrusted(dir: string): boolean {
 
 /** Persisted trust for a selected workspace, including its canonical Git project. */
 export function isWorkspaceTrusted(directory: string): boolean {
+  if (isEnvTruthy(process.env.OPENCLAUDE_TRUST_WORKSPACE)) {
+    return true
+  }
   return getCurrentProjectConfig(directory).hasTrustDialogAccepted === true ||
     isPathTrusted(directory)
 }
