@@ -14,7 +14,11 @@ import {
   getAPIProvider,
   isFirstPartyAnthropicBaseUrl,
 } from 'src/utils/model/providers.js'
-import { preferThirdPartyAuthentication } from '../bootstrap/state.js'
+import {
+  getProjectRoot,
+  getSdkContext,
+  preferThirdPartyAuthentication,
+} from '../bootstrap/state.js'
 import {
   getMockSubscriptionType,
   shouldUseMockSubscription,
@@ -72,7 +76,10 @@ import {
   getMacOsKeychainStorageServiceName,
   getUsername,
 } from './secureStorage/macOsKeychainHelpers.js'
-import { getEnabledSettingSources } from './settings/constants.js'
+import {
+  getEnabledSettingSources,
+  type SettingSource,
+} from './settings/constants.js'
 import {
   getSettings_DEPRECATED,
   getSettingsForSource,
@@ -118,7 +125,7 @@ export function isAnthropicAuthEnabled(): boolean {
 
   // Check if user has configured an external API key source
   // This allows externally-provided API keys to work (without requiring proxy configuration)
-  const settings = getSettings_DEPRECATED() || {}
+  const settings = getAuthSettingsForCurrentWorkspace()
   const apiKeyHelper = settings.apiKeyHelper
   const hasExternalAuthToken =
     process.env.ANTHROPIC_AUTH_TOKEN ||
@@ -363,6 +370,41 @@ export function getAnthropicApiKeyWithSource(
   }
 }
 
+function getSdkWorkspaceDirectory(): string | undefined {
+  const sdkContext = getSdkContext()
+  if (!sdkContext) return undefined
+  return sdkContext.projectRoot ?? sdkContext.originalCwd ?? sdkContext.cwd
+}
+
+function getAuthSettingsFromSource(source: SettingSource) {
+  const workspace = getSdkWorkspaceDirectory()
+  if (
+    workspace !== undefined &&
+    (source === 'projectSettings' || source === 'localSettings')
+  ) {
+    return getSettingsForSource(source, workspace)
+  }
+  return getSettingsForSource(source)
+}
+
+function getAuthSettingsForCurrentWorkspace() {
+  const workspace = getSdkWorkspaceDirectory()
+  if (workspace === undefined) {
+    return getSettings_DEPRECATED() || {}
+  }
+  // SDK processes can host multiple workspaces with different project/local
+  // settings. Avoid the process-wide merged settings cache so repo-controlled
+  // helpers are resolved for the current workspace.
+  let merged = {}
+  for (const source of getEnabledSettingSources()) {
+    const settings = getAuthSettingsFromSource(source)
+    if (settings) {
+      merged = { ...merged, ...settings }
+    }
+  }
+  return merged as ReturnType<typeof getSettings_DEPRECATED>
+}
+
 /**
  * Get the configured apiKeyHelper from settings.
  * In bare mode, only the --settings flag source is consulted — apiKeyHelper
@@ -372,7 +414,7 @@ export function getConfiguredApiKeyHelper(): string | undefined {
   if (isBareMode()) {
     return getSettingsForSource('flagSettings')?.apiKeyHelper
   }
-  const mergedSettings = getSettings_DEPRECATED() || {}
+  const mergedSettings = getAuthSettingsForCurrentWorkspace()
   return mergedSettings.apiKeyHelper
 }
 
@@ -404,7 +446,7 @@ function isSettingFromProjectOrLocalSettings(
   let winningSource: string | null = null
   let winningValue: string | undefined
   for (const source of getEnabledSettingSources()) {
-    const value = getSettingsForSource(source)?.[key]
+    const value = getAuthSettingsFromSource(source)?.[key]
     if (typeof value === 'string' && value.length > 0) {
       winningSource = source
       winningValue = value
@@ -420,8 +462,8 @@ function isSettingFromProjectOrLocalSettings(
   // If the winning source could not be resolved to the effective value
   // (for example a test harness stubbing only some sources), fail closed when
   // a repository-controlled source still supplies the same effective command.
-  const projectSettings = getSettingsForSource('projectSettings')
-  const localSettings = getSettingsForSource('localSettings')
+  const projectSettings = getAuthSettingsFromSource('projectSettings')
+  const localSettings = getAuthSettingsFromSource('localSettings')
   return (
     projectSettings?.[key] === effectiveValue ||
     localSettings?.[key] === effectiveValue
@@ -442,7 +484,7 @@ function isRepositoryHelperTrustBlocked(
  * Get the configured awsAuthRefresh from settings
  */
 function getConfiguredAwsAuthRefresh(): string | undefined {
-  const mergedSettings = getSettings_DEPRECATED() || {}
+  const mergedSettings = getAuthSettingsForCurrentWorkspace()
   return mergedSettings.awsAuthRefresh
 }
 
@@ -460,7 +502,7 @@ export function isAwsAuthRefreshFromProjectSettings(): boolean {
  * Get the configured awsCredentialExport from settings
  */
 function getConfiguredAwsCredentialExport(): string | undefined {
-  const mergedSettings = getSettings_DEPRECATED() || {}
+  const mergedSettings = getAuthSettingsForCurrentWorkspace()
   return mergedSettings.awsCredentialExport
 }
 
@@ -500,17 +542,40 @@ export function calculateApiKeyHelperTTL(): number {
 // Epoch bumps on clearApiKeyHelperCache() — orphaned executions check their
 // captured epoch before touching module state so a settings-change or 401-retry
 // mid-flight can't clobber the newer cache/inflight.
-let _apiKeyHelperCache: { value: string; timestamp: number } | null = null
-let _apiKeyHelperInflight: {
+// Entries are keyed by workspace + helper command so one SDK workspace's
+// repository helper token is never served to another workspace.
+type ApiKeyHelperInflight = {
   promise: Promise<string | null>
   // Only set on cold launches (user is waiting); null for SWR background refreshes.
   startedAt: number | null
-} | null = null
+}
+let _apiKeyHelperCache = new Map<
+  string,
+  { value: string; timestamp: number }
+>()
+let _apiKeyHelperInflight = new Map<string, ApiKeyHelperInflight>()
 let _apiKeyHelperEpoch = 0
 
+function getApiKeyHelperCacheKey(apiKeyHelper: string): string {
+  const workspace =
+    getSdkWorkspaceDirectory() ??
+    (() => {
+      try {
+        return getProjectRoot()
+      } catch {
+        return ''
+      }
+    })()
+  return `${workspace}\0${apiKeyHelper}`
+}
+
 export function getApiKeyHelperElapsedMs(): number {
-  const startedAt = _apiKeyHelperInflight?.startedAt
-  return startedAt ? Date.now() - startedAt : 0
+  for (const inflight of _apiKeyHelperInflight.values()) {
+    if (inflight.startedAt) {
+      return Date.now() - inflight.startedAt
+    }
+  }
+  return 0
 }
 
 function logRepositoryHelperTrustDenied(
@@ -555,38 +620,44 @@ export async function getApiKeyFromApiKeyHelper(
     return null
   }
   const ttl = calculateApiKeyHelperTTL()
-  if (_apiKeyHelperCache) {
-    if (Date.now() - _apiKeyHelperCache.timestamp < ttl) {
-      return _apiKeyHelperCache.value
+  const cacheKey = getApiKeyHelperCacheKey(apiKeyHelper)
+  const cached = _apiKeyHelperCache.get(cacheKey)
+  if (cached) {
+    if (Date.now() - cached.timestamp < ttl) {
+      return cached.value
     }
     // Stale — return stale value now, refresh in the background.
     // `??=` banned here by eslint no-nullish-assign-object-call (bun bug).
-    if (!_apiKeyHelperInflight) {
-      _apiKeyHelperInflight = {
-        promise: _runAndCache(false, _apiKeyHelperEpoch),
+    if (!_apiKeyHelperInflight.has(cacheKey)) {
+      _apiKeyHelperInflight.set(cacheKey, {
+        promise: _runAndCache(false, _apiKeyHelperEpoch, cacheKey, apiKeyHelper),
         startedAt: null,
-      }
+      })
     }
-    return _apiKeyHelperCache.value
+    return cached.value
   }
-  // Cold cache — deduplicate concurrent calls
-  if (_apiKeyHelperInflight) return _apiKeyHelperInflight.promise
-  _apiKeyHelperInflight = {
-    promise: _runAndCache(true, _apiKeyHelperEpoch),
+  // Cold cache — deduplicate concurrent calls for this workspace/helper.
+  const inflight = _apiKeyHelperInflight.get(cacheKey)
+  if (inflight) return inflight.promise
+  const nextInflight: ApiKeyHelperInflight = {
+    promise: _runAndCache(true, _apiKeyHelperEpoch, cacheKey, apiKeyHelper),
     startedAt: Date.now(),
   }
-  return _apiKeyHelperInflight.promise
+  _apiKeyHelperInflight.set(cacheKey, nextInflight)
+  return nextInflight.promise
 }
 
 async function _runAndCache(
   isCold: boolean,
   epoch: number,
+  cacheKey: string,
+  apiKeyHelper: string,
 ): Promise<string | null> {
   try {
-    const value = await _executeApiKeyHelper()
+    const value = await _executeApiKeyHelper(apiKeyHelper)
     if (epoch !== _apiKeyHelperEpoch) return value
     if (value !== null) {
-      _apiKeyHelperCache = { value, timestamp: Date.now() }
+      _apiKeyHelperCache.set(cacheKey, { value, timestamp: Date.now() })
     }
     return value
   } catch (e) {
@@ -600,22 +671,22 @@ async function _runAndCache(
     // SWR path: a transient failure shouldn't replace a working key with
     // the ' ' sentinel — keep serving the stale value and bump timestamp
     // so we don't hammer-retry every call.
-    if (!isCold && _apiKeyHelperCache && _apiKeyHelperCache.value !== ' ') {
-      _apiKeyHelperCache = { ..._apiKeyHelperCache, timestamp: Date.now() }
-      return _apiKeyHelperCache.value
+    const cached = _apiKeyHelperCache.get(cacheKey)
+    if (!isCold && cached && cached.value !== ' ') {
+      _apiKeyHelperCache.set(cacheKey, { ...cached, timestamp: Date.now() })
+      return cached.value
     }
     // Cold cache or prior error — cache ' ' so callers don't fall back to OAuth
-    _apiKeyHelperCache = { value: ' ', timestamp: Date.now() }
+    _apiKeyHelperCache.set(cacheKey, { value: ' ', timestamp: Date.now() })
     return ' '
   } finally {
     if (epoch === _apiKeyHelperEpoch) {
-      _apiKeyHelperInflight = null
+      _apiKeyHelperInflight.delete(cacheKey)
     }
   }
 }
 
-async function _executeApiKeyHelper(): Promise<string | null> {
-  const apiKeyHelper = getConfiguredApiKeyHelper()
+async function _executeApiKeyHelper(apiKeyHelper: string): Promise<string | null> {
   if (!apiKeyHelper) {
     return null
   }
@@ -644,13 +715,17 @@ async function _executeApiKeyHelper(): Promise<string | null> {
  * Returns null only if the async fetch hasn't completed yet.
  */
 export function getApiKeyFromApiKeyHelperCached(): string | null {
-  return _apiKeyHelperCache?.value ?? null
+  const apiKeyHelper = getConfiguredApiKeyHelper()
+  if (!apiKeyHelper) return null
+  return (
+    _apiKeyHelperCache.get(getApiKeyHelperCacheKey(apiKeyHelper))?.value ?? null
+  )
 }
 
 export function clearApiKeyHelperCache(): void {
   _apiKeyHelperEpoch++
-  _apiKeyHelperCache = null
-  _apiKeyHelperInflight = null
+  _apiKeyHelperCache.clear()
+  _apiKeyHelperInflight.clear()
 }
 
 export function prefetchApiKeyFromApiKeyHelperIfSafe(
@@ -904,7 +979,7 @@ export function clearAwsCredentialsCache(): void {
  * Get the configured gcpAuthRefresh from settings
  */
 function getConfiguredGcpAuthRefresh(): string | undefined {
-  const mergedSettings = getSettings_DEPRECATED() || {}
+  const mergedSettings = getAuthSettingsForCurrentWorkspace()
   return mergedSettings.gcpAuthRefresh
 }
 
@@ -1858,7 +1933,7 @@ export function isUsing3PServices(): boolean {
  * Get the configured otelHeadersHelper from settings
  */
 function getConfiguredOtelHeadersHelper(): string | undefined {
-  const mergedSettings = getSettings_DEPRECATED() || {}
+  const mergedSettings = getAuthSettingsForCurrentWorkspace()
   return mergedSettings.otelHeadersHelper
 }
 
