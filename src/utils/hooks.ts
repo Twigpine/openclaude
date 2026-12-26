@@ -36,7 +36,10 @@ import {
   getOriginalCwd,
   getMainThreadAgentType,
 } from '../bootstrap/state.js'
-import { checkHasTrustDialogAccepted } from './config.js'
+import {
+  checkHasTrustDialogAccepted,
+  reportWorkspaceTrustDenied,
+} from './config.js'
 import {
   getHooksConfigFromSnapshot,
   isRepositoryControlledHookMatcher,
@@ -490,6 +493,22 @@ export function shouldSkipHookDueToTrust(): boolean {
  * fileSuggestion) was supplied by repository-controlled project/local settings.
  * Uses settings merge precedence so a managed/flag/user override wins.
  */
+const reportedWorkspaceTrustDeniedFeatures = new Set<string>()
+
+export function resetWorkspaceTrustDeniedReportCacheForTesting(): void {
+  reportedWorkspaceTrustDeniedFeatures.clear()
+}
+
+/**
+ * Polling hooks (statusLine refresh, fileSuggestion typeahead) can hit the
+ * trust gate repeatedly; report each blocked feature once per process.
+ */
+function reportWorkspaceTrustDeniedOnce(feature: string): void {
+  if (reportedWorkspaceTrustDeniedFeatures.has(feature)) return
+  reportedWorkspaceTrustDeniedFeatures.add(feature)
+  reportWorkspaceTrustDenied(feature)
+}
+
 function isSettingFromRepositorySettings(
   key: 'statusLine' | 'fileSuggestion',
 ): boolean {
@@ -4921,6 +4940,7 @@ export async function executeStatusLineCommand(
     logForDebugging(
       `Skipping StatusLine command execution - workspace trust not accepted`,
     )
+    reportWorkspaceTrustDeniedOnce('statusLine')
     return undefined
   }
 
@@ -5018,6 +5038,7 @@ export async function executeFileSuggestionCommand(
     logForDebugging(
       `Skipping FileSuggestion command execution - workspace trust not accepted`,
     )
+    reportWorkspaceTrustDeniedOnce('fileSuggestion')
     return []
   }
 

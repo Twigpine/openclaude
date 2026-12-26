@@ -4,7 +4,7 @@ import { unwatchFile, watchFile } from 'fs'
 import memoize from 'lodash-es/memoize.js'
 import pickBy from 'lodash-es/pickBy.js'
 import { basename, dirname, join, resolve } from 'path'
-import { getOriginalCwd, getSdkContext, getSessionTrustAccepted } from '../bootstrap/state.js'
+import { getOriginalCwd, getSdkContext, getSessionTrustAccepted, setSessionTrustAccepted } from '../bootstrap/state.js'
 import { getAutoMemEntrypoint } from '../memdir/paths.js'
 import { logEvent } from '../services/analytics/index.js'
 import type { McpServerConfig } from '../services/mcp/types.js'
@@ -936,6 +936,20 @@ export function checkHasTrustDialogAccepted(): boolean {
   // on every call so that trust dialog acceptance is picked up mid-session.
   // (lodash memoize doesn't fit here because it would also cache false.)
   return (_trustAccepted ||= computeTrustDialogAccepted())
+}
+
+/**
+ * Record explicit workspace trust for the current directory (CLI
+ * `--trust-workspace` / accepted interactive dialog). Persists the same trust
+ * record used by the dialog regardless of process-scoped env opt-in.
+ */
+export function recordWorkspaceTrustForCurrentWorkspace(): void {
+  setSessionTrustAccepted(true)
+  saveCurrentProjectConfig(current =>
+    current.hasTrustDialogAccepted === true
+      ? current
+      : { ...current, hasTrustDialogAccepted: true },
+  )
 }
 
 function computeTrustDialogAcceptedForDirectory(

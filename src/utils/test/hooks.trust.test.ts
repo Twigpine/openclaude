@@ -12,9 +12,12 @@ import type { ToolUseContext } from '../../Tool.js'
 import type { HookJSONOutput } from '../../entrypoints/agentSdkTypes.js'
 import * as config from '../config.js'
 import {
+  executeFileSuggestionCommand,
   executePreToolHooks,
+  executeStatusLineCommand,
   executeStopHooks,
   getMatchingHooks,
+  resetWorkspaceTrustDeniedReportCacheForTesting,
   shouldSkipHookDueToTrust,
   type AggregatedHookResult,
 } from '../hooks.js'
@@ -33,6 +36,7 @@ const extraSpies: Array<{ mockRestore(): void }> = []
 beforeEach(() => {
   originalInteractive = getIsInteractive()
   trustSpy = spyOn(config, 'checkHasTrustDialogAccepted').mockReturnValue(false)
+  resetWorkspaceTrustDeniedReportCacheForTesting()
   clearRegisteredHooks()
   resetHooksConfigSnapshot()
 })
@@ -323,4 +327,38 @@ test('repository agent and skill frontmatter hooks are skipped untrusted while u
     'user-agent-hook',
     'user-skill-hook',
   ])
+})
+
+test('blocked statusLine and fileSuggestion report their trust denial once', async () => {
+  setIsInteractive(false)
+  trustSpy.mockReturnValue(false)
+  const repositorySettings: SettingsJson = {
+    statusLine: { type: 'command', command: 'echo status' },
+    fileSuggestion: { type: 'command', command: 'echo files' },
+  }
+  extraSpies.push(
+    spyOn(settings, 'getSettingsForSource').mockImplementation(source =>
+      source === 'projectSettings' ? repositorySettings : null,
+    ),
+    spyOn(settings, 'getSettings_DEPRECATED').mockReturnValue(
+      repositorySettings,
+    ),
+  )
+  const chunks: string[] = []
+  extraSpies.push(
+    spyOn(process.stderr, 'write').mockImplementation(((
+      chunk: unknown,
+    ) => {
+      chunks.push(typeof chunk === 'string' ? chunk : String(chunk))
+      return true
+    }) as never),
+  )
+
+  await executeStatusLineCommand({} as never)
+  await executeStatusLineCommand({} as never)
+  await executeFileSuggestionCommand({} as never)
+  await executeFileSuggestionCommand({} as never)
+
+  expect(chunks.filter(line => line.includes('statusLine'))).toHaveLength(1)
+  expect(chunks.filter(line => line.includes('fileSuggestion'))).toHaveLength(1)
 })

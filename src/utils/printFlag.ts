@@ -230,7 +230,10 @@ export function parseRootOptionValue(
   return value
 }
 
-export function hasPrintFlag(argv: readonly string[]): boolean {
+function hasRootBooleanFlagMatching(
+  argv: readonly string[],
+  matches: (arg: string) => boolean,
+): boolean {
   let i = 0
   while (i < argv.length) {
     const arg = argv[i]!
@@ -268,11 +271,23 @@ export function hasPrintFlag(argv: readonly string[]): boolean {
       continue
     }
 
-    if (isPrintFlag(arg)) {
+    if (matches(arg)) {
       return true
     }
 
     i++
   }
   return false
+}
+
+export function hasPrintFlag(argv: readonly string[]): boolean {
+  return hasRootBooleanFlagMatching(argv, isPrintFlag)
+}
+
+/** Detect an exact root boolean flag without being fooled by option values. */
+export function hasRootBooleanFlag(
+  argv: readonly string[],
+  flag: string,
+): boolean {
+  return hasRootBooleanFlagMatching(argv, arg => arg === flag)
 }

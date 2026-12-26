@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
@@ -11,8 +11,10 @@ import type { SessionId } from '../../types/ids.js'
 import * as auth from '../auth.js'
 import * as aws from '../aws.js'
 import * as config from '../config.js'
+import { getClaudeConfigHomeDirOverrideForTesting, setClaudeConfigHomeDirForTesting } from '../envUtils.js'
 import { normalizePathForConfigKey } from '../path.js'
 import * as settings from '../settings/settings.js'
+import { resetSettingsCache } from '../settings/settingsCache.js'
 import type { SettingsJson } from '../settings/types.js'
 
 type Spy = { mockRestore(): void }
@@ -535,6 +537,7 @@ describe('credential prefetch trust gates', () => {
     auth.prefetchGcpCredentialsIfSafe()
 
     expect(await waitForFile(markerPath)).toBe(true)
+    await auth.refreshGcpCredentialsIfNeeded()
   })
 
   test('does not prefetch project AWS credentials in a non-interactive untrusted workspace', async () => {
@@ -580,6 +583,105 @@ describe('credential prefetch trust gates', () => {
     auth.prefetchAwsCredentialsAndBedRockInfoIfSafe()
 
     expect(await waitForFile(markerPath)).toBe(true)
+    await auth.refreshAndGetAwsCredentials()
+  })
+})
+
+describe('SDK workspace apiKeyHelper isolation', () => {
+  test('apiKeyHelper resolution and cache are scoped to the current workspace', async () => {
+    const dirA = createTempDir()
+    const dirB = createTempDir()
+    const configDir = createTempDir()
+    const commandA = createHelperCommand(
+      dirA,
+      'helper-a.cjs',
+      join(dirA, 'marker-a'),
+      "process.stdout.write('workspace-a-key')",
+    )
+    const commandB = createHelperCommand(
+      dirB,
+      'helper-b.cjs',
+      join(dirB, 'marker-b'),
+      "process.stdout.write('workspace-b-key')",
+    )
+    mkdirSync(join(dirA, '.openclaude'), { recursive: true })
+    mkdirSync(join(dirB, '.openclaude'), { recursive: true })
+    writeFileSync(
+      join(dirA, '.openclaude', 'settings.json'),
+      JSON.stringify({ apiKeyHelper: commandA }),
+    )
+    writeFileSync(
+      join(dirB, '.openclaude', 'settings.json'),
+      JSON.stringify({ apiKeyHelper: commandB }),
+    )
+
+    const previousProjects = config.getGlobalConfig().projects
+    const previousHomeOverride = getClaudeConfigHomeDirOverrideForTesting()
+    const previousConfigDir = process.env.OPENCLAUDE_CONFIG_DIR
+    const projectKey = (dir: string) =>
+      normalizePathForConfigKey(resolve(dir))
+    process.env.OPENCLAUDE_CONFIG_DIR = configDir
+    setClaudeConfigHomeDirForTesting(configDir)
+    resetSettingsCache()
+    auth.clearApiKeyHelperCache()
+    config.saveGlobalConfig(current => ({
+      ...current,
+      projects: {
+        ...(current.projects ?? {}),
+        [projectKey(dirA)]: {
+          ...current.projects?.[projectKey(dirA)],
+          hasTrustDialogAccepted: true,
+        } as never,
+        [projectKey(dirB)]: {
+          ...current.projects?.[projectKey(dirB)],
+          hasTrustDialogAccepted: true,
+        } as never,
+      },
+    }))
+
+    try {
+      const context = (cwd: string) => ({
+        sessionId: 'sdk-helper-scope' as SessionId,
+        sessionProjectDir: null,
+        cwd,
+        originalCwd: cwd,
+        projectRoot: cwd,
+      })
+
+      expect(
+        await runWithSdkContext(context(dirA), () =>
+          auth.getApiKeyFromApiKeyHelper(true),
+        ),
+      ).toBe('workspace-a-key')
+      expect(
+        runWithSdkContext(context(dirB), () =>
+          auth.getApiKeyFromApiKeyHelperCached(),
+        ),
+      ).toBeNull()
+      expect(
+        await runWithSdkContext(context(dirB), () =>
+          auth.getApiKeyFromApiKeyHelper(true),
+        ),
+      ).toBe('workspace-b-key')
+      expect(
+        runWithSdkContext(context(dirA), () =>
+          auth.getApiKeyFromApiKeyHelperCached(),
+        ),
+      ).toBe('workspace-a-key')
+    } finally {
+      setClaudeConfigHomeDirForTesting(previousHomeOverride)
+      if (previousConfigDir === undefined) {
+        delete process.env.OPENCLAUDE_CONFIG_DIR
+      } else {
+        process.env.OPENCLAUDE_CONFIG_DIR = previousConfigDir
+      }
+      config.saveGlobalConfig(current => ({
+        ...current,
+        projects: previousProjects,
+      }))
+      resetSettingsCache()
+      auth.clearApiKeyHelperCache()
+    }
   })
 })
 
@@ -610,28 +712,38 @@ describe('SDK workspace trust isolation', () => {
         originalCwd: cwd,
       })
 
-      // Trusted query first must not latch trust for a later untrusted query.
-      expect(
-        runWithSdkContext(context(trustedDir), () =>
-          config.checkHasTrustDialogAccepted(),
-        ),
-      ).toBe(true)
-      expect(
-        runWithSdkContext(context(untrustedDir), () =>
-          config.checkHasTrustDialogAccepted(),
-        ),
-      ).toBe(false)
-      // And an untrusted query cannot consume trust latched elsewhere.
-      expect(
-        runWithSdkContext(context(untrustedDir), () =>
-          config.checkHasTrustDialogAccepted(),
-        ),
-      ).toBe(false)
-      expect(
-        runWithSdkContext(context(trustedDir), () =>
-          config.checkHasTrustDialogAccepted(),
-        ),
-      ).toBe(true)
+      const previousTrustOverride = process.env.OPENCLAUDE_TRUST_WORKSPACE
+      delete process.env.OPENCLAUDE_TRUST_WORKSPACE
+      try {
+        // Trusted query first must not latch trust for a later untrusted query.
+        expect(
+          runWithSdkContext(context(trustedDir), () =>
+            config.checkHasTrustDialogAccepted(),
+          ),
+        ).toBe(true)
+        expect(
+          runWithSdkContext(context(untrustedDir), () =>
+            config.checkHasTrustDialogAccepted(),
+          ),
+        ).toBe(false)
+        // And an untrusted query cannot consume trust latched elsewhere.
+        expect(
+          runWithSdkContext(context(untrustedDir), () =>
+            config.checkHasTrustDialogAccepted(),
+          ),
+        ).toBe(false)
+        expect(
+          runWithSdkContext(context(trustedDir), () =>
+            config.checkHasTrustDialogAccepted(),
+          ),
+        ).toBe(true)
+      } finally {
+        if (previousTrustOverride === undefined) {
+          delete process.env.OPENCLAUDE_TRUST_WORKSPACE
+        } else {
+          process.env.OPENCLAUDE_TRUST_WORKSPACE = previousTrustOverride
+        }
+      }
     } finally {
       config.saveGlobalConfig(current => ({
         ...current,

@@ -11,6 +11,7 @@ import { applyChildProcessHeapOptions } from './applyChildProcessHeapOptions.js'
 import {
   argsBeforeModelOwningSubcommand,
   findRootCommandPathIndex,
+  hasRootBooleanFlag,
   parseRootOptionValue,
 } from '../utils/printFlag.js'
 
@@ -370,6 +371,22 @@ export async function main(
     // biome-ignore lint/suspicious/noConsole:: intentional console output
     console.log(`${MACRO.DISPLAY_VERSION ?? MACRO.VERSION} (OpenClaude)`);
     return;
+  }
+
+  // Explicit headless/CI trust opt-in must run before fast paths and
+  // subcommand dispatch (for example `skills list` and `mcp list`) so the
+  // requested trust record is always persisted. Help/version output must not
+  // write trust state.
+  if (hasRootBooleanFlag(args, '--trust-workspace')) {
+    const informational = ['-h', '--help', '-v', '--version', '-V'].some(
+      flag => hasRootBooleanFlag(args, flag),
+    )
+    if (!informational) {
+      const { enableConfigs, recordWorkspaceTrustForCurrentWorkspace } =
+        await importers.config()
+      enableConfigs()
+      recordWorkspaceTrustForCurrentWorkspace()
+    }
   }
 
   // Fast-path for `openclaude wait`: recognized even when BG_SESSIONS is
