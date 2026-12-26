@@ -821,8 +821,8 @@ function sdkContextFor(dir: string) {
 describe('home-directory shared user and project settings file', () => {
   test('helpers in ~/.openclaude/settings.json are treated as user-owned', async () => {
     const homeDir = createTempDir()
-    const configDir = join(homeDir, '.openclaude')
-    mkdirSync(configDir, { recursive: true })
+    const isolated = configureIsolatedConfigHome()
+    const configDir = isolated.configDir
     const markerPath = join(homeDir, 'home-helper-ran')
     const command = createHelperCommand(
       configDir,
@@ -840,13 +840,8 @@ describe('home-directory shared user and project settings file', () => {
         otelHeadersHelper: command,
       }),
     )
-    const isolated = configureIsolatedConfigHome()
-    const previousOverride = getClaudeConfigHomeDirOverrideForTesting()
-    setClaudeConfigHomeDirForTesting(configDir)
     mockTrust(false)
     try {
-      const { configDir: _unused, restore: restoreConfig } = isolated
-      void _unused
       const context = sdkContextFor(homeDir)
       const value = await runWithSdkContext(context, () =>
         auth.getApiKeyFromApiKeyHelper(true),
@@ -862,9 +857,8 @@ describe('home-directory shared user and project settings file', () => {
           auth.isOtelHeadersHelperFromProjectOrLocalSettings(),
         ).toBe(false)
       })
-      restoreConfig()
     } finally {
-      setClaudeConfigHomeDirForTesting(previousOverride)
+      isolated.restore()
       resetSettingsCache()
     }
   })
