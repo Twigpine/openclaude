@@ -209,7 +209,7 @@ export class AuthCodeListener {
     const authCode = parsedUrl.searchParams.get('code') ?? undefined
     const state = parsedUrl.searchParams.get('state') ?? undefined
 
-    if (this.onClientId && state === this.expectedState) {
+    if (state === this.expectedState) {
       if (parsedUrl.searchParams.has('error')) {
         res.writeHead(400)
         res.end('Authorization declined')
@@ -217,7 +217,7 @@ export class AuthCodeListener {
         return
       }
       if (authCode) {
-        this.onClientId(parsedUrl.searchParams.get('client_id') ?? undefined)
+        this.onClientId?.(parsedUrl.searchParams.get('client_id') ?? undefined)
       }
     }
     this.validateAndRespond(authCode, state, res)

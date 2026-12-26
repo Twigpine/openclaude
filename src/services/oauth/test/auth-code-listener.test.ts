@@ -116,3 +116,30 @@ test('still rejects when authorization is declined with matching state', async (
   expect(err).toBeInstanceOf(Error)
   expect((err as Error).message).toBe('Authorization declined')
 })
+
+test('still rejects when authorization is declined with matching state without onClientId', async () => {
+  const listener = new AuthCodeListener('/callback')
+  listeners.push(listener)
+  const port = await listener.start(0, '127.0.0.1')
+
+  const pendingAuthorization = listener.waitForAuthorization(
+    'expected-state',
+    async () => {},
+  )
+  const pendingError = pendingAuthorization.catch((err: unknown) => err)
+
+  const badStateErrorRes = await fetch(
+    `http://127.0.0.1:${port}/callback?error=access_denied&state=wrong-state`,
+  )
+  expect(badStateErrorRes.status).toBe(400)
+
+  const declinedRes = await fetch(
+    `http://127.0.0.1:${port}/callback?error=access_denied&state=expected-state`,
+  )
+  expect(declinedRes.status).toBe(400)
+  expect(await declinedRes.text()).toBe('Authorization declined')
+
+  const err = await pendingError
+  expect(err).toBeInstanceOf(Error)
+  expect((err as Error).message).toBe('Authorization declined')
+})
