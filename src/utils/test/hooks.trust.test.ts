@@ -173,6 +173,62 @@ test('project and local settings hooks are skipped when untrusted while user and
   ])
 })
 
+test('home-directory shared settings file hooks run without a false trust warning', async () => {
+  const sharedPath = '/home/user/.openclaude/settings.json'
+  const hookSettings: Partial<Record<string, SettingsJson>> = {
+    userSettings: {
+      hooks: {
+        PreToolUse: [
+          { matcher: 'Bash', hooks: [{ type: 'command', command: 'user-hook' }] },
+        ],
+      },
+    },
+    projectSettings: {
+      hooks: {
+        PreToolUse: [
+          { matcher: 'Bash', hooks: [{ type: 'command', command: 'shared-hook' }] },
+        ],
+      },
+    },
+  }
+  extraSpies.push(
+    spyOn(settings, 'getSettingsForSource').mockImplementation(
+      source => hookSettings[source] ?? null,
+    ),
+    spyOn(settings, 'getSettings_DEPRECATED').mockReturnValue({}),
+    spyOn(settings, 'getSettingsFilePathForSource').mockImplementation(source =>
+      source === 'userSettings' || source === 'projectSettings'
+        ? sharedPath
+        : undefined,
+    ),
+  )
+  captureHooksConfigSnapshot()
+  setIsInteractive(false)
+  trustSpy.mockReturnValue(false)
+
+  const stderrChunks: string[] = []
+  const stderrSpy = spyOn(process.stderr, 'write').mockImplementation((
+    chunk: unknown,
+  ) => {
+    stderrChunks.push(typeof chunk === 'string' ? chunk : String(chunk))
+    return true
+  })
+  try {
+    const matching = await getMatchingHooks(
+      undefined,
+      getSessionId(),
+      'PreToolUse',
+      preToolInput(),
+    )
+    expect(
+      matching.map(m => (m.hook.type === 'command' ? m.hook.command : m.hook.type)),
+    ).toEqual(['user-hook', 'shared-hook'])
+    expect(stderrChunks.join('')).not.toContain('workspace trust')
+  } finally {
+    stderrSpy.mockRestore()
+  }
+})
+
 test('SDK host PreToolUse callback denial still runs in an untrusted non-interactive workspace', async () => {
   setIsInteractive(false)
   trustSpy.mockReturnValue(false)

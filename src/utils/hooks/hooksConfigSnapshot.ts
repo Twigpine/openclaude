@@ -1,3 +1,4 @@
+import { resolve } from 'node:path'
 import { resetSdkInitState } from '../../bootstrap/state.js'
 import {
   getEnabledSettingSources,
@@ -22,6 +23,38 @@ type HooksSourceSnapshot = {
 // captured snapshot without changing the persisted HooksSettings shape.
 let matcherSources = new WeakMap<object, SettingSource>()
 
+/**
+ * In the home directory, project settings resolve to the same
+ * `~/.openclaude/settings.json` file as user settings. Hooks from that shared
+ * file are user-owned and must not emit a repository trust denial.
+ */
+function effectiveHookSettingSource(source: SettingSource): SettingSource {
+  if (source !== 'projectSettings' && source !== 'localSettings') return source
+  const sourcePath = settingsModule.getSettingsFilePathForSource(source)
+  const userPath = settingsModule.getSettingsFilePathForSource('userSettings')
+  return (
+    sourcePath !== undefined &&
+    userPath !== undefined &&
+    resolve(sourcePath) === resolve(userPath)
+      ? 'userSettings'
+      : source
+  )
+}
+
+function tagMatcherSources(sources: HooksSourceSnapshot[]): void {
+  for (const { source, hooks } of sources) {
+    const effectiveSource = effectiveHookSettingSource(source)
+    for (const matchers of Object.values(hooks)) {
+      if (!matchers) continue
+      for (const matcher of matchers) {
+        if (matcher && typeof matcher === 'object') {
+          matcherSources.set(matcher, effectiveSource)
+        }
+      }
+    }
+  }
+}
+
 function mergeHooksSettings(
   sources: HooksSourceSnapshot[],
 ): HooksSettings {
@@ -40,16 +73,7 @@ function mergeHooksSettings(
 }
 
 function buildHooksSnapshot(sources: HooksSourceSnapshot[]): HooksSettings {
-  for (const { source, hooks } of sources) {
-    for (const matchers of Object.values(hooks)) {
-      if (!matchers) continue
-      for (const matcher of matchers) {
-        if (matcher && typeof matcher === 'object') {
-          matcherSources.set(matcher, source)
-        }
-      }
-    }
-  }
+  tagMatcherSources(sources)
   return mergeHooksSettings(sources)
 }
 
@@ -173,16 +197,7 @@ export function captureHooksConfigSnapshot(): void {
   initialHooksConfig = hooks
   // buildHooksSnapshot tags matchers when called above; tag here too for
   // policy-only / fallback paths that skipped buildHooksSnapshot.
-  for (const { source, hooks: sourceHooks } of sources) {
-    for (const matchers of Object.values(sourceHooks)) {
-      if (!matchers) continue
-      for (const matcher of matchers) {
-        if (matcher && typeof matcher === 'object') {
-          matcherSources.set(matcher, source)
-        }
-      }
-    }
-  }
+  tagMatcherSources(sources)
 }
 
 /** Settings source that supplied a matcher in the current snapshot, if known. */
@@ -213,16 +228,7 @@ export function updateHooksConfigSnapshot(): void {
   matcherSources = new WeakMap()
   const { hooks, sources } = getHooksFromAllowedSources()
   initialHooksConfig = hooks
-  for (const { source, hooks: sourceHooks } of sources) {
-    for (const matchers of Object.values(sourceHooks)) {
-      if (!matchers) continue
-      for (const matcher of matchers) {
-        if (matcher && typeof matcher === 'object') {
-          matcherSources.set(matcher, source)
-        }
-      }
-    }
-  }
+  tagMatcherSources(sources)
 }
 
 /**
