@@ -12,6 +12,7 @@ import {
   AIMLAPI_MCP_URL,
   DEFAULT_PARTNER_ID,
 } from '../../../integrations/aimlapi/config.js'
+import { snapshotEnv } from '../../../test/envSnapshot.js'
 import type { SessionId } from '../../../types/ids.js'
 import * as config from '../../../utils/config.js'
 import * as execFileNoThrow from '../../../utils/execFileNoThrow.js'
@@ -135,6 +136,7 @@ test('reports a trust-blocked headersHelper via logMCPError and stderr', async (
       expect.stringContaining('Workspace trust is required'),
     )
     expect(chunks.join('')).toContain('headersHelper')
+    expect(chunks.join('')).toContain('--trust-workspace')
   } finally {
     trust.mockRestore()
     exec.mockRestore()
@@ -145,6 +147,9 @@ test('reports a trust-blocked headersHelper via logMCPError and stderr', async (
 })
 
 test('headersHelper trust follows the current SDK workspace', async () => {
+  const restoreTrustEnv = snapshotEnv(['OPENCLAUDE_TRUST_WORKSPACE'], {
+    clear: true,
+  })
   const trustedDir = mkdtempSync(join(tmpdir(), 'openclaude-mcp-trust-'))
   const untrustedDir = mkdtempSync(join(tmpdir(), 'openclaude-mcp-untrust-'))
   const previousProjects = config.getGlobalConfig().projects
@@ -196,6 +201,7 @@ test('headersHelper trust follows the current SDK workspace', async () => {
       ...current,
       projects: previousProjects,
     }))
+    restoreTrustEnv()
     rmSync(trustedDir, { recursive: true, force: true })
     rmSync(untrustedDir, { recursive: true, force: true })
   }

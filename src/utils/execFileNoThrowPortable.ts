@@ -9,6 +9,7 @@ type ExecSyncOptions = {
   abortSignal?: AbortSignal
   timeout?: number
   input?: string
+  cwd?: string
   // This wrapper uses UTF-8 output, so exclude binary-only stdio transforms.
   stdio?: Extract<ExecaSyncOptions, { encoding?: 'utf8' | 'utf16le' }>['stdio']
 }
@@ -64,6 +65,7 @@ export function execSyncWithDefaults_DEPRECATED(
     abortSignal,
     timeout: finalTimeout = 10 * SECONDS_IN_MINUTE * MS_IN_SECOND,
     input,
+    cwd,
     stdio = ['ignore', 'pipe', 'pipe'],
   } = options
 
@@ -74,7 +76,7 @@ export function execSyncWithDefaults_DEPRECATED(
       env: process.env,
       maxBuffer: 1_000_000,
       timeout: finalTimeout,
-      cwd: getCwd(),
+      cwd: cwd ?? getCwd(),
       stdio,
       shell: true, // execSync typically runs shell commands
       reject: false, // Don't throw on non-zero exit codes

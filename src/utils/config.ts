@@ -3,6 +3,7 @@ import { randomBytes } from 'crypto'
 import { unwatchFile, watchFile } from 'fs'
 import memoize from 'lodash-es/memoize.js'
 import pickBy from 'lodash-es/pickBy.js'
+import { homedir } from 'os'
 import { basename, dirname, join, resolve } from 'path'
 import { getOriginalCwd, getSdkContext, getSessionTrustAccepted, setSessionTrustAccepted } from '../bootstrap/state.js'
 import { getAutoMemEntrypoint } from '../memdir/paths.js'
@@ -945,6 +946,12 @@ export function checkHasTrustDialogAccepted(): boolean {
  */
 export function recordWorkspaceTrustForCurrentWorkspace(): void {
   setSessionTrustAccepted(true)
+  // Match the trust dialog's home-directory exception: accepting trust in the
+  // home directory stays session-scoped so it cannot authorize every
+  // descendant workspace on future runs.
+  if (resolve(getCwd()) === resolve(homedir())) {
+    return
+  }
   saveCurrentProjectConfig(current =>
     current.hasTrustDialogAccepted === true
       ? current
@@ -1010,7 +1017,8 @@ export function formatWorkspaceTrustDeniedMessage(feature: string): string {
   return (
     `Workspace trust is required before running ${safeFeature} from project or local settings. ` +
     'Trust this workspace by running OpenClaude interactively in this directory and accepting the trust dialog, ' +
-    'setting OPENCLAUDE_TRUST_WORKSPACE=1 for this headless run, or moving the setting to user-level settings.'
+    'running `openclaude --trust-workspace` in this directory, setting OPENCLAUDE_TRUST_WORKSPACE=1 for this headless run, ' +
+    'or moving the setting to user-level settings.'
   )
 }
 

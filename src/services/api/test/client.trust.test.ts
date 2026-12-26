@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, mkdtempSync, openSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { snapshotEnv } from '../../../test/envSnapshot.js'
@@ -7,6 +7,7 @@ import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
 } from '../../../test/sharedMutationLock.js'
+import { getApiKeyFromFd, setApiKeyFromFd } from '../../../bootstrap/state.js'
 import { getAnthropicClient } from '../client.js'
 import * as config from '../../../utils/config.js'
 import * as settings from '../../../utils/settings/settings.js'
@@ -27,6 +28,7 @@ const envKeys = [
   'ANTHROPIC_BASE_URL',
   'ANTHROPIC_MODEL',
   'ANTHROPIC_CUSTOM_HEADERS',
+  'OPENCLAUDE_API_KEY_FILE_DESCRIPTOR',
   'OPENCLAUDE_OAUTH_TOKEN',
   'OPENCLAUDE_OAUTH_TOKEN_FILE_DESCRIPTOR',
   'ANTHROPIC_FOUNDRY_API_KEY',
@@ -206,4 +208,50 @@ test('blocked apiKeyHelper still fails with a trust diagnostic when no credentia
   expect(String(error)).toContain('apiKeyHelper')
   expect(stderr).toContain('Workspace trust is required')
   expect(existsSync(markerPath)).toBe(false)
+})
+
+test('blocked apiKeyHelper preserves a valid file-descriptor API key credential', async () => {
+  const { command, markerPath } = createBlockedHelper()
+  mockBlockedProjectApiKeyHelper(command)
+  const dir = mkdtempSync(join(tmpdir(), 'openclaude-client-fd-'))
+  tempDirs.push(dir)
+  const keyPath = join(dir, 'api-key.txt')
+  writeFileSync(keyPath, 'fd-api-key\n')
+  const fd = openSync(keyPath, 'r')
+  const setFdCache = setApiKeyFromFd as (
+    value: string | null | undefined,
+  ) => void
+  const previousFdCache = getApiKeyFromFd()
+  setFdCache(undefined)
+  process.env.OPENCLAUDE_API_KEY_FILE_DESCRIPTOR = String(fd)
+  let capturedHeaders: Headers | undefined
+  const fetchOverride = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    capturedHeaders = new Headers(init?.headers)
+    return response('msg_fd_key')
+  }) as typeof fetch
+
+  try {
+    const { result: client, error, stderr } = await captureStderr(async () => {
+      const anthropic = await getAnthropicClient({
+        maxRetries: 0,
+        model: 'claude-sonnet-4-6',
+        fetchOverride,
+      })
+      await anthropic.messages.create({
+        model: 'claude-sonnet-4-6',
+        max_tokens: 16,
+        messages: [{ role: 'user', content: 'hello' }],
+      })
+      return anthropic
+    })
+
+    expect(error).toBeUndefined()
+    expect(client).toBeDefined()
+    expect(existsSync(markerPath)).toBe(false)
+    expect(capturedHeaders?.get('x-api-key')).toBe('fd-api-key')
+    expect(stderr).toContain('apiKeyHelper')
+  } finally {
+    closeSync(fd)
+    setFdCache(previousFdCache)
+  }
 })
