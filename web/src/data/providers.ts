@@ -165,6 +165,14 @@ export const providers: Provider[] = [
     notes: '/provider and --provider llmtr default to deepseek/deepseek-v4-flash; raw env setup must set OPENAI_BASE_URL=https://llmtr.com/v1 and OPENAI_MODEL. Uses public discovery of tool-capable chat models.',
   },
   {
+    id: 'martllm',
+    name: 'MartLLM',
+    group: 'gateways',
+    setup: '/provider or OpenAI-compatible env vars',
+    envVars: ['MARTLLM_API_KEY', 'OPENAI_API_KEY'],
+    notes: 'OpenAI-compatible marketplace gateway at https://api.martllm.com/v1. /provider and --provider martllm default to deepseek/deepseek-v4.1-flash; raw env setup must set OPENCLAUDE_USE_OPENAI=1, OPENAI_BASE_URL, and OPENAI_MODEL. Uses public discovery of chat models.',
+  },
+  {
     id: 'merge-gateway',
     name: 'Merge Gateway',
     group: 'gateways',

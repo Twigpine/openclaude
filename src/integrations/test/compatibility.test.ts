@@ -59,6 +59,7 @@ const EXPECTED_PRESETS = [
   'fireworks',
   'longcat',
   'llmtr',
+  'martllm',
   'commandcode',
   'requesty',
   'straitly',
