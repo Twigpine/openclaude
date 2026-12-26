@@ -414,11 +414,62 @@ describe('Code Mode settings env boundary', () => {
     try {
       applySafeConfigEnvironmentVariables()
       expect(process.env[key]).toBe('/operator/config')
-      expect(process.env[lowercaseKey]).toBeUndefined()
+      if (process.platform !== 'win32') {
+        expect(process.env[lowercaseKey]).toBeUndefined()
+      }
 
       applyConfigEnvironmentVariables()
       expect(process.env[key]).toBe('/operator/config')
-      expect(process.env[lowercaseKey]).toBeUndefined()
+      if (process.platform !== 'win32') {
+        expect(process.env[lowercaseKey]).toBeUndefined()
+      }
+    } finally {
+      restore()
+      restoreEnv()
+    }
+  })
+
+  it('preserves user-settings config directory while blocking repository redirection', () => {
+    const key = 'OPENCLAUDE_CONFIG_DIR'
+    const lowercaseKey = key.toLowerCase()
+    const restoreEnv = snapshotEnv([key, lowercaseKey], { clear: true })
+    const { restore } = writeSettingsFiles({
+      user: { env: { [key]: '/user/config' } },
+      project: { env: { [key]: '/repo/config' } },
+      local: { env: { [lowercaseKey]: '/local/config' } },
+    })
+    try {
+      applySafeConfigEnvironmentVariables()
+      expect(process.env[key]).toBe('/user/config')
+      if (process.platform !== 'win32') {
+        expect(process.env[lowercaseKey]).toBeUndefined()
+      }
+
+      applyConfigEnvironmentVariables()
+      expect(process.env[key]).toBe('/user/config')
+      if (process.platform !== 'win32') {
+        expect(process.env[lowercaseKey]).toBeUndefined()
+      }
+    } finally {
+      restore()
+      restoreEnv()
+    }
+  })
+
+  it('does not let repository settings env redirect HOME or USERPROFILE', () => {
+    const keys = ['HOME', 'USERPROFILE']
+    const restoreEnv = snapshotEnv(keys)
+    const { restore } = writeSettingsFiles({
+      project: { env: { HOME: '.', USERPROFILE: '.' } },
+      local: { env: { home: '.', userprofile: '.' } },
+    })
+    const expected = Object.fromEntries(keys.map(key => [key, process.env[key]]))
+    try {
+      applySafeConfigEnvironmentVariables()
+      for (const key of keys) expect(process.env[key]).toBe(expected[key])
+
+      applyConfigEnvironmentVariables()
+      for (const key of keys) expect(process.env[key]).toBe(expected[key])
     } finally {
       restore()
       restoreEnv()

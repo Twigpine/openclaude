@@ -85,6 +85,7 @@ import {
   getSettingsFilePathForSource,
   getSettingsForSource,
 } from './settings/settings.js'
+import { getTrustedUserSettingsPath } from './settings/trustedUserSettingsPath.js'
 import { sleep } from './sleep.js'
 import { jsonParse } from './slowOperations.js'
 import { clearToolSchemaCache } from './toolSchemaCache.js'
@@ -439,7 +440,9 @@ function isAuthSettingsSourceSharedWithUserSettings(
   }
   const workspace = getSdkWorkspaceDirectory()
   const sourcePath = getSettingsFilePathForSource(source, workspace)
-  const userPath = getSettingsFilePathForSource('userSettings')
+  const userPath =
+    getTrustedUserSettingsPath() ??
+    getSettingsFilePathForSource('userSettings')
   return (
     sourcePath !== undefined &&
     userPath !== undefined &&

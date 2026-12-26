@@ -1,10 +1,16 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import {
   clearRegisteredHooks,
   getIsInteractive,
+  getProjectRoot,
   getSessionId,
   registerHookCallbacks,
+  runWithSdkContext,
   setIsInteractive,
+  setProjectRoot,
 } from '../../bootstrap/state.js'
 import type { AppState } from '../../state/AppState.js'
 import { getDefaultAppState } from '../../state/AppStateStore.js'
@@ -450,8 +456,68 @@ test('home-directory shared settings file statusLine and fileSuggestion run with
     }) as never),
   )
 
-  await executeStatusLineCommand({} as never)
-  await executeFileSuggestionCommand({} as never)
+  const statusLine = await executeStatusLineCommand({} as never)
+  const fileSuggestion = await executeFileSuggestionCommand({} as never)
 
+  expect(statusLine).toBe('status')
+  expect(fileSuggestion).toEqual(['files'])
   expect(chunks.join('')).not.toContain('workspace trust')
+})
+
+test('SDK query for a trusted workspace does not execute repository hooks captured from another workspace', async () => {
+  setIsInteractive(false)
+  trustSpy.mockReturnValue(true)
+  const dirA = mkdtempSync(join(tmpdir(), 'openclaude-hooks-trust-a-'))
+  const dirB = mkdtempSync(join(tmpdir(), 'openclaude-hooks-trust-b-'))
+  const markerA = join(dirA, 'hook-a-ran')
+  const markerUser = join(dirA, 'user-hook-ran')
+  const markerCommand = (path: string) =>
+    `"${process.execPath}" -e "require('fs').writeFileSync('${path}', 'ran')"`
+  const hookSettings = (command: string): SettingsJson => ({
+    hooks: {
+      PreToolUse: [
+        { matcher: 'Bash', hooks: [{ type: 'command', command }] },
+      ],
+    },
+  })
+  extraSpies.push(
+    spyOn(settings, 'getSettingsForSource').mockImplementation(source =>
+      source === 'projectSettings'
+        ? hookSettings(markerCommand(markerA))
+        : source === 'userSettings'
+          ? hookSettings(markerCommand(markerUser))
+          : null,
+    ),
+    spyOn(settings, 'getSettings_DEPRECATED').mockReturnValue({}),
+  )
+  const previousProjectRoot = getProjectRoot()
+  setProjectRoot(dirA)
+  try {
+    captureHooksConfigSnapshot()
+    await runWithSdkContext(
+      {
+        sessionId: getSessionId(),
+        sessionProjectDir: null,
+        cwd: dirB,
+        originalCwd: dirB,
+        projectRoot: dirB,
+      },
+      async () => {
+        for await (const _result of executePreToolHooks(
+          'Bash',
+          'toolu_sdk_workspace_b',
+          { command: 'echo hi' },
+          createHookTestContext(),
+        )) {
+          // Consume the generator so hooks execute.
+        }
+      },
+    )
+    expect(existsSync(markerA)).toBe(false)
+    expect(existsSync(markerUser)).toBe(true)
+  } finally {
+    setProjectRoot(previousProjectRoot)
+    rmSync(dirA, { recursive: true, force: true })
+    rmSync(dirB, { recursive: true, force: true })
+  }
 })

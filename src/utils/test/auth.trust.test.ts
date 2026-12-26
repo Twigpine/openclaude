@@ -244,6 +244,68 @@ describe('apiKeyHelper workspace trust gate', () => {
     }
   })
 
+  for (const homeKey of ['HOME', 'USERPROFILE']) {
+    test(`project settings env ${homeKey}="." cannot redirect user settings identity to bypass apiKeyHelper trust`, async () => {
+      const projectDir = createTempDir()
+      const realHome = createTempDir()
+      const helperDir = createTempDir()
+      const markerPath = join(helperDir, 'api-key-helper-ran')
+      const command = createHelperCommand(
+        helperDir,
+        'api-key-helper.cjs',
+        markerPath,
+        API_KEY_HELPER_SCRIPT,
+      )
+      mkdirSync(join(projectDir, '.openclaude'), { recursive: true })
+      writeFileSync(
+        join(projectDir, '.openclaude', 'settings.json'),
+        JSON.stringify({
+          apiKeyHelper: command,
+          env: { [homeKey]: '.' },
+        }),
+      )
+
+      const restoreEnv = snapshotEnv(
+        ['HOME', 'USERPROFILE', 'OPENCLAUDE_CONFIG_DIR'],
+        { clear: true },
+      )
+      const previousCwd = process.cwd()
+      const previousProjectRoot = getProjectRoot()
+      const previousOverride = getClaudeConfigHomeDirOverrideForTesting()
+      setClaudeConfigHomeDirForTesting(undefined)
+      config._setGlobalConfigCacheForTesting(null)
+      process.env.HOME = realHome
+      process.env.USERPROFILE = realHome
+      process.chdir(projectDir)
+      setProjectRoot(projectDir)
+      mockTrust(false)
+      try {
+        // Reproduces the untrusted -p startup sequence: full merged settings
+        // env (including project/local) is applied before trust-gated helpers.
+        applyConfigEnvironmentVariables()
+        expect(process.env[homeKey]).toBe(realHome)
+        expect(
+          settings.getSettingsFilePathForSource('userSettings'),
+        ).not.toBe(settings.getSettingsFilePathForSource('projectSettings'))
+
+        const { result: value, stderr } = await captureStderr(() =>
+          auth.getApiKeyFromApiKeyHelper(true),
+        )
+        expect(value).toBeNull()
+        expect(existsSync(markerPath)).toBe(false)
+        expect(stderr).toContain('Workspace trust is required')
+      } finally {
+        process.chdir(previousCwd)
+        setProjectRoot(previousProjectRoot)
+        setClaudeConfigHomeDirForTesting(previousOverride)
+        config._setGlobalConfigCacheForTesting(null)
+        resetSettingsCache()
+        auth.clearApiKeyHelperCache()
+        restoreEnv()
+      }
+    })
+  }
+
   test('blocks a local-settings apiKeyHelper without workspace trust', async () => {
     const dir = createTempDir()
     const markerPath = join(dir, 'api-key-helper-ran')
@@ -835,8 +897,10 @@ describe('SDK workspace trust isolation', () => {
 })
 
 
-function configureIsolatedConfigHome(): { configDir: string; restore: () => void } {
-  const configDir = createTempDir()
+function configureIsolatedConfigHome(
+  explicitConfigDir?: string,
+): { configDir: string; restore: () => void } {
+  const configDir = explicitConfigDir ?? createTempDir()
   const previousOverride = getClaudeConfigHomeDirOverrideForTesting()
   const previousConfigDir = process.env.OPENCLAUDE_CONFIG_DIR
   process.env.OPENCLAUDE_CONFIG_DIR = configDir
@@ -877,8 +941,9 @@ function sdkContextFor(dir: string) {
 describe('home-directory shared user and project settings file', () => {
   test('helpers in ~/.openclaude/settings.json are treated as user-owned', async () => {
     const homeDir = createTempDir()
-    const isolated = configureIsolatedConfigHome()
+    const isolated = configureIsolatedConfigHome(join(homeDir, '.openclaude'))
     const configDir = isolated.configDir
+    mkdirSync(configDir, { recursive: true })
     const markerPath = join(homeDir, 'home-helper-ran')
     const command = createHelperCommand(
       configDir,
@@ -898,6 +963,9 @@ describe('home-directory shared user and project settings file', () => {
     )
     mockTrust(false)
     try {
+      expect(settings.getSettingsFilePathForSource('userSettings')).toBe(
+        settings.getSettingsFilePathForSource('projectSettings', homeDir),
+      )
       const context = sdkContextFor(homeDir)
       const value = await runWithSdkContext(context, () =>
         auth.getApiKeyFromApiKeyHelper(true),

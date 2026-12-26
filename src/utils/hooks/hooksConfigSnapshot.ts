@@ -1,5 +1,5 @@
 import { resolve } from 'node:path'
-import { resetSdkInitState } from '../../bootstrap/state.js'
+import { getSdkContext, resetSdkInitState } from '../../bootstrap/state.js'
 import {
   getEnabledSettingSources,
   type SettingSource,
@@ -8,6 +8,10 @@ import { isRestrictedToPluginOnly } from '../settings/pluginOnlyPolicy.js'
 // Import as module object so spyOn works in tests (direct imports bypass spies)
 import * as settingsModule from '../settings/settings.js'
 import { resetSettingsCache } from '../settings/settingsCache.js'
+import {
+  getTrustedUserSettingsPath,
+  resetTrustedUserSettingsPath,
+} from '../settings/trustedUserSettingsPath.js'
 import type { HooksSettings } from '../settings/types.js'
 import type { HookEvent } from '../../entrypoints/agentSdkTypes.js'
 
@@ -19,9 +23,26 @@ type HooksSourceSnapshot = {
 }
 
 // Matcher objects that came from repository-controlled settings files
-// (projectSettings / localSettings). WeakMap keeps provenance beside the
-// captured snapshot without changing the persisted HooksSettings shape.
+// (projectSettings / localSettings). WeakMaps keep provenance and the
+// originating workspace beside the captured snapshot without changing the
+// persisted HooksSettings shape.
 let matcherSources = new WeakMap<object, SettingSource>()
+let matcherWorkspaces = new WeakMap<object, string>()
+
+/**
+ * Identity of the workspace whose settings a hook snapshot was captured for.
+ * Uses the SDK workspace when present so multiple SDK queries in one process
+ * cannot reuse another workspace's repository matchers.
+ */
+export function getHookWorkspaceIdentity(): string {
+  const sdkContext = getSdkContext()
+  const workspace =
+    sdkContext?.projectRoot ??
+    sdkContext?.originalCwd ??
+    sdkContext?.cwd ??
+    settingsModule.getSettingsRootPathForSource('projectSettings')
+  return resolve(workspace)
+}
 
 /**
  * In the home directory, project settings resolve to the same
@@ -33,7 +54,9 @@ export function isRepositoryControlledSettingSource(
 ): boolean {
   if (source !== 'projectSettings' && source !== 'localSettings') return false
   const sourcePath = settingsModule.getSettingsFilePathForSource(source)
-  const userPath = settingsModule.getSettingsFilePathForSource('userSettings')
+  const userPath =
+    getTrustedUserSettingsPath() ??
+    settingsModule.getSettingsFilePathForSource('userSettings')
   const sharedWithUser =
     sourcePath !== undefined &&
     userPath !== undefined &&
@@ -49,6 +72,7 @@ function effectiveHookSettingSource(source: SettingSource): SettingSource {
 }
 
 function tagMatcherSources(sources: HooksSourceSnapshot[]): void {
+  const workspace = getHookWorkspaceIdentity()
   for (const { source, hooks } of sources) {
     const effectiveSource = effectiveHookSettingSource(source)
     for (const matchers of Object.values(hooks)) {
@@ -56,6 +80,12 @@ function tagMatcherSources(sources: HooksSourceSnapshot[]): void {
       for (const matcher of matchers) {
         if (matcher && typeof matcher === 'object') {
           matcherSources.set(matcher, effectiveSource)
+          if (
+            effectiveSource === 'projectSettings' ||
+            effectiveSource === 'localSettings'
+          ) {
+            matcherWorkspaces.set(matcher, workspace)
+          }
         }
       }
     }
@@ -200,6 +230,7 @@ export function shouldDisableAllHooksIncludingManaged(): boolean {
  */
 export function captureHooksConfigSnapshot(): void {
   matcherSources = new WeakMap()
+  matcherWorkspaces = new WeakMap()
   const { hooks, sources } = getHooksFromAllowedSources()
   initialHooksConfig = hooks
   // buildHooksSnapshot tags matchers when called above; tag here too for
@@ -220,6 +251,11 @@ export function isRepositoryControlledHookMatcher(matcher: object): boolean {
   return source === 'projectSettings' || source === 'localSettings'
 }
 
+/** Workspace a repository-controlled matcher was captured from, if known. */
+export function getHookMatcherWorkspace(matcher: object): string | undefined {
+  return matcherWorkspaces.get(matcher)
+}
+
 /**
  * Update the hooks configuration snapshot
  * This should be called when hooks are modified through the settings
@@ -233,6 +269,7 @@ export function updateHooksConfigSnapshot(): void {
   // threshold hasn't elapsed).
   resetSettingsCache()
   matcherSources = new WeakMap()
+  matcherWorkspaces = new WeakMap()
   const { hooks, sources } = getHooksFromAllowedSources()
   initialHooksConfig = hooks
   tagMatcherSources(sources)
@@ -257,5 +294,7 @@ export function getHooksConfigFromSnapshot(): HooksSettings | null {
 export function resetHooksConfigSnapshot(): void {
   initialHooksConfig = null
   matcherSources = new WeakMap()
+  matcherWorkspaces = new WeakMap()
+  resetTrustedUserSettingsPath()
   resetSdkInitState()
 }
