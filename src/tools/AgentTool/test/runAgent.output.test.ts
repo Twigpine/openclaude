@@ -20,6 +20,7 @@ import { asAgentId, asSessionId } from '../../../types/ids.js'
 import { createAssistantMessage, createUserMessage } from '../../../utils/messages.js'
 import { FileStateCache, createFileStateCacheWithSizeLimit, READ_FILE_STATE_CACHE_SIZE } from '../../../utils/fileStateCache.js'
 import { setClaudeConfigHomeDirForTesting } from '../../../utils/envUtils.js'
+import * as configModule from '../../../utils/config.js'
 import { resetSettingsCache } from '../../../utils/settings/settingsCache.js'
 import { getAgentTranscript, readAgentMetadata, writeAgentMetadata, setAgentTranscriptSubdir, getAgentTranscriptPath, getProjectDir, resetSessionFilePointer, recordSidechainTranscript, recordTranscript, setInternalEventWriter, resetProjectForTesting, flushSessionStorage } from '../../../utils/sessionStorage.js'
 import { withTranscriptFileLock } from '../../../utils/transcriptFileLock.js'
@@ -44,6 +45,7 @@ const actualGit = { ...await import('../../../utils/git.js') }
 const actualQuery = { ...await import('../../../query.js') }
 let configDir: string
 let oldPersistence: string | undefined
+let trustSpy: ReturnType<typeof spyOn>
 
 function deferred() {
   let resolve!: () => void
@@ -67,6 +69,7 @@ if (process.env[REAL_PROVIDER_TEST_CHILD_ENV] !== '1') {
 } else {
 beforeEach(async () => {
   await acquireSharedMutationLock('tools/AgentTool/runAgent.output.test.ts')
+  trustSpy = spyOn(configModule, 'checkHasTrustDialogAccepted').mockReturnValue(true)
   originalSession = getSessionId()
   originalProjectDir = getSessionProjectDir()
   switchSession(originalSession, undefined)
@@ -102,7 +105,10 @@ afterEach(async () => {
     if (oldPersistence === undefined) delete process.env.TEST_ENABLE_SESSION_PERSISTENCE
     else process.env.TEST_ENABLE_SESSION_PERSISTENCE = oldPersistence
     await rm(configDir, { recursive: true, force: true })
-  } finally { releaseSharedMutationLock() }
+  } finally {
+    trustSpy.mockRestore()
+    releaseSharedMutationLock()
+  }
 })
 
 for (const phase of ['success', 'initial', 'incremental'] as const) {

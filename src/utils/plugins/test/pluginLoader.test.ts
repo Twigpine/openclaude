@@ -21,6 +21,7 @@ import {
   getClaudeConfigHomeDirOverrideForTesting,
   setClaudeConfigHomeDirForTesting,
 } from '../../envUtils.js'
+import * as configModule from '../../config.js'
 import { executePreCompactHooks } from '../../hooks.js'
 import * as hooksConfig from '../../hooks/hooksConfigSnapshot.js'
 import { clearPluginHookCache, loadPluginHooks } from '.././loadPluginHooks.js'
@@ -535,6 +536,7 @@ test('plugin hooks receive unsaved defaults in commands and the environment', as
   const previous = loadPluginOptions.cache.get(id)
   // Exclude settings hooks even when the session already captured a snapshot.
   const snapshot = spyOn(hooksConfig, 'getHooksConfigFromSnapshot').mockReturnValue({})
+  const trust = spyOn(configModule, 'checkHasTrustDialogAccepted').mockReturnValue(true)
   try {
     setClaudeConfigHomeDirForTesting(join(root, 'config'))
     setIsInteractive(false)
@@ -571,6 +573,7 @@ test('plugin hooks receive unsaved defaults in commands and the environment', as
     expect((await run()).newCustomInstructions).toBe('1h 0')
   } finally {
     snapshot.mockRestore()
+    trust.mockRestore()
     if (previous) loadPluginOptions.cache.set(id, previous)
     else loadPluginOptions.cache.delete(id)
     clearPluginHookCache()
