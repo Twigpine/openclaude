@@ -9,6 +9,7 @@ import {
   isApismartBaseUrl,
   isCanonicalApismartInferenceBaseUrl,
   isCanonicalRequestyInferenceBaseUrl,
+  isCanonicalMartllmInferenceBaseUrl,
   isCanonicalStraitlyInferenceBaseUrl,
   isCloudflareBaseUrl,
   isConcentrateBaseUrl,
@@ -661,6 +662,78 @@ test('Straitly credential is limited to the canonical inference base URL', () =>
     resolveRouteCredentialValue({
       routeId: 'straitly',
       baseUrl: 'https://api.straitly.ai/v1/models',
+      processEnv,
+    }),
+  ).toBeUndefined()
+})
+
+test('isCanonicalMartllmInferenceBaseUrl accepts only https://api.martllm.com/v1', () => {
+  for (const baseUrl of [
+    'https://api.martllm.com/v1',
+    'https://api.martllm.com/v1/',
+  ]) {
+    expect(isCanonicalMartllmInferenceBaseUrl(baseUrl)).toBe(true)
+  }
+
+  for (const baseUrl of [
+    undefined,
+    '',
+    'not a url',
+    'http://api.martllm.com/v1',
+    'https://api.martllm.com:8443/v1',
+    'https://user:pass@api.martllm.com/v1',
+    'https://api.martllm.com/v1?x=1',
+    'https://api.martllm.com/v1#fragment',
+    'https://api.martllm.com',
+    'https://api.martllm.com/v1/models',
+    'https://api.martllm.com.evil.example/v1',
+    'https://evil-api.martllm.com/v1',
+    'https://martllm.com/v1',
+  ]) {
+    expect(isCanonicalMartllmInferenceBaseUrl(baseUrl)).toBe(false)
+  }
+})
+
+test('MartLLM host resolves to the martllm route', () => {
+  expect(resolveRouteIdFromBaseUrl('https://api.martllm.com/v1')).toBe(
+    'martllm',
+  )
+  expect(
+    resolveRouteIdFromBaseUrl('https://api.martllm.com.evil.example/v1'),
+  ).toBe(null)
+})
+
+test('MartLLM credential is limited to the canonical inference base URL', () => {
+  const processEnv = {
+    MARTLLM_API_KEY: 'martllm-secret',
+    OPENAI_API_KEY: 'sk-openai-fallback',
+  }
+
+  expect(
+    resolveRouteCredentialValue({
+      routeId: 'martllm',
+      baseUrl: 'https://api.martllm.com/v1',
+      processEnv,
+    }),
+  ).toBe('martllm-secret')
+  expect(
+    resolveRouteCredentialValue({
+      routeId: 'martllm',
+      baseUrl: 'https://api.martllm.com/v1',
+      processEnv: { OPENAI_API_KEY: 'sk-openai-fallback' },
+    }),
+  ).toBe('sk-openai-fallback')
+  expect(
+    resolveRouteCredentialValue({
+      routeId: 'martllm',
+      baseUrl: 'http://api.martllm.com/v1',
+      processEnv,
+    }),
+  ).toBeUndefined()
+  expect(
+    resolveRouteCredentialValue({
+      routeId: 'martllm',
+      baseUrl: 'https://api.martllm.com/v1/models',
       processEnv,
     }),
   ).toBeUndefined()

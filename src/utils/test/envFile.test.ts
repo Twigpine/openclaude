@@ -41,6 +41,7 @@ const TEST_ENV_KEYS = [
   'OPENCLAUDE_OLLAMA_NUM_CTX',
   'REQUESTY_API_KEY',
   'STRAITLY_API_KEY',
+  'MARTLLM_API_KEY',
   'OLLAMA_API_KEY',
   'OLLAMA_BASE_URL',
   ...PROVIDER_SELECTION_FLAGS,
@@ -445,6 +446,17 @@ describe('loadEnvFile', () => {
     expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
     expect(process.env.OPENAI_BASE_URL).toBeUndefined()
     expect(loaded).toEqual({ STRAITLY_API_KEY: 'straitly-key' })
+  })
+
+  it('loads the dedicated MartLLM credential without selecting a route', () => {
+    const filePath = writeTempEnvFile('MARTLLM_API_KEY=martllm-key')
+
+    const loaded = loadEnvFile(filePath)
+
+    expect(process.env.MARTLLM_API_KEY).toBe('martllm-key')
+    expect(process.env.OPENCLAUDE_USE_OPENAI).toBeUndefined()
+    expect(process.env.OPENAI_BASE_URL).toBeUndefined()
+    expect(loaded).toEqual({ MARTLLM_API_KEY: 'martllm-key' })
   })
 
   it('loads the dedicated Command Code credential without selecting a route', () => {

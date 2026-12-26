@@ -145,6 +145,7 @@ export default defineGateway({
       {
         id: 'martllm-gemini-3.1-pro-preview',
         apiName: 'google/gemini-3.1-pro-preview',
+        modelDescriptorId: 'google/gemini-3.1-pro-preview',
         label: 'Gemini 3.1 Pro Preview (via MartLLM)',
         contextWindow: 1_000_000,
         maxOutputTokens: 32_768,
