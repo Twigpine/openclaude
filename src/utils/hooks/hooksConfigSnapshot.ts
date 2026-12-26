@@ -28,17 +28,24 @@ let matcherSources = new WeakMap<object, SettingSource>()
  * `~/.openclaude/settings.json` file as user settings. Hooks from that shared
  * file are user-owned and must not emit a repository trust denial.
  */
-function effectiveHookSettingSource(source: SettingSource): SettingSource {
-  if (source !== 'projectSettings' && source !== 'localSettings') return source
+export function isRepositoryControlledSettingSource(
+  source: SettingSource,
+): boolean {
+  if (source !== 'projectSettings' && source !== 'localSettings') return false
   const sourcePath = settingsModule.getSettingsFilePathForSource(source)
   const userPath = settingsModule.getSettingsFilePathForSource('userSettings')
-  return (
+  const sharedWithUser =
     sourcePath !== undefined &&
     userPath !== undefined &&
     resolve(sourcePath) === resolve(userPath)
-      ? 'userSettings'
-      : source
-  )
+  return !sharedWithUser
+}
+
+function effectiveHookSettingSource(source: SettingSource): SettingSource {
+  if (source === 'projectSettings' || source === 'localSettings') {
+    return isRepositoryControlledSettingSource(source) ? source : 'userSettings'
+  }
+  return source
 }
 
 function tagMatcherSources(sources: HooksSourceSnapshot[]): void {
