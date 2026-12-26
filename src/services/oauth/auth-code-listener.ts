@@ -216,7 +216,9 @@ export class AuthCodeListener {
         this.reject(new Error('Authorization declined'))
         return
       }
-      this.onClientId(parsedUrl.searchParams.get('client_id') ?? undefined)
+      if (authCode) {
+        this.onClientId(parsedUrl.searchParams.get('client_id') ?? undefined)
+      }
     }
     this.validateAndRespond(authCode, state, res)
   }
@@ -229,14 +231,12 @@ export class AuthCodeListener {
     if (!authCode) {
       res.writeHead(400)
       res.end('Authorization code not found')
-      this.reject(new Error('No authorization code received'))
       return
     }
 
     if (state !== this.expectedState) {
       res.writeHead(400)
       res.end('Invalid state parameter')
-      this.reject(new Error('Invalid state parameter'))
       return
     }
 
