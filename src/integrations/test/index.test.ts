@@ -93,6 +93,13 @@ describe('loaded registry validation', () => {
       'straitly:straitly-deepseek-v4-1-flash-1017',
       'straitly:straitly-claude-sonnet-5-5',
       'straitly:straitly-gpt-6.1-sol',
+      // MartLLM's offline fallback entries use vendor-prefixed live catalog
+      // ids (`deepseek/deepseek-v4.1-flash`, `openai/gpt-6.1-sol`,
+      // `google/gemini-3.1-pro-preview`) that do not have shared OpenClaude
+      // model descriptors yet, so they pin their advertised limits directly.
+      'martllm:martllm-deepseek-v4.1-flash',
+      'martllm:martllm-gpt-6.1-sol',
+      'martllm:martllm-gemini-3.1-pro-preview',
       // Cloudflare Workers AI serves provider-specific quantized builds
       // (`@cf/...`) with no shared cross-provider model descriptor, the same
       // situation as azure-deployment above. See gateways/cloudflare.ts (#1100).

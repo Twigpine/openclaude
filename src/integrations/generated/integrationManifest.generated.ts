@@ -373,6 +373,17 @@ export const PROVIDER_PRESET_MANIFEST = [
     ]
   },
   {
+    "preset": "martllm",
+    "routeKind": "gateway",
+    "routeId": "martllm",
+    "vendorId": "openai",
+    "gatewayId": "martllm",
+    "description": "MartLLM OpenAI-compatible marketplace gateway",
+    "apiKeyEnvVars": [
+      "MARTLLM_API_KEY"
+    ]
+  },
+  {
     "preset": "merge-gateway",
     "routeKind": "gateway",
     "routeId": "merge-gateway",
@@ -711,6 +722,7 @@ export const ORDERED_PROVIDER_PRESETS = [
   "ollama",
   "rapid-mlx",
   "longcat",
+  "martllm",
   "merge-gateway",
   "minimax",
   "mistral",
