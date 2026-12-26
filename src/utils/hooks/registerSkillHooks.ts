@@ -2,7 +2,11 @@ import { HOOK_EVENTS } from 'src/entrypoints/agentSdkTypes.js'
 import type { AppState } from 'src/state/AppState.js'
 import { logForDebugging } from '../debug.js'
 import type { HooksSettings } from '../settings/types.js'
-import { addSessionHook, removeSessionHook } from './sessionHooks.js'
+import {
+  addSessionHook,
+  removeSessionHook,
+  type HookRegistrationSource,
+} from './sessionHooks.js'
 
 /**
  * Registers hooks from a skill's frontmatter as session hooks.
@@ -23,6 +27,7 @@ export function registerSkillHooks(
   hooks: HooksSettings,
   skillName: string,
   skillRoot?: string,
+  source?: HookRegistrationSource,
 ): void {
   let registeredCount = 0
 
@@ -50,6 +55,7 @@ export function registerSkillHooks(
           hook,
           onHookSuccess,
           skillRoot,
+          source,
         )
         registeredCount++
       }

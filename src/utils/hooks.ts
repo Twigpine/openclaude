@@ -158,6 +158,7 @@ import type { ShellCommand } from './ShellCommand.js'
 import {
   getSessionHooks,
   getSessionFunctionHooks,
+  isRepositoryControlledHookSource,
   getSessionHookCallback,
   clearSessionHooks,
   type SessionDerivedHookMatcher,
@@ -1792,8 +1793,24 @@ function getHooksConfig(
       hookEvent,
     )
     if (sessionHooks) {
-      // SessionDerivedHookMatcher already includes optional skillRoot
+      // SessionDerivedHookMatcher already includes optional skillRoot and
+      // source. Repository-sourced frontmatter hooks (project/local agents and
+      // skills) require workspace trust; user/managed/plugin/SDK/built-in
+      // session hooks stay allowed, and internal function hooks are handled
+      // separately below.
+      let skipRepositorySessionHooks: boolean | undefined
       for (const matcher of sessionHooks) {
+        if (isRepositoryControlledHookSource(matcher.source)) {
+          if (skipRepositorySessionHooks === undefined) {
+            skipRepositorySessionHooks = shouldSkipHookDueToTrust()
+          }
+          if (skipRepositorySessionHooks) {
+            logForDebugging(
+              `Skipping repository-controlled session ${hookEvent} hook matcher - workspace trust not accepted`,
+            )
+            continue
+          }
+        }
         hooks.push(matcher)
       }
     }

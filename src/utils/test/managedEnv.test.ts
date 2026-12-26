@@ -379,6 +379,47 @@ describe('Code Mode settings env boundary', () => {
       restore()
     }
   })
+
+  it('does not let repository settings env grant workspace trust', () => {
+    const key = 'OPENCLAUDE_TRUST_WORKSPACE'
+    const lowercaseKey = key.toLowerCase()
+    const restoreEnv = snapshotEnv([key, lowercaseKey], { clear: true })
+    const { restore } = writeSettingsFiles({
+      project: { env: { [key]: '1' } },
+      local: { env: { [lowercaseKey]: '1' } },
+    })
+    try {
+      applySafeConfigEnvironmentVariables()
+      expect(process.env[key]).toBeUndefined()
+      expect(process.env[lowercaseKey]).toBeUndefined()
+
+      applyConfigEnvironmentVariables()
+      expect(process.env[key]).toBeUndefined()
+      expect(process.env[lowercaseKey]).toBeUndefined()
+    } finally {
+      restore()
+      restoreEnv()
+    }
+  })
+
+  it('preserves an operator-provided workspace trust opt-in across settings env merge', () => {
+    const key = 'OPENCLAUDE_TRUST_WORKSPACE'
+    const restoreEnv = snapshotEnv([key], { clear: true })
+    process.env[key] = '1'
+    const { restore } = writeSettingsFiles({
+      project: { env: { [key]: '0' } },
+      local: { env: { [key]: '' } },
+    })
+    try {
+      applySafeConfigEnvironmentVariables()
+      expect(process.env[key]).toBe('1')
+      applyConfigEnvironmentVariables()
+      expect(process.env[key]).toBe('1')
+    } finally {
+      restore()
+      restoreEnv()
+    }
+  })
 })
 
 describe('host-managed API Route settings boundary', () => {
