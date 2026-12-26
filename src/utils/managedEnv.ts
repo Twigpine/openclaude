@@ -87,6 +87,25 @@ function withoutCcdSpawnEnvKeys(
   return out
 }
 
+const WORKSPACE_TRUST_OPT_IN_ENV = 'OPENCLAUDE_TRUST_WORKSPACE'
+
+/**
+ * Settings files live inside the workspace (project/local) or may be synced
+ * from a repository-controlled source. They must never be able to grant
+ * themselves workspace trust by injecting the headless opt-in variable into
+ * process.env; only the operator-launched process environment may set it.
+ */
+function withoutWorkspaceTrustOptInEnv(
+  env: Record<string, string>,
+): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [key, value] of Object.entries(env)) {
+    if (key.toUpperCase() === WORKSPACE_TRUST_OPT_IN_ENV) continue
+    out[key] = value
+  }
+  return out
+}
+
 /**
  * Compose the strip filters applied to every settings-sourced env object.
  */
@@ -95,7 +114,9 @@ function filterSettingsEnv(
 ): Record<string, string> {
   const canonical = canonicalizeEnvKeys(env)
   return withoutCcdSpawnEnvKeys(
-    withoutHostManagedProviderVars(withoutSSHTunnelVars(canonical)),
+    withoutWorkspaceTrustOptInEnv(
+      withoutHostManagedProviderVars(withoutSSHTunnelVars(canonical)),
+    ),
   )
 }
 

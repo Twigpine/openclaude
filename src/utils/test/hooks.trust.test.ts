@@ -6,6 +6,7 @@ import {
   registerHookCallbacks,
   setIsInteractive,
 } from '../../bootstrap/state.js'
+import type { AppState } from '../../state/AppState.js'
 import { getDefaultAppState } from '../../state/AppStateStore.js'
 import type { ToolUseContext } from '../../Tool.js'
 import type { HookJSONOutput } from '../../entrypoints/agentSdkTypes.js'
@@ -19,6 +20,8 @@ import {
 } from '../hooks.js'
 import { resetHooksConfigSnapshot, captureHooksConfigSnapshot } from '../hooks/hooksConfigSnapshot.js'
 import { addFunctionHook } from '../hooks/sessionHooks.js'
+import { registerFrontmatterHooks } from '../hooks/registerFrontmatterHooks.js'
+import { registerSkillHooks } from '../hooks/registerSkillHooks.js'
 import * as settings from '../settings/settings.js'
 import type { SettingsJson } from '../settings/types.js'
 import type { PreToolUseHookInput } from '../../entrypoints/agentSdkTypes.js'
@@ -246,4 +249,78 @@ test('internal Stop function hooks still enforce structured output in an untrust
         true,
     ),
   ).toBe(true)
+})
+
+test('repository agent and skill frontmatter hooks are skipped untrusted while user-sourced hooks run', async () => {
+  setIsInteractive(false)
+  trustSpy.mockReturnValue(false)
+  let appState = getDefaultAppState()
+  const setAppState = (updater: (prev: AppState) => AppState) => {
+    appState = updater(appState)
+  }
+  const hooksWith = (command: string) => ({
+    PreToolUse: [
+      {
+        matcher: 'Bash',
+        hooks: [{ type: 'command' as const, command }],
+      },
+    ],
+  })
+
+  registerFrontmatterHooks(
+    setAppState,
+    getSessionId(),
+    hooksWith('project-agent-hook'),
+    "agent 'project-agent'",
+    true,
+    'projectSettings',
+  )
+  registerFrontmatterHooks(
+    setAppState,
+    getSessionId(),
+    hooksWith('user-agent-hook'),
+    "agent 'user-agent'",
+    true,
+    'userSettings',
+  )
+  registerSkillHooks(
+    setAppState,
+    getSessionId(),
+    hooksWith('local-skill-hook'),
+    'local-skill',
+    undefined,
+    'localSettings',
+  )
+  registerSkillHooks(
+    setAppState,
+    getSessionId(),
+    hooksWith('user-skill-hook'),
+    'user-skill',
+    undefined,
+    'userSettings',
+  )
+
+  const matching = async () =>
+    (
+      await getMatchingHooks(
+        appState,
+        getSessionId(),
+        'PreToolUse',
+        preToolInput(),
+      )
+    )
+      .map(m =>
+        m.hook.type === 'command' ? m.hook.command : m.hook.type,
+      )
+      .sort()
+
+  expect(await matching()).toEqual(['user-agent-hook', 'user-skill-hook'])
+
+  trustSpy.mockReturnValue(true)
+  expect(await matching()).toEqual([
+    'local-skill-hook',
+    'project-agent-hook',
+    'user-agent-hook',
+    'user-skill-hook',
+  ])
 })

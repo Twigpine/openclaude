@@ -732,6 +732,7 @@ export async function getAnthropicClient({
       defaultHeaders,
       getIsNonInteractiveSession(),
       usesCustomAnthropicAuthToken ? anthropicAuthToken : undefined,
+      apiKey,
     )
   } else if (apiProvider === 'firstParty' && !isFirstPartyBaseUrl) {
     removeManagedAnthropicAuthHeaders(defaultHeaders)
@@ -1076,11 +1077,20 @@ async function configureApiKeyHeaders(
   headers: Record<string, string>,
   isNonInteractiveSession: boolean,
   authToken?: string,
+  apiKey?: string,
 ): Promise<void> {
   let token: string | null | undefined = authToken
   if (!token) {
     if (isApiKeyHelperBlockedByWorkspaceTrust()) {
-      throw new Error(reportWorkspaceTrustDenied('apiKeyHelper'))
+      // Skip the repository-controlled helper. Keep the diagnostic visible,
+      // but only fail when no allowed credential can authenticate the request.
+      const diagnostic = reportWorkspaceTrustDenied('apiKeyHelper')
+      const allowedCredential =
+        apiKey?.trim() || process.env.ANTHROPIC_API_KEY?.trim()
+      if (!allowedCredential) {
+        throw new Error(diagnostic)
+      }
+      return
     }
     token = await getApiKeyFromApiKeyHelper(isNonInteractiveSession)
   }
