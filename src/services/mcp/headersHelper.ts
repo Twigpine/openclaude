@@ -1,4 +1,3 @@
-import { getIsNonInteractiveSession } from '../../bootstrap/state.js'
 import { resolveAimlapiMcpHeaders } from '../../integrations/aimlapi/config.js'
 import {
   checkHasTrustDialogAccepted,
@@ -35,11 +34,13 @@ export async function getMcpHeadersFromHelper(
   }
 
   // Helpers can execute relative files in the selected workspace, even
-  // when the helper is configured at user scope.
+  // when the helper is configured at user scope. Project/local-scoped helpers
+  // are repository-controlled and must wait for explicit workspace trust in
+  // every session mode; non-interactive/SDK sessions do not bypass the gate.
   const cwd = config.workingDirectory
   const needsTrust = cwd === undefined
     ? (config.scope === 'project' || config.scope === 'local') &&
-      !getIsNonInteractiveSession() && !checkHasTrustDialogAccepted()
+      !checkHasTrustDialogAccepted()
     : !isWorkspaceTrusted(cwd)
   if (needsTrust) {
     const error = new Error(

@@ -30,7 +30,6 @@ import { getPluginDataDir } from './plugins/pluginDirectories.js'
 import {
   getSessionId,
   getProjectRoot,
-  getIsNonInteractiveSession,
   getRegisteredHooks,
   getStatsStore,
   addToTurnHookDuration,
@@ -474,15 +473,12 @@ function executeInBackground({
  * @returns true if hook should be skipped, false if it should execute
  */
 export function shouldSkipHookDueToTrust(): boolean {
-  // In non-interactive mode (SDK), trust is implicit - always execute
-  const isInteractive = !getIsNonInteractiveSession()
-  if (!isInteractive) {
-    return false
-  }
-
-  // In interactive mode, ALL hooks require trust
-  const hasTrust = checkHasTrustDialogAccepted()
-  return !hasTrust
+  // ALL hooks require workspace trust in every session mode. Non-interactive
+  // and SDK sessions do not have a trust dialog to answer, so treating them as
+  // implicitly trusted would let repository-controlled hooks execute before
+  // the user has explicitly trusted the workspace. Explicit trust (persisted
+  // for the workspace or accepted for this session) still permits execution.
+  return !checkHasTrustDialogAccepted()
 }
 
 /**
@@ -2200,8 +2196,9 @@ async function* executeHooks({
   // Bind the prompt callback to this hook's name and tool input summary so the UI can display context
   const boundRequestPrompt = requestPrompt?.(hookName, toolInputSummary)
 
-  // SECURITY: ALL hooks require workspace trust in interactive mode
-  // This centralized check prevents RCE vulnerabilities for all current and future hooks
+  // SECURITY: ALL hooks require workspace trust in every session mode.
+  // Non-interactive/SDK sessions must not bypass this gate: this centralized
+  // check prevents RCE vulnerabilities for all current and future hooks.
   if (shouldSkipHookDueToTrust()) {
     logForDebugging(
       `Skipping ${hookName} hook execution - workspace trust not accepted`,
@@ -3248,8 +3245,9 @@ async function executeHooksOutsideREPL({
     return []
   }
 
-  // SECURITY: ALL hooks require workspace trust in interactive mode
-  // This centralized check prevents RCE vulnerabilities for all current and future hooks
+  // SECURITY: ALL hooks require workspace trust in every session mode.
+  // Non-interactive/SDK sessions must not bypass this gate: this centralized
+  // check prevents RCE vulnerabilities for all current and future hooks.
   if (shouldSkipHookDueToTrust()) {
     logForDebugging(
       `Skipping ${hookName} hook execution - workspace trust not accepted`,
@@ -4862,8 +4860,9 @@ export async function executeStatusLineCommand(
     return undefined
   }
 
-  // SECURITY: ALL hooks require workspace trust in interactive mode
-  // This centralized check prevents RCE vulnerabilities for all current and future hooks
+  // SECURITY: ALL hooks require workspace trust in every session mode.
+  // Non-interactive/SDK sessions must not bypass this gate: this centralized
+  // check prevents RCE vulnerabilities for all current and future hooks.
   if (shouldSkipHookDueToTrust()) {
     logForDebugging(
       `Skipping StatusLine command execution - workspace trust not accepted`,
@@ -4956,8 +4955,9 @@ export async function executeFileSuggestionCommand(
     return []
   }
 
-  // SECURITY: ALL hooks require workspace trust in interactive mode
-  // This centralized check prevents RCE vulnerabilities for all current and future hooks
+  // SECURITY: ALL hooks require workspace trust in every session mode.
+  // Non-interactive/SDK sessions must not bypass this gate: this centralized
+  // check prevents RCE vulnerabilities for all current and future hooks.
   if (shouldSkipHookDueToTrust()) {
     logForDebugging(
       `Skipping FileSuggestion command execution - workspace trust not accepted`,

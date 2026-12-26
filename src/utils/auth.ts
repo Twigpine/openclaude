@@ -14,10 +14,7 @@ import {
   getAPIProvider,
   isFirstPartyAnthropicBaseUrl,
 } from 'src/utils/model/providers.js'
-import {
-  getIsNonInteractiveSession,
-  preferThirdPartyAuthentication,
-} from '../bootstrap/state.js'
+import { preferThirdPartyAuthentication } from '../bootstrap/state.js'
 import {
   getMockSubscriptionType,
   shouldUseMockSubscription,
@@ -484,7 +481,7 @@ export function getApiKeyHelperElapsedMs(): number {
 }
 
 export async function getApiKeyFromApiKeyHelper(
-  isNonInteractiveSession: boolean,
+  _isNonInteractiveSession: boolean,
 ): Promise<string | null> {
   if (!getConfiguredApiKeyHelper()) return null
   const ttl = calculateApiKeyHelperTTL()
@@ -496,11 +493,7 @@ export async function getApiKeyFromApiKeyHelper(
     // `??=` banned here by eslint no-nullish-assign-object-call (bun bug).
     if (!_apiKeyHelperInflight) {
       _apiKeyHelperInflight = {
-        promise: _runAndCache(
-          isNonInteractiveSession,
-          false,
-          _apiKeyHelperEpoch,
-        ),
+        promise: _runAndCache(false, _apiKeyHelperEpoch),
         startedAt: null,
       }
     }
@@ -509,19 +502,18 @@ export async function getApiKeyFromApiKeyHelper(
   // Cold cache — deduplicate concurrent calls
   if (_apiKeyHelperInflight) return _apiKeyHelperInflight.promise
   _apiKeyHelperInflight = {
-    promise: _runAndCache(isNonInteractiveSession, true, _apiKeyHelperEpoch),
+    promise: _runAndCache(true, _apiKeyHelperEpoch),
     startedAt: Date.now(),
   }
   return _apiKeyHelperInflight.promise
 }
 
 async function _runAndCache(
-  isNonInteractiveSession: boolean,
   isCold: boolean,
   epoch: number,
 ): Promise<string | null> {
   try {
-    const value = await _executeApiKeyHelper(isNonInteractiveSession)
+    const value = await _executeApiKeyHelper()
     if (epoch !== _apiKeyHelperEpoch) return value
     if (value !== null) {
       _apiKeyHelperCache = { value, timestamp: Date.now() }
@@ -552,24 +544,25 @@ async function _runAndCache(
   }
 }
 
-async function _executeApiKeyHelper(
-  isNonInteractiveSession: boolean,
-): Promise<string | null> {
+async function _executeApiKeyHelper(): Promise<string | null> {
   const apiKeyHelper = getConfiguredApiKeyHelper()
   if (!apiKeyHelper) {
     return null
   }
 
-  if (isApiKeyHelperFromProjectOrLocalSettings()) {
-    const hasTrust = checkHasTrustDialogAccepted()
-    if (!hasTrust && !isNonInteractiveSession) {
-      const error = new Error(
-        `Security: apiKeyHelper executed before workspace trust is confirmed. If you see this message, post in ${MACRO.FEEDBACK_CHANNEL}.`,
-      )
-      logAntError('apiKeyHelper invoked before trust check', error)
-      logEvent('tengu_apiKeyHelper_missing_trust11', {})
-      return null
-    }
+  // SECURITY: Project/local settings are repository-controlled. Shell helpers
+  // declared there must wait for explicit workspace trust in every session
+  // mode; non-interactive/SDK sessions do not bypass the trust gate.
+  if (
+    isApiKeyHelperFromProjectOrLocalSettings() &&
+    !checkHasTrustDialogAccepted()
+  ) {
+    const error = new Error(
+      `Security: apiKeyHelper executed before workspace trust is confirmed. If you see this message, post in ${MACRO.FEEDBACK_CHANNEL}.`,
+    )
+    logAntError('apiKeyHelper invoked before trust check', error)
+    logEvent('tengu_apiKeyHelper_missing_trust11', {})
+    return null
   }
 
   const result = await execa(apiKeyHelper, {
@@ -610,6 +603,7 @@ export function prefetchApiKeyFromApiKeyHelperIfSafe(
 ): void {
   // Skip if trust not yet accepted — the inner _executeApiKeyHelper check
   // would catch this too, but would fire a false-positive analytics event.
+  // Non-interactive/SDK sessions do not bypass this trust gate.
   if (
     isApiKeyHelperFromProjectOrLocalSettings() &&
     !checkHasTrustDialogAccepted()
@@ -633,18 +627,19 @@ async function runAwsAuthRefresh(): Promise<boolean> {
     return false // Not configured, treat as success
   }
 
-  // SECURITY: Check if awsAuthRefresh is from project settings
-  if (isAwsAuthRefreshFromProjectSettings()) {
-    // Check if trust has been established for this project
-    const hasTrust = checkHasTrustDialogAccepted()
-    if (!hasTrust && !getIsNonInteractiveSession()) {
-      const error = new Error(
-        `Security: awsAuthRefresh executed before workspace trust is confirmed. If you see this message, post in ${MACRO.FEEDBACK_CHANNEL}.`,
-      )
-      logAntError('awsAuthRefresh invoked before trust check', error)
-      logEvent('tengu_awsAuthRefresh_missing_trust', {})
-      return false
-    }
+  // SECURITY: Project/local settings are repository-controlled. Shell helpers
+  // declared there must wait for explicit workspace trust in every session
+  // mode; non-interactive/SDK sessions do not bypass the trust gate.
+  if (
+    isAwsAuthRefreshFromProjectSettings() &&
+    !checkHasTrustDialogAccepted()
+  ) {
+    const error = new Error(
+      `Security: awsAuthRefresh executed before workspace trust is confirmed. If you see this message, post in ${MACRO.FEEDBACK_CHANNEL}.`,
+    )
+    logAntError('awsAuthRefresh invoked before trust check', error)
+    logEvent('tengu_awsAuthRefresh_missing_trust', {})
+    return false
   }
 
   try {
@@ -730,18 +725,19 @@ async function getAwsCredsFromCredentialExport(): Promise<{
     return null
   }
 
-  // SECURITY: Check if awsCredentialExport is from project settings
-  if (isAwsCredentialExportFromProjectSettings()) {
-    // Check if trust has been established for this project
-    const hasTrust = checkHasTrustDialogAccepted()
-    if (!hasTrust && !getIsNonInteractiveSession()) {
-      const error = new Error(
-        `Security: awsCredentialExport executed before workspace trust is confirmed. If you see this message, post in ${MACRO.FEEDBACK_CHANNEL}.`,
-      )
-      logAntError('awsCredentialExport invoked before trust check', error)
-      logEvent('tengu_awsCredentialExport_missing_trust', {})
-      return null
-    }
+  // SECURITY: Project/local settings are repository-controlled. Shell helpers
+  // declared there must wait for explicit workspace trust in every session
+  // mode; non-interactive/SDK sessions do not bypass the trust gate.
+  if (
+    isAwsCredentialExportFromProjectSettings() &&
+    !checkHasTrustDialogAccepted()
+  ) {
+    const error = new Error(
+      `Security: awsCredentialExport executed before workspace trust is confirmed. If you see this message, post in ${MACRO.FEEDBACK_CHANNEL}.`,
+    )
+    logAntError('awsCredentialExport invoked before trust check', error)
+    logEvent('tengu_awsCredentialExport_missing_trust', {})
+    return null
   }
 
   try {
@@ -899,19 +895,19 @@ async function runGcpAuthRefresh(): Promise<boolean> {
     return false // Not configured, treat as success
   }
 
-  // SECURITY: Check if gcpAuthRefresh is from project settings
-  if (isGcpAuthRefreshFromProjectSettings()) {
-    // Check if trust has been established for this project
-    // Pass true to indicate this is a dangerous feature that requires trust
-    const hasTrust = checkHasTrustDialogAccepted()
-    if (!hasTrust && !getIsNonInteractiveSession()) {
-      const error = new Error(
-        `Security: gcpAuthRefresh executed before workspace trust is confirmed. If you see this message, post in ${MACRO.FEEDBACK_CHANNEL}.`,
-      )
-      logAntError('gcpAuthRefresh invoked before trust check', error)
-      logEvent('tengu_gcpAuthRefresh_missing_trust', {})
-      return false
-    }
+  // SECURITY: Project/local settings are repository-controlled. Shell helpers
+  // declared there must wait for explicit workspace trust in every session
+  // mode; non-interactive/SDK sessions do not bypass the trust gate.
+  if (
+    isGcpAuthRefreshFromProjectSettings() &&
+    !checkHasTrustDialogAccepted()
+  ) {
+    const error = new Error(
+      `Security: gcpAuthRefresh executed before workspace trust is confirmed. If you see this message, post in ${MACRO.FEEDBACK_CHANNEL}.`,
+    )
+    logAntError('gcpAuthRefresh invoked before trust check', error)
+    logEvent('tengu_gcpAuthRefresh_missing_trust', {})
+    return false
   }
 
   try {
@@ -1021,9 +1017,10 @@ export function prefetchGcpCredentialsIfSafe(): void {
 
   // Check if gcpAuthRefresh is from project settings
   if (isGcpAuthRefreshFromProjectSettings()) {
-    // Only prefetch if trust has already been established
-    const hasTrust = checkHasTrustDialogAccepted()
-    if (!hasTrust && !getIsNonInteractiveSession()) {
+    // Only prefetch after explicit workspace trust has been established.
+    // Non-interactive/SDK sessions show no trust dialog, so they must not
+    // bypass the gate and run a repository-supplied command early.
+    if (!checkHasTrustDialogAccepted()) {
       // Don't prefetch - wait for trust to be established first
       return
     }
@@ -1054,9 +1051,10 @@ export function prefetchAwsCredentialsAndBedRockInfoIfSafe(): void {
     isAwsAuthRefreshFromProjectSettings() ||
     isAwsCredentialExportFromProjectSettings()
   ) {
-    // Only prefetch if trust has already been established
-    const hasTrust = checkHasTrustDialogAccepted()
-    if (!hasTrust && !getIsNonInteractiveSession()) {
+    // Only prefetch after explicit workspace trust has been established.
+    // Non-interactive/SDK sessions show no trust dialog, so they must not
+    // bypass the gate and run repository-supplied commands early.
+    if (!checkHasTrustDialogAccepted()) {
       // Don't prefetch - wait for trust to be established first
       return
     }

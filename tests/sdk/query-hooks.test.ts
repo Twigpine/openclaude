@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 import { query, type QueryOptions } from '../../src/entrypoints/sdk/query.js'
-import { clearRegisteredHooks, registerHookCallbacks, getRegisteredHooks, getSessionId } from '../../src/bootstrap/state.js'
+import {
+  clearRegisteredHooks,
+  getRegisteredHooks,
+  getSessionId,
+  registerHookCallbacks,
+} from '../../src/bootstrap/state.js'
 import { executePreToolHooks, executeStopHooks, getMatchingHooks } from '../../src/utils/hooks.js'
 import type { ToolUseContext } from '../../src/Tool.js'
 import { getDefaultAppState } from '../../src/state/AppStateStore.js'
@@ -9,6 +14,7 @@ import type { HookCallback } from '../../src/types/hooks.js'
 import { acquireSharedMutationLock, releaseSharedMutationLock } from '../../src/test/sharedMutationLock.js'
 import * as settings from '../../src/utils/settings/settings.js'
 import * as hooksConfigSnapshot from '../../src/utils/hooks/hooksConfigSnapshot.js'
+import * as config from '../../src/utils/config.js'
 import { MockQueryEngine } from './helpers/mock-engine.js'
 import { drainQuery } from './helpers/query-test-doubles.js'
 
@@ -24,6 +30,7 @@ beforeEach(async () => {
     spyOn(settings, 'getSettingsForSource').mockReturnValue(null),
     spyOn(settings, 'getSettings_DEPRECATED').mockReturnValue({}),
     spyOn(hooksConfigSnapshot, 'getHooksConfigFromSnapshot').mockReturnValue({}),
+    spyOn(config, 'checkHasTrustDialogAccepted').mockReturnValue(true),
   )
   savedHooks = getRegisteredHooks()
   clearRegisteredHooks()
