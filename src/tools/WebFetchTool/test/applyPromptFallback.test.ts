@@ -77,6 +77,32 @@ test('returns the model response when queryHaiku succeeds', async () => {
   expect(output).toBe('This page is about GitLawb, an AI legal platform.')
 })
 
+test('extracts text blocks when queryHaiku returns leading thinking blocks', async () => {
+  haikuMock.mockImplementation(async () => ({
+    message: {
+      content: [
+        { type: 'thinking', thinking: 'Let me summarize this page.' },
+        { type: 'text', text: 'Real concise summary of the page.' },
+      ],
+    },
+  }))
+
+  const output = await runApply('Raw fetched page content.')
+  expect(output).toBe('Real concise summary of the page.')
+})
+
+test('returns fallback when queryHaiku returns only thinking blocks with no text', async () => {
+  haikuMock.mockImplementation(async () => ({
+    message: {
+      content: [{ type: 'thinking', thinking: 'Ran out of tokens before answering.' }],
+    },
+  }))
+
+  const output = await runApply('Raw fetched page content.')
+  expect(output).toContain('[Secondary-model summarization unavailable')
+  expect(output).toContain('Raw fetched page content.')
+})
+
 test('returns fallback when queryHaiku resolves with empty content', async () => {
   haikuMock.mockImplementation(async () => ({ message: { content: [] } }))
 
