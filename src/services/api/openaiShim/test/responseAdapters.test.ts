@@ -240,3 +240,24 @@ test('maps Gemini cachedContentTokenCount to cache_read_input_tokens', () => {
     cache_read_input_tokens: 80,
   })
 })
+
+test('counts Gemini toolUsePromptTokenCount in input_tokens', () => {
+  const message = convertGeminiToAnthropicResponse({
+    candidates: [{
+      content: { parts: [{ text: 'hi' }] },
+      finishReason: 'STOP',
+    }],
+    usageMetadata: {
+      promptTokenCount: 100,
+      toolUsePromptTokenCount: 25,
+      cachedContentTokenCount: 80,
+      candidatesTokenCount: 2,
+    },
+  }, 'gemini-test')
+
+  expect(message.usage).toMatchObject({
+    input_tokens: 45,
+    output_tokens: 2,
+    cache_read_input_tokens: 80,
+  })
+})

@@ -81,6 +81,7 @@ type GeminiVertexResponse = {
   }
   usageMetadata?: {
     promptTokenCount?: number
+    toolUsePromptTokenCount?: number
     candidatesTokenCount?: number
     totalTokenCount?: number
     thoughtsTokenCount?: number
@@ -830,10 +831,13 @@ export function createGeminiVertexClient(options: GeminiVertexClientOptions) {
         stop_sequence: null,
         usage: {
           // promptTokenCount includes cached tokens; report them as cache
-          // reads and keep input_tokens to the uncached remainder.
+          // reads and keep input_tokens to the uncached remainder plus
+          // built-in tool-use prompt tokens.
           input_tokens: Math.max(
             0,
-            (json.usageMetadata?.promptTokenCount ?? 0) - cachedTokens,
+            (json.usageMetadata?.promptTokenCount ?? 0) +
+              (json.usageMetadata?.toolUsePromptTokenCount ?? 0) -
+              cachedTokens,
           ),
           cache_read_input_tokens: cachedTokens,
           output_tokens: (json.usageMetadata?.candidatesTokenCount ?? 0) +

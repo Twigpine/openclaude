@@ -218,7 +218,9 @@ export function convertGeminiToAnthropicResponse(
         : 'end_turn',
     stop_sequence: null,
     usage: buildAnthropicUsageFromRawUsage({
-      input_tokens: usageMetadata?.promptTokenCount ?? 0,
+      input_tokens:
+        (usageMetadata?.promptTokenCount ?? 0) +
+        (usageMetadata?.toolUsePromptTokenCount ?? 0),
       output_tokens:
         (usageMetadata?.candidatesTokenCount ?? 0) +
         (usageMetadata?.thoughtsTokenCount ?? 0),

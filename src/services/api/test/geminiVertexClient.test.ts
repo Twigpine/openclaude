@@ -719,6 +719,40 @@ test('Gemini Vertex client reports cachedContentTokenCount as cache_read_input_t
   })
 })
 
+test('Gemini Vertex counts toolUsePromptTokenCount in input_tokens', async () => {
+  const client = createGeminiVertexClient({
+    project: 'project-123',
+    location: 'us-central1',
+    model: 'gemini-3.5-flash',
+    getAccessToken: async () => 'access-token-123',
+    fetch: (async (_input, _init) =>
+      new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: 'hi' }] } }],
+          usageMetadata: {
+            promptTokenCount: 100,
+            toolUsePromptTokenCount: 25,
+            cachedContentTokenCount: 80,
+            candidatesTokenCount: 2,
+          },
+        }),
+        { headers: { 'Content-Type': 'application/json' } },
+      )) as typeof fetch,
+  })
+
+  const response = await client.messages.create({
+    model: 'gemini-3.5-flash',
+    max_tokens: 100,
+    messages: [{ role: 'user', content: 'hi' }],
+  })
+
+  expect(response.usage).toMatchObject({
+    input_tokens: 45,
+    output_tokens: 2,
+    cache_read_input_tokens: 80,
+  })
+})
+
 test('Gemini Vertex streaming publishes cache-aware usage on the terminal message_delta', async () => {
   const client = createGeminiVertexClient({
     project: 'project-123',
