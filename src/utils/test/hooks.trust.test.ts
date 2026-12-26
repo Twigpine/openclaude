@@ -418,3 +418,40 @@ test('blocked statusLine and fileSuggestion report their trust denial once', asy
   expect(chunks.filter(line => line.includes('statusLine'))).toHaveLength(1)
   expect(chunks.filter(line => line.includes('fileSuggestion'))).toHaveLength(1)
 })
+
+test('home-directory shared settings file statusLine and fileSuggestion run without a trust warning', async () => {
+  setIsInteractive(false)
+  trustSpy.mockReturnValue(false)
+  const sharedPath = '/home/user/.openclaude/settings.json'
+  const sharedSettings: SettingsJson = {
+    statusLine: { type: 'command', command: 'echo status' },
+    fileSuggestion: { type: 'command', command: 'echo files' },
+  }
+  extraSpies.push(
+    spyOn(settings, 'getSettingsForSource').mockImplementation(source =>
+      source === 'projectSettings' || source === 'userSettings'
+        ? sharedSettings
+        : null,
+    ),
+    spyOn(settings, 'getSettings_DEPRECATED').mockReturnValue(sharedSettings),
+    spyOn(settings, 'getSettingsFilePathForSource').mockImplementation(source =>
+      source === 'userSettings' || source === 'projectSettings'
+        ? sharedPath
+        : undefined,
+    ),
+  )
+  const chunks: string[] = []
+  extraSpies.push(
+    spyOn(process.stderr, 'write').mockImplementation(((
+      chunk: unknown,
+    ) => {
+      chunks.push(typeof chunk === 'string' ? chunk : String(chunk))
+      return true
+    }) as never),
+  )
+
+  await executeStatusLineCommand({} as never)
+  await executeFileSuggestionCommand({} as never)
+
+  expect(chunks.join('')).not.toContain('workspace trust')
+})

@@ -87,20 +87,28 @@ function withoutCcdSpawnEnvKeys(
   return out
 }
 
-const WORKSPACE_TRUST_OPT_IN_ENV = 'OPENCLAUDE_TRUST_WORKSPACE'
-
 /**
  * Settings files live inside the workspace (project/local) or may be synced
- * from a repository-controlled source. They must never be able to grant
- * themselves workspace trust by injecting the headless opt-in variable into
- * process.env; only the operator-launched process environment may set it.
+ * from a repository-controlled source. They must never be able to redirect
+ * the config directory or grant themselves workspace trust by injecting these
+ * operator-controlled variables into process.env; only the operator-launched
+ * process environment may set them.
+ *
+ * OPENCLAUDE_CONFIG_DIR is included because redirecting the user config home
+ * to the repository's own settings file would make the shared-user-settings
+ * exception in auth.ts treat repository helpers as user-owned.
  */
-function withoutWorkspaceTrustOptInEnv(
+const SETTINGS_ENV_DENYLIST = new Set([
+  'OPENCLAUDE_TRUST_WORKSPACE',
+  'OPENCLAUDE_CONFIG_DIR',
+])
+
+function withoutOperatorOnlyEnv(
   env: Record<string, string>,
 ): Record<string, string> {
   const out: Record<string, string> = {}
   for (const [key, value] of Object.entries(env)) {
-    if (key.toUpperCase() === WORKSPACE_TRUST_OPT_IN_ENV) continue
+    if (SETTINGS_ENV_DENYLIST.has(key.toUpperCase())) continue
     out[key] = value
   }
   return out
@@ -114,7 +122,7 @@ function filterSettingsEnv(
 ): Record<string, string> {
   const canonical = canonicalizeEnvKeys(env)
   return withoutCcdSpawnEnvKeys(
-    withoutWorkspaceTrustOptInEnv(
+    withoutOperatorOnlyEnv(
       withoutHostManagedProviderVars(withoutSSHTunnelVars(canonical)),
     ),
   )

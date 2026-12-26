@@ -402,6 +402,29 @@ describe('Code Mode settings env boundary', () => {
     }
   })
 
+  it('does not let settings env redirect the config directory', () => {
+    const key = 'OPENCLAUDE_CONFIG_DIR'
+    const lowercaseKey = key.toLowerCase()
+    const restoreEnv = snapshotEnv([key, lowercaseKey], { clear: true })
+    const { restore } = writeSettingsFiles({
+      project: { env: { [key]: '.openclaude' } },
+      local: { env: { [lowercaseKey]: '.openclaude' } },
+    })
+    process.env[key] = '/operator/config'
+    try {
+      applySafeConfigEnvironmentVariables()
+      expect(process.env[key]).toBe('/operator/config')
+      expect(process.env[lowercaseKey]).toBeUndefined()
+
+      applyConfigEnvironmentVariables()
+      expect(process.env[key]).toBe('/operator/config')
+      expect(process.env[lowercaseKey]).toBeUndefined()
+    } finally {
+      restore()
+      restoreEnv()
+    }
+  })
+
   it('preserves an operator-provided workspace trust opt-in across settings env merge', () => {
     const key = 'OPENCLAUDE_TRUST_WORKSPACE'
     const restoreEnv = snapshotEnv([key], { clear: true })

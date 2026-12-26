@@ -29,6 +29,7 @@ const envKeys = [
   'ANTHROPIC_MODEL',
   'ANTHROPIC_CUSTOM_HEADERS',
   'OPENCLAUDE_API_KEY_FILE_DESCRIPTOR',
+  'OPENCLAUDE_REMOTE',
   'OPENCLAUDE_OAUTH_TOKEN',
   'OPENCLAUDE_OAUTH_TOKEN_FILE_DESCRIPTOR',
   'ANTHROPIC_FOUNDRY_API_KEY',
@@ -210,7 +211,9 @@ test('blocked apiKeyHelper still fails with a trust diagnostic when no credentia
   expect(existsSync(markerPath)).toBe(false)
 })
 
-test('blocked apiKeyHelper preserves a valid file-descriptor API key credential', async () => {
+test.skipIf(process.platform === 'win32')(
+  'blocked apiKeyHelper preserves a valid file-descriptor API key credential',
+  async () => {
   const { command, markerPath } = createBlockedHelper()
   mockBlockedProjectApiKeyHelper(command)
   const dir = mkdtempSync(join(tmpdir(), 'openclaude-client-fd-'))
@@ -254,4 +257,5 @@ test('blocked apiKeyHelper preserves a valid file-descriptor API key credential'
     closeSync(fd)
     setFdCache(previousFdCache)
   }
-})
+  },
+)

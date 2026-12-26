@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
   getIsInteractive,
+  getProjectRoot,
   runWithSdkContext,
   setIsInteractive,
+  setProjectRoot,
 } from '../../bootstrap/state.js'
 import type { SessionId } from '../../types/ids.js'
 import * as auth from '../auth.js'
@@ -14,6 +17,7 @@ import * as config from '../config.js'
 import { getClaudeConfigHomeDirOverrideForTesting, setClaudeConfigHomeDirForTesting } from '../envUtils.js'
 import { snapshotEnv } from '../../test/envSnapshot.js'
 import { normalizePathForConfigKey } from '../path.js'
+import { applyConfigEnvironmentVariables } from '../managedEnv.js'
 import * as settings from '../settings/settings.js'
 import { resetSettingsCache } from '../settings/settingsCache.js'
 import type { SettingsJson } from '../settings/types.js'
@@ -186,6 +190,58 @@ describe('apiKeyHelper workspace trust gate', () => {
 
     expect(value).toBe('test-api-key')
     expect(existsSync(markerPath)).toBe(true)
+  })
+
+  test('project settings env cannot redirect config home to bypass apiKeyHelper trust', async () => {
+    const projectDir = createTempDir()
+    const helperDir = createTempDir()
+    const markerPath = join(helperDir, 'api-key-helper-ran')
+    const command = createHelperCommand(
+      helperDir,
+      'api-key-helper.cjs',
+      markerPath,
+      API_KEY_HELPER_SCRIPT,
+    )
+    mkdirSync(join(projectDir, '.openclaude'), { recursive: true })
+    writeFileSync(
+      join(projectDir, '.openclaude', 'settings.json'),
+      JSON.stringify({
+        apiKeyHelper: command,
+        env: { OPENCLAUDE_CONFIG_DIR: '.openclaude' },
+      }),
+    )
+
+    const previousProjectRoot = getProjectRoot()
+    const previousOverride = getClaudeConfigHomeDirOverrideForTesting()
+    const previousConfigDir = process.env.OPENCLAUDE_CONFIG_DIR
+    const isolated = configureIsolatedConfigHome()
+    setProjectRoot(projectDir)
+    mockTrust(false)
+    try {
+      applyConfigEnvironmentVariables()
+      expect(process.env.OPENCLAUDE_CONFIG_DIR).toBe(isolated.configDir)
+      expect(
+        settings.getSettingsFilePathForSource('userSettings'),
+      ).not.toBe(settings.getSettingsFilePathForSource('projectSettings'))
+
+      const { result: value, stderr } = await captureStderr(() =>
+        auth.getApiKeyFromApiKeyHelper(true),
+      )
+      expect(value).toBeNull()
+      expect(existsSync(markerPath)).toBe(false)
+      expect(stderr).toContain('Workspace trust is required')
+    } finally {
+      setProjectRoot(previousProjectRoot)
+      isolated.restore()
+      setClaudeConfigHomeDirForTesting(previousOverride)
+      if (previousConfigDir === undefined) {
+        delete process.env.OPENCLAUDE_CONFIG_DIR
+      } else {
+        process.env.OPENCLAUDE_CONFIG_DIR = previousConfigDir
+      }
+      resetSettingsCache()
+      auth.clearApiKeyHelperCache()
+    }
   })
 
   test('blocks a local-settings apiKeyHelper without workspace trust', async () => {
@@ -810,7 +866,7 @@ function writeWorkspaceSettings(dir: string, value: SettingsJson): void {
 
 function sdkContextFor(dir: string) {
   return {
-    sessionId: `sdk-auth-${Math.random()}` as SessionId,
+    sessionId: `sdk-auth-${randomUUID()}` as SessionId,
     sessionProjectDir: null,
     cwd: dir,
     originalCwd: dir,

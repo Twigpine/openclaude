@@ -43,6 +43,7 @@ import {
 import {
   getHooksConfigFromSnapshot,
   isRepositoryControlledHookMatcher,
+  isRepositoryControlledSettingSource,
   shouldAllowManagedHooksOnly,
   shouldDisableAllHooksIncludingManaged,
 } from './hooks/hooksConfigSnapshot.js'
@@ -55,7 +56,7 @@ import {
   getSettings_DEPRECATED,
   getSettingsForSource,
 } from './settings/settings.js'
-import { getEnabledSettingSources } from './settings/constants.js'
+import { getEnabledSettingSources, type SettingSource } from './settings/constants.js'
 import {
   logEvent,
   type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
@@ -512,14 +513,14 @@ function reportWorkspaceTrustDeniedOnce(feature: string): void {
 function isSettingFromRepositorySettings(
   key: 'statusLine' | 'fileSuggestion',
 ): boolean {
-  let winningSource: string | null = null
+  let winningSource: SettingSource | null = null
   for (const source of getEnabledSettingSources()) {
     const value = getSettingsForSource(source)?.[key]
     if (value !== undefined) {
       winningSource = source
     }
   }
-  return winningSource === 'projectSettings' || winningSource === 'localSettings'
+  return winningSource !== null && isRepositoryControlledSettingSource(winningSource)
 }
 
 /**
