@@ -173,3 +173,21 @@ test('maps stream_options_unsupported after the bounded fallback is exhausted', 
   expect(text).toContain('without usage reporting')
   expect(text).not.toContain('Retrying')
 })
+
+test('strips host-bearing openai_category markers before displaying unknown errors', () => {
+  for (const host of ['::1', '127.0.0.1', 'localhost', 'api.example.com']) {
+    const error = APIError.generate(
+      400,
+      undefined,
+      `OpenAI API error 400: something odd happened [openai_category=unknown,host=${host}]`,
+      new Headers(),
+    )
+
+    const message = getAssistantMessageFromError(error, 'local-model')
+    const text = getFirstText(message)
+
+    expect(text).toContain('something odd happened')
+    expect(text).not.toContain('[openai_category=')
+    expect(text).not.toContain(`host=${host}`)
+  }
+})
