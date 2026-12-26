@@ -27,7 +27,8 @@ export const flagGroups: FlagGroup[] = [
     flags: [
       { flag: '-v, --version', description: 'Show the installed version and exit.' },
       { flag: '-h, --help', description: 'Display help for the command.' },
-      { flag: '-p, --print', description: 'Print the response and exit (useful for pipes and scripts). The workspace trust dialog is skipped — only use in directories you trust.' },
+      { flag: '-p, --print', description: 'Print the response and exit (useful for pipes and scripts). Non-interactive runs do not show the workspace trust dialog; repository hooks and settings shell helpers run only after the workspace is trusted (accept the dialog interactively, use --trust-workspace, or set OPENCLAUDE_TRUST_WORKSPACE=1).' },
+      { flag: '--trust-workspace', description: 'Record workspace trust for the current directory without showing the interactive trust dialog (for headless/CI use). Only use in directories you trust.' },
       { flag: '--bare', description: 'Minimal mode: skip hooks, LSP, plugin sync, attribution, auto-memory, keychain reads, and CLAUDE.md auto-discovery. Provide context explicitly via --system-prompt, --add-dir, --mcp-config, --settings, --agents, or --plugin-dir.' },
       { flag: '-d, --debug', arg: '[filter]', description: 'Enable debug mode with optional category filtering (e.g. "api,hooks" or "!file").' },
       { flag: '--debug-file', arg: '<path>', description: 'Write debug logs to a specific file path (implicitly enables debug mode).' },

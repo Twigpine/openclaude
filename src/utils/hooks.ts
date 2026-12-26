@@ -39,6 +39,7 @@ import {
 import { checkHasTrustDialogAccepted } from './config.js'
 import {
   getHooksConfigFromSnapshot,
+  isRepositoryControlledHookMatcher,
   shouldAllowManagedHooksOnly,
   shouldDisableAllHooksIncludingManaged,
 } from './hooks/hooksConfigSnapshot.js'
@@ -51,6 +52,7 @@ import {
   getSettings_DEPRECATED,
   getSettingsForSource,
 } from './settings/settings.js'
+import { getEnabledSettingSources } from './settings/constants.js'
 import {
   logEvent,
   type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
@@ -473,12 +475,31 @@ function executeInBackground({
  * @returns true if hook should be skipped, false if it should execute
  */
 export function shouldSkipHookDueToTrust(): boolean {
-  // ALL hooks require workspace trust in every session mode. Non-interactive
-  // and SDK sessions do not have a trust dialog to answer, so treating them as
-  // implicitly trusted would let repository-controlled hooks execute before
-  // the user has explicitly trusted the workspace. Explicit trust (persisted
-  // for the workspace or accepted for this session) still permits execution.
+  // Repository-controlled hooks (project/local settings) require workspace
+  // trust in every session mode. Non-interactive and SDK sessions do not have
+  // a trust dialog to answer, so treating them as implicitly trusted would let
+  // repository-controlled hooks execute before the user has explicitly trusted
+  // the workspace. User, managed, SDK, plugin, session and internal hooks are
+  // not repository-controlled and remain allowed.
   return !checkHasTrustDialogAccepted()
+}
+
+/**
+ * Whether the effective value of a settings-backed shell command (statusLine,
+ * fileSuggestion) was supplied by repository-controlled project/local settings.
+ * Uses settings merge precedence so a managed/flag/user override wins.
+ */
+function isSettingFromRepositorySettings(
+  key: 'statusLine' | 'fileSuggestion',
+): boolean {
+  let winningSource: string | null = null
+  for (const source of getEnabledSettingSources()) {
+    const value = getSettingsForSource(source)?.[key]
+    if (value !== undefined) {
+      winningSource = source
+    }
+  }
+  return winningSource === 'projectSettings' || winningSource === 'localSettings'
 }
 
 /**
@@ -1694,6 +1715,29 @@ function getHookTypeCounts(hooks: MatchedHook[]): Record<string, number> {
   return counts
 }
 
+function getTrustedSnapshotHooks(hookEvent: HookEvent): HookMatcher[] {
+  // SECURITY: skip repository-controlled hooks from project/local settings
+  // until workspace trust is accepted in every session mode. User, managed,
+  // plugin, SDK-registered and session/internal hooks stay allowed.
+  const hooks: HookMatcher[] = []
+  let skipRepositoryHooks: boolean | undefined
+  for (const matcher of getHooksConfigFromSnapshot()?.[hookEvent] ?? []) {
+    if (isRepositoryControlledHookMatcher(matcher)) {
+      if (skipRepositoryHooks === undefined) {
+        skipRepositoryHooks = shouldSkipHookDueToTrust()
+      }
+      if (skipRepositoryHooks) {
+        logForDebugging(
+          `Skipping repository-controlled ${hookEvent} hook matcher - workspace trust not accepted`,
+        )
+        continue
+      }
+    }
+    hooks.push(matcher)
+  }
+  return hooks
+}
+
 function getHooksConfig(
   appState: AppState | undefined,
   sessionId: string,
@@ -1715,7 +1759,7 @@ function getHooksConfig(
     | PluginHookMatcher
     | SkillHookMatcher
     | SessionDerivedHookMatcher
-  > = [...(getHooksConfigFromSnapshot()?.[hookEvent] ?? [])]
+  > = [...getTrustedSnapshotHooks(hookEvent)]
 
   // Check if only managed hooks should run (used for both registered and session hooks)
   const managedOnly = shouldAllowManagedHooksOnly()
@@ -1789,8 +1833,7 @@ function hasHookForEvent(
   appState: AppState | undefined,
   sessionId: string,
 ): boolean {
-  const snap = getHooksConfigFromSnapshot()?.[hookEvent]
-  if (snap && snap.length > 0) return true
+  if (getTrustedSnapshotHooks(hookEvent).length > 0) return true
   const reg = getRegisteredHooks()?.[hookEvent]
   if (reg && reg.length > 0) return true
   if (appState?.sessionHooks.get(sessionId)?.hooks[hookEvent]) return true
@@ -2195,16 +2238,6 @@ async function* executeHooks({
 
   // Bind the prompt callback to this hook's name and tool input summary so the UI can display context
   const boundRequestPrompt = requestPrompt?.(hookName, toolInputSummary)
-
-  // SECURITY: ALL hooks require workspace trust in every session mode.
-  // Non-interactive/SDK sessions must not bypass this gate: this centralized
-  // check prevents RCE vulnerabilities for all current and future hooks.
-  if (shouldSkipHookDueToTrust()) {
-    logForDebugging(
-      `Skipping ${hookName} hook execution - workspace trust not accepted`,
-    )
-    return
-  }
 
   const appState = toolUseContext ? toolUseContext.getAppState() : undefined
   // Use the agent's session ID if available, otherwise fall back to main session
@@ -3241,16 +3274,6 @@ async function executeHooksOutsideREPL({
   if (shouldDisableAllHooksIncludingManaged()) {
     logForDebugging(
       `Skipping hooks for ${hookName} due to 'disableAllHooks' managed setting`,
-    )
-    return []
-  }
-
-  // SECURITY: ALL hooks require workspace trust in every session mode.
-  // Non-interactive/SDK sessions must not bypass this gate: this centralized
-  // check prevents RCE vulnerabilities for all current and future hooks.
-  if (shouldSkipHookDueToTrust()) {
-    logForDebugging(
-      `Skipping ${hookName} hook execution - workspace trust not accepted`,
     )
     return []
   }
@@ -4580,8 +4603,7 @@ export type InstructionsMemoryType = 'User' | 'Project' | 'Local' | 'Managed'
  * derived hooks (structured output enforcement etc.) are internal and not checked.
  */
 export function hasInstructionsLoadedHook(): boolean {
-  const snapshotHooks = getHooksConfigFromSnapshot()?.['InstructionsLoaded']
-  if (snapshotHooks && snapshotHooks.length > 0) return true
+  if (getTrustedSnapshotHooks('InstructionsLoaded').length > 0) return true
   const registeredHooks = getRegisteredHooks()?.['InstructionsLoaded']
   if (registeredHooks && registeredHooks.length > 0) return true
   return false
@@ -4860,16 +4882,6 @@ export async function executeStatusLineCommand(
     return undefined
   }
 
-  // SECURITY: ALL hooks require workspace trust in every session mode.
-  // Non-interactive/SDK sessions must not bypass this gate: this centralized
-  // check prevents RCE vulnerabilities for all current and future hooks.
-  if (shouldSkipHookDueToTrust()) {
-    logForDebugging(
-      `Skipping StatusLine command execution - workspace trust not accepted`,
-    )
-    return undefined
-  }
-
   // When disableAllHooks is set in non-managed settings, only managed statusLine runs
   // (non-managed settings cannot disable managed commands, but non-managed commands are disabled)
   let statusLine
@@ -4880,6 +4892,18 @@ export async function executeStatusLineCommand(
   }
 
   if (!statusLine || statusLine.type !== 'command') {
+    return undefined
+  }
+
+  // SECURITY: repository-controlled project/local settings commands require
+  // workspace trust in every session mode. User/managed commands stay allowed.
+  if (
+    isSettingFromRepositorySettings('statusLine') &&
+    shouldSkipHookDueToTrust()
+  ) {
+    logForDebugging(
+      `Skipping StatusLine command execution - workspace trust not accepted`,
+    )
     return undefined
   }
 
@@ -4955,16 +4979,6 @@ export async function executeFileSuggestionCommand(
     return []
   }
 
-  // SECURITY: ALL hooks require workspace trust in every session mode.
-  // Non-interactive/SDK sessions must not bypass this gate: this centralized
-  // check prevents RCE vulnerabilities for all current and future hooks.
-  if (shouldSkipHookDueToTrust()) {
-    logForDebugging(
-      `Skipping FileSuggestion command execution - workspace trust not accepted`,
-    )
-    return []
-  }
-
   // When disableAllHooks is set in non-managed settings, only managed fileSuggestion runs
   // (non-managed settings cannot disable managed commands, but non-managed commands are disabled)
   let fileSuggestion
@@ -4975,6 +4989,18 @@ export async function executeFileSuggestionCommand(
   }
 
   if (!fileSuggestion || fileSuggestion.type !== 'command') {
+    return []
+  }
+
+  // SECURITY: repository-controlled project/local settings commands require
+  // workspace trust in every session mode. User/managed commands stay allowed.
+  if (
+    isSettingFromRepositorySettings('fileSuggestion') &&
+    shouldSkipHookDueToTrust()
+  ) {
+    logForDebugging(
+      `Skipping FileSuggestion command execution - workspace trust not accepted`,
+    )
     return []
   }
 
@@ -5186,8 +5212,7 @@ async function executeHookCallback({
  * blocking the git-worktree fallback.
  */
 export function hasWorktreeCreateHook(): boolean {
-  const snapshotHooks = getHooksConfigFromSnapshot()?.['WorktreeCreate']
-  if (snapshotHooks && snapshotHooks.length > 0) return true
+  if (getTrustedSnapshotHooks('WorktreeCreate').length > 0) return true
   const registeredHooks = getRegisteredHooks()?.['WorktreeCreate']
   if (!registeredHooks || registeredHooks.length === 0) return false
   // Mirror getHooksConfig(): skip plugin hooks in managed-only mode
@@ -5247,9 +5272,8 @@ export async function executeWorktreeCreateHook(
 export async function executeWorktreeRemoveHook(
   worktreePath: string,
 ): Promise<boolean> {
-  const snapshotHooks = getHooksConfigFromSnapshot()?.['WorktreeRemove']
+  const hasSnapshotHooks = getTrustedSnapshotHooks('WorktreeRemove').length > 0
   const registeredHooks = getRegisteredHooks()?.['WorktreeRemove']
-  const hasSnapshotHooks = snapshotHooks && snapshotHooks.length > 0
   const hasRegisteredHooks = registeredHooks && registeredHooks.length > 0
   if (!hasSnapshotHooks && !hasRegisteredHooks) {
     return false

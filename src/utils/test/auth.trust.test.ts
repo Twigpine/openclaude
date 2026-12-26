@@ -1,14 +1,17 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import {
   getIsInteractive,
+  runWithSdkContext,
   setIsInteractive,
 } from '../../bootstrap/state.js'
+import type { SessionId } from '../../types/ids.js'
 import * as auth from '../auth.js'
 import * as aws from '../aws.js'
 import * as config from '../config.js'
+import { normalizePathForConfigKey } from '../path.js'
 import * as settings from '../settings/settings.js'
 import type { SettingsJson } from '../settings/types.js'
 
@@ -22,6 +25,8 @@ const spies: Spy[] = []
 const tempDirs: string[] = []
 let originalInteractive: boolean
 let originalMacro: PropertyDescriptor | undefined
+let originalGoogleCreds: string | undefined
+let originalMetadataHost: string | undefined
 
 function createTempDir(): string {
   const dir = mkdtempSync(join(tmpdir(), 'openclaude-auth-trust-'))
@@ -40,21 +45,57 @@ function createHelperCommand(
   return `"${process.execPath}" "${scriptPath}" "${markerPath}"`
 }
 
-function mockProjectSettings(value: SettingsJson): void {
+function mockSettingsBySource(
+  sources: Partial<Record<string, SettingsJson>>,
+  merged: SettingsJson,
+): void {
   spies.push(
-    spyOn(settings, 'getSettings_DEPRECATED').mockReturnValue(value),
-    spyOn(settings, 'getSettingsForSource').mockImplementation(source =>
-      source === 'projectSettings' ? value : null,
+    spyOn(settings, 'getSettings_DEPRECATED').mockReturnValue(merged),
+    spyOn(settings, 'getSettingsForSource').mockImplementation(
+      source => sources[source] ?? null,
     ),
   )
 }
 
-function mockTrust(trusted: boolean) {
+function mockProjectSettings(value: SettingsJson): void {
+  mockSettingsBySource({ projectSettings: value }, value)
+}
+
+function mockTrust(trusted: boolean): ReturnType<typeof spyOn> {
   const spy = spyOn(config, 'checkHasTrustDialogAccepted').mockReturnValue(
     trusted,
   )
   spies.push(spy)
   return spy
+}
+
+function captureStderr<T>(fn: () => T | Promise<T>): Promise<{
+  result: T
+  stderr: string
+}> {
+  const chunks: string[] = []
+  const writeSpy = spyOn(process.stderr, 'write').mockImplementation(((
+    chunk: unknown,
+  ) => {
+    chunks.push(typeof chunk === 'string' ? chunk : String(chunk))
+    return true
+  }) as never)
+  return Promise.resolve()
+    .then(fn)
+    .then(result => ({ result, stderr: chunks.join('') }))
+    .finally(() => writeSpy.mockRestore())
+}
+
+async function waitForFile(
+  path: string,
+  timeoutMs: number = 2000,
+): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    if (existsSync(path)) return true
+    await new Promise(resolve => setTimeout(resolve, 15))
+  }
+  return existsSync(path)
 }
 
 beforeEach(() => {
@@ -66,6 +107,13 @@ beforeEach(() => {
   }
   originalInteractive = getIsInteractive()
   setIsInteractive(false)
+  originalGoogleCreds = process.env.GOOGLE_APPLICATION_CREDENTIALS
+  originalMetadataHost = process.env.GCE_METADATA_HOST
+  process.env.GOOGLE_APPLICATION_CREDENTIALS = join(
+    tmpdir(),
+    'openclaude-missing-test-creds.json',
+  )
+  process.env.GCE_METADATA_HOST = '127.0.0.1:1'
   auth.clearApiKeyHelperCache()
   auth.clearAwsCredentialsCache()
   auth.clearGcpCredentialsCache()
@@ -75,8 +123,20 @@ afterEach(() => {
   const globals = globalThis as Record<string, unknown>
   if (originalMacro) Object.defineProperty(globals, 'MACRO', originalMacro)
   else delete globals.MACRO
+  if (originalGoogleCreds === undefined) {
+    delete process.env.GOOGLE_APPLICATION_CREDENTIALS
+  } else {
+    process.env.GOOGLE_APPLICATION_CREDENTIALS = originalGoogleCreds
+  }
+  if (originalMetadataHost === undefined) {
+    delete process.env.GCE_METADATA_HOST
+  } else {
+    process.env.GCE_METADATA_HOST = originalMetadataHost
+  }
   for (const spy of spies.splice(0)) spy.mockRestore()
-  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+  for (const dir of tempDirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true })
+  }
   auth.clearApiKeyHelperCache()
   auth.clearAwsCredentialsCache()
   auth.clearGcpCredentialsCache()
@@ -84,7 +144,7 @@ afterEach(() => {
 })
 
 describe('apiKeyHelper workspace trust gate', () => {
-  test('blocks a project apiKeyHelper in a non-interactive untrusted workspace', async () => {
+  test('blocks a project apiKeyHelper in a non-interactive untrusted workspace with a visible diagnostic', async () => {
     const dir = createTempDir()
     const markerPath = join(dir, 'api-key-helper-ran')
     const command = createHelperCommand(
@@ -96,10 +156,15 @@ describe('apiKeyHelper workspace trust gate', () => {
     mockProjectSettings({ apiKeyHelper: command })
     mockTrust(false)
 
-    const value = await auth.getApiKeyFromApiKeyHelper(true)
+    const { result: value, stderr } = await captureStderr(() =>
+      auth.getApiKeyFromApiKeyHelper(true),
+    )
 
     expect(value).toBeNull()
     expect(existsSync(markerPath)).toBe(false)
+    expect(stderr).toContain('Workspace trust is required')
+    expect(stderr).toContain('apiKeyHelper')
+    expect(auth.isApiKeyHelperBlockedByWorkspaceTrust()).toBe(true)
   })
 
   test('runs a project apiKeyHelper in an explicitly trusted non-interactive workspace', async () => {
@@ -129,19 +194,82 @@ describe('apiKeyHelper workspace trust gate', () => {
       markerPath,
       API_KEY_HELPER_SCRIPT,
     )
-    const localSettings: SettingsJson = { apiKeyHelper: command }
-    spies.push(
-      spyOn(settings, 'getSettings_DEPRECATED').mockReturnValue(localSettings),
-      spyOn(settings, 'getSettingsForSource').mockImplementation(source =>
-        source === 'localSettings' ? localSettings : null,
-      ),
+    mockSettingsBySource(
+      { localSettings: { apiKeyHelper: command } },
+      { apiKeyHelper: command },
     )
     mockTrust(false)
 
-    const value = await auth.getApiKeyFromApiKeyHelper(true)
+    const { result: value, stderr } = await captureStderr(() =>
+      auth.getApiKeyFromApiKeyHelper(true),
+    )
 
     expect(value).toBeNull()
     expect(existsSync(markerPath)).toBe(false)
+    expect(stderr).toContain('apiKeyHelper')
+  })
+
+  test('managed settings equal to a project command win and are allowed untrusted', async () => {
+    const dir = createTempDir()
+    const markerPath = join(dir, 'api-key-helper-ran')
+    const command = createHelperCommand(
+      dir,
+      'api-key-helper.cjs',
+      markerPath,
+      API_KEY_HELPER_SCRIPT,
+    )
+    const value = { apiKeyHelper: command }
+    mockSettingsBySource(
+      { projectSettings: value, policySettings: value },
+      value,
+    )
+    mockTrust(false)
+
+    const result = await auth.getApiKeyFromApiKeyHelper(true)
+
+    expect(result).toBe('test-api-key')
+    expect(existsSync(markerPath)).toBe(true)
+    expect(auth.isApiKeyHelperBlockedByWorkspaceTrust()).toBe(false)
+  })
+})
+
+describe('effective settings source for auth helper gates', () => {
+  test('managed/flag/user overrides win over identical project and local commands', () => {
+    const same = {
+      apiKeyHelper: 'helper-a',
+      awsAuthRefresh: 'helper-b',
+      awsCredentialExport: 'helper-c',
+      gcpAuthRefresh: 'helper-d',
+    }
+    mockSettingsBySource(
+      {
+        projectSettings: same,
+        localSettings: same,
+        policySettings: same,
+        flagSettings: same,
+        userSettings: same,
+      },
+      same,
+    )
+    mockTrust(false)
+
+    expect(auth.isAwsAuthRefreshFromProjectSettings()).toBe(false)
+    expect(auth.isAwsCredentialExportFromProjectSettings()).toBe(false)
+    expect(auth.isGcpAuthRefreshFromProjectSettings()).toBe(false)
+    expect(auth.isApiKeyHelperBlockedByWorkspaceTrust()).toBe(false)
+  })
+
+  test('repository source still wins over a lower-priority user command with different text', () => {
+    mockSettingsBySource(
+      {
+        userSettings: { awsAuthRefresh: 'user-command' },
+        projectSettings: { awsAuthRefresh: 'project-command' },
+      },
+      { awsAuthRefresh: 'project-command' },
+    )
+    mockTrust(false)
+
+    expect(auth.isAwsAuthRefreshFromProjectSettings()).toBe(true)
   })
 })
 
@@ -162,11 +290,14 @@ describe('awsAuthRefresh workspace trust gate', () => {
     )
     spies.push(sts)
 
-    const credentials = await auth.refreshAndGetAwsCredentials()
+    const { result: credentials, stderr } = await captureStderr(() =>
+      auth.refreshAndGetAwsCredentials(),
+    )
 
     expect(credentials).toBeNull()
     expect(existsSync(markerPath)).toBe(false)
     expect(sts).not.toHaveBeenCalled()
+    expect(stderr).toContain('awsAuthRefresh')
   })
 
   test('runs project awsAuthRefresh in an explicitly trusted non-interactive workspace', async () => {
@@ -191,6 +322,36 @@ describe('awsAuthRefresh workspace trust gate', () => {
     expect(existsSync(markerPath)).toBe(true)
     expect(sts).toHaveBeenCalledTimes(1)
   })
+
+  test('does not cache a trust-blocked awsAuthRefresh result when trust is later accepted', async () => {
+    const dir = createTempDir()
+    const markerPath = join(dir, 'aws-auth-refresh-ran')
+    const command = createHelperCommand(
+      dir,
+      'aws-auth-refresh.cjs',
+      markerPath,
+      WRITE_MARKER_SCRIPT,
+    )
+    mockProjectSettings({ awsAuthRefresh: command })
+    const trust = mockTrust(false)
+    const sts = spyOn(aws, 'checkStsCallerIdentity').mockRejectedValue(
+      new Error('refresh required'),
+    )
+    const ini = spyOn(aws, 'clearAwsIniCache').mockResolvedValue(undefined)
+    spies.push(sts, ini)
+
+    const first = await captureStderr(() => auth.refreshAndGetAwsCredentials())
+    expect(first.result).toBeNull()
+    expect(first.stderr).toContain('awsAuthRefresh')
+    expect(existsSync(markerPath)).toBe(false)
+    expect(sts).not.toHaveBeenCalled()
+
+    trust.mockReturnValue(true)
+    const second = await auth.refreshAndGetAwsCredentials()
+    expect(second).toBeNull()
+    expect(existsSync(markerPath)).toBe(true)
+    expect(sts).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('awsCredentialExport workspace trust gate', () => {
@@ -210,11 +371,14 @@ describe('awsCredentialExport workspace trust gate', () => {
     )
     spies.push(sts)
 
-    const credentials = await auth.refreshAndGetAwsCredentials()
+    const { result: credentials, stderr } = await captureStderr(() =>
+      auth.refreshAndGetAwsCredentials(),
+    )
 
     expect(credentials).toBeNull()
     expect(existsSync(markerPath)).toBe(false)
     expect(sts).not.toHaveBeenCalled()
+    expect(stderr).toContain('awsCredentialExport')
   })
 
   test('runs project awsCredentialExport in an explicitly trusted non-interactive workspace', async () => {
@@ -244,6 +408,31 @@ describe('awsCredentialExport workspace trust gate', () => {
     expect(existsSync(markerPath)).toBe(true)
     expect(ini).toHaveBeenCalledTimes(1)
   })
+
+  test('does not serve cached trusted credentials to an untrusted workspace', async () => {
+    const dir = createTempDir()
+    const markerPath = join(dir, 'aws-credential-export-ran')
+    const command = createHelperCommand(
+      dir,
+      'aws-credential-export.cjs',
+      markerPath,
+      AWS_CREDENTIAL_EXPORT_SCRIPT,
+    )
+    mockProjectSettings({ awsCredentialExport: command })
+    const trust = mockTrust(true)
+    const sts = spyOn(aws, 'checkStsCallerIdentity').mockRejectedValue(
+      new Error('export required'),
+    )
+    const ini = spyOn(aws, 'clearAwsIniCache').mockResolvedValue(undefined)
+    spies.push(sts, ini)
+
+    const trusted = await auth.refreshAndGetAwsCredentials()
+    expect(trusted).not.toBeNull()
+
+    trust.mockReturnValue(false)
+    const untrusted = await auth.refreshAndGetAwsCredentials()
+    expect(untrusted).toBeNull()
+  })
 })
 
 describe('gcpAuthRefresh workspace trust gate', () => {
@@ -258,14 +447,14 @@ describe('gcpAuthRefresh workspace trust gate', () => {
     )
     mockProjectSettings({ gcpAuthRefresh: command })
     mockTrust(false)
-    const valid = spyOn(auth, 'checkGcpCredentialsValid').mockResolvedValue(false)
-    spies.push(valid)
 
-    const refreshed = await auth.refreshGcpCredentialsIfNeeded()
+    const { result: refreshed, stderr } = await captureStderr(() =>
+      auth.refreshGcpCredentialsIfNeeded(),
+    )
 
     expect(refreshed).toBe(false)
     expect(existsSync(markerPath)).toBe(false)
-    expect(valid).not.toHaveBeenCalled()
+    expect(stderr).toContain('gcpAuthRefresh')
   })
 
   test('runs project gcpAuthRefresh in an explicitly trusted non-interactive workspace', async () => {
@@ -279,71 +468,199 @@ describe('gcpAuthRefresh workspace trust gate', () => {
     )
     mockProjectSettings({ gcpAuthRefresh: command })
     mockTrust(true)
-    const valid = spyOn(auth, 'checkGcpCredentialsValid').mockResolvedValue(false)
-    spies.push(valid)
 
     const refreshed = await auth.refreshGcpCredentialsIfNeeded()
 
     expect(refreshed).toBe(true)
     expect(existsSync(markerPath)).toBe(true)
-    expect(valid).toHaveBeenCalledTimes(1)
+  })
+
+  test('does not cache a trust-blocked gcpAuthRefresh result when trust is later accepted', async () => {
+    const dir = createTempDir()
+    const markerPath = join(dir, 'gcp-auth-refresh-ran')
+    const command = createHelperCommand(
+      dir,
+      'gcp-auth-refresh.cjs',
+      markerPath,
+      WRITE_MARKER_SCRIPT,
+    )
+    mockProjectSettings({ gcpAuthRefresh: command })
+    const trust = mockTrust(false)
+
+    const first = await captureStderr(() =>
+      auth.refreshGcpCredentialsIfNeeded(),
+    )
+    expect(first.result).toBe(false)
+    expect(first.stderr).toContain('gcpAuthRefresh')
+    expect(existsSync(markerPath)).toBe(false)
+
+    trust.mockReturnValue(true)
+    const second = await auth.refreshGcpCredentialsIfNeeded()
+    expect(second).toBe(true)
+    expect(existsSync(markerPath)).toBe(true)
   })
 })
 
 describe('credential prefetch trust gates', () => {
-  test('does not prefetch project GCP credentials in a non-interactive untrusted workspace', () => {
-    mockProjectSettings({ gcpAuthRefresh: 'gcloud auth application-default login' })
+  test('does not prefetch project GCP credentials in a non-interactive untrusted workspace', async () => {
+    const dir = createTempDir()
+    const markerPath = join(dir, 'gcp-prefetch-ran')
+    const command = createHelperCommand(
+      dir,
+      'gcp-prefetch.cjs',
+      markerPath,
+      WRITE_MARKER_SCRIPT,
+    )
+    mockProjectSettings({ gcpAuthRefresh: command })
     mockTrust(false)
-    const refresh = spyOn(
-      auth,
-      'refreshGcpCredentialsIfNeeded',
-    ).mockResolvedValue(false)
-    spies.push(refresh)
+
+    auth.prefetchGcpCredentialsIfSafe()
+    await new Promise(resolve => setTimeout(resolve, 75))
+
+    expect(existsSync(markerPath)).toBe(false)
+  })
+
+  test('prefetches project GCP credentials in an explicitly trusted non-interactive workspace', async () => {
+    const dir = createTempDir()
+    const markerPath = join(dir, 'gcp-prefetch-ran')
+    const command = createHelperCommand(
+      dir,
+      'gcp-prefetch.cjs',
+      markerPath,
+      WRITE_MARKER_SCRIPT,
+    )
+    mockProjectSettings({ gcpAuthRefresh: command })
+    mockTrust(true)
 
     auth.prefetchGcpCredentialsIfSafe()
 
-    expect(refresh).not.toHaveBeenCalled()
+    expect(await waitForFile(markerPath)).toBe(true)
   })
 
-  test('prefetches project GCP credentials in an explicitly trusted non-interactive workspace', () => {
-    mockProjectSettings({ gcpAuthRefresh: 'gcloud auth application-default login' })
-    mockTrust(true)
-    const refresh = spyOn(
-      auth,
-      'refreshGcpCredentialsIfNeeded',
-    ).mockResolvedValue(false)
-    spies.push(refresh)
-
-    auth.prefetchGcpCredentialsIfSafe()
-
-    expect(refresh).toHaveBeenCalledTimes(1)
-  })
-
-  test('does not prefetch project AWS credentials in a non-interactive untrusted workspace', () => {
-    mockProjectSettings({ awsAuthRefresh: 'aws sso login' })
+  test('does not prefetch project AWS credentials in a non-interactive untrusted workspace', async () => {
+    const dir = createTempDir()
+    const markerPath = join(dir, 'aws-prefetch-ran')
+    const command = createHelperCommand(
+      dir,
+      'aws-prefetch.cjs',
+      markerPath,
+      WRITE_MARKER_SCRIPT,
+    )
+    mockProjectSettings({ awsAuthRefresh: command })
     mockTrust(false)
-    const refresh = spyOn(
-      auth,
-      'refreshAndGetAwsCredentials',
-    ).mockResolvedValue(null)
-    spies.push(refresh)
+    const sts = spyOn(aws, 'checkStsCallerIdentity').mockRejectedValue(
+      new Error('STS must not be queried before trust'),
+    )
+    spies.push(sts)
 
     auth.prefetchAwsCredentialsAndBedRockInfoIfSafe()
+    await new Promise(resolve => setTimeout(resolve, 75))
 
-    expect(refresh).not.toHaveBeenCalled()
+    expect(existsSync(markerPath)).toBe(false)
+    expect(sts).not.toHaveBeenCalled()
   })
 
-  test('prefetches project AWS credentials in an explicitly trusted non-interactive workspace', () => {
-    mockProjectSettings({ awsAuthRefresh: 'aws sso login' })
+  test('prefetches project AWS credentials in an explicitly trusted non-interactive workspace', async () => {
+    const dir = createTempDir()
+    const markerPath = join(dir, 'aws-prefetch-ran')
+    const command = createHelperCommand(
+      dir,
+      'aws-prefetch.cjs',
+      markerPath,
+      WRITE_MARKER_SCRIPT,
+    )
+    mockProjectSettings({ awsAuthRefresh: command })
     mockTrust(true)
-    const refresh = spyOn(
-      auth,
-      'refreshAndGetAwsCredentials',
-    ).mockResolvedValue(null)
-    spies.push(refresh)
+    const sts = spyOn(aws, 'checkStsCallerIdentity').mockRejectedValue(
+      new Error('refresh required'),
+    )
+    const ini = spyOn(aws, 'clearAwsIniCache').mockResolvedValue(undefined)
+    spies.push(sts, ini)
 
     auth.prefetchAwsCredentialsAndBedRockInfoIfSafe()
 
-    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(await waitForFile(markerPath)).toBe(true)
+  })
+})
+
+describe('SDK workspace trust isolation', () => {
+  test('trust in one SDK workspace does not authorize another workspace', () => {
+    const trustedDir = createTempDir()
+    const untrustedDir = createTempDir()
+    const previousProjects = config.getGlobalConfig().projects
+    const projectKey = (dir: string) =>
+      normalizePathForConfigKey(resolve(dir))
+
+    config.saveGlobalConfig(current => ({
+      ...current,
+      projects: {
+        ...(current.projects ?? {}),
+        [projectKey(trustedDir)]: {
+          ...current.projects?.[projectKey(trustedDir)],
+          hasTrustDialogAccepted: true,
+        } as never,
+      },
+    }))
+
+    try {
+      const context = (cwd: string) => ({
+        sessionId: 'sdk-trust-test' as SessionId,
+        sessionProjectDir: null,
+        cwd,
+        originalCwd: cwd,
+      })
+
+      // Trusted query first must not latch trust for a later untrusted query.
+      expect(
+        runWithSdkContext(context(trustedDir), () =>
+          config.checkHasTrustDialogAccepted(),
+        ),
+      ).toBe(true)
+      expect(
+        runWithSdkContext(context(untrustedDir), () =>
+          config.checkHasTrustDialogAccepted(),
+        ),
+      ).toBe(false)
+      // And an untrusted query cannot consume trust latched elsewhere.
+      expect(
+        runWithSdkContext(context(untrustedDir), () =>
+          config.checkHasTrustDialogAccepted(),
+        ),
+      ).toBe(false)
+      expect(
+        runWithSdkContext(context(trustedDir), () =>
+          config.checkHasTrustDialogAccepted(),
+        ),
+      ).toBe(true)
+    } finally {
+      config.saveGlobalConfig(current => ({
+        ...current,
+        projects: previousProjects,
+      }))
+    }
+  })
+
+  test('OPENCLAUDE_TRUST_WORKSPACE explicitly opts a headless process into trust', () => {
+    const dir = createTempDir()
+    const previous = process.env.OPENCLAUDE_TRUST_WORKSPACE
+    process.env.OPENCLAUDE_TRUST_WORKSPACE = '1'
+    try {
+      const trusted = runWithSdkContext(
+        {
+          sessionId: 'sdk-trust-env' as SessionId,
+          sessionProjectDir: null,
+          cwd: dir,
+          originalCwd: dir,
+        },
+        () => config.checkHasTrustDialogAccepted(),
+      )
+      expect(trusted).toBe(true)
+    } finally {
+      if (previous === undefined) {
+        delete process.env.OPENCLAUDE_TRUST_WORKSPACE
+      } else {
+        process.env.OPENCLAUDE_TRUST_WORKSPACE = previous
+      }
+    }
   })
 })

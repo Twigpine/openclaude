@@ -1,18 +1,6 @@
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  spyOn,
-  test,
-} from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import {
-  getIsInteractive,
-  getSessionId,
-  setIsInteractive,
-} from '../../bootstrap/state.js'
-import * as config from '../config.js'
+import { getSessionId } from '../../bootstrap/state.js'
 import { getDefaultAppState } from '../../state/AppStateStore.js'
 import {
   getEmptyToolPermissionContext,
@@ -22,20 +10,6 @@ import {
   executePostToolHooks,
   type AggregatedHookResult,
 } from '../hooks.js'
-
-let originalInteractive: boolean
-let trustSpy: ReturnType<typeof spyOn>
-
-beforeEach(() => {
-  originalInteractive = getIsInteractive()
-  setIsInteractive(false)
-  trustSpy = spyOn(config, 'checkHasTrustDialogAccepted').mockReturnValue(true)
-})
-
-afterEach(() => {
-  trustSpy.mockRestore()
-  setIsInteractive(originalInteractive)
-})
 
 function createHookTestContext(
   sessionHooks: Map<string, unknown>,
@@ -127,16 +101,6 @@ async function collectReplacementResults(
 }
 
 describe('executePostToolHooks output replacement precedence', () => {
-  test('skips session hooks when the non-interactive workspace is untrusted', async () => {
-    trustSpy.mockReturnValue(false)
-
-    const results = await collectReplacementResults({
-      updatedToolOutput: 'must-not-run',
-    })
-
-    expect(results).toEqual([])
-  })
-
   test('updatedToolOutput suppresses the legacy MCP replacement when both are returned', async () => {
     const results = await collectReplacementResults({
       updatedToolOutput: 'generic-replacement',
