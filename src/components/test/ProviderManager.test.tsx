@@ -182,6 +182,7 @@ const PRESET_ORDER = [
   'Ollama',
   'Rapid-MLX',
   'LongCat',
+  'MartLLM',
   'Merge Gateway',
   'MiniMax',
   'Mistral AI',

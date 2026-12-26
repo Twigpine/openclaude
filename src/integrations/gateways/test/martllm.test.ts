@@ -41,12 +41,23 @@ describe('martllm gateway live model mapping', () => {
 
   test('filters unavailable, non-text and malformed entries', () => {
     expect(mapMartllmModel({ id: 'vendor/off', available: false })).toBeNull()
+    // A neutral id, so only the output-modality check can reject it.
     expect(
       mapMartllmModel({
-        id: 'vendor/image-gen',
+        id: 'vendor/nontext-model',
         architecture: { output_modalities: ['image'] },
       }),
     ).toBeNull()
+    expect(
+      mapMartllmModel({
+        id: 'vendor/nontext-model',
+        architecture: { output_modalities: ['text'] },
+      }),
+    ).toEqual({
+      id: 'vendor/nontext-model',
+      apiName: 'vendor/nontext-model',
+      label: 'vendor/nontext-model',
+    })
     expect(mapMartllmModel({ id: 'vendor/nsfw', nsfw: true })).toBeNull()
     expect(
       mapMartllmModel({ id: 'vendor/responses-only', endpoints: ['/v1/responses'] }),
