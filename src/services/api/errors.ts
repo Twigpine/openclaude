@@ -67,7 +67,7 @@ export const API_ERROR_MESSAGE_PREFIX = 'API Error'
 
 function stripOpenAICompatibilityMetadata(message: string): string {
   return message
-    .replace(/\s*\[openai_category=[a-z_]+\]\s*/g, ' ')
+    .replace(/\s*\[openai_category=[a-z_]+(?:,host=[A-Za-z0-9.\-:]+)?\]\s*/g, ' ')
     .replace(/\s{2,}/g, ' ')
     .trim()
 }
