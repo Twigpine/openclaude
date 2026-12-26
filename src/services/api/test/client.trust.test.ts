@@ -211,7 +211,47 @@ test('blocked apiKeyHelper still fails with a trust diagnostic when no credentia
   expect(existsSync(markerPath)).toBe(false)
 })
 
-test.skipIf(process.platform === 'win32')(
+test('blocked apiKeyHelper preserves a cached file-descriptor API key credential', async () => {
+  const { command, markerPath } = createBlockedHelper()
+  mockBlockedProjectApiKeyHelper(command)
+  const setFdCache = setApiKeyFromFd as (
+    value: string | null | undefined,
+  ) => void
+  const previousFdCache = getApiKeyFromFd()
+  setFdCache('fd-api-key')
+  let capturedHeaders: Headers | undefined
+  const fetchOverride = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    capturedHeaders = new Headers(init?.headers)
+    return response('msg_fd_cached_key')
+  }) as typeof fetch
+
+  try {
+    const { result: client, error, stderr } = await captureStderr(async () => {
+      const anthropic = await getAnthropicClient({
+        maxRetries: 0,
+        model: 'claude-sonnet-4-6',
+        fetchOverride,
+      })
+      await anthropic.messages.create({
+        model: 'claude-sonnet-4-6',
+        max_tokens: 16,
+        messages: [{ role: 'user', content: 'hello' }],
+      })
+      return anthropic
+    })
+
+    expect(error).toBeUndefined()
+    expect(client).toBeDefined()
+    expect(existsSync(markerPath)).toBe(false)
+    expect(capturedHeaders?.get('x-api-key')).toBe('fd-api-key')
+    expect(stderr).toContain('apiKeyHelper')
+  } finally {
+    setFdCache(previousFdCache)
+  }
+})
+
+const FD_SUPPORTED_PLATFORMS = ['linux', 'darwin', 'freebsd']
+test.skipIf(!FD_SUPPORTED_PLATFORMS.includes(process.platform))(
   'blocked apiKeyHelper preserves a valid file-descriptor API key credential',
   async () => {
   const { command, markerPath } = createBlockedHelper()

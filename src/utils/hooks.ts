@@ -3,7 +3,7 @@
  * Hooks are user-defined shell commands that can be executed at various points
  * in Claude Code's lifecycle.
  */
-import { basename } from 'path'
+import { basename, resolve } from 'path'
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process'
 import { pathExists } from './file.js'
 import { wrapSpawn } from './ShellCommand.js'
@@ -41,6 +41,8 @@ import {
   reportWorkspaceTrustDenied,
 } from './config.js'
 import {
+  getHookMatcherWorkspace,
+  getHookWorkspaceIdentity,
   getHooksConfigFromSnapshot,
   isRepositoryControlledHookMatcher,
   isRepositoryControlledSettingSource,
@@ -1738,12 +1740,26 @@ function getHookTypeCounts(hooks: MatchedHook[]): Record<string, number> {
 
 function getTrustedSnapshotHooks(hookEvent: HookEvent): HookMatcher[] {
   // SECURITY: skip repository-controlled hooks from project/local settings
-  // until workspace trust is accepted in every session mode. User, managed,
-  // plugin, SDK-registered and session/internal hooks stay allowed.
+  // until workspace trust is accepted in every session mode. Matchers captured
+  // for a different workspace are also rejected, so an SDK query selecting a
+  // trusted workspace cannot run another workspace's untrusted hooks.
+  // User, managed, plugin, SDK-registered and session/internal hooks stay allowed.
   const hooks: HookMatcher[] = []
   let skipRepositoryHooks: boolean | undefined
+  const currentWorkspace = getHookWorkspaceIdentity()
   for (const matcher of getHooksConfigFromSnapshot()?.[hookEvent] ?? []) {
     if (isRepositoryControlledHookMatcher(matcher)) {
+      const originWorkspace = getHookMatcherWorkspace(matcher)
+      if (
+        originWorkspace !== undefined &&
+        resolve(originWorkspace) !== currentWorkspace
+      ) {
+        logForDebugging(
+          `Skipping repository-controlled ${hookEvent} hook matcher from a different workspace`,
+        )
+        reportWorkspaceTrustDeniedOnce(`${hookEvent} hook`)
+        continue
+      }
       if (skipRepositoryHooks === undefined) {
         skipRepositoryHooks = shouldSkipHookDueToTrust()
       }
