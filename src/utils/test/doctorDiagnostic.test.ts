@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { withMockMacro } from 'src/test/mockMacro.js'
-import { getNativeInstallUnavailableFix } from '../doctorDiagnostic.js'
+import {
+  getDoctorDiagnostic,
+  getNativeInstallUnavailableFix,
+} from '../doctorDiagnostic.js'
 
 describe('getNativeInstallUnavailableFix', () => {
   test('uses npm guidance when this build has no native distribution', () => {
@@ -29,4 +32,16 @@ describe('getNativeInstallUnavailableFix', () => {
       ).toContain('native installation')
     })
   })
+})
+
+test('reports the released version, not the internal compatibility version', async () => {
+  const { version } = await withMockMacro(
+    {
+      PACKAGE_URL: '@twigpine/openclaude',
+      VERSION: '99.0.0',
+      DISPLAY_VERSION: '1.2.3',
+    },
+    () => getDoctorDiagnostic(),
+  )
+  expect(version).toBe('1.2.3')
 })
