@@ -696,7 +696,7 @@ function restoreHeredocsInString(
 ): string {
   let result = text
   for (const [placeholder, info] of heredocs) {
-    result = result.replaceAll(placeholder, info.fullText)
+    result = result.replaceAll(placeholder, () => info.fullText)
   }
   return result
 }
