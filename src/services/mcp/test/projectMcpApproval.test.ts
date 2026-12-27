@@ -39,7 +39,6 @@ import {
   releaseSharedMutationLock,
 } from '../../../test/sharedMutationLock.js'
 import {
-  getGlobalConfig,
   saveGlobalConfig,
   type ProjectConfig,
 } from '../../../utils/config.js'
