@@ -408,6 +408,10 @@ test('doctorServer gives untrusted-supplier pending servers a trust-based remedi
   assert.ok(finding)
   assert.match(finding.remediation ?? '', /trust/i)
   assert.match(finding.remediation ?? '', /enabledMcpjsonServers/)
+  // The remediation must name the supplier directory, not the session cwd,
+  // so the user trusts the directory that actually supplied the server
+  // (review 6520494064).
+  assert.match(finding.remediation ?? '', /\/untrusted-ancestor/)
   assert.equal(report.servers[0]?.definitions[0]?.pendingApprovalReason, 'untrusted-supplier')
 })
 

@@ -50,6 +50,7 @@ export type McpDoctorDefinition = {
     | 'dynamic'
     | 'internal'
   sourcePath?: string
+  sourceDirectory?: string
   transport?: string
   runtimeVisible: boolean
   runtimeActive: boolean
@@ -288,6 +289,7 @@ function buildScopeDefinitions(
       name,
       sourceType: getSourceType(config),
       sourcePath: deps.describeMcpConfigFilePath(scope),
+      sourceDirectory: config.sourceDirectory,
       transport: getTransport(config),
       runtimeVisible: runtimeActive,
       runtimeActive,
@@ -416,6 +418,7 @@ function buildStateFindings(definitions: McpDoctorDefinition[]): McpDoctorFindin
       // follow-up). For a trusted supplier the dialog remains the intended
       // approval path.
       const untrustedSupplier = definition.pendingApprovalReason === 'untrusted-supplier'
+      const supplierDir = definition.sourceDirectory
       findings.push({
         blocking: false,
         code: 'state.pending_project_approval',
@@ -423,7 +426,7 @@ function buildStateFindings(definitions: McpDoctorDefinition[]): McpDoctorFindin
           ? `${definition.name} is declared in an untrusted project config source and pending approval.`
           : `${definition.name} is declared in project config but pending project approval.`,
         remediation: untrustedSupplier
-          ? `Trust the directory that supplied this .mcp.json entry, then approve the server in the project MCP approval flow, or add it to enabledMcpjsonServers in a trusted user, flag, or policy settings source. Until then it will not start.`
+          ? `Trust ${supplierDir ? `"${supplierDir}"` : 'the directory that supplied this .mcp.json entry'}, then approve the server in the project MCP approval flow, or add it to enabledMcpjsonServers in a trusted user, flag, or policy settings source. Until then it will not start.`
           : 'Approve the server in the project MCP approval flow before expecting it to become active.',
         scope: 'project',
         serverName: definition.name,
