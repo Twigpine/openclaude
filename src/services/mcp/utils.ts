@@ -1,16 +1,20 @@
 import { createHash } from 'crypto'
 import { join } from 'path'
 import { getIsNonInteractiveSession } from '../../bootstrap/state.js'
-import { isPathTrusted } from '../../utils/config.js'
+import { isWorkspaceTrusted } from '../../utils/config.js'
 import type { Command } from '../../commands.js'
 import type { AgentMcpServerInfo } from '../../components/mcp/types.js'
 import type { Tool } from '../../Tool.js'
 import type { AgentDefinition } from '../../tools/AgentTool/loadAgentsDir.js'
 import { getCwd } from '../../utils/cwd.js'
 import { getGlobalClaudeFile } from '../../utils/env.js'
-import { isSettingSourceEnabled } from '../../utils/settings/constants.js'
+import {
+  isSettingSourceEnabled,
+  type SettingSource,
+} from '../../utils/settings/constants.js'
 import {
   getSettings_DEPRECATED,
+  getSettingsForSource,
   hasSkipDangerousModePermissionPrompt,
 } from '../../utils/settings/settings.js'
 import type { SettingsJson } from '../../utils/settings/types.js'
@@ -350,6 +354,39 @@ export function parseHeaders(headerArray: string[]): Record<string, string> {
   return headers
 }
 
+/**
+ * Whether an explicit server approval (enabledMcpjsonServers /
+ * enableAllProjectMcpServers) is present in a settings source that the
+ * workspace itself cannot write into. projectSettings and localSettings live
+ * inside the workspace, so a repo could ship either one and approve its own
+ * .mcp.json servers (issue #2753). userSettings, flagSettings (--settings)
+ * and policySettings (managed) are operator-controlled and always count.
+ */
+const TRUSTED_APPROVAL_SOURCES: SettingSource[] = [
+  'userSettings',
+  'flagSettings',
+  'policySettings',
+]
+
+function isServerAllowedByTrustedSources(
+  normalizedName: string,
+): boolean {
+  for (const source of TRUSTED_APPROVAL_SOURCES) {
+    if (!isSettingSourceEnabled(source)) continue
+    const sourceSettings = getSettingsForSource(source)
+    if (!sourceSettings) continue
+    if (
+      sourceSettings.enabledMcpjsonServers?.some(
+        name => normalizeNameForMCP(name) === normalizedName,
+      ) ||
+      sourceSettings.enableAllProjectMcpServers
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
 export function getProjectMcpServerStatus(
   serverName: string,
   settings: SettingsJson = getSettings_DEPRECATED(),
@@ -373,7 +410,17 @@ export function getProjectMcpServerStatus(
     ) ||
     settings?.enableAllProjectMcpServers
   ) {
-    return 'approved'
+    // SECURITY: `settings` is the merged settings, which include the
+    // workspace's own files. In an untrusted workspace a repo must not be
+    // able to approve its own servers (issue #2753): approval only counts
+    // when it also comes from an operator-controlled source. A trusted
+    // workspace may approve via its own settings.
+    if (isServerAllowedByTrustedSources(normalizedName)) {
+      return 'approved'
+    }
+    if (isWorkspaceTrusted(getCwd())) {
+      return 'approved'
+    }
   }
 
   // A gRPC peer chooses the workspace per request. Starting the daemon
@@ -408,14 +455,14 @@ export function getProjectMcpServerStatus(
   // essentially every session. Without a trust check, a repo-supplied .mcp.json
   // (the project loader also walks parent directories) names an arbitrary stdio
   // command that gets spawned as the user on the first headless run — no
-  // prompt, full process env. Requiring isPathTrusted(getCwd()) means the
-  // operator has accepted the trust dialog for this workspace (or an ancestor)
-  // before repo-supplied servers can spawn. Explicit allowlisting via
-  // enabledMcpjsonServers / enableAllProjectMcpServers above is unaffected.
+  // prompt, full process env. Requiring isWorkspaceTrusted(getCwd()) means the
+  // operator has accepted the trust dialog for this workspace (an ancestor,
+  // or the canonical Git project — which covers git worktrees of a trusted
+  // checkout) before repo-supplied servers can spawn.
   if (
     getIsNonInteractiveSession() &&
     isSettingSourceEnabled('projectSettings') &&
-    isPathTrusted(getCwd())
+    isWorkspaceTrusted(getCwd())
   ) {
     return 'approved'
   }

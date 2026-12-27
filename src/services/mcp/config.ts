@@ -4,6 +4,7 @@ import mapValues from 'lodash-es/mapValues.js'
 import memoize from 'lodash-es/memoize.js'
 import { dirname, join, parse } from 'path'
 import { getPlatform } from 'src/utils/platform.js'
+import { getIsNonInteractiveSession } from '../../bootstrap/state.js'
 import type { PluginError } from '../../types/plugin.js'
 import { getPluginErrorMessage } from '../../types/plugin.js'
 import { isClaudeInChromeMCPServer } from '../../utils/claudeInChrome/common.js'
@@ -1314,8 +1315,27 @@ export async function getClaudeCodeMcpConfigs(
   // Filter project servers to only include approved ones
   const approvedProjectServers: Record<string, ScopedMcpServerConfig> = {}
   for (const [name, config] of Object.entries(projectServers)) {
-    if (getProjectMcpServerStatus(name, project?.settings, project !== undefined) === 'approved') {
+    const status = getProjectMcpServerStatus(
+      name,
+      project?.settings,
+      project !== undefined,
+    )
+    if (status === 'approved') {
       approvedProjectServers[name] = config
+    } else if (
+      status === 'pending' &&
+      project !== undefined &&
+      getIsNonInteractiveSession()
+    ) {
+      // Non-interactive runs have no approval popup. Tell the operator why
+      // repo-supplied servers are missing instead of silently loading none.
+      process.stderr.write(
+        `[mcp] Server "${name}" from the project's .mcp.json was not started: ` +
+          `the workspace is not trusted and the server is not allowlisted. ` +
+          `Trust the workspace, or add the server to enabledMcpjsonServers / ` +
+          `enableAllProjectMcpServers in your user settings, ` +
+          `or pass it via --mcp-config.\n`,
+      )
     }
   }
 
