@@ -41,6 +41,36 @@ test('classifies localhost ENOTFOUND as localhost_resolution_failed', () => {
   expect(failure.hint).toContain('127.0.0.1')
 })
 
+test('normalizes bracketed IPv6 loopback [::1] URLs and hosts as localhost', () => {
+  const error = Object.assign(new TypeError('getaddrinfo ENOTFOUND ::1'), {
+    code: 'ENOTFOUND',
+  })
+
+  const netFailure = classifyOpenAINetworkFailure(error, {
+    url: 'http://[::1]:11434/v1/chat/completions',
+  })
+  expect(netFailure.category).toBe('localhost_resolution_failed')
+  expect(netFailure.retryable).toBe(true)
+
+  const httpFailure = classifyOpenAIHttpFailure({
+    status: 404,
+    body: 'Not Found',
+    url: 'http://[::1]:11434/v1/chat/completions',
+  })
+  expect(httpFailure.category).toBe('endpoint_not_found')
+  expect(httpFailure.hint).toContain('/v1')
+  expect(httpFailure.hint).not.toContain('Endpoint at [::1]')
+
+  expect(isLocalhostLikeHost('[::1]')).toBe(true)
+  expect(isLocalhostLikeHost('::1')).toBe(true)
+
+  const msg = buildOpenAICompatibilityErrorMessage('Not found', {
+    category: 'endpoint_not_found',
+    requestUrl: 'http://[::1]:11434/v1/chat/completions',
+  })
+  expect(extractOpenAICategoryHost(msg)).toBe('::1')
+})
+
 test('classifies model-not-found 404 responses', () => {
   const failure = classifyOpenAIHttpFailure({
     status: 404,
