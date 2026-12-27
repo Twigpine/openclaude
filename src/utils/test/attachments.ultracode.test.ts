@@ -182,4 +182,84 @@ describe('ultracode keyword opt-in (issue #2613)', () => {
       getUltracodePermissionAttachment(makeContext({ effortValue: 'high' }), 'ultracode please'),
     ).toEqual([{ type: 'ultracode_mode' }])
   })
+
+  test('emits the reminder with genuinely unset session effort', () => {
+    process.env.OPENCLAUDE_ULTRACODE_KEYWORD = '1'
+    const context = {
+      getAppState: () => ({}),
+      options: { mainLoopModel: 'claude-opus-4-8' },
+    } as unknown as ToolUseContext
+    expect(
+      getUltracodePermissionAttachment(context, 'ultracode please'),
+    ).toEqual([{ type: 'ultracode_mode' }])
+  })
+
+  test('activates from a mid-turn queued user prompt', () => {
+    process.env.OPENCLAUDE_ULTRACODE_KEYWORD = '1'
+    expect(
+      getUltracodePermissionAttachment(
+        makeContext({ effortValue: 'high' }),
+        null,
+        [
+          { value: 'Use ultracode.', mode: 'prompt' },
+        ],
+      ),
+    ).toEqual([{ type: 'ultracode_mode' }])
+  })
+
+  test('does not activate from queued task notifications', () => {
+    process.env[THIRD_PARTY_ENV] = '1'
+    process.env.OPENCLAUDE_ULTRACODE_KEYWORD = '1'
+    expect(
+      getUltracodePermissionAttachment(
+        makeContext({ effortValue: 'high' }),
+        null,
+        [
+          { value: 'Task completed. Consider using ultracode for follow-up.', mode: 'task-notification' },
+        ],
+      ),
+    ).toEqual([])
+  })
+
+  test('does not activate from system-generated (isMeta) queued prompts', () => {
+    process.env[THIRD_PARTY_ENV] = '1'
+    process.env.OPENCLAUDE_ULTRACODE_KEYWORD = '1'
+    expect(
+      getUltracodePermissionAttachment(
+        makeContext({ effortValue: 'high' }),
+        null,
+        [
+          { value: 'proactive tick: use ultracode', mode: 'prompt', isMeta: true },
+        ],
+      ),
+    ).toEqual([])
+  })
+
+  test('does not activate from skill body text (input passed with skipSkillDiscovery is nulled)', () => {
+    // The getAttachments call site nulls input when skipSkillDiscovery is set,
+    // so an expanded skill body mentioning the keyword cannot arm the reminder.
+    process.env[THIRD_PARTY_ENV] = '1'
+    process.env.OPENCLAUDE_ULTRACODE_KEYWORD = '1'
+    expect(
+      getUltracodePermissionAttachment(makeContext({ effortValue: 'high' })),
+    ).toEqual([])
+  })
+
+  test('queued keyword activation is still suppressed by providerOverride', () => {
+    process.env.OPENCLAUDE_ULTRACODE_KEYWORD = '1'
+    expect(
+      getUltracodePermissionAttachment(
+        makeContext({
+          effortValue: 'high',
+          providerOverride: {
+            model: 'gpt-5.5',
+            baseURL: 'https://api.openai.com/v1',
+            apiKey: 'sk-test',
+          },
+        }),
+        null,
+        [{ value: 'Use ultracode.', mode: 'prompt' }],
+      ),
+    ).toEqual([])
+  })
 })

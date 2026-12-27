@@ -884,7 +884,15 @@ export async function getAttachments(
       Promise.resolve(getUltrathinkEffortAttachment(input)),
     ),
     maybeAttachment('ultracode_mode', () =>
-      Promise.resolve(getUltracodePermissionAttachment(toolUseContext, input)),
+      Promise.resolve(
+        getUltracodePermissionAttachment(
+          toolUseContext,
+          // Skill-body expansions (skipSkillDiscovery) are not user intent;
+          // pass null so the keyword scan cannot arm on skill content.
+          options?.skipSkillDiscovery ? null : input,
+          queuedCommands,
+        ),
+      ),
     ),
     maybeAttachment('deferred_tools_delta', () =>
       Promise.resolve(
@@ -1547,10 +1555,39 @@ export function getUltrathinkEffortAttachment(
   return [{ type: 'ultrathink_effort', level: 'high' }]
 }
 
+/**
+ * Keyword activation for the provider-neutral opt-in path. Only trusted user
+ * text counts: raw prompt input and queued user prompts (mode 'prompt').
+ * Expanded skill bodies (passed with skipSkillDiscovery) and
+ * task-notification/system-generated content must never activate it.
+ */
+function keywordInputArmsUltracode(
+  input?: string | null,
+  queuedCommands?: QueuedCommand[],
+): boolean {
+  if (input && hasUltracodeKeyword(input)) {
+    return true
+  }
+  if (!queuedCommands) {
+    return false
+  }
+  return queuedCommands.some(
+    cmd =>
+      cmd.mode === 'prompt' &&
+      !cmd.isMeta &&
+      hasUltracodeKeyword(
+        typeof cmd.value === 'string'
+          ? cmd.value
+          : extractTextContent(cmd.value, '\n'),
+      ),
+  )
+}
+
 // Exported for focused testing of the first-party / provider-override gating.
 export function getUltracodePermissionAttachment(
   toolUseContext: ToolUseContext,
   input?: string | null,
+  queuedCommands?: QueuedCommand[],
 ): Attachment[] {
   const effortValue = toolUseContext.getAppState().effortValue
   const envOverride = getEffortEnvOverride()
@@ -1579,9 +1616,11 @@ export function getUltracodePermissionAttachment(
     // provider, gated by OPENCLAUDE_ULTRACODE_KEYWORD=1 and suppressible via
     // OPENCLAUDE_DISABLE_ULTRACODE_KEYWORD. A per-agent providerOverride still
     // suppresses it so the reminder cannot leak into routed third-party calls.
+    // The keyword is only scanned in trusted user text (raw prompt input or
+    // queued user prompts) — never in expanded skill bodies or generated
+    // content, so skill content is not treated as user authorization.
     if (
-      input &&
-      hasUltracodeKeyword(input) &&
+      keywordInputArmsUltracode(input, queuedCommands) &&
       isEnvTruthy(process.env.OPENCLAUDE_ULTRACODE_KEYWORD) &&
       !isEnvTruthy(process.env.OPENCLAUDE_DISABLE_ULTRACODE_KEYWORD) &&
       !Boolean(toolUseContext.options.providerOverride)
