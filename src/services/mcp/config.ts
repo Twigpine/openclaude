@@ -49,6 +49,10 @@ import {
 import { fetchClaudeAIMcpConfigsIfEligible } from './claudeai.js'
 import { expandEnvVarsInString } from './envExpansion.js'
 import {
+  getGrpcPendingServerWarning,
+  getHeadlessPendingServerWarning,
+} from './headlessErrors.js'
+import {
   type ConfigScope,
   type McpHTTPServerConfig,
   type McpJsonConfig,
@@ -1333,18 +1337,24 @@ export async function getClaudeCodeMcpConfigs(
       approvedProjectServers[name] = config
     } else if (
       status === 'pending' &&
-      project !== undefined &&
+      project === undefined &&
       getIsNonInteractiveSession()
     ) {
       // Non-interactive runs have no approval popup. Tell the operator why
       // repo-supplied servers are missing instead of silently loading none.
-      const source = config.sourceDirectory ?? getCwd()
+      // This covers `-p`/SDK/CI (project === undefined); gRPC requests carry
+      // `project` and need explicit per-request approval, so they get a
+      // different message in the branch below.
       process.stderr.write(
-        `[mcp] Server "${name}" from ${source}/.mcp.json was not started: ` +
-          `the workspace that supplied it is not trusted and the server is ` +
-          `not allowlisted. Trust that workspace, or add the server to ` +
-          `enabledMcpjsonServers / enableAllProjectMcpServers in your user ` +
-          `settings, or pass it via --mcp-config.\n`,
+        getHeadlessPendingServerWarning(name, config.sourceDirectory ?? getCwd()),
+      )
+    } else if (status === 'pending' && project !== undefined) {
+      // gRPC requires explicit per-request approval (requireExplicitApproval),
+      // so pending stays pending even for a trusted workspace — the message
+      // must say "not explicitly approved", not "not trusted" (review
+      // 6520531862).
+      process.stderr.write(
+        getGrpcPendingServerWarning(name, config.sourceDirectory ?? getCwd()),
       )
     }
   }

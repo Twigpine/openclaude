@@ -1,6 +1,10 @@
 import { createHash } from 'crypto'
 import { join } from 'path'
-import { getIsNonInteractiveSession } from '../../bootstrap/state.js'
+import {
+  getIsNonInteractiveSession,
+  getSessionTrustAccepted,
+  getOriginalCwd,
+} from '../../bootstrap/state.js'
 import { isWorkspaceTrusted } from '../../utils/config.js'
 import type { Command } from '../../commands.js'
 import type { AgentMcpServerInfo } from '../../components/mcp/types.js'
@@ -395,9 +399,24 @@ function isServerAllowedByTrustedSources(
  * isWorkspaceTrusted resolves the canonical git root and walks ancestors,
  * so linked worktrees still inherit the main repo's trust and a trusted
  * parent covers servers merged in from it.
+ *
+ * The home directory is a special case: the trust dialog accepts it in-session
+ * only (TrustDialog.tsx stores it via setSessionTrustAccepted and never
+ * persists it), so the session trust flag is what covers a $HOME-supplied
+ * .mcp.json. The flag is set once the trust dialog is accepted or skipped
+ * (interactiveHelpers.tsx), and never before that, so an interactive session
+ * only reaches this check after the operator has accepted the prompt.
  */
 export function isSourceDirectoryTrusted(sourceDirectory?: string): boolean {
-  return isWorkspaceTrusted(sourceDirectory ?? getCwd())
+  const dir = sourceDirectory ?? getCwd()
+  if (isWorkspaceTrusted(dir)) {
+    return true
+  }
+  // Session-level trust for the session's starting directory: interactive
+  // $HOME sessions accept trust in memory only, and isWorkspaceTrusted only
+  // reads persisted trust (review 6520531862). Non-interactive sessions never
+  // set the flag, so an untrusted $HOME in -p stays refused.
+  return dir === getOriginalCwd() && getSessionTrustAccepted()
 }
 
 export function getProjectMcpServerStatus(

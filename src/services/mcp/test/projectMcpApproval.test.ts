@@ -33,9 +33,11 @@ afterAll(() => {
 import {
   getAllowedSettingSources,
   getIsInteractive,
+  getOriginalCwd,
   getSessionTrustAccepted,
   setIsInteractive,
   setAllowedSettingSources,
+  setOriginalCwd,
   setSessionTrustAccepted,
 } from '../../../bootstrap/state.js'
 import {
@@ -352,6 +354,66 @@ test('interactive mode without trust still returns pending', () => {
       expect(status).toBe('pending')
     })
   } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+// Review 6520531862 regression: interactive sessions started in $HOME accept
+// trust for the session only (TrustDialog.tsx never persists it), and
+// isWorkspaceTrusted reads only persisted trust — so a $HOME-supplied
+// .mcp.json must still be approvable via the session trust flag, while an
+// untrusted ancestor stays refused.
+test('session trust covers the session starting directory', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mcp-session-trust-'))
+  const savedOriginalCwd = getOriginalCwd()
+  try {
+    runWithCwdOverride(dir, () => {
+      setOriginalCwd(dir)
+      setSessionTrustAccepted(true)
+      // No persisted trust for dir → isWorkspaceTrusted(dir) is false, but
+      // the session accepted trust for the directory that supplied the entry.
+      const status = getProjectMcpServerStatus('server-from-home', undefined, false, dir)
+      expect(status).toBe('approved')
+    })
+  } finally {
+    setOriginalCwd(savedOriginalCwd)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('session trust does not cover untrusted ancestors', () => {
+  const parent = mkdtempSync(join(tmpdir(), 'mcp-session-ancestor-'))
+  const child = join(parent, 'child')
+  const savedOriginalCwd = getOriginalCwd()
+  try {
+    runWithCwdOverride(child, () => {
+      setOriginalCwd(child)
+      setSessionTrustAccepted(true)
+      // The server came from the untrusted parent's .mcp.json, not the
+      // session's starting directory — the session trust flag must not
+      // approve it.
+      const status = getProjectMcpServerStatus('server-from-parent', undefined, false, parent)
+      expect(status).toBe('pending')
+    })
+  } finally {
+    setOriginalCwd(savedOriginalCwd)
+    rmSync(parent, { recursive: true, force: true })
+  }
+})
+
+test('untrusted home directory stays refused in non-interactive sessions', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mcp-home-untrusted-'))
+  const savedOriginalCwd = getOriginalCwd()
+  try {
+    runWithCwdOverride(dir, () => {
+      setOriginalCwd(dir)
+      // Session trust flag never set for non-interactive sessions.
+      setSessionTrustAccepted(false)
+      const status = getProjectMcpServerStatus('server-from-home', undefined, false, dir)
+      expect(status).toBe('pending')
+    })
+  } finally {
+    setOriginalCwd(savedOriginalCwd)
     rmSync(dir, { recursive: true, force: true })
   }
 })

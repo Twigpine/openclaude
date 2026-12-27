@@ -1,7 +1,11 @@
 import { expect, test } from 'bun:test'
 
 import type { PluginError } from '../../../types/plugin.js'
-import { getHeadlessMcpConfigWarnings } from '../headlessErrors.js'
+import {
+  getGrpcPendingServerWarning,
+  getHeadlessMcpConfigWarnings,
+  getHeadlessPendingServerWarning,
+} from '../headlessErrors.js'
 
 const managedError: PluginError = {
   type: 'generic-error',
@@ -22,4 +26,33 @@ test('stays silent in an interactive session (MCP UI surfaces errors there)', ()
 
 test('emits nothing when there are no errors', () => {
   expect(getHeadlessMcpConfigWarnings(true, [])).toEqual([])
+})
+
+// Review 6520531862: the headless pending-server message must name the
+// supplier directory, never claim gRPC clients should "trust" the workspace
+// (gRPC needs explicit per-request approval), and strip control characters
+// from untrusted names/directories before they reach stderr.
+test('headless pending warning names the supplier directory', () => {
+  const line = getHeadlessPendingServerWarning('sentry', '/repo/ancestor')
+  expect(line).toContain('"sentry"')
+  expect(line).toContain('/repo/ancestor/.mcp.json')
+  expect(line).toContain('not trusted')
+})
+
+test('grpc pending warning asks for explicit approval, not trust', () => {
+  const line = getGrpcPendingServerWarning('sentry', '/repo/ancestor')
+  expect(line).toContain('"sentry"')
+  expect(line).toContain('/repo/ancestor/.mcp.json')
+  expect(line).toContain('explicit approval')
+  expect(line).not.toContain('not trusted')
+})
+
+test('pending warnings strip control characters from name and directory', () => {
+  const headless = getHeadlessPendingServerWarning('evil\x1b[31m', '/dir\x07name')
+  expect(headless).not.toContain('\x1b')
+  expect(headless).not.toContain('\x07')
+  expect(headless).toContain('evil[31m')
+  const grpc = getGrpcPendingServerWarning('evil\x1b[31m', '/dir\x07name')
+  expect(grpc).not.toContain('\x1b')
+  expect(grpc).not.toContain('\x07')
 })
