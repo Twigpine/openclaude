@@ -2,7 +2,10 @@ import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { installPluginOp } from '../../../services/plugins/pluginOperations.js'
+import {
+  installPluginOp,
+  updatePluginOp,
+} from '../../../services/plugins/pluginOperations.js'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
@@ -144,4 +147,28 @@ test('names a dependency whose hooks cannot be loaded', async () => {
   const result = await installPluginOp('parent@hook-market')
   expect(result.message).toContain('Warning: some hooks of modules could')
   expect(result.message).not.toContain('some hooks of parent')
+})
+
+test('plugin update says when the new version has hooks that cannot be loaded', async () => {
+  const plugin = join(root, 'market', 'ordinary')
+  const release = async (version: string, hooksJson: unknown) => {
+    await writeJson(join(plugin, '.claude-plugin', 'plugin.json'), {
+      name: 'ordinary',
+      version,
+    })
+    await writeJson(join(plugin, 'hooks', 'hooks.json'), hooksJson)
+    return updatePluginOp('ordinary@hook-market', 'user')
+  }
+  await installPluginOp('ordinary@hook-market')
+
+  const broken = await release('1.1.0', { modules: ['./register.tsx'] })
+  expect(broken.success).toBe(true)
+  expect(broken.message).toStartWith(
+    'Plugin "ordinary" updated from 1.0.0 to 1.1.0 for scope user. Restart to apply changes.\nWarning: some hooks of ordinary could not be loaded.',
+  )
+
+  const fixed = await release('1.2.0', { hooks: {} })
+  expect(fixed.message).toBe(
+    'Plugin "ordinary" updated from 1.1.0 to 1.2.0 for scope user. Restart to apply changes.',
+  )
 })

@@ -329,11 +329,11 @@ export function formatResolutionError(
 }
 
 /**
- * Says why an installed plugin's hooks do not load, so that an install does not
- * look complete when they will never run. Other load errors keep appearing only
- * in `plugin list` and /doctor.
+ * Says why an installed plugin's hooks do not load, so that an install or
+ * update does not look complete when they will never run. Other load errors
+ * keep appearing only in `plugin list` and /doctor.
  */
-async function getHookWarning(
+export async function getHookWarning(
   installPath: string,
   pluginId: string,
   entry: PluginMarketplaceEntry,
