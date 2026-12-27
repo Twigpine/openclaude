@@ -396,7 +396,7 @@ function isServerAllowedByTrustedSources(
  * so linked worktrees still inherit the main repo's trust and a trusted
  * parent covers servers merged in from it.
  */
-function isSourceDirectoryTrusted(sourceDirectory?: string): boolean {
+export function isSourceDirectoryTrusted(sourceDirectory?: string): boolean {
   return isWorkspaceTrusted(sourceDirectory ?? getCwd())
 }
 

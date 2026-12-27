@@ -5,7 +5,7 @@ import type { Root } from '../ink.js';
 import { KeybindingSetup } from '../keybindings/KeybindingProviderSetup.js';
 import { AppStateProvider } from '../state/AppState.js';
 import { getMcpConfigsByScope } from './mcp/config.js';
-import { getProjectMcpServerStatus } from './mcp/utils.js';
+import { getProjectMcpServerStatus, isSourceDirectoryTrusted } from './mcp/utils.js';
 
 /**
  * Show MCP server approval dialogs for pending project servers.
@@ -16,7 +16,19 @@ export async function handleMcpjsonServerApprovals(root: Root): Promise<void> {
   const {
     servers: projectServers
   } = getMcpConfigsByScope('project');
-  const pendingServers = Object.keys(projectServers).filter(serverName => getProjectMcpServerStatus(serverName) === 'pending');
+  // Only offer the approval dialog when trust covers the directory that
+  // supplied this server's .mcp.json entry. An approval saved by the dialog
+  // lands in localSettings, which the loader's per-directory trust gate only
+  // honors for a trusted supplier (#2753 review follow-up): offering
+  // approval for a server merged from an untrusted ancestor would collect a
+  // decision the loader then rejects, silently dropping the server.
+  const pendingServers = Object.keys(projectServers).filter(serverName => {
+    const sourceDirectory = projectServers[serverName]?.sourceDirectory;
+    return (
+      isSourceDirectoryTrusted(sourceDirectory) &&
+      getProjectMcpServerStatus(serverName, undefined, false, sourceDirectory) === 'pending'
+    );
+  });
   if (pendingServers.length === 0) {
     return;
   }

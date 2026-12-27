@@ -248,8 +248,20 @@ function buildScopeDefinitions(
     return []
   }
 
+  // Pass the supplying directory so the doctor's verdict matches the loader's
+  // gate: a server merged in from an untrusted ancestor's .mcp.json must
+  // report pending even when the session cwd is trusted (#2753 review
+  // follow-up), otherwise doctor omits the approval warning and live-check
+  // skip reasons.
   const pendingApproval =
-    scope === 'project' ? deps.getProjectMcpServerStatus(name) === 'pending' : false
+    scope === 'project'
+      ? deps.getProjectMcpServerStatus(
+          name,
+          undefined,
+          false,
+          config.sourceDirectory,
+        ) === 'pending'
+      : false
   const disabled = deps.isMcpServerDisabled(name)
   const runtimeActive = !disabled && isSameDefinition(config, activeConfig)
 

@@ -384,6 +384,39 @@ test('doctorServer reports project servers pending approval', async () => {
   )
 })
 
+// Regression test for issue #2753 review follow-up: the doctor must evaluate
+// trust against the directory that SUPPLIED the .mcp.json entry, not the
+// session cwd. A trusted child must not report an untrusted ancestor's
+// server as approved (which would omit the approval warning and the
+// live-check skip reason).
+test('doctorServer passes sourceDirectory to the status gate', async () => {
+  const sourceDir = '/trusted-parent'
+  const projectConfig: ScopedMcpServerConfig = {
+    ...stdioConfig('project', 'node-project'),
+    sourceDirectory: sourceDir,
+  }
+  const seen: Array<{
+    name: string
+    settings: unknown
+    requireExplicitApproval: boolean | undefined
+    sourceDirectory: string | undefined
+  }> = []
+  const deps = makeDependencies({
+    getMcpConfigsByScope: scope =>
+      scope === 'project' ? scopeConfig({ sentry: projectConfig }) : scopeConfig(),
+    getProjectMcpServerStatus: (name, settings, requireExplicitApproval, sourceDirectory) => {
+      seen.push({ name, settings, requireExplicitApproval, sourceDirectory })
+      return 'approved'
+    },
+  })
+
+  const report = await doctorServer('sentry', { configOnly: true }, deps)
+  assert.equal(report.servers.length, 1)
+  assert.equal(seen.length, 1)
+  assert.equal(seen[0]?.name, 'sentry')
+  assert.equal(seen[0]?.sourceDirectory, sourceDir)
+})
+
 test('doctorServer does not treat disabled servers as runtime-active or live-check targets', async () => {
   let connectCalls = 0
   const localConfig = stdioConfig('local', 'node-local')
