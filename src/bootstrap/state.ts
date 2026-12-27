@@ -135,6 +135,11 @@ type State = {
   // When running from home dir, trust dialog is shown but not saved to disk.
   // This flag allows features requiring trust to work during the session.
   sessionTrustAccepted: boolean
+  // Directory where session trust was accepted (not persisted). Session-only
+  // trust must not transfer to other directories: EnterWorktreeTool changes
+  // originalCwd to the worktree, and comparing trust against that would grant
+  // trust to a directory the operator never accepted (review 6520636853).
+  sessionTrustAcceptedDir: string | undefined
   // Session-only flag to disable session persistence to disk
   sessionPersistenceDisabled: boolean
   // Track if user has exited plan mode in this session (for re-entry guidance)
@@ -332,6 +337,7 @@ function getInitialState(): State {
     sessionCreatedTeams: new Set(),
     // Session-only trust flag (not persisted to disk)
     sessionTrustAccepted: false,
+    sessionTrustAcceptedDir: undefined,
     // Session-only flag to disable session persistence to disk
     sessionPersistenceDisabled: false,
     // Track if user has exited plan mode in this session
@@ -1368,12 +1374,25 @@ export function removeSessionCronTasks(ids: readonly string[]): number {
   return removed
 }
 
-export function setSessionTrustAccepted(accepted: boolean): void {
+export function setSessionTrustAccepted(
+  accepted: boolean,
+  acceptedDir?: string,
+): void {
   STATE.sessionTrustAccepted = accepted
+  // Record where trust was accepted so the grant cannot transfer to another
+  // directory later (review 6520636853). Callers that run inside
+  // runWithCwdOverride must pass the override-aware directory.
+  STATE.sessionTrustAcceptedDir = accepted
+    ? (acceptedDir ?? getCwdState())
+    : undefined
 }
 
 export function getSessionTrustAccepted(): boolean {
   return STATE.sessionTrustAccepted
+}
+
+export function getSessionTrustAcceptedDir(): string | undefined {
+  return STATE.sessionTrustAcceptedDir
 }
 
 export function setSessionPersistenceDisabled(disabled: boolean): void {

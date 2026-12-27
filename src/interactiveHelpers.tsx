@@ -26,6 +26,7 @@ import { isEnvTruthy, isRunningOnHomespace } from './utils/envUtils.js';
 import { type FpsMetrics, FpsTracker } from './utils/fpsTracker.js';
 import { updateGithubRepoPathMapping } from './utils/githubRepoPathMapping.js';
 import { applyConfigEnvironmentVariables } from './utils/managedEnv.js';
+import { getCwd } from './utils/cwd.js';
 import { usesAnthropicAccountFlow } from './utils/model/providers.js';
 import { showDangerousModePromptIfNeeded } from './utils/permissions/dangerousModePromptFlow.js';
 import type { PermissionMode } from './utils/permissions/PermissionMode.js';
@@ -163,7 +164,7 @@ export async function showSetupScreens(root: Root, permissionMode: PermissionMod
     // GrowthBook checks this to decide whether to include auth headers.
     // Critical for third-party providers: without this, downstream config lookups
     // may fail silently, preventing the REPL from mounting (frozen terminal).
-    setSessionTrustAccepted(true);
+    setSessionTrustAccepted(true, getCwd());
 
     // Reset and reinitialize GrowthBook after trust is established.
     // Defense for login/logout: clears any prior client so the next init

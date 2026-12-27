@@ -55,11 +55,15 @@ export function getGrpcPendingServerWarning(
   const safeName = sanitizeForTerminal(serverName)
   const safeDir = sanitizeForTerminal(sourceDirectory)
   return (
+    // No --mcp-config alternative here (review 6520636853): gRPC discovery
+    // calls loadReexposedMcpTools(cwd), which resolves configs via
+    // getAllMcpConfigs(workingDirectory) without CLI configs, so --mcp-config
+    // cannot enable a server on that path.
     `[mcp] Server "${safeName}" from ${safeDir}/.mcp.json was not started: ` +
     `project-scoped servers require explicit approval from the gRPC ` +
     `client. Add the server to enabledMcpjsonServers / ` +
     `enableAllProjectMcpServers in a trusted user, flag, or policy ` +
-    `settings source, or pass it via --mcp-config.\n`
+    `settings source.\n`
   )
 }
 

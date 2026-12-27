@@ -47,6 +47,18 @@ test('grpc pending warning asks for explicit approval, not trust', () => {
   expect(line).not.toContain('not trusted')
 })
 
+// Review 6520636853: gRPC discovery resolves configs without CLI configs, so
+// --mcp-config cannot enable a pending server on that path — the gRPC warning
+// must not offer it. The headless path does support --mcp-config.
+test('grpc warning omits the unsupported --mcp-config remedy', () => {
+  expect(getGrpcPendingServerWarning('sentry', '/repo')).not.toContain(
+    '--mcp-config',
+  )
+  expect(getHeadlessPendingServerWarning('sentry', '/repo')).toContain(
+    '--mcp-config',
+  )
+})
+
 test('pending warnings strip control characters from name and directory', () => {
   const headless = getHeadlessPendingServerWarning('evil\x1b[31m', '/dir\x07name')
   expect(headless).not.toContain('\x1b')

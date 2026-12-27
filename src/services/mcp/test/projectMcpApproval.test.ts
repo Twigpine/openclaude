@@ -33,11 +33,9 @@ afterAll(() => {
 import {
   getAllowedSettingSources,
   getIsInteractive,
-  getOriginalCwd,
   getSessionTrustAccepted,
   setIsInteractive,
   setAllowedSettingSources,
-  setOriginalCwd,
   setSessionTrustAccepted,
 } from '../../../bootstrap/state.js'
 import {
@@ -362,21 +360,22 @@ test('interactive mode without trust still returns pending', () => {
 // trust for the session only (TrustDialog.tsx never persists it), and
 // isWorkspaceTrusted reads only persisted trust — so a $HOME-supplied
 // .mcp.json must still be approvable via the session trust flag, while an
-// untrusted ancestor stays refused.
+// untrusted ancestor stays refused. Review 6520636853: the grant is compared
+// against the directory where it was accepted (recorded by
+// setSessionTrustAccepted), not the session cwd — EnterWorktreeTool repoints
+// originalCwd to the worktree without clearing session trust, and the grant
+// must not transfer to it.
 test('session trust covers the session starting directory', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mcp-session-trust-'))
-  const savedOriginalCwd = getOriginalCwd()
   try {
     runWithCwdOverride(dir, () => {
-      setOriginalCwd(dir)
-      setSessionTrustAccepted(true)
+      setSessionTrustAccepted(true, dir)
       // No persisted trust for dir → isWorkspaceTrusted(dir) is false, but
       // the session accepted trust for the directory that supplied the entry.
       const status = getProjectMcpServerStatus('server-from-home', undefined, false, dir)
       expect(status).toBe('approved')
     })
   } finally {
-    setOriginalCwd(savedOriginalCwd)
     rmSync(dir, { recursive: true, force: true })
   }
 })
@@ -384,11 +383,9 @@ test('session trust covers the session starting directory', () => {
 test('session trust does not cover untrusted ancestors', () => {
   const parent = mkdtempSync(join(tmpdir(), 'mcp-session-ancestor-'))
   const child = join(parent, 'child')
-  const savedOriginalCwd = getOriginalCwd()
   try {
     runWithCwdOverride(child, () => {
-      setOriginalCwd(child)
-      setSessionTrustAccepted(true)
+      setSessionTrustAccepted(true, child)
       // The server came from the untrusted parent's .mcp.json, not the
       // session's starting directory — the session trust flag must not
       // approve it.
@@ -396,24 +393,40 @@ test('session trust does not cover untrusted ancestors', () => {
       expect(status).toBe('pending')
     })
   } finally {
-    setOriginalCwd(savedOriginalCwd)
     rmSync(parent, { recursive: true, force: true })
+  }
+})
+
+test('session trust does not transfer to a worktree', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'mcp-session-worktree-'))
+  const worktree = join(repo, 'worktree')
+  try {
+    // Simulate EnterWorktreeTool: cwd becomes the worktree. Trust was
+    // accepted for the session's starting directory before the move;
+    // the worktree was never accepted and has no persisted trust, so the
+    // grant must not follow it (review 6520636853).
+    runWithCwdOverride(repo, () => {
+      setSessionTrustAccepted(true, repo)
+    })
+    runWithCwdOverride(worktree, () => {
+      const status = getProjectMcpServerStatus('server-from-worktree', undefined, false, worktree)
+      expect(status).toBe('pending')
+    })
+  } finally {
+    rmSync(repo, { recursive: true, force: true })
   }
 })
 
 test('untrusted home directory stays refused in non-interactive sessions', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mcp-home-untrusted-'))
-  const savedOriginalCwd = getOriginalCwd()
   try {
     runWithCwdOverride(dir, () => {
-      setOriginalCwd(dir)
       // Session trust flag never set for non-interactive sessions.
       setSessionTrustAccepted(false)
       const status = getProjectMcpServerStatus('server-from-home', undefined, false, dir)
       expect(status).toBe('pending')
     })
   } finally {
-    setOriginalCwd(savedOriginalCwd)
     rmSync(dir, { recursive: true, force: true })
   }
 })

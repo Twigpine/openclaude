@@ -3,7 +3,7 @@ import { join } from 'path'
 import {
   getIsNonInteractiveSession,
   getSessionTrustAccepted,
-  getOriginalCwd,
+  getSessionTrustAcceptedDir,
 } from '../../bootstrap/state.js'
 import { isWorkspaceTrusted } from '../../utils/config.js'
 import type { Command } from '../../commands.js'
@@ -412,11 +412,15 @@ export function isSourceDirectoryTrusted(sourceDirectory?: string): boolean {
   if (isWorkspaceTrusted(dir)) {
     return true
   }
-  // Session-level trust for the session's starting directory: interactive
+  // Session-level trust for the directory where it was accepted: interactive
   // $HOME sessions accept trust in memory only, and isWorkspaceTrusted only
-  // reads persisted trust (review 6520531862). Non-interactive sessions never
-  // set the flag, so an untrusted $HOME in -p stays refused.
-  return dir === getOriginalCwd() && getSessionTrustAccepted()
+  // reads persisted trust (review 6520531862). Compare against the recorded
+  // accepted directory, not getOriginalCwd(): EnterWorktreeTool repoints
+  // originalCwd to the worktree, which would silently transfer the session
+  // grant to a directory the operator never accepted (review 6520636853).
+  // Non-interactive sessions never set the flag, so an untrusted $HOME in -p
+  // stays refused.
+  return dir === getSessionTrustAcceptedDir() && getSessionTrustAccepted()
 }
 
 export function getProjectMcpServerStatus(
