@@ -204,7 +204,7 @@ test('MCP discovery uses each request project’s settings and local configurati
   const http = (host: string) => ({ type: 'http' as const, url: `https://${host}.invalid/mcp` })
   const projectServer = (host: string, dir: string) => ({
     ...http(host),
-    scope: 'project',
+    scope: 'project' as const,
     sourceDirectory: dir,
   })
   const installs = spyOn(installedPlugins, 'getInMemoryInstalledPlugins').mockReturnValue({
