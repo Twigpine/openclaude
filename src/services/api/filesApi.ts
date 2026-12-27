@@ -86,6 +86,10 @@ const MAX_FILE_SIZE_BYTES = 500 * 1024 * 1024 // 500MB
  */
 type RetryResult<T> = { done: true; value: T } | { done: false; error?: string }
 
+function shouldRetryResponseStatus(status: number): boolean {
+  return status === 408 || status === 429 || status >= 500
+}
+
 /**
  * Executes an operation with exponential backoff retry logic
  *
@@ -169,7 +173,11 @@ export async function downloadFile(
         throw new Error(`Access denied to file: ${fileId}`)
       }
 
-      return { done: false, error: `status ${response.status}` }
+      if (shouldRetryResponseStatus(response.status)) {
+        return { done: false, error: `status ${response.status}` }
+      }
+
+      throw new Error(`status ${response.status}`)
     } catch (error) {
       if (!axios.isAxiosError(error)) {
         throw error
@@ -515,7 +523,11 @@ export async function uploadFile(
           throw new UploadNonRetriableError('File too large for upload')
         }
 
-        return { done: false, error: `status ${response.status}` }
+        if (shouldRetryResponseStatus(response.status)) {
+          return { done: false, error: `status ${response.status}` }
+        }
+
+        throw new UploadNonRetriableError(`status ${response.status}`)
       } catch (error) {
         // Non-retriable errors propagate up
         if (error instanceof UploadNonRetriableError) {
@@ -669,7 +681,11 @@ export async function listFilesCreatedAfter(
             throw new Error('Access denied to list files')
           }
 
-          return { done: false, error: `status ${response.status}` }
+          if (shouldRetryResponseStatus(response.status)) {
+            return { done: false, error: `status ${response.status}` }
+          }
+
+          throw new Error(`status ${response.status}`)
         } catch (error) {
           if (!axios.isAxiosError(error)) {
             throw error
