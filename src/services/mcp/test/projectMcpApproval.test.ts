@@ -33,9 +33,11 @@ afterAll(() => {
 import {
   getAllowedSettingSources,
   getIsInteractive,
+  getOriginalCwd,
   getSessionTrustAccepted,
   setIsInteractive,
   setAllowedSettingSources,
+  setOriginalCwd,
   setSessionTrustAccepted,
 } from '../../../bootstrap/state.js'
 import {
@@ -400,19 +402,24 @@ test('session trust does not cover untrusted ancestors', () => {
 test('session trust does not transfer to a worktree', () => {
   const repo = mkdtempSync(join(tmpdir(), 'mcp-session-worktree-'))
   const worktree = join(repo, 'worktree')
+  const savedOriginalCwd = getOriginalCwd()
   try {
-    // Simulate EnterWorktreeTool: cwd becomes the worktree. Trust was
-    // accepted for the session's starting directory before the move;
-    // the worktree was never accepted and has no persisted trust, so the
-    // grant must not follow it (review 6520636853).
+    // Simulate EnterWorktreeTool, which changes both the cwd and
+    // originalCwd (EnterWorktreeTool.ts:95-97). Trust was accepted for the
+    // session's starting directory before the move; the worktree was never
+    // accepted and has no persisted trust, so the grant must not follow it
+    // even though originalCwd now points at the worktree (review 6520636853).
     runWithCwdOverride(repo, () => {
+      setOriginalCwd(repo)
       setSessionTrustAccepted(true, repo)
     })
     runWithCwdOverride(worktree, () => {
+      setOriginalCwd(worktree)
       const status = getProjectMcpServerStatus('server-from-worktree', undefined, false, worktree)
       expect(status).toBe('pending')
     })
   } finally {
+    setOriginalCwd(savedOriginalCwd)
     rmSync(repo, { recursive: true, force: true })
   }
 })
