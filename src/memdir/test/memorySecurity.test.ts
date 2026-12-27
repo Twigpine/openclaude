@@ -179,6 +179,16 @@ describe('sanitizeMemoryText', () => {
       const text = 'See https://example.com/a/b/c.html?page=2&sort=asc#frag for details'
       expect(sanitizeMemoryText(text).text).toBe(text)
     })
+
+    it('keeps URLs containing dollar replacement patterns byte-for-byte', () => {
+      const text =
+        "Prefix https://example.com/path?a=$&&b=$$&c=$'&d=$` suffix"
+      expect(sanitizeMemoryText(text)).toEqual({
+        text,
+        changed: false,
+        wholeSecret: false,
+      })
+    })
   })
 
   describe('empty and non-string input', () => {
