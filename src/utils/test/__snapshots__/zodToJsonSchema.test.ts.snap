@@ -18,7 +18,7 @@ exports[`schema compatibility preserves generated and advertised JSON schemas fo
     "advertised": "8cb4c4c027f884e4d94e7c9756c32d57593634485e192863bf4f3dd78e358b55",
     "id": "bfd20582e06fe2d19a8f7050b45f7da4ae2839fcf0bb6eea0a7c81f8f2a11fc5",
     "input": "8cb4c4c027f884e4d94e7c9756c32d57593634485e192863bf4f3dd78e358b55",
-    "output": "c2aa1a4538272e346a8d3626afd15a2d4129ab231d839314625d87b0529ef3df",
+    "output": "f8740309728b0d5152a9bd8416a3e4f7058ee45a486e36e6c3223452bb0ca850",
   },
   {
     "advertised": "d2d282ffcf734a07a94677047f55c6ec5aac60a30f9cfccb033dd64b350e75a5",
@@ -132,7 +132,7 @@ exports[`schema compatibility preserves generated and advertised JSON schemas fo
     "advertised": "09206d3aeff46e21148fc6b0472c77b240480d3f0ab19ecbe1bffa3e5a048ed2",
     "id": "c6277ab141dc080d2b4f391c3e93ffe709b919fad3d2a6f86817db86dca3a8cd",
     "input": "09206d3aeff46e21148fc6b0472c77b240480d3f0ab19ecbe1bffa3e5a048ed2",
-    "output": "6f5c83fd72140fe13917468022b340f565a5b163ecd1005798935d62aeff3107",
+    "output": "928d3bd84289f5110381a6bbb1df9106c118f7e14be0473ea0d45b20f2dce00f",
   },
   {
     "advertised": "19973bac38669dbe3a0778660cb965efbc5ded19f6eae60d9cacececdfce2802",

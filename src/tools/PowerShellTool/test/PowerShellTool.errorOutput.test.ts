@@ -20,6 +20,25 @@ import {
   PREVIEW_SIZE_BYTES,
 } from '../../../utils/toolResultStorage.js'
 
+describe('PowerShellTool semantic exit codes (#2708)', () => {
+  test('keeps the actual diagnostic exit code alongside output', () => {
+    const block = PowerShellTool.mapToolResultToToolResultBlockParam(
+      {
+        stdout: 'file.ts(1,1): error TS2322',
+        stderr: '',
+        interrupted: false,
+        exitCode: 2,
+        returnCodeInterpretation: 'type errors reported',
+      },
+      'toolu_tsc',
+    )
+    expect(block.content).toBe(
+      'Exit code 2: type errors reported\nfile.ts(1,1): error TS2322',
+    )
+    expect(block.is_error).toBe(false)
+  })
+})
+
 describe('PowerShellTool persisted error output', () => {
   test('uses the persisted file preview for the model-facing success result', () => {
     const fullOutput = `COMMAND CONTEXT\n${'routine output\n'.repeat(300)}FAILURE ROOT\n`

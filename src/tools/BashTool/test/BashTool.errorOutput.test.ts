@@ -54,6 +54,22 @@ async function expectShellError(command: string): Promise<ShellError> {
   }
 }
 
+describe('BashTool semantic exit codes (#2708)', () => {
+  // Allow two seconds for result mapping and cleanup after the shell deadline.
+  test.each([
+    ["test -n ''", 'Exit code 1: Condition is false'],
+    ['test -n value', ''],
+  ])('%s reports the result even without stdout', async (command, expected) => {
+    const { data } = await BashTool.call(
+      { command, description: 'Check condition', timeout: 8_000 },
+      makeCtx(),
+    )
+    const block = BashTool.mapToolResultToToolResultBlockParam(data, 'toolu_test')
+    expect(block.content).toBe(expected)
+    expect(block.is_error).toBe(false)
+  }, 10_000)
+})
+
 describe('BashTool error output (#1231)', () => {
   test('uses the persisted file preview for the model-facing success result', () => {
     const fullOutput = `COMMAND CONTEXT\n${'routine output\n'.repeat(300)}FAILURE ROOT\n`
@@ -179,6 +195,7 @@ describe('BashTool error output (#1231)', () => {
       'toolu_timeout',
     )
     expect(toolResult.is_error).toBe(true)
+    expect(String(toolResult.content)).not.toContain('Exit code')
     expect(String(toolResult.content)).toContain(
       'Command was interrupted because the query hit its timeout.',
     )
