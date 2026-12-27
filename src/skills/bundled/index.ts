@@ -12,6 +12,7 @@ import { registerLessPermissionPromptsSkill } from './lessPermissionPrompts.js'
 import { registerDatavizSkill } from './dataviz.js'
 import { registerAutoModeSetupSkill } from './autoModeSetup.js'
 import { registerUpdateConfigSkill } from './updateConfig.js'
+import { registerWorkflowAuthoringSkill } from './workflowAuthoring.js'
 
 /**
  * Initialize all bundled skills.
@@ -49,6 +50,9 @@ export function initBundledSkills(): void {
   // unconditionally so the static import is bundled; visibility is gated
   // at runtime by the isEnabled callback.
   registerLoopSkill()
+  // workflow-authoring is runtime-gated on WORKFLOW_SCRIPTS (issue #2613):
+  // the engine is unimplemented, so the guide stays invisible until opted in.
+  registerWorkflowAuthoringSkill()
   if (feature('AGENT_TRIGGERS_REMOTE')) {
     /* eslint-disable @typescript-eslint/no-require-imports */
     const {
