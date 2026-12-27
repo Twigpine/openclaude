@@ -19,7 +19,7 @@ import {
   getSessionCronTasks,
   removeSessionCronTasks,
 } from '../bootstrap/state.js'
-import { replaceFileAtomic } from './atomicReplace.js'
+import { replaceFileAtomic, resolveWriteTarget } from './atomicReplace.js'
 import { computeNextCronRun, parseCronExpression } from './cron.js'
 import { logForDebugging } from './debug.js'
 import { errorMessage, getErrnoCode, isFsInaccessible } from './errors.js'
@@ -202,10 +202,13 @@ export function hasCronTasksSync(dir?: string): boolean {
 export async function writeCronTasks(
   tasks: unknown[],
   dir?: string,
+  signal?: AbortSignal,
 ): Promise<void> {
   const path = getCronFilePath(dir)
   await mkdir(dirname(path), { recursive: true })
-  await replaceFileAtomic(path, jsonStringify({ tasks }, null, 2) + '\n')
+  await replaceFileAtomic(path, jsonStringify({ tasks }, null, 2) + '\n', {
+    signal,
+  })
 }
 
 /**
@@ -221,16 +224,29 @@ function describeProblem(reason: string): string {
   return `Could not read .openclaude/scheduled_tasks.json: ${reason}. The file was left unchanged, so its tasks are not lost. The user should check it before it is changed or removed.`
 }
 
-async function lockCronFile(path: string): Promise<() => Promise<void>> {
+/** The signal aborts when another process has taken the lock over. */
+async function lockCronFile(
+  path: string,
+): Promise<{ release: () => Promise<void>; signal: AbortSignal }> {
+  // Projects can link to the same file, so lock the file that is replaced.
+  const target = await resolveWriteTarget(path)
+  const lost = new AbortController()
   const deadline = Date.now() + LOCK_WAIT_MS
   for (;;) {
     try {
-      return await lock(path, {
+      const release = await lock(target, {
         realpath: false,
         // The default handler throws from a timer, which would end the session.
-        onCompromised: e =>
-          logForDebugging(`[ScheduledTasks] file lock compromised: ${e}`),
+        onCompromised: e => {
+          logForDebugging(`[ScheduledTasks] file lock compromised: ${e}`)
+          lost.abort(
+            new Error(
+              'Lost the lock on .openclaude/scheduled_tasks.json, so the change was not saved. Try again.',
+            ),
+          )
+        },
       })
+      return { release, signal: lost.signal }
     } catch (e: unknown) {
       // proper-lockfile's own retries would also repeat permission errors.
       if (getErrnoCode(e) !== 'ELOCKED') throw e
@@ -266,10 +282,10 @@ async function updateCronFile(
 
   const path = getCronFilePath(dir)
   await mkdir(dirname(path), { recursive: true })
-  const release = await lockCronFile(path)
+  const { release, signal } = await lockCronFile(path)
   try {
     const entries = await next()
-    if (entries) await writeCronTasks(entries, dir)
+    if (entries) await writeCronTasks(entries, dir, signal)
   } finally {
     await release().catch(e =>
       logForDebugging(`[ScheduledTasks] failed to release file lock: ${e}`),

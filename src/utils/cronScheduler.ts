@@ -36,6 +36,7 @@ import {
   tryAcquireSchedulerLock,
 } from './cronTasksLock.js'
 import { logForDebugging } from './debug.js'
+import { jsonStringify } from './slowOperations.js'
 
 const CHECK_INTERVAL_MS = 1000
 const FILE_STABILITY_MS = 300
@@ -168,6 +169,9 @@ export function createCronScheduler(
   // Tasks currently enqueued but not yet removed from the file. Prevents
   // double-fire if the interval ticks again before removeCronTasks lands.
   const inFlight = new Set<string>()
+  // Tasks that ran but could not be removed from the file, by id. They would
+  // fire every tick. An entry that is edited later counts as a new task.
+  const notRemoved = new Map<string, string>()
 
   let enablePoll: ReturnType<typeof setInterval> | null = null
   let checkTimer: ReturnType<typeof setInterval> | null = null
@@ -283,6 +287,7 @@ export function createCronScheduler(
       if (filter && !filter(t)) return
       seen.add(t.id)
       if (inFlight.has(t.id)) return
+      if (notRemoved.has(t.id) && notRemoved.get(t.id) === jsonStringify(t)) return
 
       let next = nextFireAt.get(t.id)
       if (next === undefined) {
@@ -365,17 +370,17 @@ export function createCronScheduler(
       } else {
         // One-shot (or aged-out recurring) file task: delete from disk.
         // inFlight guards against double-fire during the async
-        // removeCronTasks + chokidar reload. If the removal fails, the id stays
-        // in flight: the task is still in the file and would fire every tick.
-        // The next session start then lists it as missed.
+        // removeCronTasks + chokidar reload. If the removal fails, the next
+        // session start lists the task as missed.
         inFlight.add(t.id)
-        void removeCronTasks([t.id], dir).then(
-          () => inFlight.delete(t.id),
-          e =>
+        void removeCronTasks([t.id], dir)
+          .catch(e => {
+            notRemoved.set(t.id, jsonStringify(t))
             logForDebugging(
               `[ScheduledTasks] failed to remove task ${t.id}: ${e}`,
-            ),
-        )
+            )
+          })
+          .finally(() => inFlight.delete(t.id))
         nextFireAt.delete(t.id)
       }
     }

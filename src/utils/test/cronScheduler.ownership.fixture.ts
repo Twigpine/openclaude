@@ -11,7 +11,8 @@ import { createCronScheduler } from '../cronScheduler.js'
 jest.useFakeTimers()
 jest.setSystemTime(new Date('2026-01-01T00:00:00Z'))
 const mode = process.argv[2]
-const failedRemoval = mode === 'failed-removal'
+const editedLater = mode === 'edited-after-failed-removal'
+const failedRemoval = mode === 'failed-removal' || editedLater
 const dueAfterStart = mode === 'due-during-takeover' || failedRemoval
 const overlapping = mode === 'overlapping-takeover'
 const failedTakeover = mode === 'failed-takeover' || mode === 'stopped-retry'
@@ -120,6 +121,17 @@ try {
     assert.deepEqual(removed, ['near-task'])
   }
 
+  if (editedLater) {
+    jest.advanceTimersByTime(2000)
+    await flushContinuations()
+    assert.deepEqual(fired, ['near prompt'], 'the unchanged task stays blocked')
+    tasks = [{ ...nearTask, prompt: 'edited prompt' }]
+    watcher.emit('change')
+    await flushContinuations()
+    jest.advanceTimersByTime(1000)
+    await flushContinuations()
+  }
+
   if (takeover) {
     // The previous owner could have changed tasks without a watcher event.
     // A new owner must refresh disk state before checking or notifying.
@@ -194,7 +206,8 @@ try {
 
   jest.advanceTimersByTime(2000)
   await flushContinuations()
-  assert.deepEqual(fired, dueAfterStart ? ['near prompt'] : [], 'only tasks due during the session execute as ordinary prompts')
+  const expectedFired = editedLater ? ['near prompt', 'edited prompt'] : dueAfterStart ? ['near prompt'] : []
+  assert.deepEqual(fired, expectedFired, 'only tasks due during the session execute as ordinary prompts')
   if (mode === 'passive' || mode === 'filtered') {
     assert.deepEqual(missed, [])
     assert.deepEqual(removed, [])

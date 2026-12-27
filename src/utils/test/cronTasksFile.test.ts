@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { getProjectRoot, setProjectRoot } from '../../bootstrap/state.js'
@@ -21,6 +21,7 @@ import {
   readCronTasks,
   removeCronTasks,
 } from '../cronTasks.js'
+import * as lockfile from '../lockfile.js'
 
 const task = (id: string, extra = {}) => ({
   id, cron: '0 9 1 1 *', prompt: `prompt ${id}`, createdAt: 1000, recurring: true, ...extra,
@@ -109,11 +110,38 @@ test('a write that fails half-way keeps the old file', async () => {
   expect(await readdir(dirname(file))).toEqual(['scheduled_tasks.json'])
 })
 
-test('processes adding at the same time keep every task', async () => {
+test('a session that lost the lock does not overwrite the newer file', async () => {
   await writeFile(file, good)
+  const newer = JSON.stringify({ tasks: [task('a'), task('b'), task('c')] })
+  const { lock } = lockfile
+  // The lock notices a takeover at its next update. Make that one second, not five.
+  const spy = spyOn(lockfile, 'lock').mockImplementation((path, options) =>
+    lock(path, { ...options, stale: 2000, update: 1000 }),
+  )
+  setAtomicReplaceFaultInjectorForTesting(async stage => {
+    if (stage !== 'data-flush') return
+    await rm(`${file}.lock`, { recursive: true })
+    await writeFile(file, newer)
+    await Bun.sleep(1500)
+  })
+  try {
+    await expect(add()).rejects.toThrow('Lost the lock')
+  } finally {
+    spy.mockRestore()
+  }
+  expect(await readFile(file, 'utf8')).toBe(newer)
+  expect(await readdir(dirname(file))).toEqual(['scheduled_tasks.json'])
+})
+
+test.each(['one project', 'projects that link to the same file'])('processes adding at the same time keep every task: %s', async kind => {
+  await writeFile(file, good)
+  const other = join(root, 'other')
+  await mkdir(join(other, '.openclaude'), { recursive: true })
+  await symlink(file, getCronFilePath(other))
+  const roots = kind === 'one project' ? [root] : [root, other]
   const children = Array.from({ length: 4 }, (_, i) =>
     Bun.spawn({
-      cmd: [process.execPath, join(import.meta.dir, 'cronTasksAdd.fixture.ts'), root, `p${i}`, '5'],
+      cmd: [process.execPath, join(import.meta.dir, 'cronTasksAdd.fixture.ts'), roots[i % roots.length]!, `p${i}`, '5'],
       stdin: 'ignore', stdout: 'ignore', stderr: 'pipe', timeout: 30_000,
     }),
   )
