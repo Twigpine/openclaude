@@ -1,4 +1,5 @@
 import { LRUCache } from 'lru-cache'
+import { fileURLToPath } from 'node:url'
 import * as path from 'path'
 import { logForDebugging } from '../../utils/debug.js'
 import { toError } from '../../utils/errors.js'
@@ -126,7 +127,17 @@ const diagnosticWindows = new Map<string, DiagnosticWindowState>()
 const coalescingLogTimestamps = new Map<string, number>()
 
 function normalizeDiagnosticUri(uri: string): string {
-  for (const prefix of ['file://', '_claude_fs_right:', '_claude_fs_left:']) {
+  if (uri.startsWith('file://')) {
+    try {
+      // Filesystem activity is recorded as a path, while LSP notifications
+      // use file URLs that may percent-encode spaces and other characters.
+      return fileURLToPath(uri)
+    } catch {
+      return uri.slice('file://'.length)
+    }
+  }
+
+  for (const prefix of ['_claude_fs_right:', '_claude_fs_left:']) {
     if (uri.startsWith(prefix)) {
       return uri.slice(prefix.length)
     }
@@ -997,10 +1008,10 @@ export function resetAllLSPDiagnosticState(): void {
  * Should be called when a file is edited so that new diagnostics for that file
  * will be shown even if they match previously delivered ones.
  *
- * @param fileUri - URI of the file that was edited
+ * @param filePathOrUri - Path or file URI of the file that was edited
  */
-export function clearDeliveredDiagnosticsForFile(fileUri: string): void {
-  const normalizedUri = normalizeDiagnosticUri(fileUri)
+export function clearDeliveredDiagnosticsForFile(filePathOrUri: string): void {
+  const normalizedUri = normalizeDiagnosticUri(filePathOrUri)
   let clearedDelivered = false
 
   for (const key of deliveredDiagnostics.keys()) {
@@ -1018,7 +1029,7 @@ export function clearDeliveredDiagnosticsForFile(fileUri: string): void {
 
   if (clearedDelivered) {
     logForDebugging(
-      `LSP Diagnostics: Clearing delivered diagnostics for ${fileUri}`,
+      `LSP Diagnostics: Clearing delivered diagnostics for ${filePathOrUri}`,
     )
   }
 }

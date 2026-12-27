@@ -495,7 +495,7 @@ export const FileEditTool = buildTool({
     if (lspManager) {
       // Clear previously delivered diagnostics after a successful write so
       // new diagnostics will be shown.
-      clearDeliveredDiagnosticsForFile(`file://${absoluteFilePath}`)
+      clearDeliveredDiagnosticsForFile(absoluteFilePath)
       // didChange: Content has been modified
       lspManager
         .changeFile(absoluteFilePath, updatedFile)
