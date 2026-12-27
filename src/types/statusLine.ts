@@ -77,7 +77,11 @@ export type StatusLineCommandInput = {
    * change during a response.
    */
   response?: {
-    /** `waiting`: request sent, no output yet. Running a tool counts as idle. */
+    /**
+     * State of the model request, not of tools. `idle`: no request is running,
+     * for example while a tool runs between two requests. `waiting`: request
+     * sent, no output yet.
+     */
     state: 'idle' | 'waiting' | 'streaming'
     elapsed_ms: number
     /** Null until output arrives, and when the answer was not streamed. */

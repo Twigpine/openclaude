@@ -67,7 +67,7 @@ How to use the statusLine command:
        "remaining_percentage": number | null  // Pre-calculated: % of context remaining (0-100), null if no messages yet
      },
      "response": {                // Optional: current model request, or the last one when idle. Absent before the session's first request. To see it change during a response, set "refreshInterval" (seconds) next to "command"
-       "state": "idle" | "waiting" | "streaming", // waiting: request sent, no output yet. Running a tool counts as idle
+       "state": "idle" | "waiting" | "streaming", // State of the model request, not of tools. idle: no request is running, for example while a tool runs between two requests. waiting: request sent, no output yet
        "elapsed_ms": number,
        "time_to_first_token_ms": number | null,   // null until output arrives, or when the answer was not streamed
        "estimated_output_tokens": number,         // Estimated from the length of the streamed text, thinking and tool input
