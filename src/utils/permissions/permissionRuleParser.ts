@@ -160,6 +160,11 @@ export function permissionRuleValueToString(
   return `${ruleValue.toolName}(${escapedContent})`
 }
 
+/** Converts a persisted rule string to its canonical representation. */
+export function normalizePermissionRuleString(ruleString: string): string {
+  return permissionRuleValueToString(permissionRuleValueFromString(ruleString))
+}
+
 /**
  * Find the index of the first unescaped occurrence of a character.
  * A character is escaped if preceded by an odd number of backslashes.

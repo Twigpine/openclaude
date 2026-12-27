@@ -20,6 +20,7 @@ import type {
   PermissionRuleValue,
 } from './PermissionRule.js'
 import {
+  normalizePermissionRuleString,
   permissionRuleValueFromString,
   permissionRuleValueToString,
 } from './permissionRuleParser.js'
@@ -184,10 +185,11 @@ export function deletePermissionRuleFromSettings(
 
   // Normalize raw settings entries via roundtrip parse→serialize so legacy
   // names (e.g. "KillShell") match their canonical form ("TaskStop").
-  const normalizeEntry = (raw: string): string =>
-    permissionRuleValueToString(permissionRuleValueFromString(raw))
-
-  if (!behaviorArray.some(raw => normalizeEntry(raw) === ruleString)) {
+  if (
+    !behaviorArray.some(
+      raw => normalizePermissionRuleString(raw) === ruleString,
+    )
+  ) {
     return false
   }
 
@@ -198,7 +200,7 @@ export function deletePermissionRuleFromSettings(
       permissions: {
         ...settingsData.permissions,
         [rule.ruleBehavior]: behaviorArray.filter(
-          raw => normalizeEntry(raw) !== ruleString,
+          raw => normalizePermissionRuleString(raw) !== ruleString,
         ),
       },
     }
@@ -263,11 +265,7 @@ export function addPermissionRulesToSettings(
 
     // Filter out duplicates - normalize existing entries via roundtrip
     // parse→serialize so legacy names match their canonical form.
-    const existingRulesSet = new Set(
-      existingRules.map(raw =>
-        permissionRuleValueToString(permissionRuleValueFromString(raw)),
-      ),
-    )
+    const existingRulesSet = new Set(existingRules.map(normalizePermissionRuleString))
     const newRules = ruleStrings.filter(rule => !existingRulesSet.has(rule))
 
     // If no new rules to add, return success

@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { AGENT_TOOL_NAME } from '../../../tools/AgentTool/constants.js'
+import { TASK_STOP_TOOL_NAME } from '../../../tools/TaskStopTool/prompt.js'
 import {
   normalizeLegacyToolName,
+  normalizePermissionRuleString,
   permissionRuleValueFromString,
 } from '../permissionRuleParser.js'
 
@@ -64,5 +66,15 @@ describe('permissionRuleValueFromString — proto-name tool names', () => {
       toolName: 'Bash',
       ruleContent: 'npm install',
     })
+  })
+})
+
+describe('normalizePermissionRuleString', () => {
+  test('canonicalizes legacy aliases and wildcard rules', () => {
+    expect(normalizePermissionRuleString('KillShell')).toBe(TASK_STOP_TOOL_NAME)
+    expect(normalizePermissionRuleString('Bash(*)')).toBe('Bash')
+    expect(normalizePermissionRuleString('Bash(npm install)')).toBe(
+      'Bash(npm install)',
+    )
   })
 })

@@ -84,6 +84,7 @@ import type {
   PermissionUpdateDestination,
 } from './PermissionUpdateSchema.js'
 import {
+  normalizePermissionRuleString,
   normalizeLegacyToolName,
   permissionRuleValueFromString,
   permissionRuleValueToString,
@@ -1041,7 +1042,7 @@ export async function initializeToolPermissionContext({
   // Normalize legacy tool names (e.g., 'Task' → 'Agent') so that in-memory
   // rule removal in stripDangerousPermissionsForAutoMode matches correctly.
   const parsedAllowedToolsCli = parseToolListFromCLI(allowedToolsCli).map(
-    rule => permissionRuleValueToString(permissionRuleValueFromString(rule)),
+    normalizePermissionRuleString,
   )
   let parsedDisallowedToolsCli = parseToolListFromCLI(disallowedToolsCli)
 
