@@ -115,7 +115,7 @@ function protectUrls(value: string): { text: string; restore: (text: string) => 
   return {
     text,
     restore: sanitized => urls.reduce(
-      (current, url, index) => current.replace(`__OPENCLAUDE_MEMORY_URL_${index}__`, url),
+      (current, url, index) => current.replace(`__OPENCLAUDE_MEMORY_URL_${index}__`, () => url),
       sanitized,
     ),
   }
