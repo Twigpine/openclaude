@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test'
 import { spawn } from 'node:child_process'
 import { getEventListeners } from 'node:events'
 import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
@@ -1288,20 +1288,21 @@ describe('wait command handler', () => {
   })
 
   it.skipIf(process.platform === 'win32')(
-    'returns the terminal outcome when a terminal fact lands while the inspector close is delayed past the grace',
+    'returns the terminal outcome when a terminal fact lands while the aborted inspector is still closing',
     async () => {
       // Regression test for CodeRabbit #2497 review 5961433156 (Minor),
-      // on the real production lookup: the deadline expires while the
-      // in-flight lookup is still pending, and a terminal fact is
-      // published before the observation settles — the waiter must
-      // return the terminal outcome instead of 124. The shim traps
-      // SIGTERM and closes 600 ms later, past the 500 ms grace; the
-      // fact is published as soon as the shim reports the signal, so
-      // it lands while the lookup is pending. (The stub tests above
-      // cover the two grace-expiry re-read sites deterministically;
-      // this one covers the real lookup path.) No `exited` marker is
-      // expected: the SIGKILL escalation stops the shim before its
-      // delayed exit fires.
+      // on the real production lookup: the deadline aborts the lookup, and
+      // a terminal fact is published before the inspector has closed, so
+      // the waiter must return the terminal outcome instead of 124. (The
+      // stub tests above cover the two grace-expiry re-read sites.)
+      //
+      // Every step waits for the one before it, never for the clock: the
+      // test fires the deadline once the shim can handle SIGTERM, and the
+      // lookup settles only after the fact is published. With a real
+      // deadline, a slow shim start let the deadline kill the first shim
+      // and the test then followed the final lookup's shim, publishing
+      // after the last read. No `exited` marker is expected: the SIGKILL
+      // escalation stops the shim before its delayed exit fires.
       const { shimDir, markerDir } = await createPsShim(600)
       const savedPath = process.env.PATH
       const sessionChild = spawn(
@@ -1314,13 +1315,46 @@ describe('wait command handler', () => {
       }
       let waiting: ReturnType<typeof runWait> | undefined
       let waitingSettled = false
+      let publish!: () => void
+      const published = new Promise<void>(resolve => {
+        publish = resolve
+      })
+      let lookupAborted!: () => void
+      const aborted = new Promise<void>(resolve => {
+        lookupAborted = resolve
+      })
+      let inspectorEnded = false
+      // Hold back the deadline timer, recognized by its 1h delay.
+      let fireDeadline: (() => void) | undefined
+      const realSetTimeout = globalThis.setTimeout
+      const timerSpy = spyOn(globalThis, 'setTimeout').mockImplementation(((
+        callback: () => void,
+        ms?: number,
+        ...args: unknown[]
+      ) => {
+        if (ms === 3_600_000) fireDeadline = callback
+        return realSetTimeout(callback, ms, ...(args as []))
+      }) as typeof setTimeout)
       try {
         process.env.PATH = `${shimDir}${savedPath ? `:${savedPath}` : ''}`
         await createTestSession('bg-aaa1', { pid: sessionChild.pid })
-        waiting = runWait(['bg-aaa1', '--timeout', '500ms', '--json'], {
+        waiting = runWait(['bg-aaa1', '--timeout', '1h', '--json'], {
           isProcessAlive: () => true,
-          getProcessCommandAsync,
-          pollIntervalMs: 500,
+          getProcessCommandAsync: async (pid, options) => {
+            options.signal?.addEventListener('abort', lookupAborted, {
+              once: true,
+            })
+            // Only the deadline may end this lookup, not its own timeout.
+            const command = await getProcessCommandAsync(pid, {
+              ...options,
+              timeout: 60_000,
+            })
+            inspectorEnded = true
+            await published
+            return command
+          },
+          // The grace must not end before the held lookup settles.
+          pollIntervalMs: 60_000,
         })
         // Track settlement: the finally below must only emit a signal
         // while the waiter is still listening — emitting SIGINT after
@@ -1334,32 +1368,31 @@ describe('wait command handler', () => {
             waitingSettled = true
           },
         )
-        const startedDeadline = Date.now() + 2000
+        // A shim that fails to start must fail the test here. After the test
+        // timeout the cleanup below would not run.
+        const startLimit = Date.now() + 10_000
         while (
           !existsSync(join(markerDir, 'started')) &&
-          Date.now() < startedDeadline
+          !waitingSettled &&
+          !inspectorEnded &&
+          Date.now() < startLimit
         ) {
           await new Promise(resolve => setTimeout(resolve, 10))
         }
         expect(existsSync(join(markerDir, 'started'))).toBe(true)
-        // Wait for the shim to report the deadline's SIGTERM before
-        // publishing: the fact must land while the lookup is pending.
-        // Fail explicitly instead of hanging if it never does.
-        const signalledDeadline = Date.now() + 5000
-        while (
-          !existsSync(join(markerDir, 'signalled')) &&
-          Date.now() < signalledDeadline
-        ) {
-          await new Promise(resolve => setTimeout(resolve, 10))
-        }
-        expect(existsSync(join(markerDir, 'signalled'))).toBe(true)
+        expect(fireDeadline).toBeDefined()
+        fireDeadline!()
+        await aborted
         await finishSession('bg-aaa1', { exitCode: 0 }, sessionChild.pid)
+        publish()
         const { code, stdout } = await waiting
         expect(code).toBe(0)
         const result = expectWaitJsonShape(JSON.parse(stdout))
         expect(result.waitResult).toBe('terminal')
         expect(result.exitCode).toBe(0)
       } finally {
+        publish()
+        timerSpy.mockRestore()
         process.env.PATH = savedPath
         sessionChild.kill()
         // Never leave a shim behind if an assertion above fails: the
@@ -1388,6 +1421,7 @@ describe('wait command handler', () => {
         await rm(markerDir, { recursive: true, force: true })
       }
     },
+    30_000,
   )
 
   it('waits for the write callback even when write() returns true', async () => {
