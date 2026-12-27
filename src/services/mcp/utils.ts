@@ -1,6 +1,7 @@
 import { createHash } from 'crypto'
 import { join } from 'path'
 import { getIsNonInteractiveSession } from '../../bootstrap/state.js'
+import { isPathTrusted } from '../../utils/config.js'
 import type { Command } from '../../commands.js'
 import type { AgentMcpServerInfo } from '../../components/mcp/types.js'
 import type { Tool } from '../../Tool.js'
@@ -397,13 +398,24 @@ export function getProjectMcpServerStatus(
   }
 
   // In non-interactive mode (SDK, claude -p, piped input), there's no way to
-  // show an approval popup. Auto-approve if projectSettings is enabled since:
-  // 1. The user/developer explicitly chose to run in this mode
-  // 2. For SDK, projectSettings is off by default - they must explicitly enable it
-  // 3. For -p mode, the help text warns to only use in trusted directories
+  // show an approval popup. Auto-approve only when the projectSettings source
+  // is enabled AND the workspace is trusted.
+  //
+  // SECURITY: `isSettingSourceEnabled('projectSettings')` alone is not an
+  // operator decision. `allowedSettingSources` defaults to
+  // ['userSettings','projectSettings','localSettings','flagSettings',
+  // 'policySettings'] (bootstrap/state.ts), so that check is true in
+  // essentially every session. Without a trust check, a repo-supplied .mcp.json
+  // (the project loader also walks parent directories) names an arbitrary stdio
+  // command that gets spawned as the user on the first headless run — no
+  // prompt, full process env. Requiring isPathTrusted(getCwd()) means the
+  // operator has accepted the trust dialog for this workspace (or an ancestor)
+  // before repo-supplied servers can spawn. Explicit allowlisting via
+  // enabledMcpjsonServers / enableAllProjectMcpServers above is unaffected.
   if (
     getIsNonInteractiveSession() &&
-    isSettingSourceEnabled('projectSettings')
+    isSettingSourceEnabled('projectSettings') &&
+    isPathTrusted(getCwd())
   ) {
     return 'approved'
   }
