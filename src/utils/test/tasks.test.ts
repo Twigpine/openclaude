@@ -196,7 +196,9 @@ describe('task store subject normalization', () => {
 
     // The spinner falls back to the subject only when activeForm is missing.
     await writeFile(taskPath, JSON.stringify({ ...stored, activeForm: ' \n ' }))
-    expect((await getTask(TASK_LIST_ID, id))?.activeForm).toBeUndefined()
+    const task = await getTask(TASK_LIST_ID, id)
+    expect(task?.subject).toBe('Fix the block')
+    expect(task?.activeForm).toBeUndefined()
   })
 
   test('listTasks returns normalized subjects for every task', async () => {
