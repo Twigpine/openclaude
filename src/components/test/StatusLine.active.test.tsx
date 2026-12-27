@@ -16,6 +16,7 @@ import type { Message } from '../../types/message.js'
 import type { StatusLineCommandInput } from '../../types/statusLine.js'
 import type { executeStatusLineCommand } from '../../utils/hooks.js'
 import { createUserMessage } from '../../utils/messages.js'
+import { mainResponseProgress } from '../../utils/responseProgress.js'
 import { createCompactBoundaryMessage } from '../../utils/messages/systemFactories.js'
 import { getLastAssistantMessageId, StatusLine } from '../StatusLine.js'
 
@@ -335,6 +336,57 @@ test('refreshes mounted statusline with null usage after full compaction', async
     root.unmount()
     if (debounceTimer !== undefined) clearTimeout(debounceTimer)
     jest.restoreAllMocks()
+    stdout.end()
+    setSessionTrustAccepted(originalTrust)
+  }
+})
+
+test('runs again when the request ends after the last message update', async () => {
+  const stdout = new PassThrough()
+  ;(stdout as unknown as { columns: number }).columns = 80
+  const root = await createRoot({
+    stdout: stdout as unknown as NodeJS.WriteStream,
+    patchConsole: false,
+  })
+  const originalTrust = getSessionTrustAccepted()
+  const calls: StatusLineCommandInput[] = []
+  const messagesRef: RefObject<Message[]> = { current: [] }
+  const initialState: AppState = {
+    ...getDefaultAppState(),
+    settings: { statusLine: { type: 'command', command: 'test-statusline' } },
+  }
+  const render = (lastAssistantMessageId: string | null) => {
+    messagesRef.current = lastAssistantMessageId
+      ? [assistantMessage(lastAssistantMessageId)]
+      : []
+    root.render(
+      <AppStateProvider initialState={initialState}>
+        <StatusLine
+          executeCommand={async input => {
+            calls.push(input)
+            return 'ran'
+          }}
+          messagesRef={messagesRef}
+          lastAssistantMessageId={lastAssistantMessageId}
+        />
+      </AppStateProvider>,
+    )
+  }
+
+  setSessionTrustAccepted(true)
+  try {
+    render(null)
+    await waitFor(() => calls.length === 1, 'initial statusline execution')
+    mainResponseProgress.start(1)
+    render('last-message')
+    await waitFor(() => calls.length === 2, 'update for the last message')
+    expect(calls[1]!.response?.state).toBe('waiting')
+    mainResponseProgress.finish(1)
+    await waitFor(() => calls.length === 3, 'update for the end of the request')
+    expect(calls[2]!.response?.state).toBe('idle')
+  } finally {
+    mainResponseProgress.finish(1)
+    root.unmount()
     stdout.end()
     setSessionTrustAccepted(originalTrust)
   }

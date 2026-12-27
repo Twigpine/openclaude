@@ -11,6 +11,7 @@ import {
 } from '../../utils/messages.js'
 import { createAttachmentMessage } from '../../utils/attachments.js'
 import { INTERRUPTION_CORRECTION_REMINDER } from '../../utils/interruptionCorrection.js'
+import { ResponseProgressTracker } from '../../utils/responseProgress.js'
 import { asSystemPrompt } from '../../utils/systemPromptType.js'
 
 function makeToolUseContext(
@@ -330,6 +331,53 @@ test('closes the model-request lifecycle when its start callback aborts', async 
 
   expect(providerDispatched).toBe(false)
   expect(events).toEqual(['start', 'end'])
+})
+
+test('response timing starts at dispatch, not at compaction or preparation', async () => {
+  let now = 0
+  const progress = new ResponseProgressTracker(() => now)
+  const params = baseParams(
+    async function* ({ options }) {
+      now += 2000
+      if (options.onProviderRequestStart?.() === false) return
+      now += 300
+      yield createAssistantMessage({ content: 'done' })
+    },
+    async () => {
+      now += 5000
+      return { wasCompacted: false }
+    },
+  )
+  params.onProviderDispatchAccepted = () => progress.start(1)
+
+  await collect(params)
+
+  expect(progress.get()?.elapsed_ms).toBe(300)
+})
+
+test('a query cancelled during compaction does not take over response timing', async () => {
+  let now = 0
+  const progress = new ResponseProgressTracker(() => now)
+  const params = baseParams(
+    async function* ({ options }) {
+      if (options.onProviderRequestStart?.() === false) return
+      yield createAssistantMessage({ content: 'must not dispatch' })
+    },
+    async () => {
+      params.toolUseContext.abortController.abort('user-cancel')
+      now = 1000
+      progress.start(2)
+      now = 1500
+      return { wasCompacted: false }
+    },
+  )
+  params.onProviderDispatchAccepted = () => progress.start(1)
+
+  await collect(params)
+
+  expect(progress.get()?.elapsed_ms).toBe(500)
+  progress.finish(2)
+  expect(progress.get()?.state).toBe('idle')
 })
 
 for (const preserveCorrection of [false, true]) {
