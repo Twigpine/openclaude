@@ -71,6 +71,7 @@ import {
   userFacingName,
 } from './UI.js'
 import {
+  applyEditToFile,
   areFileEditsInputsEquivalent,
   findActualString,
   getPatchForEdit,
@@ -347,12 +348,7 @@ export const FileEditTool = buildTool({
     const settingsValidationResult = validateInputForSettingsFileEdit(
       fullFilePath,
       file,
-      () => {
-        // Simulate the edit to get the final content using the exact same logic as the tool
-        return replace_all
-          ? file.replaceAll(actualOldString, new_string)
-          : file.replace(actualOldString, new_string)
-      },
+      () => applyEditToFile(file, actualOldString, new_string, replace_all),
     )
 
     if (settingsValidationResult !== null) {
