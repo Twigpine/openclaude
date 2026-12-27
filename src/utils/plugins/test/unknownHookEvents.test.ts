@@ -42,9 +42,11 @@ test('loads the known events and names the unknown ones', async () => {
   expect(hooks).toEqual({ PreToolUse: matchers })
   expect(failures).toHaveLength(1)
   expect(failures[0]!.reason).toBe(
-    'OpenClaude does not support these hook events: "NewEvent", "Other". The plugin\'s hooks for them will not run, including any safety checks.',
+    'OpenClaude does not support some hook events in this file. The hooks for them will not run, including any safety checks: "NewEvent", "Other".',
   )
-  expect(getErrorGuidance(failures[0]!)).toContain('Any other hooks')
+  expect(getErrorGuidance(failures[0]!)).toStartWith(
+    'The hooks in this file for supported events are loaded.',
+  )
 })
 
 test('still reports the event when nothing else is left', async () => {
@@ -74,6 +76,8 @@ test('a malformed known event fails the file with the same error as before', asy
     { hooks: { Stop: [{ hooks: 'oops' }], NewEvent: matchers } },
     { hooks: 'oops' },
     { hooks: null },
+    { hooks: [] },
+    { hooks: [{ matcher: '' }] },
     {},
   ]) {
     const { hooks, failures } = await load(bad)
@@ -82,6 +86,20 @@ test('a malformed known event fails the file with the same error as before', asy
       PluginHooksSchema().safeParse(bad).error!.message,
     ])
   }
+})
+
+test('a schema error that quotes the notice is not taken for it', async () => {
+  const { hooks, failures } = await load({
+    hooks: {
+      Stop: 'oops',
+      'OpenClaude does not support some hook events in this file': matchers,
+      'does not support these hook events': matchers,
+    },
+  })
+  expect(hooks).toBeUndefined()
+  expect(getErrorGuidance(failures[0]!)).toBe(
+    'Check hooks.json file syntax and structure',
+  )
 })
 
 test('escapes control characters in event names', async () => {

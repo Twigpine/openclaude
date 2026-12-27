@@ -43,6 +43,14 @@ beforeEach(async () => {
     ['modules', { modules: ['./register.tsx'] }],
     ['ordinary', { hooks }],
     ['unknown-event', { hooks: { ...hooks, NoSuchEvent: [] } }],
+    [
+      'many-events',
+      {
+        hooks: Object.fromEntries(
+          Array.from({ length: 60 }, (_, i) => [`FutureSafetyEvent${i}`, []]),
+        ),
+      },
+    ],
     ['malformed', { hooks: { ...hooks, PreToolUse: 'x' } }],
   ] as const) {
     await writeJson(join(market, name, '.claude-plugin', 'plugin.json'), {
@@ -68,6 +76,7 @@ beforeEach(async () => {
       { name: 'modules', source: './modules' },
       { name: 'ordinary', source: './ordinary' },
       { name: 'unknown-event', source: './unknown-event' },
+      { name: 'many-events', source: './many-events' },
       { name: 'malformed', source: './malformed' },
       { name: 'missing', source: './missing' },
       { name: 'odd-path', source: './odd-path' },
@@ -117,8 +126,17 @@ test('ordinary hooks install without a warning', async () => {
 test('names the hook events that are not supported', async () => {
   const result = await installPluginOp('unknown-event@hook-market')
   expect(result.message.split('\n')[1]).toStartWith(
-    'Warning: some hooks of unknown-event could not be loaded. OpenClaude does not support these hook events: "NoSuchEvent".',
+    'Warning: some hooks of unknown-event could not be loaded. OpenClaude does not support some hook events in this file. The hooks for them will not run, including any safety checks: "NoSuchEvent".',
   )
+})
+
+test('a long list of events does not push out the safety warning', async () => {
+  const result = await installPluginOp('many-events@hook-market')
+  const warning = result.message.split('\n')[1]!
+  expect(warning).toContain('including any safety checks')
+  expect(warning).toContain('"FutureSafetyEvent0"')
+  expect(warning).toEndWith('… Run "openclaude plugin list" for details.')
+  expect(warning.length).toBeLessThan(1200)
 })
 
 test('long schema errors are left to plugin list', async () => {

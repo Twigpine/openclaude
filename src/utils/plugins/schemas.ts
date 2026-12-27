@@ -414,7 +414,13 @@ export function parsePluginHooks(rawHooksConfig: unknown): {
   }
 
   const rawHooks = (rawHooksConfig as { hooks?: unknown } | null)?.hooks
-  if (typeof rawHooks !== 'object' || rawHooks === null) throw result.error
+  if (
+    typeof rawHooks !== 'object' ||
+    rawHooks === null ||
+    Array.isArray(rawHooks)
+  ) {
+    throw result.error
+  }
   const isKnown = (event: string) =>
     (HOOK_EVENTS as readonly string[]).includes(event)
   const known = PluginHooksSchema().safeParse({
@@ -430,10 +436,15 @@ export function parsePluginHooks(rawHooksConfig: unknown): {
   }
 }
 
+/** Starts the notice below. The error guidance recognizes it by this. */
+export const UNKNOWN_HOOK_EVENTS_NOTICE =
+  'OpenClaude does not support some hook events in this file.'
+
 export function describeUnknownHookEvents(unknownEvents: string[]): string {
   // Quoted with JSON.stringify because the names come from the plugin.
   const names = unknownEvents.map(event => JSON.stringify(event)).join(', ')
-  return `OpenClaude does not support these hook events: ${names}. The plugin's hooks for them will not run, including any safety checks.`
+  // The names come last: an install message cuts off long text.
+  return `${UNKNOWN_HOOK_EVENTS_NOTICE} The hooks for them will not run, including any safety checks: ${names}.`
 }
 
 /**

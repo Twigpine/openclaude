@@ -357,13 +357,17 @@ async function getHookWarning(
     })
     if (reasons.length === 0) return undefined
     // Schema errors are multi-line JSON, too long for an install message.
-    const detail = reasons.some(reason => reason.includes('\n'))
-      ? 'Run "openclaude plugin list" for details.'
-      : // Reasons can quote paths from the plugin's manifest, and commands
-        // embed the message in local-command XML.
-        stripVTControlCharacters(reasons.join(' '))
-          .replace(/[\u0000-\u001F\u007F-\u009F<>]/g, '?')
-          .slice(0, 1000)
+    const seeList = 'Run "openclaude plugin list" for details.'
+    let detail = seeList
+    if (!reasons.some(reason => reason.includes('\n'))) {
+      // Reasons can quote paths from the plugin's manifest, and commands
+      // embed the message in local-command XML.
+      detail = stripVTControlCharacters(reasons.join(' ')).replace(
+        /[\u0000-\u001F\u007F-\u009F<>]/g,
+        '?',
+      )
+      if (detail.length > 1000) detail = `${detail.slice(0, 1000)}… ${seeList}`
+    }
     return `Warning: some hooks of ${entry.name} could not be loaded. ${detail}`
   } catch (error) {
     logError(toError(error))
