@@ -100,4 +100,23 @@ describe('FileEditTool.validateInput settings.json simulation', () => {
       expect(result.errorCode).toBe(10)
     }
   })
+
+  test('applies preserveQuoteStyle when simulating curly-quote normalized edits to .claude/settings.json', async () => {
+    const original = '{\n  "env": {\n    "FOO": "say \u201chi\u201d"\n  }\n}\n'
+    const { settingsPath, context } = createSettingsFixture(original)
+
+    const result = await FileEditTool.validateInput!(
+      {
+        file_path: settingsPath,
+        old_string: '"FOO": "say "hi""',
+        new_string: '"FOO": "say $\'bye\'"',
+      },
+      context,
+    )
+
+    expect(result.result).toBe(false)
+    if (!result.result) {
+      expect(result.errorCode).toBe(10)
+    }
+  })
 })

@@ -348,7 +348,13 @@ export const FileEditTool = buildTool({
     const settingsValidationResult = validateInputForSettingsFileEdit(
       fullFilePath,
       file,
-      () => applyEditToFile(file, actualOldString, new_string, replace_all),
+      () =>
+        applyEditToFile(
+          file,
+          actualOldString,
+          preserveQuoteStyle(old_string, actualOldString, new_string),
+          replace_all,
+        ),
     )
 
     if (settingsValidationResult !== null) {
