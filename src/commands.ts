@@ -108,11 +108,11 @@ const remoteControlServerCommand =
 const voiceCommand = feature('VOICE_MODE')
   ? require('./commands/voice/index.js').default
   : null
-const workflowsCmd = feature('WORKFLOW_SCRIPTS')
-  ? (
-      require('./commands/workflows/index.js') as typeof import('./commands/workflows/index.js')
-    ).default
-  : null
+// Runtime-gated (WORKFLOW_SCRIPTS=1) instead of build-flag-gated: the
+// engine is unimplemented, so the command is registered unconditionally and
+// its isEnabled() reads the env var (see src/utils/workflowScripts.ts).
+const workflowsCmd = require('./commands/workflows/index.js')
+  .default as typeof import('./commands/workflows/index.js').default
 const webCmd = feature('CCR_REMOTE_SETUP')
   ? (
       require('./commands/remote-setup/index.js') as typeof import('./commands/remote-setup/index.js')
@@ -407,7 +407,7 @@ const COMMANDS = memoize((): Command[] => [
   ...(peersCmd ? [peersCmd] : []),
   tasks,
   todos,
-  ...(workflowsCmd ? [workflowsCmd] : []),
+  workflowsCmd,
   ...(torch ? [torch] : []),
   ...(process.env.USER_TYPE === 'ant' && !process.env.IS_DEMO
     ? INTERNAL_ONLY_COMMANDS

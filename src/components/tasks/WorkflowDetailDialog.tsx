@@ -99,7 +99,7 @@ export function WorkflowDetailDialog({
         <Box flexDirection="column">
           <Text>{statusText}</Text>
           <Text>
-            {plural(workflow.agentCount, 'agent')} orchestrated
+            {workflow.agentCount} {plural(workflow.agentCount, 'agent')} orchestrated
           </Text>
         </Box>
       </Dialog>

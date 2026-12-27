@@ -68,6 +68,42 @@ describe('builtInCommandNames', () => {
     }
   })
 
+  // /workflows is registered unconditionally and runtime-gated via
+  // isEnabled() (WORKFLOW_SCRIPTS env), so the registry reaches it
+  // regardless of build-flag state (issue #2613). getCommands() filters
+  // disabled commands out, so the observable contract is: absent without
+  // the env var, present with WORKFLOW_SCRIPTS=1.
+  test('/workflows is absent from available commands without WORKFLOW_SCRIPTS', async () => {
+    delete process.env.WORKFLOW_SCRIPTS
+    const { isWorkflowScriptsEnabled } = await import(
+      '../utils/workflowScripts.js'
+    )
+    isWorkflowScriptsEnabled.cache.clear()
+    const cwd = await mkdtemp(join(tmpdir(), 'oc-test-workflows-off-'))
+    try {
+      const cmds = await getCommands(cwd)
+      expect(cmds.map(c => c.name)).not.toContain('workflows')
+    } finally {
+      await rm(cwd, { recursive: true, force: true })
+    }
+  })
+
+  test('/workflows is available with WORKFLOW_SCRIPTS=1', async () => {
+    process.env.WORKFLOW_SCRIPTS = '1'
+    const { isWorkflowScriptsEnabled } = await import(
+      '../utils/workflowScripts.js'
+    )
+    isWorkflowScriptsEnabled.cache.clear()
+    const cwd = await mkdtemp(join(tmpdir(), 'oc-test-workflows-on-'))
+    try {
+      const cmds = await getCommands(cwd)
+      expect(cmds.map(c => c.name)).toContain('workflows')
+    } finally {
+      delete process.env.WORKFLOW_SCRIPTS
+      await rm(cwd, { recursive: true, force: true })
+    }
+  })
+
   test('includes the focus command', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'oc-test-focus-'))
     try {
