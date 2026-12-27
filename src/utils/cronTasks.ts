@@ -21,7 +21,7 @@ import {
 } from '../bootstrap/state.js'
 import { computeNextCronRun, parseCronExpression } from './cron.js'
 import { logForDebugging } from './debug.js'
-import { isFsInaccessible } from './errors.js'
+import { getErrnoCode, isFsInaccessible } from './errors.js'
 import { getFsImplementation } from './fsOperations.js'
 import { safeParseJSON } from './json.js'
 import { logError } from './log.js'
@@ -71,6 +71,10 @@ export type CronTask = {
 
 type CronFile = { tasks: CronTask[] }
 
+export type CronTasksReadResult =
+  | { ok: true; tasks: CronTask[] }
+  | { ok: false }
+
 const CRON_FILE_REL = join('.openclaude', 'scheduled_tasks.json')
 
 /**
@@ -89,20 +93,26 @@ export function getCronFilePath(dir?: string): string {
  * blocks the whole file.
  */
 export async function readCronTasks(dir?: string): Promise<CronTask[]> {
+  const result = await readCronTasksResult(dir)
+  return result.ok ? result.tasks : []
+}
+
+/** Distinguish an observed empty schedule from an unreadable or partial file. */
+export async function readCronTasksResult(dir?: string): Promise<CronTasksReadResult> {
   const fs = getFsImplementation()
   let raw: string
   try {
     raw = await fs.readFile(getCronFilePath(dir), { encoding: 'utf-8' })
   } catch (e: unknown) {
-    if (isFsInaccessible(e)) return []
-    logError(e)
-    return []
+    if (getErrnoCode(e) === 'ENOENT') return { ok: true, tasks: [] }
+    if (!isFsInaccessible(e)) logError(e)
+    return { ok: false }
   }
 
   const parsed = safeParseJSON(raw, false)
-  if (!parsed || typeof parsed !== 'object') return []
+  if (!parsed || typeof parsed !== 'object') return { ok: false }
   const file = parsed as Partial<CronFile>
-  if (!Array.isArray(file.tasks)) return []
+  if (!Array.isArray(file.tasks)) return { ok: false }
 
   const out: CronTask[] = []
   for (const t of file.tasks) {
@@ -136,7 +146,7 @@ export async function readCronTasks(dir?: string): Promise<CronTask[]> {
       ...(t.permanent ? { permanent: true } : {}),
     })
   }
-  return out
+  return { ok: true, tasks: out }
 }
 
 /**

@@ -28,7 +28,7 @@ import {
   jitteredNextCronRunMs,
   markCronTasksFired,
   oneShotJitteredNextCronRunMs,
-  readCronTasks,
+  readCronTasksResult,
   removeCronTasks,
 } from './cronTasks.js'
 import {
@@ -172,13 +172,26 @@ export function createCronScheduler(
   let enablePoll: ReturnType<typeof setInterval> | null = null
   let checkTimer: ReturnType<typeof setInterval> | null = null
   let lockProbeTimer: ReturnType<typeof setInterval> | null = null
+  let ownedReloadTimer: ReturnType<typeof setTimeout> | null = null
   let watcher: FSWatcher | null = null
   let stopped = false
+  let startedAt = 0
   let isOwner = false
+  let loadingOwnedTasks = false
+  let loadGeneration = 0
+  let ownedLoadGeneration = 0
 
-  async function load(initial: boolean) {
-    const next = await readCronTasks(dir)
-    if (stopped) return
+  async function load(initial: boolean): Promise<boolean> {
+    const generation = ++loadGeneration
+    const result = await readCronTasksResult(dir)
+    if (stopped || generation !== loadGeneration) return false
+    if (!result.ok) {
+      // Ordinary watcher reads retain their existing empty-on-failure behavior.
+      // An owned startup/takeover stays gated until its retry confirms the file.
+      if (!initial) tasks = []
+      return false
+    }
+    const next = result.tasks
     tasks = next
 
     // Only surface missed tasks on initial load. Chokidar-triggered
@@ -189,10 +202,10 @@ export function createCronScheduler(
     // Recurring tasks are NOT surfaced or deleted — check() handles them
     // correctly (fires on first tick, reschedules forward). Only one-shot
     // missed tasks need user input (run once now, or discard forever).
-    if (!initial) return
+    // Only the lease owner may notify about or remove shared one-shot tasks.
+    if (!initial || !isOwner) return true
 
-    const now = Date.now()
-    const missed = findMissedTasks(next, now).filter(
+    const missed = findMissedTasks(next, startedAt).filter(
       t => !t.recurring && !missedAsked.has(t.id) && (!filter || filter(t)),
     )
     if (missed.length > 0) {
@@ -225,6 +238,27 @@ export function createCronScheduler(
         `[ScheduledTasks] surfaced ${missed.length} missed one-shot task(s)`,
       )
     }
+    return true
+  }
+
+  async function loadOwnedTasks() {
+    const generation = ++ownedLoadGeneration
+    loadingOwnedTasks = true
+    if (ownedReloadTimer) {
+      clearTimeout(ownedReloadTimer)
+      ownedReloadTimer = null
+    }
+    const loaded = await load(true)
+    if (stopped || !isOwner || generation !== ownedLoadGeneration) return
+    if (loaded) {
+      loadingOwnedTasks = false
+      return
+    }
+    ownedReloadTimer = setTimeout(() => {
+      ownedReloadTimer = null
+      if (!stopped && isOwner) void loadOwnedTasks()
+    }, CHECK_INTERVAL_MS)
+    ownedReloadTimer.unref?.()
   }
 
   function check() {
@@ -347,7 +381,7 @@ export function createCronScheduler(
     // File-backed tasks: only when we own the scheduler lock. The lock
     // exists to stop two Claude sessions in the same cwd from double-firing
     // the same on-disk task.
-    if (isOwner) {
+    if (isOwner && !loadingOwnedTasks) {
       for (const t of tasks) process(t, false)
       // Batched lastFiredAt write. inFlight guards against double-fire
       // during the chokidar-triggered reload (same pattern as removeCronTasks
@@ -422,8 +456,11 @@ export function createCronScheduler(
               if (owned) void releaseSchedulerLock(lockOpts)
               return
             }
-            if (owned) {
+            if (owned && !isOwner) {
               isOwner = true
+              // Refresh under the lease before firing anything. The prior
+              // owner's changes may not have produced a watcher event here.
+              void loadOwnedTasks()
               if (lockProbeTimer) {
                 clearInterval(lockProbeTimer)
                 lockProbeTimer = null
@@ -435,7 +472,8 @@ export function createCronScheduler(
       lockProbeTimer.unref?.()
     }
 
-    void load(true)
+    if (isOwner) void loadOwnedTasks()
+    else void load(false)
 
     const path = getCronFilePath(dir)
     watcher = chokidar.watch(path, {
@@ -461,6 +499,7 @@ export function createCronScheduler(
 
   return {
     start() {
+      startedAt = Date.now()
       stopped = false
       // Daemon path (dir explicitly given): don't touch bootstrap state —
       // getScheduledTasksEnabled() would read a never-initialized flag. The
@@ -498,6 +537,13 @@ export function createCronScheduler(
     },
     stop() {
       stopped = true
+      loadGeneration++
+      ownedLoadGeneration++
+      loadingOwnedTasks = false
+      if (ownedReloadTimer) {
+        clearTimeout(ownedReloadTimer)
+        ownedReloadTimer = null
+      }
       if (enablePoll) {
         clearInterval(enablePoll)
         enablePoll = null
