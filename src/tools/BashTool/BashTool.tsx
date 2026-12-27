@@ -23,6 +23,7 @@ import { detectCodeIndexingFromCommand } from '../../utils/codeIndexing.js';
 import { isEnvTruthy } from '../../utils/envUtils.js';
 import { isENOENT, ShellError, toError } from '../../utils/errors.js';
 import { detectFileEncoding, detectLineEndings, getFileModificationTime, writeTextContent } from '../../utils/file.js';
+import { canRewriteLosslessly, LOSSY_REWRITE_ERROR } from '../../utils/fileRead.js';
 import { fileHistoryEnabled, fileHistoryTrackEdit } from '../../utils/fileHistory.js';
 import { truncate } from '../../utils/format.js';
 import { getFsImplementation } from '../../utils/fsOperations.js';
@@ -534,9 +535,11 @@ async function applySedEdit(simulatedEdit: {
   const encoding = detectFileEncoding(absoluteFilePath);
   let originalContent: string;
   try {
-    originalContent = await fs.readFile(absoluteFilePath, {
-      encoding
-    });
+    const bytes = await fs.readFileBytes(absoluteFilePath);
+    if (!canRewriteLosslessly(bytes, encoding)) {
+      throw new Error(LOSSY_REWRITE_ERROR);
+    }
+    originalContent = bytes.toString(encoding);
   } catch (e) {
     if (isENOENT(e)) {
       return {

@@ -31,8 +31,10 @@ import {
 } from '../../utils/fileHistory.js'
 import { logFileOperation } from '../../utils/fileOperationAnalytics.js'
 import {
+  canRewriteLosslessly,
   type LineEndingType,
-  readFileSyncWithMetadata,
+  LOSSY_REWRITE_ERROR,
+  readFileSyncForRewrite,
 } from '../../utils/fileRead.js'
 import { formatFileSize } from '../../utils/format.js'
 import { getFsImplementation } from '../../utils/fsOperations.js'
@@ -204,6 +206,7 @@ export const FileEditTool = buildTool({
     // instead of calling detectFileEncoding (which does its own sync readSync
     // and would fail with a wasted ENOENT when the file doesn't exist).
     let fileContent: string | null
+    let rewritable = true
     try {
       const fileBuffer = await fs.readFileBytes(fullFilePath)
       const encoding: BufferEncoding =
@@ -212,6 +215,7 @@ export const FileEditTool = buildTool({
         fileBuffer[1] === 0xfe
           ? 'utf16le'
           : 'utf8'
+      rewritable = canRewriteLosslessly(fileBuffer, encoding)
       fileContent = fileBuffer.toString(encoding).replaceAll('\r\n', '\n')
     } catch (e) {
       if (isENOENT(e)) {
@@ -308,6 +312,15 @@ export const FileEditTool = buildTool({
             errorCode: 7,
           }
         }
+      }
+    }
+
+    if (!rewritable) {
+      return {
+        result: false,
+        behavior: 'ask',
+        message: LOSSY_REWRITE_ERROR,
+        errorCode: 11,
       }
     }
 
@@ -620,7 +633,7 @@ function readFileForEdit(absoluteFilePath: string): {
 } {
   try {
     // eslint-disable-next-line custom-rules/no-sync-fs
-    const meta = readFileSyncWithMetadata(absoluteFilePath)
+    const meta = readFileSyncForRewrite(absoluteFilePath)
     return {
       content: meta.content,
       fileExists: true,
