@@ -223,6 +223,30 @@ test('reports Gemini cachedContentTokenCount as cache_read_input_tokens', async 
   })
 })
 
+test('counts Gemini toolUsePromptTokenCount in input_tokens', async () => {
+  const events = await collectEvents(responseFor({
+    candidates: [{
+      content: { parts: [{ text: 'hi' }] },
+      finishReason: 'STOP',
+    }],
+    usageMetadata: {
+      promptTokenCount: 100,
+      toolUsePromptTokenCount: 25,
+      cachedContentTokenCount: 80,
+      candidatesTokenCount: 2,
+    },
+  }))
+
+  expect(events.at(-2)).toMatchObject({
+    type: 'message_delta',
+    usage: {
+      input_tokens: 45,
+      output_tokens: 2,
+      cache_read_input_tokens: 80,
+    },
+  })
+})
+
 test.each(
   ['SAFETY', 'RECITATION'].flatMap(reason =>
     [true, false].map(withDone => [reason, withDone] as const),

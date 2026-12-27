@@ -218,7 +218,9 @@ export async function* geminiSseToAnthropic(
         if (parsed.usageMetadata && typeof parsed.usageMetadata === 'object') {
           const metadata = parsed.usageMetadata as Record<string, number>
           usage = buildAnthropicUsageFromRawUsage({
-            input_tokens: metadata.promptTokenCount ?? 0,
+            input_tokens:
+              (metadata.promptTokenCount ?? 0) +
+              (metadata.toolUsePromptTokenCount ?? 0),
             output_tokens:
               (metadata.candidatesTokenCount ?? 0) +
               (metadata.thoughtsTokenCount ?? 0),
