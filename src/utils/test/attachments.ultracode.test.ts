@@ -23,6 +23,8 @@ const ROUTING_ENV_VARS = [
   'NVIDIA_NIM',
   'LONGCAT_API_KEY',
   'OPENCLAUDE_EFFORT_LEVEL',
+  'OPENCLAUDE_ULTRACODE_KEYWORD',
+  'OPENCLAUDE_DISABLE_ULTRACODE_KEYWORD',
 ]
 
 const savedEnv: Record<string, string | undefined> = {}
@@ -57,6 +59,10 @@ function makeContext(opts: {
     },
   } as unknown as ToolUseContext
 }
+
+// A non-first-party context: getAPIProvider() resolves from process env, and
+// beforeEach clears the routing vars, so set one to route away from firstParty.
+const THIRD_PARTY_ENV = 'OPENCLAUDE_USE_OPENAI'
 
 describe('getUltracodePermissionAttachment', () => {
   test('emits ultracode_mode for a first-party, xhigh-capable ultracode request', () => {
@@ -108,6 +114,72 @@ describe('getUltracodePermissionAttachment', () => {
     process.env.OPENCLAUDE_EFFORT_LEVEL = 'ultracode'
     expect(
       getUltracodePermissionAttachment(makeContext({ effortValue: 'high' })),
+    ).toEqual([{ type: 'ultracode_mode' }])
+  })
+})
+
+describe('ultracode keyword opt-in (issue #2613)', () => {
+  test('emits the reminder for a non-first-party provider when the keyword env gate is on', () => {
+    process.env[THIRD_PARTY_ENV] = '1'
+    process.env.OPENCLAUDE_ULTRACODE_KEYWORD = '1'
+    expect(
+      getUltracodePermissionAttachment(makeContext({ effortValue: 'high' }), 'Use ultracode.'),
+    ).toEqual([{ type: 'ultracode_mode' }])
+  })
+
+  test('does not emit when the keyword env gate is off', () => {
+    process.env[THIRD_PARTY_ENV] = '1'
+    expect(
+      getUltracodePermissionAttachment(makeContext({ effortValue: 'high' }), 'Use ultracode.'),
+    ).toEqual([])
+  })
+
+  test('emits without the env gate when a first-party ultracode request already matches', () => {
+    // Regression pin: the existing first-party path is untouched by the keyword branch.
+    expect(
+      getUltracodePermissionAttachment(makeContext({})),
+    ).toEqual([{ type: 'ultracode_mode' }])
+  })
+
+  test('suppresses the keyword reminder when providerOverride routes the request', () => {
+    // Security-sensitive: the keyword must never leak into a routed third-party call.
+    process.env.OPENCLAUDE_ULTRACODE_KEYWORD = '1'
+    expect(
+      getUltracodePermissionAttachment(
+        makeContext({
+          effortValue: 'high',
+          providerOverride: {
+            model: 'gpt-5.5',
+            baseURL: 'https://api.openai.com/v1',
+            apiKey: 'sk-test',
+          },
+        }),
+        'Use ultracode.',
+      ),
+    ).toEqual([])
+  })
+
+  test('suppresses the keyword reminder with the kill-switch env var', () => {
+    process.env[THIRD_PARTY_ENV] = '1'
+    process.env.OPENCLAUDE_ULTRACODE_KEYWORD = '1'
+    process.env.OPENCLAUDE_DISABLE_ULTRACODE_KEYWORD = '1'
+    expect(
+      getUltracodePermissionAttachment(makeContext({ effortValue: 'high' }), 'Use ultracode.'),
+    ).toEqual([])
+  })
+
+  test('stays silent for a non-first-party provider without the keyword', () => {
+    process.env[THIRD_PARTY_ENV] = '1'
+    process.env.OPENCLAUDE_ULTRACODE_KEYWORD = '1'
+    expect(
+      getUltracodePermissionAttachment(makeContext({ effortValue: 'high' }), 'do the thing'),
+    ).toEqual([])
+  })
+
+  test('emits the reminder for a first-party provider with the keyword and no effort set', () => {
+    process.env.OPENCLAUDE_ULTRACODE_KEYWORD = '1'
+    expect(
+      getUltracodePermissionAttachment(makeContext({ effortValue: 'high' }), 'ultracode please'),
     ).toEqual([{ type: 'ultracode_mode' }])
   })
 })

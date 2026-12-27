@@ -214,7 +214,7 @@ const sessionTranscriptModule = feature('KAIROS')
   ? (require('../services/sessionTranscript/sessionTranscript.js') as typeof import('../services/sessionTranscript/sessionTranscript.js'))
   : null
 /* eslint-enable @typescript-eslint/no-require-imports */
-import { hasUltrathinkKeyword, isUltrathinkKeywordArmed } from './thinking.js'
+import { hasUltracodeKeyword, hasUltrathinkKeyword, isUltrathinkKeywordArmed } from './thinking.js'
 import {
   tokenCountFromLastAPIResponse,
   tokenCountWithEstimation,
@@ -884,7 +884,7 @@ export async function getAttachments(
       Promise.resolve(getUltrathinkEffortAttachment(input)),
     ),
     maybeAttachment('ultracode_mode', () =>
-      Promise.resolve(getUltracodePermissionAttachment(toolUseContext)),
+      Promise.resolve(getUltracodePermissionAttachment(toolUseContext, input)),
     ),
     maybeAttachment('deferred_tools_delta', () =>
       Promise.resolve(
@@ -1548,7 +1548,10 @@ export function getUltrathinkEffortAttachment(
 }
 
 // Exported for focused testing of the first-party / provider-override gating.
-export function getUltracodePermissionAttachment(toolUseContext: ToolUseContext): Attachment[] {
+export function getUltracodePermissionAttachment(
+  toolUseContext: ToolUseContext,
+  input?: string | null,
+): Attachment[] {
   const effortValue = toolUseContext.getAppState().effortValue
   const envOverride = getEffortEnvOverride()
   // Mirror resolveAppliedEffort's precedence so the permission tracks the effort
@@ -1571,6 +1574,20 @@ export function getUltracodePermissionAttachment(toolUseContext: ToolUseContext)
     Boolean(toolUseContext.options.providerOverride) ||
     !modelSupportsXHighEffort(toolUseContext.options.mainLoopModel)
   ) {
+    // Provider-neutral opt-in path (issue #2613): an "ultracode" keyword in
+    // the user's prompt arms the same standing-permission reminder on any
+    // provider, gated by OPENCLAUDE_ULTRACODE_KEYWORD=1 and suppressible via
+    // OPENCLAUDE_DISABLE_ULTRACODE_KEYWORD. A per-agent providerOverride still
+    // suppresses it so the reminder cannot leak into routed third-party calls.
+    if (
+      input &&
+      hasUltracodeKeyword(input) &&
+      isEnvTruthy(process.env.OPENCLAUDE_ULTRACODE_KEYWORD) &&
+      !isEnvTruthy(process.env.OPENCLAUDE_DISABLE_ULTRACODE_KEYWORD) &&
+      !Boolean(toolUseContext.options.providerOverride)
+    ) {
+      return [{ type: 'ultracode_mode' }]
+    }
     return []
   }
   return [{ type: 'ultracode_mode' }]
