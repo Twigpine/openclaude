@@ -165,6 +165,42 @@ describe('task store subject normalization', () => {
     expect(after).toBe(before)
   })
 
+  test('createTask and updateTask keep activeForm on a single line', async () => {
+    const id = await createTask(TASK_LIST_ID, {
+      ...makeTaskData('Fix the block'),
+      activeForm: '\nFixing\tthe\nblock\n',
+    })
+    const taskPath = join(tempConfigDir, 'tasks', TASK_LIST_ID, `${id}.json`)
+    const readStored = async () => JSON.parse(await readFile(taskPath, 'utf-8'))
+    expect((await readStored()).activeForm).toBe('Fixing the block')
+
+    await updateTask(TASK_LIST_ID, id, { activeForm: '\nTesting\nthe block' })
+    expect((await readStored()).activeForm).toBe('Testing the block')
+
+    await updateTask(TASK_LIST_ID, id, { status: 'in_progress' })
+    expect((await readStored()).activeForm).toBe('Testing the block')
+  })
+
+  test('getTask repairs a stored activeForm and drops a blank one', async () => {
+    const id = await createTask(TASK_LIST_ID, makeTaskData('Fix the block'))
+    const taskPath = join(tempConfigDir, 'tasks', TASK_LIST_ID, `${id}.json`)
+    const stored = JSON.parse(await readFile(taskPath, 'utf-8'))
+
+    await writeFile(
+      taskPath,
+      JSON.stringify({ ...stored, activeForm: '\nFixing\nthe block\n' }),
+    )
+    expect((await getTask(TASK_LIST_ID, id))?.activeForm).toBe(
+      'Fixing the block',
+    )
+
+    // The spinner falls back to the subject only when activeForm is missing.
+    await writeFile(taskPath, JSON.stringify({ ...stored, activeForm: ' \n ' }))
+    const task = await getTask(TASK_LIST_ID, id)
+    expect(task?.subject).toBe('Fix the block')
+    expect(task?.activeForm).toBeUndefined()
+  })
+
   test('listTasks returns normalized subjects for every task', async () => {
     const listId = 'list-normalization-test'
     await createTask(listId, makeTaskData('\nFirst\ttask\n'))
