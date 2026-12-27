@@ -135,10 +135,14 @@ test('a session that lost the lock does not overwrite the newer file', async () 
 
 test.each(['one project', 'projects that link to the same file'])('processes adding at the same time keep every task: %s', async kind => {
   await writeFile(file, good)
-  const other = join(root, 'other')
-  await mkdir(join(other, '.openclaude'), { recursive: true })
-  await symlink(file, getCronFilePath(other))
-  const roots = kind === 'one project' ? [root] : [root, other]
+  const roots = [root]
+  if (kind !== 'one project') {
+    if (process.platform === 'win32') return
+    const other = join(root, 'other')
+    await mkdir(join(other, '.openclaude'), { recursive: true })
+    await symlink(file, getCronFilePath(other))
+    roots.push(other)
+  }
   const children = Array.from({ length: 4 }, (_, i) =>
     Bun.spawn({
       cmd: [process.execPath, join(import.meta.dir, 'cronTasksAdd.fixture.ts'), roots[i % roots.length]!, `p${i}`, '5'],
