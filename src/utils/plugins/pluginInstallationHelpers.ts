@@ -7,7 +7,8 @@
 
 import { randomBytes } from 'crypto'
 import { rename, rm } from 'fs/promises'
-import { dirname, join, resolve, sep } from 'path'
+import { dirname, join, relative, resolve, sep } from 'path'
+import { stripVTControlCharacters } from 'util'
 import {
   type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
   type AnalyticsMetadata_I_VERIFIED_THIS_IS_PII_TAGGED,
@@ -42,6 +43,7 @@ import {
 } from './pluginIdentifier.js'
 import {
   cachePlugin,
+  createPluginFromPath,
   getVersionedCachePath,
   getVersionedZipCachePath,
 } from './pluginLoader.js'
@@ -280,7 +282,7 @@ export function parsePluginId(
  * handle analytics/error-catching around this.
  */
 export type InstallCoreResult =
-  | { ok: true; closure: string[]; depNote: string }
+  | { ok: true; closure: string[]; depNote: string; hookWarning?: string }
   | { ok: false; reason: 'local-source-no-location'; pluginName: string }
   | { ok: false; reason: 'settings-write-failed'; message: string }
   | {
@@ -323,6 +325,49 @@ export function formatResolutionError(
         ? `Dependency "${r.missing}" (required by ${r.requiredBy}) not found. Is the "${depMkt}" marketplace added?`
         : `Dependency "${r.missing}" (required by ${r.requiredBy}) not found in any configured marketplace`
     }
+  }
+}
+
+/**
+ * Says why an installed plugin's hooks do not load, so that an install does not
+ * look complete when they will never run. Other load errors keep appearing only
+ * in `plugin list` and /doctor.
+ */
+async function getHookWarning(
+  installPath: string,
+  pluginId: string,
+  entry: PluginMarketplaceEntry,
+): Promise<string | undefined> {
+  // Zip cache mode has already replaced the directory with an archive.
+  if (isPluginZipCacheEnabled()) return undefined
+  try {
+    const { errors } = await createPluginFromPath(
+      installPath,
+      pluginId,
+      true,
+      entry.name,
+      entry.strict ?? true,
+    )
+    const reasons = errors.flatMap(error => {
+      if (error.type === 'hook-load-failed') return [error.reason]
+      if (error.type === 'path-not-found' && error.component === 'hooks') {
+        return [`Hooks file not found: ${relative(installPath, error.path)}.`]
+      }
+      return []
+    })
+    if (reasons.length === 0) return undefined
+    // Schema errors are multi-line JSON, too long for an install message.
+    const detail = reasons.some(reason => reason.includes('\n'))
+      ? 'Run "openclaude plugin list" for details.'
+      : // Reasons can quote paths from the plugin's manifest, and commands
+        // embed the message in local-command XML.
+        stripVTControlCharacters(reasons.join(' '))
+          .replace(/[\u0000-\u001F\u007F-\u009F<>]/g, '?')
+          .slice(0, 1000)
+    return `Warning: some hooks of ${entry.name} could not be loaded. ${detail}`
+  } catch (error) {
+    logError(toError(error))
+    return undefined
   }
 }
 
@@ -445,6 +490,7 @@ export async function installResolvedPlugin({
 
   // ── Materialize: cache each closure member ──
   const projectPath = scope !== 'user' ? getCwd() : undefined
+  const hookWarnings: string[] = []
   for (const id of resolution.closure) {
     let info = depInfo.get(id)
     // Root wasn't pre-seeded (caller didn't pass marketplaceInstallLocation
@@ -463,13 +509,15 @@ export async function installResolvedPlugin({
         source,
       )
     }
-    await cacheAndRegisterPlugin(
+    const installPath = await cacheAndRegisterPlugin(
       id,
       info.entry,
       scope,
       projectPath,
       localSourcePath,
     )
+    const hookWarning = await getHookWarning(installPath, id, info.entry)
+    if (hookWarning) hookWarnings.push(hookWarning)
   }
 
   clearAllCaches()
@@ -477,7 +525,12 @@ export async function installResolvedPlugin({
   const depNote = formatDependencyCountSuffix(
     resolution.closure.filter(id => id !== pluginId),
   )
-  return { ok: true, closure: resolution.closure, depNote }
+  return {
+    ok: true,
+    closure: resolution.closure,
+    depNote,
+    hookWarning: hookWarnings.join('\n') || undefined,
+  }
 }
 
 /**
@@ -585,7 +638,7 @@ export async function installPluginFromMarketplace({
 
     return {
       success: true,
-      message: `✓ Installed ${entry.name}${result.depNote}. Run /reload-plugins to activate.`,
+      message: `✓ Installed ${entry.name}${result.depNote}. Run /reload-plugins to activate.${result.hookWarning ? `\n${result.hookWarning}` : ''}`,
     }
   } catch (err) {
     const errorMessage = err instanceof Error ? err.message : String(err)
