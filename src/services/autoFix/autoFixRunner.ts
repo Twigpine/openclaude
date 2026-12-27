@@ -1,4 +1,5 @@
 import { spawn } from 'child_process'
+import { subprocessEnv } from '../../utils/subprocessEnv.js'
 
 export interface AutoFixCheckOptions {
   lint?: string
@@ -37,7 +38,7 @@ async function runCommand(
     const isWindows = process.platform === 'win32'
     const proc = spawn(command, [], {
       cwd,
-      env: { ...process.env },
+      env: subprocessEnv(),
       shell: true,
       windowsHide: true,
       // On Unix, create a process group so we can kill child processes on timeout/abort

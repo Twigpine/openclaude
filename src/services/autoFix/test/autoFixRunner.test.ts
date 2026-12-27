@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { snapshotEnv } from '../../../test/envSnapshot.js'
 import {
   runAutoFixCheck,
   type AutoFixResult,
@@ -88,6 +89,32 @@ describe('runAutoFixCheck', () => {
       cwd: TEST_CWD,
     })
     expect(result.hasErrors).toBe(false)
+  })
+
+  test('applies the opt-in subprocess environment scrub to lint commands', async () => {
+    const keys = [
+      'OPENCLAUDE_SUBPROCESS_ENV_SCRUB',
+      'ANTHROPIC_API_KEY',
+      'OPENCLAUDE_OAUTH_TOKEN',
+    ]
+    const restore = snapshotEnv(keys, { clear: true })
+    try {
+      process.env.OPENCLAUDE_SUBPROCESS_ENV_SCRUB = '1'
+      process.env.ANTHROPIC_API_KEY = 'super-secret'
+      process.env.OPENCLAUDE_OAUTH_TOKEN = 'oauth-secret'
+
+      const result = await runAutoFixCheck({
+        lint: 'node -e "console.log(JSON.stringify({ api: process.env.ANTHROPIC_API_KEY ?? null, oauth: process.env.OPENCLAUDE_OAUTH_TOKEN ?? null }))"',
+        timeout: 5000,
+
+        cwd: TEST_CWD,
+      })
+
+      expect(result.hasErrors).toBe(false)
+      expect(result.lintOutput).toContain('{"api":null,"oauth":null}')
+    } finally {
+      restore()
+    }
   })
 
   test('formats error summary for AI consumption', async () => {
