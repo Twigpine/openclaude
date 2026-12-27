@@ -76,6 +76,25 @@ test('converts Gemini text and function calls into an Anthropic message', () => 
   })
 })
 
+test('converts Gemini thought parts into thinking blocks', () => {
+  const message = convertGeminiToAnthropicResponse({
+    candidates: [{
+      content: {
+        parts: [
+          { text: 'The user wants a greeting.', thought: true },
+          { text: 'Hello!' },
+        ],
+      },
+      finishReason: 'STOP',
+    }],
+  }, 'gemini-test')
+
+  expect(message.content).toEqual([
+    { type: 'thinking', thinking: 'The user wants a greeting.' },
+    { type: 'text', text: 'Hello!' },
+  ])
+})
+
 test('maps Gemini max-token completion without tool calls', () => {
   const message = convertGeminiToAnthropicResponse({
     candidates: [{

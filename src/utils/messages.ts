@@ -144,6 +144,7 @@ import {
   INTERRUPT_MESSAGE_FOR_TOOL_USE,
   isSyntheticApiErrorMessage,
 } from './messages/factories.js'
+import { stripUnsignedThinking } from './messages/content.js'
 import {
   formatToolResultPairingIssue,
   validateToolResultPairing,
@@ -4271,6 +4272,23 @@ export function stripAdvisorBlocks(
         citations: [],
       })
     }
+    return { ...msg, message: { ...msg.message, content: filtered } }
+  })
+  return changed ? result : messages
+}
+
+/** Strip thinking blocks that carry no signature from assistant messages. */
+export function stripUnsignedThinkingBlocks(
+  messages: (UserMessage | AssistantMessage)[],
+): (UserMessage | AssistantMessage)[] {
+  let changed = false
+  const result = messages.map(msg => {
+    if (msg.type !== 'assistant') return msg
+    const content = msg.message.content
+    if (!Array.isArray(content)) return msg
+    const filtered = stripUnsignedThinking(content)
+    if (filtered === content) return msg
+    changed = true
     return { ...msg, message: { ...msg.message, content: filtered } }
   })
   return changed ? result : messages

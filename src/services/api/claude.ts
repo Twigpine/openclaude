@@ -96,6 +96,7 @@ import {
   stripAdvisorBlocks,
   stripCallerFieldFromAssistantMessage,
   stripToolReferenceBlocksFromUserMessage,
+  stripUnsignedThinkingBlocks,
 } from '../../utils/messages.js'
 import {
   getDefaultOpusModel,
@@ -1203,6 +1204,23 @@ export function shouldCompressNativeToolHistory(options: {
   )
 }
 
+/**
+ * Whether the request goes to an endpoint that verifies thinking signatures.
+ * Custom ANTHROPIC_BASE_URL endpoints and shim-routed requests are excluded:
+ * some of them need their own unsigned reasoning echoed back.
+ */
+function requiresSignedThinking(options: Options): boolean {
+  if (options.providerOverride) return false
+  const provider = getAPIProvider()
+  return (
+    (provider === 'firstParty' && isFirstPartyAnthropicBaseUrl()) ||
+    provider === 'bedrock' ||
+    provider === 'vertex' ||
+    provider === 'foundry' ||
+    isGithubNativeAnthropicMode(options.model)
+  )
+}
+
 async function* queryModel(
   messages: Message[],
   systemPrompt: SystemPrompt,
@@ -2044,7 +2062,9 @@ async function* queryModel(
       // producing a different system prompt on each request and breaking cache.
       system,
       messages: addCacheBreakpoints(
-        messagesForAPI,
+        requiresSignedThinking(options)
+          ? stripUnsignedThinkingBlocks(messagesForAPI)
+          : messagesForAPI,
         enablePromptCaching,
         options.querySource,
         useCachedMC,

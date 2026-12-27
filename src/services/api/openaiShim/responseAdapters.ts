@@ -175,7 +175,13 @@ export function convertGeminiToAnthropicResponse(
 
   for (const part of candidateContent?.parts ?? []) {
     const text = part.text as string | undefined
-    if (text) content.push({ type: 'text', text })
+    if (text) {
+      content.push(
+        part.thought === true
+          ? { type: 'thinking', thinking: text }
+          : { type: 'text', text },
+      )
+    }
     const functionCall = part.functionCall as {
       name?: string
       args?: unknown

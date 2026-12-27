@@ -1,4 +1,7 @@
-import type { ContentBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
+import type {
+  ContentBlockParam,
+  TextBlock,
+} from '@anthropic-ai/sdk/resources/index.mjs'
 import type { DeepImmutable } from '../../types/utils.js'
 import type { Message, NormalizedMessage, UserMessage } from '../../types/message.js'
 import { COMMAND_ARGS_TAG, COMMAND_NAME_TAG } from '../../constants/xml.js'
@@ -67,6 +70,28 @@ export function isEmptyMessageText(text: string): boolean {
     stripPromptXMLTags(text).trim() === '' || text.trim() === NO_CONTENT_MESSAGE
   )
 }
+
+type ReplayedContentBlock = {
+  type?: string
+  text?: string
+  signature?: string | null
+}
+
+/**
+ * Drop thinking blocks that carry no signature. Reasoning converted from
+ * another provider has none, and the Anthropic API rejects such blocks with a
+ * 400 when the history is replayed after switching to a Claude model.
+ * Returns the same array when there is nothing to drop.
+ */
+export function stripUnsignedThinking<T extends ReplayedContentBlock>(
+  content: T[],
+): Array<T | TextBlock> {
+  const filtered = content.filter(b => b.type !== 'thinking' || b.signature)
+  if (filtered.length === content.length) return content
+  if (filtered.some(b => b.type !== 'text' || b.text?.trim())) return filtered
+  return [{ type: 'text', text: NO_CONTENT_MESSAGE, citations: [] }]
+}
+
 const STRIPPED_TAGS_RE =
   /<(commit_analysis|context|function_analysis|pr_analysis)>.*?<\/\1>\n?/gs
 

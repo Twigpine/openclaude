@@ -395,10 +395,12 @@ function makeOptions(
 async function capturePrimaryRequest({
   model = 'claude-lifecycle-test',
   systemPrompt = asSystemPrompt(['stable system prompt']),
+  history = [],
 }: {
   model?: string
   systemPrompt?: ReturnType<typeof asSystemPrompt>
-} = {}): Promise<{ system: unknown[]; headers: Headers }> {
+  history?: Message[]
+} = {}): Promise<{ system: unknown[]; messages: unknown; headers: Headers }> {
   const queryLifecycle = new QueryLifecycleOperationTracker()
   let requestBody: Record<string, unknown> | undefined
   let requestHeaders: Headers | undefined
@@ -410,6 +412,7 @@ async function capturePrimaryRequest({
 
   const generator = queryModelWithStreaming({
     messages: [
+      ...history,
       {
         type: 'user',
         uuid: '00000000-0000-0000-0000-000000000009',
@@ -437,7 +440,11 @@ async function capturePrimaryRequest({
   if (!requestHeaders) {
     throw new Error('expected captured Anthropic request headers')
   }
-  return { system: requestBody.system, headers: requestHeaders }
+  return {
+    system: requestBody.system,
+    messages: requestBody.messages,
+    headers: requestHeaders,
+  }
 }
 
 async function capturePrimarySystemBlocks(options: {
@@ -771,6 +778,74 @@ describeLifecycle('Claude API lifecycle tracking', () => {
     ).toBe(false)
     expect(request.headers.get('x-api-key')).toBe('sk-test-lifecycle')
     expect(request.headers.has('authorization')).toBe(false)
+  })
+
+  // Reasoning converted from another provider is stored without a signature
+  // (missing, or '' from the stream accumulator).
+  const historyWithUnsignedThinking = (): Message[] => [
+    createUserMessage({ content: 'first' }),
+    createAssistantMessage({
+      content: [
+        { type: 'thinking', thinking: 'streamed', signature: '' },
+        { type: 'text', text: 'first answer', citations: [] },
+      ],
+    }),
+    createUserMessage({ content: 'second' }),
+    createAssistantMessage({
+      content: [
+        { type: 'thinking', thinking: 'non-streamed' },
+        { type: 'thinking', thinking: 'from Claude', signature: 'signed' },
+        { type: 'text', text: 'second answer', citations: [] },
+      ] as BetaMessage['content'],
+    }),
+    createUserMessage({ content: 'third' }),
+    createAssistantMessage({
+      content: [
+        { type: 'thinking', thinking: 'only a thought', signature: '' },
+      ],
+    }),
+  ]
+  const assistantContents = (messages: unknown) =>
+    (messages as Array<{ role: string; content: unknown }>)
+      .filter(message => message.role === 'assistant')
+      .map(message => message.content)
+
+  test('omits unsigned thinking from native Anthropic requests', async () => {
+    setClientTestEnv()
+    process.env.OPENCLAUDE_MAX_RETRIES = '0'
+
+    const { messages } = await capturePrimaryRequest({
+      history: historyWithUnsignedThinking(),
+    })
+
+    const contents = assistantContents(messages)
+    expect(contents.slice(0, 2)).toMatchObject([
+      [{ type: 'text', text: 'first answer' }],
+      [
+        { type: 'thinking', thinking: 'from Claude', signature: 'signed' },
+        { type: 'text', text: 'second answer' },
+      ],
+    ])
+    expect(JSON.stringify(contents)).not.toContain('only a thought')
+  })
+
+  test('keeps unsigned thinking for a custom Anthropic-compatible endpoint', async () => {
+    setClientTestEnv()
+    process.env.ANTHROPIC_BASE_URL = 'https://custom-anthropic.example/v1'
+    process.env.OPENCLAUDE_MAX_RETRIES = '0'
+
+    const { messages } = await capturePrimaryRequest({
+      history: historyWithUnsignedThinking(),
+    })
+
+    expect(assistantContents(messages).slice(0, 2)).toMatchObject([
+      [{ type: 'thinking', thinking: 'streamed' }, { type: 'text' }],
+      [
+        { type: 'thinking', thinking: 'non-streamed' },
+        { type: 'thinking', thinking: 'from Claude' },
+        { type: 'text' },
+      ],
+    ])
   })
 
   test('strips Anthropic billing attribution from a custom native endpoint', async () => {
