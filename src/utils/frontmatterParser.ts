@@ -419,6 +419,23 @@ export function coerceDescriptionToString(
   return null
 }
 
+/** Return a scalar name while preserving its prior truthy identity. */
+export function coerceNameToString(value: unknown): string | null {
+  if (typeof value === 'string') {
+    return value || null
+  }
+  if (typeof value === 'number') {
+    // Before scalar coercion, `name || fileName` made these values use the
+    // filename. Keep those saved output-style keys stable.
+    return value === 0 || Number.isNaN(value) ? null : String(value)
+  }
+  if (typeof value === 'boolean') {
+    if (!value) return null
+    return String(value)
+  }
+  return null
+}
+
 /**
  * Parse a boolean frontmatter value.
  * Only returns true for literal true or "true" string.
