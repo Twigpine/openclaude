@@ -4,8 +4,8 @@
 
 import type { ToolResultBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import { isUtf8 } from 'node:buffer'
-import { mkdir, open, writeFile, type FileHandle } from 'fs/promises'
-import { join } from 'path'
+import { link, lstat, mkdir, mkdtemp, open, rename, rm, writeFile, type FileHandle } from 'fs/promises'
+import { dirname, join } from 'path'
 import { getProjectRoot, getSessionId } from '../bootstrap/state.js'
 import {
   BYTES_PER_TOKEN,
@@ -152,6 +152,43 @@ export async function ensureToolResultsDir(): Promise<void> {
   }
 }
 
+/** Publish complete spills atomically, reusing files already present on replay. */
+async function publishToolResult(filepath: string, content: string): Promise<void> {
+  try {
+    // Replays are common: retain the existing file without rewriting its data.
+    await lstat(filepath)
+    return
+  } catch (error) {
+    if (getErrnoCode(error) !== 'ENOENT') throw error
+  }
+
+  const tempDir = await mkdtemp(join(dirname(filepath), '.tool-result-'))
+  try {
+    const tempPath = join(tempDir, 'output')
+    await writeFile(tempPath, content, { encoding: 'utf-8', flag: 'wx' })
+    // link is an atomic exclusive publish on the same filesystem. A racing
+    // replay either wins with complete bytes or observes the complete winner.
+    try {
+      await link(tempPath, filepath)
+    } catch (error) {
+      const code = getErrnoCode(error)
+      // Android can deny link with EACCES even in a writable directory.
+      if (
+        code !== 'EACCES' && code !== 'EPERM' && code !== 'ENOSYS' &&
+        code !== 'EOPNOTSUPP' && code !== 'ENOTSUP'
+      ) throw error
+      // A racing replay can replace a complete spill with another complete
+      // copy. Never stream bytes directly into the visible destination.
+      await rename(tempPath, filepath)
+    }
+  } finally {
+    // Failed/partial writes must never become a reusable spill on a later turn.
+    await rm(tempDir, { recursive: true, force: true }).catch(error => {
+      logForDebugging(`Failed to clean up temporary tool result: ${getErrnoCode(error) ?? 'unknown error'}`)
+    })
+  }
+}
+
 /**
  * Persist a tool result to disk and return information about the persisted file
  *
@@ -183,9 +220,9 @@ export async function persistToolResult(
   // tool_use_id is unique per invocation and content is deterministic for a
   // given id, so skip if the file already exists. This prevents re-writing
   // the same content on every API turn when microcompact replays the
-  // original messages. Use 'wx' instead of a stat-then-write race.
+  // original messages. Publish only after the write has completed.
   try {
-    await writeFile(filepath, contentStr, { encoding: 'utf-8', flag: 'wx' })
+    await publishToolResult(filepath, contentStr)
     logForDebugging(
       `Persisted tool result to ${filepath} (${formatFileSize(originalSize)})`,
     )

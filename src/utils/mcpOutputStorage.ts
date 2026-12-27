@@ -8,7 +8,12 @@ import type { MCPResultType } from '../services/mcp/client.js'
 import { toError } from './errors.js'
 import { formatFileSize } from './format.js'
 import { logError } from './log.js'
-import { ensureToolResultsDir, getToolResultsDir } from './toolResultStorage.js'
+import {
+  ensureToolResultsDir,
+  generatePreview,
+  getToolResultsDir,
+  PREVIEW_SIZE_BYTES,
+} from './toolResultStorage.js'
 
 /**
  * Generates a format description string based on the MCP result type and schema.
@@ -63,7 +68,8 @@ export function getLargeOutputPersistenceFailureInstructions(
   error: string,
 ): string {
   const contentSizeBytes = Buffer.byteLength(content, 'utf8')
-  return `Error: result (${contentSizeBytes.toLocaleString()} bytes) exceeds maximum allowed tokens. Failed to save output to file: ${error}. If this MCP server provides pagination or filtering tools, use them to retrieve specific portions of the data.`
+  const { preview } = generatePreview(content, PREVIEW_SIZE_BYTES, 'text')
+  return `Error: result (${contentSizeBytes.toLocaleString()} bytes) exceeds maximum allowed tokens. Failed to save output to file: ${error}. If this MCP server provides pagination or filtering tools, use them to retrieve specific portions of the data.\n\nPartial output (not saved):\n${preview}`
 }
 
 /**
