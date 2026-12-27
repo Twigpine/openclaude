@@ -1297,7 +1297,7 @@ describe('wait command handler', () => {
       // stub tests above cover the two grace-expiry re-read sites.)
       //
       // Every step waits for the one before it, never for the clock: the
-      // test fires the deadline once the shim handles SIGTERM, and the
+      // test fires the deadline once the shim can handle SIGTERM, and the
       // lookup settles only after the fact is published. With a real
       // deadline, a slow shim start let the deadline kill the first shim
       // and the test then followed the final lookup's shim, publishing
@@ -1323,6 +1323,7 @@ describe('wait command handler', () => {
       const aborted = new Promise<void>(resolve => {
         lookupAborted = resolve
       })
+      let inspectorEnded = false
       // Hold back the deadline timer, recognized by its 1h delay.
       let fireDeadline: (() => void) | undefined
       const realSetTimeout = globalThis.setTimeout
@@ -1348,6 +1349,7 @@ describe('wait command handler', () => {
               ...options,
               timeout: 60_000,
             })
+            inspectorEnded = true
             await published
             return command
           },
@@ -1366,7 +1368,15 @@ describe('wait command handler', () => {
             waitingSettled = true
           },
         )
-        while (!existsSync(join(markerDir, 'started')) && !waitingSettled) {
+        // A shim that fails to start must fail the test here. After the test
+        // timeout the cleanup below would not run.
+        const startLimit = Date.now() + 10_000
+        while (
+          !existsSync(join(markerDir, 'started')) &&
+          !waitingSettled &&
+          !inspectorEnded &&
+          Date.now() < startLimit
+        ) {
           await new Promise(resolve => setTimeout(resolve, 10))
         }
         expect(existsSync(join(markerDir, 'started'))).toBe(true)
@@ -1411,6 +1421,7 @@ describe('wait command handler', () => {
         await rm(markerDir, { recursive: true, force: true })
       }
     },
+    30_000,
   )
 
   it('waits for the write callback even when write() returns true', async () => {
