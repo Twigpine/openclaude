@@ -6,7 +6,17 @@ import { fileURLToPath } from 'node:url'
 
 import { snapshotEnv } from '../../../test/envSnapshot.js'
 import { getPlatform } from '../../../utils/platform.js'
-import { buildRedirectUri, findAvailablePort } from '../oauthPort.js'
+import { buildRedirectUri, openCallbackServer } from '../oauthPort.js'
+
+/** Opens a callback server, closes it again and returns the port it had. */
+async function selectPort(): Promise<number> {
+  const { server, port } = await openCallbackServer()
+  const address = server.address()
+  assert.ok(address && typeof address === 'object')
+  assert.deepEqual([address.address, address.port], ['127.0.0.1', port])
+  await new Promise<void>(resolve => server.close(() => resolve()))
+  return port
+}
 
 test('OAuth callback port selection works without weak randomness and releases its socket', async () => {
   const restoreEnv = snapshotEnv(['MCP_OAUTH_CALLBACK_PORT'], { clear: true })
@@ -17,7 +27,7 @@ test('OAuth callback port selection works without weak randomness and releases i
   }
 
   try {
-    const port = await findAvailablePort()
+    const port = await selectPort()
     const windows = getPlatform() === 'windows'
     assert.ok(Number.isInteger(port))
     assert.ok(port === 3118 || (port >= (windows ? 39152 : 49152) && port <= (windows ? 49151 : 65535)))
@@ -49,7 +59,7 @@ test('OAuth callback port selection preserves the configured port override', asy
     assert.ok(address && typeof address === 'object')
     await new Promise<void>(resolve => server.close(() => resolve()))
     process.env.MCP_OAUTH_CALLBACK_PORT = String(address.port)
-    assert.equal(await findAvailablePort(), address.port)
+    assert.equal(await selectPort(), address.port)
   } finally {
     restoreEnv()
     if (server.listening) await new Promise<void>(resolve => server.close(() => resolve()))
@@ -62,7 +72,7 @@ test('OAuth callback port overrides reject incomplete and out-of-range values', 
   try {
     for (const value of ['70000', '12345abc', '12345.5', '-1', '0', ' 12345', '12345\n']) {
       process.env.MCP_OAUTH_CALLBACK_PORT = value
-      const port = await findAvailablePort()
+      const port = await selectPort()
       const windows = getPlatform() === 'windows'
       assert.ok(port === 3118 || (port >= (windows ? 39152 : 49152) && port <= (windows ? 49151 : 65535)), value)
     }
@@ -83,7 +93,7 @@ test('OAuth callback port selection skips an occupied override and releases the 
     const address = occupied.address()
     assert.ok(address && typeof address === 'object')
     process.env.MCP_OAUTH_CALLBACK_PORT = String(address.port)
-    const port = await findAvailablePort()
+    const port = await selectPort()
     assert.notEqual(port, address.port)
     await new Promise<void>((resolve, reject) => {
       selected.once('error', reject)
@@ -116,7 +126,7 @@ test('OAuth callback override remains usable when another interface owns the por
     const address = other.address()
     assert.ok(address && typeof address === 'object')
     process.env.MCP_OAUTH_CALLBACK_PORT = String(address.port)
-    assert.equal(await findAvailablePort(), address.port)
+    assert.equal(await selectPort(), address.port)
     await new Promise<void>((resolve, reject) => {
       callback.once('error', reject)
       callback.listen(address.port, '127.0.0.1', resolve)
@@ -130,9 +140,56 @@ test('OAuth callback override remains usable when another interface owns the por
 })
 
 
+test('a callback port configured for the server is used or reported, never replaced', async () => {
+  const occupied = createServer()
+  try {
+    await new Promise<void>((resolve, reject) => {
+      occupied.once('error', reject)
+      occupied.listen(0, '127.0.0.1', resolve)
+    })
+    const address = occupied.address()
+    assert.ok(address && typeof address === 'object')
+    await assert.rejects(
+      openCallbackServer(address.port),
+      new RegExp(`OAuth callback port ${address.port} is already in use`),
+    )
+    await new Promise<void>(resolve => occupied.close(() => resolve()))
+    const { server, port } = await openCallbackServer(address.port)
+    await new Promise<void>(resolve => server.close(() => resolve()))
+    assert.equal(port, address.port)
+  } finally {
+    if (occupied.listening) await new Promise<void>(resolve => occupied.close(() => resolve()))
+  }
+})
+
+
+test('a callback server answers requests and survives errors before its handler is added', async () => {
+  const { server, port } = await openCallbackServer()
+  const url = `http://127.0.0.1:${port}/callback`
+  try {
+    const early = await fetch(url)
+    assert.equal(early.status, 503)
+    assert.equal(early.headers.get('connection'), 'close')
+    // Without a listener, emitting an error throws.
+    server.emit('error', new Error('late error'))
+
+    server.on('request', (_req, res) => {
+      res.writeHead(200)
+      res.end('handled')
+    })
+    const handled = await fetch(url)
+    assert.equal(handled.status, 200)
+    assert.equal(await handled.text(), 'handled')
+  } finally {
+    await new Promise<void>(resolve => server.close(() => resolve()))
+  }
+})
+
+
 // Exercise Node's dual-stack binding; Bun's HTTP listener defaults differ.
 // Leave five seconds beyond the child deadline for assertions and cleanup.
-test('random OAuth callback selection rejects IPv6-occupied ports in Node', { timeout: 15000 }, t => {
+for (const [family, host] of [['IPv6', '::1'], ['IPv4', '127.0.0.1']] as const) {
+test(`random OAuth callback selection rejects ${family}-occupied ports in Node`, { timeout: 15000 }, t => {
   const child = Bun.spawnSync(['node', '--input-type=module', '--eval', String.raw`
     import assert from 'node:assert/strict'
     import { readFileSync } from 'node:fs'
@@ -159,15 +216,20 @@ test('random OAuth callback selection rejects IPv6-occupied ports in Node', { ti
       },
     })
     delete process.env.MCP_OAUTH_CALLBACK_PORT
-    const { findAvailablePort } = await import(sourceUrl)
-    const ipv6 = createServer()
+    const { openCallbackServer } = await import(sourceUrl)
+    const selectPort = async () => {
+      const { server, port } = await openCallbackServer()
+      await new Promise(resolve => server.close(resolve))
+      return port
+    }
+    const occupied = createServer()
     const originalRandomInt = crypto.randomInt
     try {
-      const port = await findAvailablePort()
+      const port = await selectPort()
       try {
         await new Promise((resolve, reject) => {
-          ipv6.once('error', reject)
-          ipv6.listen(port, '::1', resolve)
+          occupied.once('error', reject)
+          occupied.listen(port, process.env.OCCUPIED_HOST, resolve)
         })
       } catch (error) {
         if (['EAFNOSUPPORT', 'EADDRNOTAVAIL'].includes(error.code)) {
@@ -179,19 +241,20 @@ test('random OAuth callback selection rejects IPv6-occupied ports in Node', { ti
       let calls = 0
       crypto.randomInt = (...args) => ++calls === 1 ? port : originalRandomInt(...args)
       syncBuiltinESMExports()
-      assert.notEqual(await findAvailablePort(), port)
+      assert.notEqual(await selectPort(), port)
       assert.ok(calls >= 2, 'selection must reject the held port and try another')
     } finally {
       crypto.randomInt = originalRandomInt
       syncBuiltinESMExports()
-      if (ipv6.listening) await new Promise(resolve => ipv6.close(resolve))
+      if (occupied.listening) await new Promise(resolve => occupied.close(resolve))
     }
   `], {
     cwd: fileURLToPath(new URL('../', import.meta.url)),
     stdin: 'ignore', stdout: 'pipe', stderr: 'pipe',
-    env: { ...process.env, OAUTH_PORT_SOURCE: fileURLToPath(new URL('../oauthPort.ts', import.meta.url)) },
+    env: { ...process.env, OCCUPIED_HOST: host, OAUTH_PORT_SOURCE: fileURLToPath(new URL('../oauthPort.ts', import.meta.url)) },
     timeout: 10000,
   })
   assert.equal(child.exitCode, 0, child.stderr.toString())
   if (child.stdout.toString().includes('SKIP:')) t.skip('IPv6 loopback unavailable')
 })
+}

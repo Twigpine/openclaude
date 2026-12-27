@@ -17,6 +17,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, mock, spyOn, test }
 import { feature } from 'bun:bundle'
 import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile, chmod } from 'node:fs/promises'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -44,7 +45,7 @@ import {
 } from '../../../utils/secureStorage/macOsKeychainHelpers.js'
 import { acquireEnvMutex, releaseEnvMutex, resetEnvMutexForTesting } from '.././shared.js'
 import type { CanUseToolCallback } from '.././shared.js'
-import { saveIdpIdTokenFromJwt } from '../../../services/mcp/xaaIdpLogin.js'
+import { acquireIdpIdToken, saveIdpIdTokenFromJwt } from '../../../services/mcp/xaaIdpLogin.js'
 import {
   getSessionSettingsCache,
   resetSettingsCache,
@@ -1294,6 +1295,130 @@ test('closing the session while the server metadata answers ends the sign-in', a
   ])
   expect(result.status).toBe('error')
   expect(storedAccessTokens()).toEqual([])
+}, 30_000)
+
+/** Whether 127.0.0.1:port can be listened on; the port is released again. */
+async function canListen(port: number): Promise<boolean> {
+  const probe = createServer()
+  return new Promise<boolean>(resolve => {
+    probe.once('error', () => resolve(false))
+    probe.listen(port, '127.0.0.1', () => probe.close(() => resolve(true)))
+  })
+}
+
+async function freePort(): Promise<number> {
+  const probe = createServer()
+  await new Promise<void>(resolve => probe.listen(0, '127.0.0.1', resolve))
+  const { port } = probe.address() as { port: number }
+  await new Promise<void>(resolve => probe.close(() => resolve()))
+  return port
+}
+
+/**
+ * The flow reads the server's metadata between choosing its callback port and
+ * sending the user to the browser. Another process must not be able to take
+ * the port in between, and a cancelled flow must give it back at once: the
+ * sign-in that replaces it needs the same port when one is configured.
+ */
+test('a sign-in holds its callback port while metadata is read, and a cancelled one frees it', async () => {
+  const url = serveNeedingAuth()
+  const callbackPort = await freePort()
+  const { tools } = await connectSdkMcpServers({
+    gated: { type: 'http', url, oauth: { callbackPort } },
+  })
+  const hold = () => {
+    let answer!: () => void
+    const answered = new Promise<void>(resolve => {
+      answer = resolve
+    })
+    return (heldMetadata = { arrived: false, answer, answered })
+  }
+
+  const cancelled = openSession()
+  const first = hold()
+  const cancelledCall = startSignIn(tools[0]!, cancelled)
+  await waitFor(() => first.arrived)
+  expect(await canListen(callbackPort)).toBe(false)
+  cancelled.abort()
+  expect(await canListen(callbackPort)).toBe(true)
+  expect((await cancelledCall).result.status).toBe('error')
+  first.answer()
+
+  const second = hold()
+  const call = startSignIn(tools[0]!, openSession())
+  await waitFor(() => second.arrived)
+  expect(await canListen(callbackPort)).toBe(false)
+  const early = await fetch(`http://127.0.0.1:${callbackPort}/callback`)
+  expect(early.status).toBe(503)
+  second.answer()
+  heldMetadata = null
+
+  const { result } = await call
+  const redirectUri = new URL(result.authUrl!).searchParams.get('redirect_uri')
+  expect(redirectUri).toBe(`http://localhost:${callbackPort}/callback`)
+  expect((await fetch(callbackFor(result.authUrl!))).status).toBe(200)
+  await flowEnded(1)
+  expect(storedAccessTokens()).toEqual([`token-for-${clientOf(result)}`])
+  expect(await canListen(callbackPort)).toBe(true)
+}, 30_000)
+
+test('an identity provider login sends the browser to the port it listens on', async () => {
+  const issuer = 'https://idp.example.test'
+  const realFetch = globalThis.fetch
+  const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async (input, init) => {
+    const target = String(input instanceof Request ? input.url : input)
+    if (target.startsWith('http://127.0.0.1')) return realFetch(input, init)
+    if (target.endsWith('/.well-known/openid-configuration')) {
+      return Response.json({
+        issuer,
+        authorization_endpoint: `${issuer}/authorize`,
+        token_endpoint: `${issuer}/token`,
+        jwks_uri: `${issuer}/jwks`,
+        response_types_supported: ['code'],
+        subject_types_supported: ['public'],
+        id_token_signing_alg_values_supported: ['RS256'],
+        code_challenge_methods_supported: ['S256'],
+      })
+    }
+    return Response.json({ error: 'invalid_grant' }, { status: 400 })
+  }) as typeof fetch)
+  const occupied = createServer()
+  try {
+    let status = 0
+    let port = 0
+    const login = (callbackPort?: number) =>
+      acquireIdpIdToken({
+        idpIssuer: issuer,
+        idpClientId: 'client',
+        callbackPort,
+        skipBrowserOpen: true,
+        onAuthorizationUrl: authUrl => {
+          const params = new URL(authUrl).searchParams
+          port = Number(new URL(params.get('redirect_uri')!).port)
+          void fetch(
+            `http://127.0.0.1:${port}/callback?code=code&state=${params.get('state')}`,
+          ).then(response => {
+            status = response.status
+          })
+        },
+      })
+
+    // The stand-in refuses the code, so nothing is stored.
+    await expect(login()).rejects.toThrow()
+    await waitFor(() => status === 200)
+    expect(await canListen(port)).toBe(true)
+
+    const used = port
+    port = 0
+    await new Promise<void>(resolve => occupied.listen(used, '127.0.0.1', resolve))
+    await expect(login(used)).rejects.toThrow(
+      `XAA IdP: OAuth callback port ${used} is already in use`,
+    )
+    expect(port).toBe(0)
+  } finally {
+    fetchSpy.mockRestore()
+    if (occupied.listening) await new Promise<void>(resolve => occupied.close(() => resolve()))
+  }
 }, 30_000)
 
 /**
