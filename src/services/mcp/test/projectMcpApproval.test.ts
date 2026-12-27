@@ -1,5 +1,5 @@
 import { execSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -42,6 +42,7 @@ import {
   SETTING_SOURCES,
   type SettingSource,
 } from '../../../utils/settings/constants.js'
+import { snapshotEnv } from '../../../test/envSnapshot.js'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
@@ -52,6 +53,7 @@ import {
   type ProjectConfig,
 } from '../../../utils/config.js'
 import { runWithCwdOverride } from '../../../utils/cwd.js'
+import { normalizePathForConfigKey } from '../../../utils/path.js'
 import { getProjectMcpServerStatus } from '../utils.js'
 
 // Regression test for issue #2753: project .mcp.json servers must not be
@@ -60,7 +62,7 @@ import { getProjectMcpServerStatus } from '../utils.js'
 // for the workspace first, or an operator-controlled settings source
 // (user/flag/policy) must have explicitly allowlisted the server.
 
-let savedNodeEnv: string | undefined
+let restoreNodeEnv: (() => void) | undefined
 let savedSettingSources: ReturnType<typeof getAllowedSettingSources>
 let savedIsInteractive: boolean
 let savedTrustAccepted: boolean
@@ -68,7 +70,9 @@ let savedProjects: Record<string, ProjectConfig>
 
 beforeEach(async () => {
   await acquireSharedMutationLock('services/mcp/projectMcpApproval.test.ts')
-  savedNodeEnv = process.env.NODE_ENV
+  // Snapshot after acquiring the lock and restore before releasing it
+  // (CONTRIBUTING.md: environment snapshot helper, shared mutation lock).
+  restoreNodeEnv = snapshotEnv(['NODE_ENV'])
   process.env.NODE_ENV = 'test'
   savedSettingSources = getAllowedSettingSources()
   setAllowedSettingSources([...SETTING_SOURCES])
@@ -86,11 +90,7 @@ afterEach(() => {
     setIsInteractive(savedIsInteractive)
     setSessionTrustAccepted(savedTrustAccepted)
     saveGlobalConfig(config => ({ ...config, projects: savedProjects }))
-    if (savedNodeEnv === undefined) {
-      delete process.env.NODE_ENV
-    } else {
-      process.env.NODE_ENV = savedNodeEnv
-    }
+    restoreNodeEnv?.()
   } finally {
     releaseSharedMutationLock()
   }
@@ -106,11 +106,14 @@ function trustedProjectEntry(): ProjectConfig {
 }
 
 function trustDir(dir: string): void {
+  // Store the key normalized the same way config trust lookups normalize
+  // (normalizePathForConfigKey converts Windows backslashes to forward
+  // slashes); a raw mkdtempSync path would miss the lookup on Windows.
   saveGlobalConfig(config => ({
     ...config,
     projects: {
       ...config.projects,
-      [dir]: trustedProjectEntry(),
+      [normalizePathForConfigKey(dir)]: trustedProjectEntry(),
     },
   }))
 }
@@ -147,9 +150,59 @@ test('non-interactive + ancestor trust also approves', () => {
   const child = join(parent, 'child')
   try {
     runWithCwdOverride(child, () => {
-      // Trust the parent directory
+      // Trust the parent directory; the server is loaded from the
+      // parent's .mcp.json, so the trust check runs against it.
       trustDir(parent)
-      const status = getProjectMcpServerStatus('server-from-repo')
+      const status = getProjectMcpServerStatus(
+        'server-from-repo',
+        undefined,
+        false,
+        parent, // sourceDirectory: the .mcp.json supplier
+      )
+      expect(status).toBe('approved')
+    })
+  } finally {
+    rmSync(parent, { recursive: true, force: true })
+  }
+})
+
+test('trusted child does not approve servers from untrusted ancestor', () => {
+  // SECURITY regression (#2753 review follow-up): the project loader merges
+  // .mcp.json files from every ancestor. Trust is per-directory, so
+  // trusting the child workspace must not approve a server that came from
+  // the untrusted parent's .mcp.json.
+  const parent = mkdtempSync(join(tmpdir(), 'mcp-ancestor-untrusted-'))
+  const child = join(parent, 'child')
+  try {
+    runWithCwdOverride(child, () => {
+      trustDir(child) // only the child is trusted
+      const status = getProjectMcpServerStatus(
+        'server-from-parent',
+        undefined,
+        false,
+        parent, // server came from the untrusted parent's .mcp.json
+      )
+      expect(status).toBe('pending')
+    })
+  } finally {
+    rmSync(parent, { recursive: true, force: true })
+  }
+})
+
+test('trusted source directory approves even when cwd is untrusted', () => {
+  const parent = mkdtempSync(join(tmpdir(), 'mcp-src-trusted-'))
+  const child = join(parent, 'child')
+  try {
+    runWithCwdOverride(child, () => {
+      // cwd itself has no trust entry, but the directory that supplied
+      // the .mcp.json entry does. Trust covers the source.
+      trustDir(parent)
+      const status = getProjectMcpServerStatus(
+        'server-from-parent',
+        undefined,
+        false,
+        parent,
+      )
       expect(status).toBe('approved')
     })
   } finally {
@@ -161,10 +214,12 @@ test('git worktree of a trusted repo inherits trust', () => {
   const main = mkdtempSync(join(tmpdir(), 'mcp-repo-'))
   const worktree = join(main, 'worktree')
   try {
-    execSync('git init -q . && git commit -q --allow-empty -m init', {
-      cwd: main,
-      stdio: 'pipe',
-    })
+    // CI runners may not have a global git identity; pass one inline so
+    // git commit doesn't fail with "empty ident name not allowed".
+    execSync(
+      'git init -q . && git -c user.name=test -c user.email=test@example.com commit -q --allow-empty -m init',
+      { cwd: main, stdio: 'pipe' },
+    )
     execSync(`git worktree add -q "${worktree}" -b wt-branch`, {
       cwd: main,
       stdio: 'pipe',

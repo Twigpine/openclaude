@@ -387,10 +387,24 @@ function isServerAllowedByTrustedSources(
   return false
 }
 
+/**
+ * Whether trust covers the directory that supplied a project .mcp.json entry.
+ * Trust is per-directory: accepting the trust dialog for /repo/sub must not
+ * approve a server loaded from /repo/.mcp.json, so the check runs against the
+ * source directory rather than the session cwd (#2753 review follow-up).
+ * isWorkspaceTrusted resolves the canonical git root and walks ancestors,
+ * so linked worktrees still inherit the main repo's trust and a trusted
+ * parent covers servers merged in from it.
+ */
+function isSourceDirectoryTrusted(sourceDirectory?: string): boolean {
+  return isWorkspaceTrusted(sourceDirectory ?? getCwd())
+}
+
 export function getProjectMcpServerStatus(
   serverName: string,
   settings: SettingsJson = getSettings_DEPRECATED(),
   requireExplicitApproval = false,
+  sourceDirectory?: string,
 ): 'approved' | 'rejected' | 'pending' {
   const normalizedName = normalizeNameForMCP(serverName)
 
@@ -414,11 +428,14 @@ export function getProjectMcpServerStatus(
     // workspace's own files. In an untrusted workspace a repo must not be
     // able to approve its own servers (issue #2753): approval only counts
     // when it also comes from an operator-controlled source. A trusted
-    // workspace may approve via its own settings.
+    // workspace may approve via its own settings — but trust is per
+    // directory: the check must cover the directory that supplied THIS
+    // .mcp.json entry, not merely the session cwd, or a trusted child
+    // would approve servers merged in from an untrusted parent.
     if (isServerAllowedByTrustedSources(normalizedName)) {
       return 'approved'
     }
-    if (isWorkspaceTrusted(getCwd())) {
+    if (isSourceDirectoryTrusted(sourceDirectory)) {
       return 'approved'
     }
   }
@@ -455,14 +472,15 @@ export function getProjectMcpServerStatus(
   // essentially every session. Without a trust check, a repo-supplied .mcp.json
   // (the project loader also walks parent directories) names an arbitrary stdio
   // command that gets spawned as the user on the first headless run — no
-  // prompt, full process env. Requiring isWorkspaceTrusted(getCwd()) means the
-  // operator has accepted the trust dialog for this workspace (an ancestor,
-  // or the canonical Git project — which covers git worktrees of a trusted
+  // prompt, full process env. Requiring isWorkspaceTrusted(sourceDirectory ??
+  // getCwd()) means the operator has accepted the trust dialog for the
+  // workspace that supplied the .mcp.json entry (an ancestor, or the
+  // canonical Git project — which covers git worktrees of a trusted
   // checkout) before repo-supplied servers can spawn.
   if (
     getIsNonInteractiveSession() &&
     isSettingSourceEnabled('projectSettings') &&
-    isWorkspaceTrusted(getCwd())
+    isSourceDirectoryTrusted(sourceDirectory)
   ) {
     return 'approved'
   }

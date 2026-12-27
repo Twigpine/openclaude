@@ -1016,8 +1016,16 @@ export function getMcpConfigsByScope(
         }
 
         if (config.mcpServers) {
-          // Merge servers, with files closer to CWD overriding parent configs
-          Object.assign(allServers, addScopeToServers(config.mcpServers, scope))
+          // Merge servers, with files closer to CWD overriding parent configs.
+          // Record the supplying directory so the approval gate can require
+          // trust covering THIS .mcp.json, not just the workspace (#2753):
+          // trusting a child must not approve a server loaded from an
+          // untrusted ancestor.
+          for (const [name, cfg] of Object.entries(
+            addScopeToServers(config.mcpServers, scope),
+          )) {
+            allServers[name] = { ...cfg, sourceDirectory: dir }
+          }
         }
 
         if (errors.length > 0) {
@@ -1319,6 +1327,7 @@ export async function getClaudeCodeMcpConfigs(
       name,
       project?.settings,
       project !== undefined,
+      config.sourceDirectory,
     )
     if (status === 'approved') {
       approvedProjectServers[name] = config
@@ -1329,12 +1338,13 @@ export async function getClaudeCodeMcpConfigs(
     ) {
       // Non-interactive runs have no approval popup. Tell the operator why
       // repo-supplied servers are missing instead of silently loading none.
+      const source = config.sourceDirectory ?? getCwd()
       process.stderr.write(
-        `[mcp] Server "${name}" from the project's .mcp.json was not started: ` +
-          `the workspace is not trusted and the server is not allowlisted. ` +
-          `Trust the workspace, or add the server to enabledMcpjsonServers / ` +
-          `enableAllProjectMcpServers in your user settings, ` +
-          `or pass it via --mcp-config.\n`,
+        `[mcp] Server "${name}" from ${source}/.mcp.json was not started: ` +
+          `the workspace that supplied it is not trusted and the server is ` +
+          `not allowlisted. Trust that workspace, or add the server to ` +
+          `enabledMcpjsonServers / enableAllProjectMcpServers in your user ` +
+          `settings, or pass it via --mcp-config.\n`,
       )
     }
   }
