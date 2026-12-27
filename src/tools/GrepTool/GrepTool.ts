@@ -26,7 +26,7 @@ import { ripGrep } from '../../utils/ripgrep.js'
 import { semanticBoolean } from '../../utils/semanticBoolean.js'
 import { semanticNumber } from '../../utils/semanticNumber.js'
 import { plural } from '../../utils/stringUtils.js'
-import { GREP_TOOL_NAME, getDescription } from './prompt.js'
+import { GREP_TOOL_NAME, GITIGNORE_SKIP_HINT, getDescription } from './prompt.js'
 import {
   getToolUseSummary,
   renderToolResultMessage,
@@ -270,7 +270,11 @@ export const GrepTool = buildTool({
   ) {
     if (mode === 'content') {
       const limitInfo = formatLimitInfo(appliedLimit, appliedOffset)
-      const resultContent = content || 'No matches found'
+      const resultContent =
+        content ||
+        (appliedOffset
+          ? 'No matches found'
+          : `No matches found\n\n${GITIGNORE_SKIP_HINT}`)
       const finalContent = limitInfo
         ? `${resultContent}\n\n[Showing results with pagination = ${limitInfo}]`
         : resultContent
@@ -287,10 +291,14 @@ export const GrepTool = buildTool({
       const matches = numMatches ?? 0
       const files = numFiles ?? 0
       const summary = `\n\nFound ${matches} total ${matches === 1 ? 'occurrence' : 'occurrences'} across ${files} ${files === 1 ? 'file' : 'files'}.${limitInfo ? ` with pagination = ${limitInfo}` : ''}`
+      const emptyHint =
+        !content && matches === 0 && !appliedOffset
+          ? `\n\n${GITIGNORE_SKIP_HINT}`
+          : ''
       return {
         tool_use_id: toolUseID,
         type: 'tool_result',
-        content: rawContent + summary,
+        content: rawContent + summary + emptyHint,
       }
     }
 
@@ -300,7 +308,9 @@ export const GrepTool = buildTool({
       return {
         tool_use_id: toolUseID,
         type: 'tool_result',
-        content: 'No files found',
+        content: appliedOffset
+          ? 'No files found'
+          : `No files found\n\n${GITIGNORE_SKIP_HINT}`,
       }
     }
     // head_limit has already been applied in call() method, so just show all filenames
