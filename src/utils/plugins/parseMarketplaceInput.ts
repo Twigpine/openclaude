@@ -76,9 +76,11 @@ export async function parseMarketplaceInput(
       if (match?.[1]) {
         // User explicitly provided HTTPS URL - keep it as HTTPS via 'git' type
         // Add .git suffix if not present for proper git clone
-        const gitUrl = urlWithoutFragment.endsWith('.git')
-          ? urlWithoutFragment
-          : `${urlWithoutFragment}.git`
+        // Drop the query string and trailing slashes that URLs copied from a
+        // browser often carry, or the suffix ends up in the wrong place.
+        url.search = ''
+        url.pathname = url.pathname.replace(/\/+$/, '')
+        const gitUrl = url.href.endsWith('.git') ? url.href : `${url.href}.git`
         return ref
           ? { source: 'git', url: gitUrl, ref }
           : { source: 'git', url: gitUrl }
