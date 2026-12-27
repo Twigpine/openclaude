@@ -1096,10 +1096,14 @@ async function executeRemoteSkill(
   const normalizedDir =
     process.platform === 'win32' ? skillDir.replace(/\\/g, '/') : skillDir
   let finalContent = `Base directory for this skill: ${normalizedDir}\n\n${bodyContent}`
-  finalContent = finalContent.replace(/\$\{CLAUDE_SKILL_DIR\}/g, normalizedDir)
+  finalContent = finalContent.replace(
+    /\$\{CLAUDE_SKILL_DIR\}/g,
+    () => normalizedDir,
+  )
+  const sessionId = getSessionId()
   finalContent = finalContent.replace(
     /\$\{CLAUDE_SESSION_ID\}/g,
-    getSessionId(),
+    () => sessionId,
   )
 
   // Register with compaction-preservation state. Use the cached file path so
