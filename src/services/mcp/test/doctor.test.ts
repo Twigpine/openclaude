@@ -100,6 +100,7 @@ function makeDependencies(overrides: McpDoctorDependencyOverrides = {}): McpDoct
     getAllMcpConfigs: async () => allConfig(),
     getMcpConfigsByScope: () => scopeConfig(),
     getProjectMcpServerStatus: () => 'approved',
+    isSourceDirectoryTrusted: () => true,
     isMcpServerDisabled: () => false,
     describeMcpConfigFilePath: scope => `scope://${scope}`,
     clearServerCache: async () => {},
@@ -382,6 +383,53 @@ test('doctorServer reports project servers pending approval', async () => {
     report.servers[0]?.findings.some(finding => finding.code === 'state.pending_project_approval'),
     true,
   )
+})
+
+// Regression test for review 6520454724 (#2753 follow-up): when the supplier
+// directory is untrusted, the approval dialog never offers the server, so the
+// doctor finding must not tell the user to approve it there. The remediation
+// must point at supplier-directory trust and the operator settings allowlist.
+test('doctorServer gives untrusted-supplier pending servers a trust-based remediation', async () => {
+  const projectConfig: ScopedMcpServerConfig = {
+    ...stdioConfig('project', 'node-project'),
+    sourceDirectory: '/untrusted-ancestor',
+  }
+  const deps = makeDependencies({
+    getMcpConfigsByScope: scope =>
+      scope === 'project' ? scopeConfig({ sentry: projectConfig }) : scopeConfig(),
+    getProjectMcpServerStatus: () => 'pending',
+    isSourceDirectoryTrusted: () => false,
+  })
+
+  const report = await doctorServer('sentry', { configOnly: true }, deps)
+  const finding = report.servers[0]?.findings.find(
+    f => f.code === 'state.pending_project_approval',
+  )
+  assert.ok(finding)
+  assert.match(finding.remediation ?? '', /trust/i)
+  assert.match(finding.remediation ?? '', /enabledMcpjsonServers/)
+  assert.equal(report.servers[0]?.definitions[0]?.pendingApprovalReason, 'untrusted-supplier')
+})
+
+test('doctorServer keeps dialog remediation for trusted-supplier pending servers', async () => {
+  const projectConfig: ScopedMcpServerConfig = {
+    ...stdioConfig('project', 'node-project'),
+    sourceDirectory: '/trusted-supplier',
+  }
+  const deps = makeDependencies({
+    getMcpConfigsByScope: scope =>
+      scope === 'project' ? scopeConfig({ sentry: projectConfig }) : scopeConfig(),
+    getProjectMcpServerStatus: () => 'pending',
+    isSourceDirectoryTrusted: () => true,
+  })
+
+  const report = await doctorServer('sentry', { configOnly: true }, deps)
+  const finding = report.servers[0]?.findings.find(
+    f => f.code === 'state.pending_project_approval',
+  )
+  assert.ok(finding)
+  assert.match(finding.remediation ?? '', /approval flow/i)
+  assert.equal(report.servers[0]?.definitions[0]?.pendingApprovalReason, 'approval-required')
 })
 
 // Regression test for issue #2753 review follow-up: the doctor must evaluate
