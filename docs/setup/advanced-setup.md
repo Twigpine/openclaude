@@ -867,10 +867,9 @@ addition to the `OPENCLAUDE_OPENAI_CONTEXT_WINDOWS` /
 - **Local llama.cpp servers** — each time it starts, OpenClaude reads the window
   that `llama-server` reports for one slot. With several slots (`-np`) this can
   be smaller than `-c`. Start OpenClaude after the model has loaded, and restart
-  it when you change the server's window. If the server does not report a window,
-  OpenClaude keeps the last one it saw, if any. Run `/ctx` to check the window in
-  use; the precedence above still applies, so another limit can replace the
-  reported one.
+  it when you change the server's window. If the server does not answer, OpenClaude
+  uses the last window it saw, if any. Run `/ctx` to check the window in use; the
+  precedence above still applies, so another limit can replace the reported one.
 - **Small windows** — part of the window is kept free for the summary. Below about
   60,000 tokens this makes automatic compaction start early, at about 20,000
   tokens for most of that range. Below about 33,000 tokens, the window can fill up
