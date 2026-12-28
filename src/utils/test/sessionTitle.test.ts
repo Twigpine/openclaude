@@ -540,7 +540,7 @@ describe('generateSessionTitle', () => {
 })
 
 describe('generateTerminalTitleOnce', () => {
-  test.each(['empty', 'rejected'])('does not retry after a failed request (%s) until /clear', async failure => {
+  async function setupTitleSession() {
     const { generateTerminalTitleOnce } = await importSubject()
     const attempted = { current: undefined }
     const setTitle = mock()
@@ -553,6 +553,11 @@ describe('generateTerminalTitleOnce', () => {
       cwd: process.cwd(),
       originalCwd: process.cwd(),
     }
+    return { context, prompt, setTitle }
+  }
+
+  test.each(['empty', 'rejected'])('does not retry after a failed request (%s) until /clear', async failure => {
+    const { context, prompt, setTitle } = await setupTitleSession()
     await runWithSdkContext(context, async () => {
       queryHaikuImpl = async () => {
         if (failure === 'rejected') throw new Error('Title request failed')
@@ -572,6 +577,26 @@ describe('generateTerminalTitleOnce', () => {
       expect(setTitle).toHaveBeenCalledWith({ sessionId, title: 'Fix the login button' })
       await prompt('Run the tests')
       expect(queryHaikuCalls).toHaveLength(2)
+      expect(setTitle).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  test('keeps the new title after /clear when the old request finishes last', async () => {
+    const { context, prompt, setTitle } = await setupTitleSession()
+    await runWithSdkContext(context, async () => {
+      const firstResponse = Promise.withResolvers<unknown>()
+      queryHaikuImpl = () => firstResponse.promise
+      const firstPrompt = prompt('Investigate login failures')
+      try {
+        expect(queryHaikuCalls).toHaveLength(1)
+        const sessionId = regenerateSessionId({ setCurrentAsParent: true })
+        queryHaikuImpl = async () => assistantText('{"title":"Fix search results"}')
+        await prompt('Repair the search filter')
+        expect(setTitle).toHaveBeenCalledWith({ sessionId, title: 'Fix search results' })
+      } finally {
+        firstResponse.resolve(assistantText('{"title":"Debug login failures"}'))
+        await firstPrompt
+      }
       expect(setTitle).toHaveBeenCalledTimes(1)
     })
   })
