@@ -864,13 +864,17 @@ addition to the `OPENCLAUDE_OPENAI_CONTEXT_WINDOWS` /
   discovery-cache value → the descriptor default. So env-var overrides and
   `modelLimits` both win over discovery. A known catalog model keeps its catalog
   limit unless you set an *exact* env override for it.
-- **Local llama.cpp servers** — OpenClaude reads the window that `llama-server`
-  reports (`-c`, per slot), so you do not need to set it. With a window of at
-  least 33,000 tokens, long conversations are compacted before it fills up.
-  Smaller windows are detected too, but can fill up before compaction starts.
-  The window is read again each time OpenClaude starts; after restarting the
-  server with another `-c`, restart OpenClaude too. A window you set yourself, for
-  example in `modelLimits`, still wins, so remove it if it no longer matches.
+- **Local llama.cpp servers** — each time it starts, OpenClaude reads the window
+  that `llama-server` reports for one slot. With several slots (`-np`) this can
+  be smaller than `-c`. Start OpenClaude after the model has loaded, and restart
+  it when you change the server's window. If the server does not report a window,
+  OpenClaude keeps the last one it saw, if any. Run `/ctx` to check the window in
+  use; the precedence above still applies, so another limit can replace the
+  reported one.
+- **Small windows** — part of the window is kept free for the summary. Below about
+  60,000 tokens this makes automatic compaction start early, at about 20,000
+  tokens for most of that range. Below about 33,000 tokens, the window can fill up
+  before compaction starts.
 - **When a gateway advertises the wrong window** — some OpenAI-compatible
   gateways report a flat `context_length` (often `128000`) for every model they
   proxy. OpenClaude keeps that value, because an advertised window can just as
