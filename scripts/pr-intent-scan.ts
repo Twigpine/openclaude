@@ -57,6 +57,21 @@ const EXECUTABLE_PATH_REGEX =
   /\.(?:sh|bash|zsh|ps1|exe|msi|pkg|deb|rpm|zip|tar|tgz|gz|xz|dmg|appimage)(?:$|[?#])/i
 const SENSITIVE_PATH_REGEX =
   /^(?:\.github\/workflows\/|scripts\/|bin\/|install(?:\/|\.|$)|.*(?:Dockerfile|docker-compose|compose\.ya?ml)$)/i
+const POWERSHELL_EXECUTION = /\b(iex|invoke-expression)\b/i
+
+// Comments can contain fenced, multi-line commands. Unlike PRs, require both
+// download and execution signals before taking action on a comment.
+export function hasDownloadAndExecuteCommand(body: string): boolean {
+  const text = body.replaceAll('`', '')
+  const powershellDownload =
+    /\b(irm|iwr|invoke-restmethod|invoke-webrequest|downloadstring|downloadfile)\b/i
+  const shellPipeline =
+    /\b(curl|wget)\b[\s\S]{0,2000}?\|\s*(?:(?:sudo|env)\s+)*(?:ba|z|k)?sh\b/i
+  return (
+    (POWERSHELL_EXECUTION.test(text) && powershellDownload.test(text)) ||
+    shellPipeline.test(text)
+  )
+}
 
 function parseOptions(argv: string[]): CliOptions {
   const options: CliOptions = {
@@ -300,7 +315,7 @@ function findCommandFindings(line: DiffLine): Finding[] {
     ],
     [
       'invoke-expression',
-      /\b(iex|invoke-expression)\b/i,
+      POWERSHELL_EXECUTION,
       'Added PowerShell expression execution',
     ],
   ]
