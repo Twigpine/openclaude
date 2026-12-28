@@ -116,6 +116,24 @@ describe('custom gateway', () => {
     })
   })
 
+  test('uses the llama.cpp server window, not the training window', async () => {
+    const mapModel = getCatalogForGateway('custom')?.discovery?.mapModel
+
+    expect(
+      mapModel?.({ id: 'qwen', meta: { n_ctx: 60_000, n_ctx_train: 262_144 } }),
+    ).toEqual({
+      id: 'qwen',
+      apiName: 'qwen',
+      label: 'qwen',
+      contextWindow: 60_000,
+    })
+    for (const meta of [{ n_ctx_train: 262_144 }, { n_ctx: 0 }, null, []]) {
+      expect(mapModel?.({ id: 'qwen', meta })).not.toHaveProperty(
+        'contextWindow',
+      )
+    }
+  })
+
   test('falls back to LiteLLM model_info context fields', async () => {
     const catalog = getCatalogForGateway('custom')
     const mapModel = catalog?.discovery?.mapModel

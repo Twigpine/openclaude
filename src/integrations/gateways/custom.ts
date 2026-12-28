@@ -12,13 +12,9 @@ function getContextWindow(value: unknown): number | undefined {
   return undefined
 }
 
-function getModelInfo(raw: unknown): Record<string, unknown> | undefined {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return undefined
-  }
-  const modelInfo = (raw as { model_info?: unknown }).model_info
-  return modelInfo && typeof modelInfo === 'object' && !Array.isArray(modelInfo)
-    ? (modelInfo as Record<string, unknown>)
+function getObject(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
     : undefined
 }
 
@@ -64,7 +60,7 @@ export default defineGateway({
         if (!modelId) {
           return null
         }
-        const modelInfo = getModelInfo(raw)
+        const modelInfo = getObject(model.model_info)
         const contextWindow =
           getContextWindow(model.context_length) ??
           getContextWindow(model.context_window) ??
@@ -73,7 +69,10 @@ export default defineGateway({
           getContextWindow(modelInfo?.context_length) ??
           getContextWindow(modelInfo?.context_window) ??
           getContextWindow(modelInfo?.max_model_len) ??
-          getContextWindow(modelInfo?.max_input_tokens)
+          getContextWindow(modelInfo?.max_input_tokens) ??
+          // llama.cpp: the window each request gets. Its `n_ctx_train` is what
+          // the model was trained for, which the server may not have allocated.
+          getContextWindow(getObject(model.meta)?.n_ctx)
         return {
           id: modelId,
           apiName: modelId,
