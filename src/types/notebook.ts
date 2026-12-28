@@ -39,6 +39,8 @@ export type NotebookCell = {
   execution_count?: number | null
   /** Code cells only. */
   outputs?: NotebookCellOutput[]
+  /** Never on code cells. */
+  attachments?: Record<string, unknown>
 }
 
 /** Raw nbformat notebook file content. */
