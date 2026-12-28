@@ -272,14 +272,6 @@ export async function executeOpenAIRequest(
           ) ?? {},
         ).map(name => name.toLowerCase()),
       )
-  const isCommandcodeHost = isCanonicalCommandcodeInferenceBaseUrl(
-    request.baseUrl,
-  )
-  if (isCommandcodeHost) {
-    unsupportedCustomHeaderNames?.delete(
-      COMMANDCODE_SESSION_HEADER.toLowerCase(),
-    )
-  }
   const filterUnsupportedCustomHeaders = (
     headers: Record<string, string> | undefined,
   ): Record<string, string> =>
@@ -303,19 +295,16 @@ export async function executeOpenAIRequest(
     ...clientHeaders,
     ...perRequestHeaders,
   }
-  // Command Code rejects requests without a session ID. A value the user set
-  // wins. Set it here, not per attempt, so that retries send the same one.
-  if (isCommandcodeHost) {
-    let ownId: string | undefined
-    for (const [name, value] of Object.entries(baseHeaders)) {
-      if (name.toLowerCase() !== COMMANDCODE_SESSION_HEADER.toLowerCase()) {
-        continue
+  // Command Code requires one session ID per conversation, so a custom value,
+  // which would be the same for all of them, is replaced. Set it here, not per
+  // attempt, so that retries send the same one.
+  if (isCanonicalCommandcodeInferenceBaseUrl(request.baseUrl)) {
+    for (const name of Object.keys(baseHeaders)) {
+      if (name.toLowerCase() === COMMANDCODE_SESSION_HEADER.toLowerCase()) {
+        delete baseHeaders[name]
       }
-      // The same name in another case would be joined to "a, b": keep the last.
-      if (value.trim()) ownId = value
-      delete baseHeaders[name]
     }
-    baseHeaders[COMMANDCODE_SESSION_HEADER] = ownId ?? getSessionId()
+    baseHeaders[COMMANDCODE_SESSION_HEADER] = getSessionId()
   }
 
   const isGemini = isGeminiMode()

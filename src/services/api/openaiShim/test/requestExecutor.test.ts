@@ -511,28 +511,28 @@ test('Command Code requests carry the session ID', async () => {
   expect(headers.get('x-claude-code-session-id')).toBeNull()
 })
 
-test('a Command Code session ID set by the user wins', async () => {
+test('the current session ID replaces a custom Command Code session ID', async () => {
   useCommandCode()
   process.env.ANTHROPIC_CUSTOM_HEADERS =
-    'commandcode-session-id: my-session\nX-Tenant: tenant'
+    'commandcode-session-id: pinned\nX-Tenant: tenant'
 
   const captured = await captureChatCompletionRequest(
     'deepseek/deepseek-v4-flash',
-    { 'commandcode-session-id': 'my-session', 'X-Tenant': 'tenant' },
+    { 'commandcode-session-id': 'pinned', 'X-Tenant': 'tenant' },
   )
   const headers = new Headers(captured.headers)
 
-  expect(headers.get('commandcode-session-id')).toBe('my-session')
+  expect(headers.get('commandcode-session-id')).toBe(getSessionId())
   expect(headers.get('x-tenant')).toBeNull()
 })
 
 test.each([
-  ['old', 'new', 'new'],
-  ['mine', ' ', 'mine'],
-  [' ', 'mine', 'mine'],
+  ['old', 'new'],
+  ['pinned', ' '],
+  [' ', 'pinned'],
 ])(
-  'Command Code gets one session ID when the user sets "%s" and "%s" in different case',
-  async (first, second, expected) => {
+  'Command Code gets only the current session ID when "%s" and "%s" are set in different case',
+  async (first, second) => {
     useCommandCode()
 
     const captured = await captureChatCompletionRequest(
@@ -541,25 +541,15 @@ test.each([
     )
 
     expect(new Headers(captured.headers).get('commandcode-session-id')).toBe(
-      expected,
+      getSessionId(),
     )
   },
 )
 
-test('an empty Command Code session ID from the user is replaced', async () => {
-  useCommandCode()
-
-  const captured = await captureChatCompletionRequest(
-    'deepseek/deepseek-v4-flash',
-    { 'commandcode-session-id': ' ' },
-  )
-
-  expect(new Headers(captured.headers).get('commandcode-session-id')).toBe(
-    getSessionId(),
-  )
-})
-
-test('Command Code retries keep the session ID, a new session gets its own', async () => {
+test.each([
+  ['no custom header', {}],
+  ['a fixed custom header', { 'commandcode-session-id': 'pinned' }],
+])('Command Code retries keep the session ID, a new session gets its own, with %s', async (_name, defaultHeaders) => {
   useCommandCode()
   process.env.CMD_API_KEY = 'cmd-key-a,cmd-key-b'
   const firstSessionId = getSessionId()
@@ -587,7 +577,9 @@ test('Command Code retries keep the session ID, a new session gets its own', asy
       )
     }),
   )
-  const client = createOpenAIShimClient({}) as OpenAIShimClient
+  const client = createOpenAIShimClient({
+    defaultHeaders: defaultHeaders as Record<string, string>,
+  }) as OpenAIShimClient
   const send = () =>
     client.beta.messages.create({
       model: 'deepseek/deepseek-v4-flash',
