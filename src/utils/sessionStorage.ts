@@ -1957,6 +1957,7 @@ class Project {
   _deferSynchronousAppend(filePath: string, data: string): boolean {
     if (
       !this.rewriteBarrierFiles.has(filePath) &&
+      !this.deferredSynchronousAppends.has(filePath) &&
       !isTranscriptFileLockClaimedByAsyncOperation(filePath)
     ) {
       return false

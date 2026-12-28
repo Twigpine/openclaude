@@ -413,6 +413,7 @@ test.each(['stream-write', 'data-flush', 'rename'] as const)(
 async function duringLockAcquisition(
   filePath: string,
   action: () => Promise<void>,
+  afterRelease?: () => Promise<void>,
 ): Promise<void> {
   const realLock = lockfile.lock
   let ran = false
@@ -428,6 +429,7 @@ async function duringLockAcquisition(
   )
   try {
     await withTranscriptFileLock(filePath, async () => {})
+    await afterRelease?.()
     await flushSessionStorage()
   } finally {
     lockSpy.mockRestore()
@@ -465,6 +467,22 @@ test('a metadata refresh keeps a title and tag that are still queued', async () 
     'new title',
   )
   expect(entries.findLast(e => e.type === 'tag')?.tag).toBe('new-tag')
+}, 40_000)
+
+test('a later synchronous append stays behind one that is still queued', async () => {
+  const filePath = await useTranscript(`${line(KEEP_1)}\n`)
+  await duringLockAcquisition(
+    filePath,
+    () => saveCustomTitle(SESSION_ID as UUID, 'first title', filePath),
+    // The lock is free again, but the first title has not been written yet.
+    () => saveCustomTitle(SESSION_ID as UUID, 'second title', filePath),
+  )
+
+  const content = await readFile(filePath, 'utf8')
+  expect(content).toContain('first title')
+  expect(content.lastIndexOf('second title')).toBeGreaterThan(
+    content.lastIndexOf('first title'),
+  )
 }, 40_000)
 
 test('middle tombstone preserves restrictive mode and follows the live symlink target', async () => {
