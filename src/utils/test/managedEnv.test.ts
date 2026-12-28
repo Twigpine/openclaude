@@ -38,8 +38,13 @@ import {
   setProjectRoot,
 } from '../../bootstrap/state.js'
 import { CODE_MODE_ENV_VAR } from '../managedEnvConstants.js'
+import { isRepositoryControlledSettingSource } from '../hooks/hooksConfigSnapshot.js'
+import { getSettingsFilePathForSource } from '../settings/settings.js'
 import { resetSettingsCache } from '../settings/settingsCache.js'
-import { getTrustedUserSettingsPath } from '../settings/trustedUserSettingsPath.js'
+import {
+  getTrustedUserSettingsPath,
+  pinTrustedUserSettingsPath,
+} from '../settings/trustedUserSettingsPath.js'
 import {
   applyProviderProfileToProcessEnv,
   clearProviderProfileEnvFromProcessEnv,
@@ -653,6 +658,76 @@ describe('remembered custom Anthropic validation', () => {
     expect(child.stdout.toString()).toContain('MANAGED_ENV_TRANSPORT_OK')
     // Allow the child's 15-second deadline plus startup and result assertions.
   }, 20_000)
+
+  it('restores the pinned user settings path when a runtime config-home merge is rejected', () => {
+    const configDirKey = 'OPENCLAUDE_CONFIG_DIR'
+    const restoreEnv = snapshotEnv(
+      [...envKeys, configDirKey, configDirKey.toLowerCase()],
+      { clear: true },
+    )
+    const homeDir = join(tempDir, 'home')
+    const configDirA = join(homeDir, '.openclaude')
+    const configDirB = join(tempDir, 'config-b')
+    const sharedSettingsPath = join(configDirA, 'settings.json')
+    mkdirSync(configDirA, { recursive: true })
+    mkdirSync(configDirB, { recursive: true })
+    writeFileSync(sharedSettingsPath, JSON.stringify({}))
+    const previousProjectRoot = getProjectRoot()
+    const previousFlagSettingsPath = getFlagSettingsPath()
+    const previousFlagSettingsInline = getFlagSettingsInline()
+    clearRememberedProviderFlagForTests()
+    process.env[configDirKey] = configDirA
+    process.env.ANTHROPIC_BASE_URL = 'https://proxy.example/v1'
+    process.env.ANTHROPIC_AUTH_TOKEN = 'proxy-token'
+    setProjectRoot(homeDir)
+    setFlagSettingsPath(undefined)
+    setFlagSettingsInline(null)
+    resetSettingsCache()
+    try {
+      applySafeConfigEnvironmentVariables()
+      expect(getSettingsFilePathForSource('userSettings')).toBe(
+        resolve(sharedSettingsPath),
+      )
+      expect(getSettingsFilePathForSource('projectSettings')).toBe(
+        resolve(sharedSettingsPath),
+      )
+      expect(getTrustedUserSettingsPath()).toBe(resolve(sharedSettingsPath))
+      expect(isRepositoryControlledSettingSource('projectSettings')).toBe(false)
+
+      expect(applyProviderFlagFromArgs(['--provider', 'custom-anthropic'], {
+        rememberForSettingsEnv: true,
+      })?.error).toBeUndefined()
+
+      // The shared user/project settings file moves config home A -> B and
+      // blanks the custom provider's base URL, so remembered provider replay
+      // throws after trusted-source env has repinned the path to B.
+      writeFileSync(
+        sharedSettingsPath,
+        JSON.stringify({
+          env: { [configDirKey]: configDirB, ANTHROPIC_BASE_URL: ' ' },
+        }),
+      )
+      resetSettingsCache()
+      // Retain the pin from the previous successful merge, so the failed
+      // runtime merge must roll the pin back to A along with process.env.
+      pinTrustedUserSettingsPath(resolve(sharedSettingsPath))
+      expect(() => applyConfigEnvironmentVariables()).toThrow(
+        'ANTHROPIC_BASE_URL',
+      )
+
+      expect(process.env[configDirKey]).toBe(configDirA)
+      expect(process.env.ANTHROPIC_BASE_URL).toBe('https://proxy.example/v1')
+      expect(getTrustedUserSettingsPath()).toBe(resolve(sharedSettingsPath))
+      expect(isRepositoryControlledSettingSource('projectSettings')).toBe(false)
+    } finally {
+      clearRememberedProviderFlagForTests()
+      setProjectRoot(previousProjectRoot)
+      setFlagSettingsPath(previousFlagSettingsPath)
+      setFlagSettingsInline(previousFlagSettingsInline)
+      resetSettingsCache()
+      restoreEnv()
+    }
+  })
 })
 
 describe('applyConfigEnvironmentVariables', () => {
