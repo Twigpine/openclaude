@@ -58,19 +58,42 @@ const EXECUTABLE_PATH_REGEX =
 const SENSITIVE_PATH_REGEX =
   /^(?:\.github\/workflows\/|scripts\/|bin\/|install(?:\/|\.|$)|.*(?:Dockerfile|docker-compose|compose\.ya?ml)$)/i
 const POWERSHELL_EXECUTION = /\b(iex|invoke-expression)\b/i
+const POWERSHELL_REQUEST = /\b(?:irm|iwr|invoke-restmethod|invoke-webrequest)\b/i
+const POWERSHELL_METHOD = /\.(?:downloadstring|downloadfile)\s*\(/i
+const POWERSHELL_CLIENT = /(?:\$\w+|\(\s*new-object\b[^)]{1,200}\))/i
+// Direct arguments include "iex (irm ...)" and "iex $client.DownloadString(...)".
+const POWERSHELL_ARGUMENT = new RegExp(
+  String.raw`${POWERSHELL_EXECUTION.source}\s*(?:-command\s+)?(?=[($])(?:\(\s*){0,2}` +
+    String.raw`(?:${POWERSHELL_REQUEST.source}|${POWERSHELL_CLIENT.source}${POWERSHELL_METHOD.source})`,
+  'i',
+)
+const SHELL_EXECUTION = /^(?:(?:sudo|env)\s+)*(?:ba|z|k)?sh\b/i
 
-// Comments can contain fenced, multi-line commands. Unlike PRs, require both
-// download and execution signals before taking action on a comment.
 export function hasDownloadAndExecuteCommand(body: string): boolean {
-  const text = body.replaceAll('`', '')
-  const powershellDownload =
-    /\b(irm|iwr|invoke-restmethod|invoke-webrequest|downloadstring|downloadfile)\b/i
-  const shellPipeline =
-    /\b(curl|wget)\b[\s\S]{0,2000}?\|\s*(?:(?:sudo|env)\s+)*(?:ba|z|k)?sh\b/i
-  return (
-    (POWERSHELL_EXECUTION.test(text) && powershellDownload.test(text)) ||
-    shellPipeline.test(text)
-  )
+  // Keep continued commands together without scanning across paragraphs.
+  const text = body
+    .replace(/\\\r?\n/g, '')
+    .replace(/\|[ \t]*\r?\n/g, '| ')
+    .replaceAll('`', '')
+  for (const command of text.split(/[\r\n;]|&&|\|\||\s&|&\s/)) {
+    // Match a download passed as an argument or piped directly to an interpreter.
+    let previous = ''
+    for (const stage of command.split('|')) {
+      const current = stage.trim()
+      if (POWERSHELL_ARGUMENT.test(current)) return true
+      if (SHELL_EXECUTION.test(current) && /\b(?:curl|wget)\s+\S/i.test(previous)) {
+        return true
+      }
+      if (
+        current.search(POWERSHELL_EXECUTION) === 0 &&
+        (POWERSHELL_REQUEST.test(previous) || POWERSHELL_METHOD.test(previous))
+      ) {
+        return true
+      }
+      previous = current.slice(-2000)
+    }
+  }
+  return false
 }
 
 function parseOptions(argv: string[]): CliOptions {

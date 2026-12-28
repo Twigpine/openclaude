@@ -42,6 +42,21 @@ test('ordinary comments do not require any GitHub calls', async () => {
   expect(issues.createComment).not.toHaveBeenCalled()
 })
 
+test('a curl check followed by a Markdown table mentioning Bash stays up', async () => {
+  const { issues, run } = fixture([
+    '`curl http://localhost:11434/api/tags` works.',
+    '',
+    '| Tool | Result |',
+    '|---|---|',
+    '| Read | ok |',
+    '| Bash | fails with exit 1 |',
+  ].join('\n'))
+  await run()
+  expect(issues.getComment).not.toHaveBeenCalled()
+  expect(issues.deleteComment).not.toHaveBeenCalled()
+  expect(issues.createComment).not.toHaveBeenCalled()
+})
+
 test('deletes a matching comment and explains the removal without quoting it', async () => {
   const { issues, run, paginate } = fixture()
   await run()
