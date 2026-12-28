@@ -1,6 +1,10 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import { APIError } from '@anthropic-ai/sdk'
-import { resetModelStringsForTestingOnly } from '../../../../bootstrap/state.js'
+import {
+  getSessionId,
+  resetModelStringsForTestingOnly,
+  switchSession,
+} from '../../../../bootstrap/state.js'
 import { snapshotEnv } from '../../../../test/envSnapshot.js'
 import { CannotRetryError, withRetry } from '../../withRetry.js'
 import { afterEach, beforeEach, expect, jest, mock, test } from 'bun:test'
@@ -485,6 +489,131 @@ test.each(['sonnet', 'sonnet?reasoning=high'])(
     expect(fetchMock).not.toHaveBeenCalled()
   },
 )
+
+function useCommandCode(baseUrl = 'https://api.commandcode.ai/provider/v1') {
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
+  process.env.OPENAI_BASE_URL = baseUrl
+  process.env.OPENAI_MODEL = 'deepseek/deepseek-v4-flash'
+  process.env.CMD_API_KEY = 'cmd-key'
+  process.env.OPENAI_API_KEY = 'test-key'
+}
+
+test('Command Code requests carry the session ID', async () => {
+  useCommandCode()
+
+  const captured = await captureChatCompletionRequest(
+    'deepseek/deepseek-v4-flash',
+    { 'X-Claude-Code-Session-Id': getSessionId() },
+  )
+  const headers = new Headers(captured.headers)
+
+  expect(headers.get('commandcode-session-id')).toBe(getSessionId())
+  expect(headers.get('x-claude-code-session-id')).toBeNull()
+})
+
+test('a Command Code session ID set by the user wins', async () => {
+  useCommandCode()
+  process.env.ANTHROPIC_CUSTOM_HEADERS =
+    'commandcode-session-id: my-session\nX-Tenant: tenant'
+
+  const captured = await captureChatCompletionRequest(
+    'deepseek/deepseek-v4-flash',
+    { 'commandcode-session-id': 'my-session', 'X-Tenant': 'tenant' },
+  )
+  const headers = new Headers(captured.headers)
+
+  expect(headers.get('commandcode-session-id')).toBe('my-session')
+  expect(headers.get('x-tenant')).toBeNull()
+})
+
+test('an empty Command Code session ID from the user is replaced', async () => {
+  useCommandCode()
+
+  const captured = await captureChatCompletionRequest(
+    'deepseek/deepseek-v4-flash',
+    { 'commandcode-session-id': ' ' },
+  )
+
+  expect(new Headers(captured.headers).get('commandcode-session-id')).toBe(
+    getSessionId(),
+  )
+})
+
+test('Command Code retries keep the session ID, a new session gets its own', async () => {
+  useCommandCode()
+  process.env.CMD_API_KEY = 'cmd-key-a,cmd-key-b'
+  const firstSessionId = getSessionId()
+  const secondSessionId =
+    '00000000-0000-4000-8000-000000000001' as typeof firstSessionId
+  const sent: Array<[string | null, string | null]> = []
+  globalThis.fetch = asMockFetch(
+    mock((_input: unknown, init?: RequestInit) => {
+      const headers = new Headers(init?.headers)
+      sent.push([
+        headers.get('authorization'),
+        headers.get('commandcode-session-id'),
+      ])
+      if (sent.length > 1) {
+        return Promise.resolve(
+          makeChatCompletionResponse('deepseek/deepseek-v4-flash'),
+        )
+      }
+      switchSession(secondSessionId)
+      return Promise.resolve(
+        new Response(JSON.stringify({ error: { message: 'rate limited' } }), {
+          status: 429,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+    }),
+  )
+  const client = createOpenAIShimClient({}) as OpenAIShimClient
+  const send = () =>
+    client.beta.messages.create({
+      model: 'deepseek/deepseek-v4-flash',
+      messages: [{ role: 'user', content: 'hello' }],
+      max_tokens: 32,
+      stream: false,
+    })
+
+  try {
+    await send()
+    await send()
+  } finally {
+    switchSession(firstSessionId)
+  }
+
+  expect(sent.slice(0, 2)).toEqual([
+    ['Bearer cmd-key-a', firstSessionId],
+    ['Bearer cmd-key-b', firstSessionId],
+  ])
+  expect(sent[2]?.[1]).toBe(secondSessionId)
+})
+
+test.each([
+  'https://api.openai.com/v1',
+  'https://openrouter.ai/api/v1',
+  'https://proxy.example.test/provider/v1',
+  'https://api.commandcode.ai.example.test/provider/v1',
+  'http://api.commandcode.ai/provider/v1',
+  'http://localhost:8080/provider/v1',
+])('the Command Code session header is not sent to %s', async baseUrl => {
+  useCommandCode(baseUrl)
+  process.env.OPENCLAUDE_PROVIDER_ROUTE_ID = 'commandcode'
+
+  try {
+    const captured = await captureChatCompletionRequest(
+      'deepseek/deepseek-v4-flash',
+    )
+
+    expect(captured.url).toBe(`${baseUrl}/chat/completions`)
+    expect(
+      new Headers(captured.headers).get('commandcode-session-id'),
+    ).toBeNull()
+  } finally {
+    delete process.env.OPENCLAUDE_PROVIDER_ROUTE_ID
+  }
+})
 
 test('raw-env LLMTR ignores unsupported custom auth and custom headers', async () => {
   process.env.OPENCLAUDE_USE_OPENAI = '1'

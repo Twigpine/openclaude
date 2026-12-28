@@ -3,12 +3,15 @@ import type { OpenAICompatibilityFailure } from '../openaiErrorClassification.js
 import type { OpenAIShimRuntimeContext } from '../../../integrations/runtimeMetadata.js'
 import { getCommandcodeChatCompletionsModelError } from '../../../integrations/gateways/commandcode.js'
 import { getOpenRouterAttributionHeaders } from '../../../integrations/openrouterAttribution.js'
+import { isCanonicalCommandcodeInferenceBaseUrl } from '../../../integrations/routeMetadata.js'
 import {
   redactEncodedSecretSubstringsForDisplay,
   redactSecretSubstringsForDisplay,
 } from '../../../utils/providerSecrets.js'
 import { parseCustomHeadersEnv } from '../../../utils/providerCustomHeaders.js'
 import { getOpenClaudeUserAgent } from '../../../utils/userAgent.js'
+
+const COMMANDCODE_SESSION_HEADER = 'CommandCode-Session-Id'
 
 export function formatRetryAfterHint(response: Response): string {
   const retryAfter = response.headers.get('retry-after')
@@ -269,6 +272,14 @@ export async function executeOpenAIRequest(
           ) ?? {},
         ).map(name => name.toLowerCase()),
       )
+  const isCommandcodeHost = isCanonicalCommandcodeInferenceBaseUrl(
+    request.baseUrl,
+  )
+  if (isCommandcodeHost) {
+    unsupportedCustomHeaderNames?.delete(
+      COMMANDCODE_SESSION_HEADER.toLowerCase(),
+    )
+  }
   const filterUnsupportedCustomHeaders = (
     headers: Record<string, string> | undefined,
   ): Record<string, string> =>
@@ -291,6 +302,17 @@ export async function executeOpenAIRequest(
     ),
     ...clientHeaders,
     ...perRequestHeaders,
+  }
+  // Command Code rejects requests without a session ID. A value the user set
+  // wins. Set it here, not per attempt, so that retries send the same one.
+  if (isCommandcodeHost) {
+    const ownNames = Object.keys(baseHeaders).filter(
+      name => name.toLowerCase() === COMMANDCODE_SESSION_HEADER.toLowerCase(),
+    )
+    if (!ownNames.some(name => baseHeaders[name]?.trim())) {
+      for (const name of ownNames) delete baseHeaders[name]
+      baseHeaders[COMMANDCODE_SESSION_HEADER] = getSessionId()
+    }
   }
 
   const isGemini = isGeminiMode()
