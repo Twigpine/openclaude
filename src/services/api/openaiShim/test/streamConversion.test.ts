@@ -164,6 +164,30 @@ test('omits usage when the OpenAI chunk did not include it', () => {
   expect(convertOpenAIStreamUsage(undefined)).toBeUndefined()
 })
 
+test('picks the idle timeout from the server that answered', async () => {
+  const url = 'http://localhost:11434/v1/chat/completions'
+  const response = makeSseResponse([makeOpenAIChunk({ content: 'hi' }, 'stop')])
+  Object.defineProperty(response, 'url', { value: url })
+  const urls: Array<string | undefined> = []
+  const events = openaiStreamToAnthropic(
+    response,
+    'test-model',
+    undefined,
+    false,
+    undefined,
+    createStreamDependencies({
+      getStreamIdleTimeoutMs: responseUrl => {
+        urls.push(responseUrl)
+        return 1_000
+      },
+    }),
+  )
+  for await (const _event of events) {
+    // Drain the stream.
+  }
+  expect(urls).toEqual([url])
+})
+
 test('converts text, thinking, finish reason, and terminal usage events', async () => {
   const response = makeSseResponse([
     makeOpenAIChunk({ reasoning_content: 'considering' }),

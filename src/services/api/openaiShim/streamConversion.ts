@@ -75,7 +75,7 @@ export type StreamConversionDependencies = {
   createStreamAbortError(): DOMException
   findXmlToolCallOpener(text: string, allowHy3: boolean): number
   geminiThoughtSignatureFromExtraContent(extraContent: unknown): string | undefined
-  getStreamIdleTimeoutMs(): number
+  getStreamIdleTimeoutMs(responseUrl?: string): number
   headersWithRequestUrl(headers: Headers, requestUrl?: string): Headers
   isHy3Model(model: string): boolean
   makeMessageId(): string
@@ -378,7 +378,7 @@ export async function* openaiStreamToAnthropic(
 
   const decoder = new TextDecoder()
   let buffer = ''
-  const streamIdleTimeoutMs = getStreamIdleTimeoutMs()
+  const streamIdleTimeoutMs = getStreamIdleTimeoutMs(response.url)
   let lastDataTime = performance.now()
   let streamComplete = false
   const streamTrace = createProviderStreamTrace('openai_chat_completions')

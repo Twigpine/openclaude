@@ -2308,7 +2308,9 @@ async function* queryModel(
     const streamWatchdogEnabled =
       !isEnvTruthy(process.env.OPENCLAUDE_DISABLE_STREAM_WATCHDOG) &&
       !isEnvDefinedFalsy(process.env.OPENCLAUDE_ENABLE_STREAM_WATCHDOG)
-    const STREAM_IDLE_TIMEOUT_MS = getStreamIdleTimeoutMs()
+    const STREAM_IDLE_TIMEOUT_MS = getStreamIdleTimeoutMs(
+      (streamResponse as unknown as Response | undefined)?.url,
+    )
     const STREAM_IDLE_WARNING_MS = STREAM_IDLE_TIMEOUT_MS / 2
     let streamIdleAborted = false
     let streamSettlementCausalEventId: string | undefined
