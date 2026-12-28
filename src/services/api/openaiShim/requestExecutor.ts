@@ -3,12 +3,15 @@ import type { OpenAICompatibilityFailure } from '../openaiErrorClassification.js
 import type { OpenAIShimRuntimeContext } from '../../../integrations/runtimeMetadata.js'
 import { getCommandcodeChatCompletionsModelError } from '../../../integrations/gateways/commandcode.js'
 import { getOpenRouterAttributionHeaders } from '../../../integrations/openrouterAttribution.js'
+import { isCanonicalCommandcodeInferenceBaseUrl } from '../../../integrations/routeMetadata.js'
 import {
   redactEncodedSecretSubstringsForDisplay,
   redactSecretSubstringsForDisplay,
 } from '../../../utils/providerSecrets.js'
 import { parseCustomHeadersEnv } from '../../../utils/providerCustomHeaders.js'
 import { getOpenClaudeUserAgent } from '../../../utils/userAgent.js'
+
+const COMMANDCODE_SESSION_HEADER = 'CommandCode-Session-Id'
 
 export function formatRetryAfterHint(response: Response): string {
   const retryAfter = response.headers.get('retry-after')
@@ -291,6 +294,17 @@ export async function executeOpenAIRequest(
     ),
     ...clientHeaders,
     ...perRequestHeaders,
+  }
+  // Command Code requires one session ID per conversation, so a custom value,
+  // which would be the same for all of them, is replaced. Set it here, not per
+  // attempt, so that retries send the same one.
+  if (isCanonicalCommandcodeInferenceBaseUrl(request.baseUrl)) {
+    for (const name of Object.keys(baseHeaders)) {
+      if (name.toLowerCase() === COMMANDCODE_SESSION_HEADER.toLowerCase()) {
+        delete baseHeaders[name]
+      }
+    }
+    baseHeaders[COMMANDCODE_SESSION_HEADER] = getSessionId()
   }
 
   const isGemini = isGeminiMode()
