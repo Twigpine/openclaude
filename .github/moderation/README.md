@@ -33,8 +33,10 @@ process. No repository settings, Actions variables, or custom secrets are needed
 
 Run `bun run test ./scripts/test/moderate-contributions.test.ts` to check the
 file locally. Each eligible run reads the current file from `main` through the
-GitHub API. Proposed changes in a PR do not supply rules. If the read fails,
-the job fails without moderating anything.
+GitHub API. Proposed changes in a PR do not supply rules. Review events can
+run before the workflow and rules first land on `main`. They skip while both
+files are absent. If only one file is missing or the API read fails, the job
+fails without moderating anything.
 
 ## Coverage
 

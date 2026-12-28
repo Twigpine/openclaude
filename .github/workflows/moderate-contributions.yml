@@ -42,13 +42,32 @@ jobs:
           const env = process.env;
           const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
           const sender = event.sender.id;
-          // Read only the data file on main, even for a review on a branch
-          // that proposes a rule change. Never load rules from the PR head.
-          const rules = JSON.parse(execFileSync('gh', [
-            'api', '--method', 'GET', '-H', 'Accept: application/vnd.github.raw+json',
-            '-f', 'ref=refs/heads/main',
-            'repos/' + env.GITHUB_REPOSITORY + '/contents/.github/moderation/rules.json',
-          ], { encoding: 'utf8' }));
+          const kind = env.GITHUB_EVENT_NAME;
+          const [owner, name] = env.GITHUB_REPOSITORY.split('/');
+          // Review events can run the workflow on the PR that introduces it.
+          // Check installation and read the policy from main in one request.
+          const lookup = `query ModerationRules($owner: String!, $name: String!) {
+            repository(owner: $owner, name: $name) {
+              main: ref(qualifiedName: "refs/heads/main") { id }
+              workflow: object(expression: "refs/heads/main:.github/workflows/moderate-contributions.yml") { __typename }
+              rules: object(expression: "refs/heads/main:.github/moderation/rules.json") {
+                ... on Blob { text isTruncated }
+              }
+            }
+          }`;
+          const repo = JSON.parse(execFileSync('gh', [
+            'api', 'graphql', '-f', 'query=' + lookup, '-f', 'owner=' + owner, '-f', 'name=' + name,
+          ], { encoding: 'utf8' })).data.repository;
+          if (!repo?.main) throw new Error('Cannot read the main branch');
+          if ((kind === 'pull_request_review' || kind === 'pull_request_review_comment') &&
+              repo.workflow === null && repo.rules === null) {
+            console.log('Skipping review before moderation is installed on main.');
+            process.exit(0);
+          }
+          if (repo.workflow?.__typename !== 'Blob' || typeof repo.rules?.text !== 'string' || repo.rules.isTruncated) {
+            throw new Error('Missing or incomplete moderation files on main');
+          }
+          const rules = JSON.parse(repo.rules.text);
           if (!rules || typeof rules !== 'object' || Array.isArray(rules)) {
             throw new Error('Expected a moderation rules object keyed by GitHub account ID');
           }
@@ -68,7 +87,6 @@ jobs:
             if (end.getTime() <= Date.now()) process.exit(0);
           }
 
-          const kind = env.GITHUB_EVENT_NAME;
           const item = {
             issues: event.issue,
             pull_request_target: event.pull_request,

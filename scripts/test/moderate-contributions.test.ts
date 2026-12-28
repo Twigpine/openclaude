@@ -23,17 +23,13 @@ const issue = { user: sender, number: 17 }
 const pr = { user: sender, number: 42 }
 const comment = { user: sender, node_id: 'C_13', body: 'arbitrary text' }
 const rule = { until: 'permanent', reason: 'SPAM', mode: 'enforce' }
-const readRules = [
-  'gh', 'api', '--method', 'GET', '-H', 'Accept: application/vnd.github.raw+json',
-  '-f', 'ref=refs/heads/main', 'repos/Twigpine/openclaude/contents/.github/moderation/rules.json',
-]
 
 // Execute the workflow's Node step with synthetic events and no real API client.
 function run(
   kind: string,
   payload: object,
   rules: unknown = { 123: rule },
-  minimized = true,
+  { minimized = true, repository = {} }: { minimized?: boolean; repository?: object } = {},
 ) {
   const calls: string[][] = []
   const reads: string[][] = []
@@ -43,9 +39,14 @@ function run(
     'node:fs': { readFileSync: () => JSON.stringify({ sender, ...payload }) },
     'node:child_process': {
       execFileSync(command: string, args: string[]) {
-        if (args[2] === 'GET') {
+        if (args[1] === 'graphql' && args[3]?.startsWith('query=query ')) {
           reads.push([command, ...args])
-          return JSON.stringify(rules)
+          return JSON.stringify({ data: { repository: {
+            main: { id: 'main' },
+            workflow: { __typename: 'Blob' },
+            rules: { text: JSON.stringify(rules), isTruncated: false },
+            ...repository,
+          } } })
         }
         calls.push([command, ...args])
         return JSON.stringify({ data: { minimizeComment: { minimizedComment: { isMinimized: minimized } } } })
@@ -67,7 +68,11 @@ function run(
   } catch (error) {
     if (error !== done) throw error
   }
-  expect(reads).toEqual([readRules])
+  expect(reads).toHaveLength(1)
+  const query = reads[0]![4]!
+  expect(query).toContain('ref(qualifiedName: "refs/heads/main")')
+  expect(query).toContain('refs/heads/main:.github/workflows/moderate-contributions.yml')
+  expect(query).toContain('refs/heads/main:.github/moderation/rules.json')
   return { calls, messages }
 }
 
@@ -102,6 +107,21 @@ describe('OpenClaude contribution moderation', () => {
     for (const invalid of [null, [], 'invalid']) {
       expect(() => run('issues', { issue }, invalid)).toThrow('moderation rules object')
     }
+  })
+
+  test('skips only pre-install reviews when main exists and both files are absent', () => {
+    const missing = { workflow: null, rules: null }
+    const payload = { pull_request: pr, review: comment, comment }
+    for (const kind of ['pull_request_review', 'pull_request_review_comment']) {
+      const result = run(kind, payload, {}, { repository: missing })
+      expect(result.calls).toEqual([])
+      expect(result.messages[0]).toContain('before moderation is installed')
+      expect(() => run(kind, payload, {}, { repository: { ...missing, main: null } })).toThrow('main branch')
+      for (const repository of [{ rules: null }, { workflow: null }, { rules: { text: '{}', isTruncated: true } }]) {
+        expect(() => run(kind, payload, {}, { repository })).toThrow('moderation files')
+      }
+    }
+    expect(() => run('issues', { issue }, {}, { repository: missing })).toThrow('moderation files')
   })
 
   test('skips unlisted and expired accounts, defaults to preview and rejects invalid rules', () => {
@@ -144,6 +164,6 @@ describe('OpenClaude contribution moderation', () => {
     }
     expect(run('issue_comment', { issue, comment: { ...comment, user: other } }).calls).toEqual([])
     expect(run('pull_request_review', { review: { ...comment, body: '' } }).calls).toEqual([])
-    expect(() => run('issue_comment', { comment }, undefined, false)).toThrow('did not minimize')
+    expect(() => run('issue_comment', { comment }, undefined, { minimized: false })).toThrow('did not minimize')
   })
 })
