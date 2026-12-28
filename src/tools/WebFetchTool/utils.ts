@@ -661,10 +661,14 @@ export async function applyPromptToMarkdown(
   }
 
   const { content } = assistantMessage.message
-  if (content.length > 0) {
-    const contentBlock = content[0]
-    if ('text' in contentBlock!) {
-      return contentBlock.text
+  const textBlocks = content.filter(
+    (block): block is Extract<typeof block, { type: 'text' }> =>
+      block.type === 'text' && 'text' in block && typeof block.text === 'string',
+  )
+  if (textBlocks.length > 0) {
+    const joined = textBlocks.map(block => block.text).join('\n')
+    if (joined.trim() !== '') {
+      return joined
     }
   }
   return buildFallbackMarkdownSummary(truncatedContent)
