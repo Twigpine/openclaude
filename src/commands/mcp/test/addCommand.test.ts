@@ -36,8 +36,9 @@ async function add(...args: string[]) {
     spyOn(exitModule, 'cliError').mockImplementation(fail as never),
     spyOn(process.stdout, 'write').mockImplementation(() => true),
   )
-  const program = new Command('openclaude')
-  const mcp = program.command('mcp')
+  // Positional options as in main.tsx, so that `add` gets every word.
+  const program = new Command('openclaude').enablePositionalOptions()
+  const mcp = program.command('mcp').enablePositionalOptions()
   registerMcpAddCommand(mcp as unknown as Command)
   for (const command of [program, mcp, ...mcp.commands]) {
     command.exitOverride().configureOutput({ writeErr: () => {} })
@@ -97,4 +98,36 @@ test.each([
     url,
     headers: { 'X-Key': 'a b', Y: '2' },
   })
+})
+
+test.each([
+  ['before the name', ['-H', 'A: 1', 'X-Path://share', 'B : 2', 'web', url]],
+  ['before the URL', ['web', '-H', 'A: 1', 'X-Path://share', 'B : 2', url]],
+  ['after the URL', ['web', url, '-H', 'A: 1', 'X-Path://share', 'B : 2']],
+])('takes unusual headers %s', async (_name, args) => {
+  expect(await add('--transport', 'http', ...args)).toMatchObject({
+    name: 'web',
+    url,
+    headers: { A: '1', 'X-Path': '//share', B: '2' },
+  })
+})
+
+test('takes a URL with a query between two lists', async () => {
+  const withQuery = `${url}?a=b`
+  expect(
+    await add('-t', 'http', 'web', '-e', 'A=1', withQuery, '-H', 'B: 2'),
+  ).toMatchObject({ url: withQuery, headers: { B: '2' } })
+})
+
+test.each([
+  ['header', ['--transport', 'http', 'web', url, '-H', 'A: 1', 'WRONG']],
+  ['variable', ['my-server', 'npx', '-e', 'A=1', 'WRONG']],
+])('still reports a wrong %s at the end', async (_name, args) => {
+  await expect(add(...args)).rejects.toThrow('WRONG')
+})
+
+test('leaves the value of another option alone', async () => {
+  expect(
+    await add('--transport', 'http', '--client-id', '-e', 'web', url),
+  ).toMatchObject({ name: 'web', url, oauth: { clientId: '-e' } })
 })

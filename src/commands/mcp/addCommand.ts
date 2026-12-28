@@ -29,35 +29,43 @@ import { jsonStringify } from '../../utils/slowOperations.js'
 
 // What a further value of -e and -H looks like. Anything else, such as the
 // server name or its URL, ends the list.
-const LIST_OPTIONS: Record<string, { flag: string; value: RegExp }> = {
-  '-e': { flag: '--env', value: /^[^\s=]+=/ },
-  '--env': { flag: '--env', value: /^[^\s=]+=/ },
-  '-H': { flag: '--header', value: /^[^\s:]+:(?!\/\/)/ },
-  '--header': { flag: '--header', value: /^[^\s:]+:(?!\/\/)/ },
+const LIST_OPTIONS: Record<string, RegExp> = {
+  '--env': /^[^\s=:/]+=/,
+  '--header': /^(?!https?:\/\/)[^\s:]+\s*:/i,
 }
 
 /**
  * Commander gives a variadic option every word up to the next dash, so
  * `-e KEY=value my-server` also takes the server name. The `--env=KEY=value`
- * form takes one value, so rewrite the list to that.
+ * form takes one value, so rewrite the list to that while the name or the
+ * command is still missing. After those two, Commander's own reading is right.
  */
-function splitListOptions(argv: string[]): string[] {
+function splitListOptions(
+  argv: string[],
+  options: readonly Pick<Option, 'short' | 'long' | 'required'>[],
+): string[] {
   const result: string[] = []
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]!
-    if (arg === '--') return [...result, ...argv.slice(i)]
-    const list = Object.hasOwn(LIST_OPTIONS, arg) ? LIST_OPTIONS[arg] : undefined
-    const first = argv[i + 1]
-    if (!list || first === undefined || first.startsWith('-')) {
+  let positionals = 0
+  let i = 0
+  while (i < argv.length && positionals < 2 && argv[i] !== '--') {
+    const arg = argv[i++]!
+    if (!arg.startsWith('-')) positionals++
+    const option = options.find(o => o.short === arg || o.long === arg)
+    if (!option?.required || i === argv.length) {
       result.push(arg)
+      continue
+    }
+    const further = LIST_OPTIONS[option.long ?? '']
+    if (!further || argv[i]!.startsWith('-')) {
+      result.push(arg, argv[i++]!)
       continue
     }
     // An invalid first value is kept, so that it is reported.
     do {
-      result.push(`${list.flag}=${argv[++i]}`)
-    } while (list.value.test(argv[i + 1] ?? '') && !argv[i + 1]!.startsWith('-'))
+      result.push(`${option.long}=${argv[i++]}`)
+    } while (i < argv.length && further.test(argv[i]!) && !argv[i]!.startsWith('-'))
   }
-  return result
+  return [...result, ...argv.slice(i)]
 }
 
 /**
@@ -66,7 +74,7 @@ function splitListOptions(argv: string[]): string[] {
 export function registerMcpAddCommand(mcp: Command): void {
   const add = mcp.command('add <name> <commandOrUrl> [args...]')
   const parseOptions = add.parseOptions.bind(add)
-  add.parseOptions = argv => parseOptions(splitListOptions(argv))
+  add.parseOptions = argv => parseOptions(splitListOptions(argv, add.options))
 
   add
     .description(
