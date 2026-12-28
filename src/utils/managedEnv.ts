@@ -22,7 +22,10 @@ import {
   getSettingsFilePathForSource,
   getSettingsForSource,
 } from './settings/settings.js'
-import { pinTrustedUserSettingsPath } from './settings/trustedUserSettingsPath.js'
+import {
+  getTrustedUserSettingsPath,
+  pinTrustedUserSettingsPath,
+} from './settings/trustedUserSettingsPath.js'
 
 /**
  * `claude ssh` remote: ANTHROPIC_UNIX_SOCKET routes auth through a -R forwarded
@@ -359,6 +362,7 @@ export function applySafeConfigEnvironmentVariables(): void {
  */
 export function applyConfigEnvironmentVariables(): void {
   const previousEnv = { ...process.env }
+  const previousPinnedUserSettingsPath = getTrustedUserSettingsPath()
   try {
     // Apply trusted-source env before pinning so a runtime config-home change
     // is reflected in the pinned user-settings path, matching startup ordering.
@@ -387,6 +391,10 @@ export function applyConfigEnvironmentVariables(): void {
     // The runtime settings handler logs errors and continues. Roll back this
     // synchronous merge, including profile/env-file replay, so the previous
     // route and installed transport agents still match the effective env.
+    // The trusted-source env applied above may have already repinned the user
+    // settings path to a new config home; restore the old pin as well so the
+    // shared-user-settings exception still matches the effective config home.
+    pinTrustedUserSettingsPath(previousPinnedUserSettingsPath)
     for (const key of new Set([...Object.keys(previousEnv), ...Object.keys(process.env)])) {
       const value = previousEnv[key]
       if (process.env[key] === value) continue
