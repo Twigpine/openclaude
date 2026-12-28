@@ -707,3 +707,31 @@ test.each([
   expect(failure.retryable).toBe(false)
   expect(failure.category).not.toBe('rate_limited')
 })
+
+test.each([400, 500, 503])(
+  'classifies a llama.cpp context overflow returned as %i',
+  status => {
+    const message =
+      'request (72881 tokens) exceeds the available context size (60000 tokens), try increasing it'
+    for (const error of [
+      { code: status, message, type: 'exceed_context_size_error' },
+      { message },
+    ]) {
+      const failure = classifyOpenAIHttpFailure({
+        status,
+        body: JSON.stringify({ error }),
+      })
+      expect(failure.category).toBe('context_overflow')
+      expect(failure.retryable).toBe(false)
+    }
+  },
+)
+
+test('keeps retrying while llama.cpp is loading the model', () => {
+  const failure = classifyOpenAIHttpFailure({
+    status: 503,
+    body: '{"error":{"code":503,"message":"Loading model","type":"unavailable_error"}}',
+  })
+  expect(failure.category).toBe('provider_unavailable')
+  expect(failure.retryable).toBe(true)
+})

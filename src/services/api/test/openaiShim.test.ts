@@ -6601,3 +6601,29 @@ test.each([
   expect(messages.filter(m => m.role === 'tool').map(m => m.tool_call_id)).toEqual(callIds)
   if (ids.every(id => /^[A-Za-z0-9_-]+$/.test(id))) expect(callIds).toEqual([...ids])
 })
+
+test.each([
+  [400, 'request (72881 tokens) exceeds the available context size (60000 tokens), try increasing it', 12_881],
+  [503, 'request (72881 tokens) exceeds the available context size (60000 tokens), try increasing it', 12_881],
+  [400, "This model's maximum context length is 60000 tokens.", undefined],
+])('a JSON %i context overflow is recoverable: %s', async (status, message, gap) => {
+  globalThis.fetch = asMockFetch(mock(async () =>
+    new Response(JSON.stringify({ error: { code: status, message } }), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  ))
+  const client = createOpenAIShimClient({}) as OpenAIShimClient
+  const error = await client.beta.messages.create({
+    model: 'test-model',
+    messages: [{ role: 'user', content: 'hello' }],
+    max_tokens: 64,
+    stream: false,
+  }).then(() => undefined, (e: unknown) => e)
+
+  const { getAssistantMessageFromError, getPromptTooLongTokenGap } =
+    await import('../errors.js')
+  const assistant = getAssistantMessageFromError(error, 'test-model')
+  expect(assistant.apiError).toBe('context_overflow')
+  expect(getPromptTooLongTokenGap(assistant)).toBe(gap)
+})

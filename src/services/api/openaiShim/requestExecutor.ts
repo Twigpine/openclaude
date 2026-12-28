@@ -795,8 +795,12 @@ export async function executeOpenAIRequest(
       headersWithRequestUrl(responseHeaders, requestUrl),
     )
     // The SDK prefers a JSON error body over the supplied message. Retain the
-    // throttle marker needed by withRetry without discarding the error payload.
-    if (status === 403 && failure.category === 'rate_limited') {
+    // markers that withRetry (throttling) and the query loop (compact and retry)
+    // need, without discarding the error payload.
+    if (
+      (status === 403 && failure.category === 'rate_limited') ||
+      failure.category === 'context_overflow'
+    ) {
       apiError.message = message
     }
     throw apiError

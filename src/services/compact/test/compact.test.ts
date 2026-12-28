@@ -352,6 +352,8 @@ export type CompactMockOptions = {
   normalizeMessagesForAPI?: (msgs: Message[]) => Message[]
   /** Override for getMaxOutputTokensForModel(). */
   getMaxOutputTokensForModel?: ReturnType<typeof mock>
+  /** Override for groupMessagesByApiRound(), so an overflow retry can trim. */
+  groupMessagesByApiRound?: (msgs: Message[]) => Message[][]
   /** Spy on generateFileAttachment to inspect the read context it receives. */
   generateFileAttachment?: ReturnType<typeof mock>
 }
@@ -525,7 +527,8 @@ async function registerCommonCompactStubs(options: CompactMockOptions = {}) {
 
   // --- Compact grouping (DEFENSIVE) ---
   mock.module('../grouping.js', () => ({
-    groupMessagesByApiRound: mock((msgs: Message[]) => [msgs]),
+    groupMessagesByApiRound:
+      options.groupMessagesByApiRound ?? mock((msgs: Message[]) => [msgs]),
   }))
 
   // --- File state cache (DEFENSIVE) ---
@@ -1451,6 +1454,87 @@ describe('compactConversation Code Mode projection', () => {
     )
     expect(outerUseIndex).toBeGreaterThanOrEqual(0)
     expect(outerResultIndex).toBeGreaterThan(outerUseIndex)
+  })
+})
+
+describe('summary request API errors', () => {
+  const apiError = (text: string, extra: object = {}): Message =>
+    ({ ...assistantMessage(text), isApiErrorMessage: true, ...extra }) as Message
+  const overflow = apiError(
+    'The conversation exceeded the provider context limit.',
+    { apiError: 'context_overflow' },
+  )
+  const conversation = () => [
+    userMessage('one'),
+    assistantMessage('two'),
+    userMessage('three'),
+    assistantMessage('four'),
+  ]
+
+  /** Answers each summary request in turn and records what was sent. */
+  async function setup(responses: Message[]) {
+    process.env.OPENCLAUDE_USE_OPENAI = '1'
+    process.env.OPENAI_API_KEY = 'test-openai-key'
+    const requests: string[] = []
+    const mod = await importCompact({
+      groupMessagesByApiRound: msgs => msgs.map(message => [message]),
+      queryModelWithStreaming: mock(async function* ({
+        messages,
+      }: {
+        messages: Message[]
+      }) {
+        yield responses[requests.push(JSON.stringify(messages)) - 1]
+      }),
+    })
+    const messages = conversation()
+    return {
+      requests,
+      full: () =>
+        mod.compactConversation(
+          messages,
+          toolUseContext(),
+          cacheSafeParams(messages),
+          false,
+        ),
+      partial: () =>
+        mod.partialCompactConversation(
+          messages,
+          2,
+          toolUseContext(),
+          cacheSafeParams(messages),
+          undefined,
+          'up_to',
+        ),
+    }
+  }
+
+  test.each(['full', 'partial'] as const)(
+    'never uses an error as the summary (%s)',
+    async kind => {
+      const text = 'The selected model (m) is not available on this provider.'
+      const run = await setup([apiError(text)])
+      await expect(run[kind]()).rejects.toThrow(text)
+    },
+  )
+
+  test.each(['full', 'partial'] as const)(
+    'drops the oldest messages and retries when the summary overflows (%s)',
+    async kind => {
+      const run = await setup([overflow, assistantMessage('A real summary.')])
+      await run[kind]()
+      expect(run.requests).toHaveLength(2)
+      const [first, retry] = run.requests
+      expect(first).toContain('"one"')
+      expect(retry).not.toContain('"one"')
+      expect(retry).toContain('"two"')
+    },
+  )
+
+  test('gives up without a summary when every retry overflows', async () => {
+    const run = await setup([overflow, overflow, overflow, overflow])
+    await expect(run.full()).rejects.toThrow('Conversation too long')
+    expect(run.requests).toHaveLength(4)
+    expect(run.requests[3]).not.toContain('"three"')
   })
 })
 
