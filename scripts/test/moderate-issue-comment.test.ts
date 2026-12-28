@@ -79,6 +79,21 @@ test('adjacent Markdown table cells do not trigger moderation', async () => {
   }
 })
 
+test('a pasted table in a code block does not trigger moderation', async () => {
+  const cells = ['curl http://localhost:11434/api/tags', 'Bash', 'exit 1']
+  const { issues, run } = fixture([
+    '```',
+    '| Command | Tool | Result |',
+    '|---|---|---|',
+    `| ${cells.join(' | ')} |`,
+    '```',
+  ].join('\n'))
+  await run()
+  expect(issues.getComment).not.toHaveBeenCalled()
+  expect(issues.deleteComment).not.toHaveBeenCalled()
+  expect(issues.createComment).not.toHaveBeenCalled()
+})
+
 test('deletes a matching comment and explains the removal without quoting it', async () => {
   const { issues, run, paginate } = fixture()
   await run()

@@ -138,6 +138,9 @@ export function hasDownloadAndExecuteCommand(body: string): boolean {
     .replace(/`([^`\n]*)`/g, '$1')
     .replace(/[\\`]\n/g, '')
     .replaceAll('`', '')
+    // Pasted output can contain bordered table rows even inside code fences.
+    // Join explicit continuations first so a pipeline can resume with a pipe.
+    .replace(/^[ \t>]*\|.*\|[ \t]*$/gm, '')
     // Quoted arguments and escaped characters are data, even when they contain
     // pipes or command separators. Keep a placeholder for the argument itself.
     .replace(/\\.|"(?:[^"\\\n]|\\.)*"|(?<!\w)'[^'\n]*'/g, '_')
