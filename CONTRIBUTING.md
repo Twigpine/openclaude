@@ -649,5 +649,8 @@ PowerShell commands for downloading and running code. It posts an explanation
 without quoting the deleted text. The workflow skips pull requests and its own
 notices. It never runs commands from comments.
 
+The check skips Markdown tables and treats quoted arguments as data. It still
+checks commands in inline code and fenced code blocks.
+
 Deletion is permanent. The check can miss unsafe commands or remove legitimate
 examples, including commands quoted in bug reports.

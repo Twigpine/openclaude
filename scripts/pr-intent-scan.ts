@@ -69,12 +69,79 @@ const POWERSHELL_ARGUMENT = new RegExp(
 )
 const SHELL_EXECUTION = /^(?:(?:sudo|env)\s+)*(?:ba|z|k)?sh\b/i
 
+function tableCells(line: string): string[] {
+  // Escaped pipes are part of a cell. The two outer pipes are optional.
+  return line.replace(/\\\|/g, '').replace(/^\||\|$/g, '').split('|')
+}
+
+function startsTable(header: string, divider: string): boolean {
+  if (!header.includes('|') || !divider.includes('|')) return false
+  const cells = tableCells(divider)
+  return (
+    cells.length === tableCells(header).length &&
+    cells.every(cell => /^:?-+:?$/.test(cell.trim()))
+  )
+}
+
+function commentTextOutsideTables(body: string): string {
+  const lines = body.split(/\r\n?|\n/)
+  // Inspect Markdown structure without changing whitespace in command text.
+  const blocks = lines.map(line => {
+    const trimmed = line.trim()
+    const text = trimmed.replace(/^(?:>[ \t]*)+/, '')
+    return { text, quoted: text !== trimmed }
+  })
+  let fence = ''
+  let inTable = false
+  for (let i = 0; i < lines.length; i++) {
+    const { text: line, quoted } = blocks[i]!
+    const marker = /^(`{3,}|~{3,})/.exec(line)?.[0]
+    if (fence) {
+      if (marker?.startsWith(fence) && marker === line) {
+        fence = ''
+        lines[i] = ''
+      }
+      continue
+    }
+    // A backtick fence cannot have another backtick in its info string.
+    if (marker && (marker[0] === '~' || !line.slice(marker.length).includes('`'))) {
+      fence = marker
+      inTable = false
+      lines[i] = ''
+      continue
+    }
+
+    // A short row can have just one cell. Stop at a blank line or new block.
+    if (
+      inTable &&
+      line &&
+      quoted === blocks[i - 1]!.quoted &&
+      !/^(?:#{1,6}|[-+*]|\d+[.)])(?:\s|$)/.test(line)
+    ) {
+      lines[i] = ''
+      continue
+    }
+    const next = blocks[i + 1]
+    inTable = next?.quoted === quoted && startsTable(line, next.text)
+    if (inTable) {
+      lines[i] = ''
+      lines[++i] = ''
+    }
+  }
+  return lines.join('\n')
+}
+
 export function hasDownloadAndExecuteCommand(body: string): boolean {
-  // Keep continued commands together without scanning across paragraphs.
-  const text = body
-    .replace(/\\\r?\n/g, '')
-    .replace(/\|[ \t]*\r?\n/g, '| ')
+  const text = commentTextOutsideTables(body)
+    // Strip paired inline code delimiters before joining shell and PowerShell
+    // continuations so a closing Markdown backtick cannot join separate commands.
+    .replace(/`([^`\n]*)`/g, '$1')
+    .replace(/[\\`]\n/g, '')
     .replaceAll('`', '')
+    // Quoted arguments and escaped characters are data, even when they contain
+    // pipes or command separators. Keep a placeholder for the argument itself.
+    .replace(/\\.|"(?:[^"\\\n]|\\.)*"|(?<!\w)'[^'\n]*'/g, '_')
+    .replace(/\|[ \t]*\n/g, '| ')
   for (const command of text.split(/[\r\n;]|&&|\|\||\s&|&\s/)) {
     // Match a download passed as an argument or piped directly to an interpreter.
     let previous = ''
@@ -90,7 +157,7 @@ export function hasDownloadAndExecuteCommand(body: string): boolean {
       ) {
         return true
       }
-      previous = current.slice(-2000)
+      previous = current
     }
   }
   return false
