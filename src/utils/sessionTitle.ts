@@ -13,16 +13,23 @@
  */
 
 import { z } from 'zod/v4'
-import { getIsNonInteractiveSession } from '../bootstrap/state.js'
+import { getIsNonInteractiveSession, getSessionId } from '../bootstrap/state.js'
+import {
+  BASH_INPUT_TAG,
+  COMMAND_MESSAGE_TAG,
+  COMMAND_NAME_TAG,
+  LOCAL_COMMAND_STDOUT_TAG,
+} from '../constants/xml.js'
 import { logEvent } from '../services/analytics/index.js'
 import { queryHaiku } from '../services/api/claude.js'
+import type { SessionId } from '../types/ids.js'
 import type { Message } from '../types/message.js'
 import { modelSupportsStructuredOutputs } from './betas.js'
 import { createCombinedAbortSignal } from './combinedAbortSignal.js'
 import { logForDebugging } from './debug.js'
 import { safeParseJSON } from './json.js'
 import { lazySchema } from './lazySchema.js'
-import { extractTextContent } from './messages.js'
+import { extractTextContent, getContentText } from './messages.js'
 import { getSmallFastModel } from './model/model.js'
 import { getAPIProvider } from './model/providers.js'
 import { asSystemPrompt } from './systemPromptType.js'
@@ -138,6 +145,37 @@ export function titleOrNullForPromptFallback(
   title: string | null,
 ): string | null {
   return title === FALLBACK_SESSION_TITLE ? null : title
+}
+
+export type GeneratedTerminalTitle = { sessionId: SessionId; title: string }
+
+/** Use the first real prompt in each session, including after /clear. */
+export async function generateTerminalTitleOnce(
+  attemptedSession: { current: SessionId | undefined },
+  newMessages: readonly Message[],
+  setTitle: (result: GeneratedTerminalTitle) => void,
+): Promise<void> {
+  const sessionId = getSessionId()
+  if (attemptedSession.current === sessionId) return
+
+  // Ignore hook messages and synthetic command output until the user sends prose.
+  const first = newMessages.find(m => m.type === 'user' && !m.isMeta)
+  if (first?.type !== 'user') return
+  const text = getContentText(first.message.content)
+  if (
+    !text ||
+    text.startsWith(`<${LOCAL_COMMAND_STDOUT_TAG}>`) ||
+    text.startsWith(`<${COMMAND_MESSAGE_TAG}>`) ||
+    text.startsWith(`<${COMMAND_NAME_TAG}>`) ||
+    text.startsWith(`<${BASH_INPUT_TAG}>`)
+  ) return
+
+  // Retrying a failed title can evict the conversation's cached prefix.
+  attemptedSession.current = sessionId
+  const result = await generateSessionTitle(text, new AbortController().signal)
+    .catch(() => null)
+  const title = titleOrNullForPromptFallback(result)
+  if (title && getSessionId() === sessionId) setTitle({ sessionId, title })
 }
 
 function sanitizeTitleCandidate(candidate: unknown): string | null {

@@ -1,4 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
+import { regenerateSessionId, runWithSdkContext } from '../../bootstrap/state.js'
+import { asSessionId } from '../../types/ids.js'
+import { createUserMessage } from '../messages.js'
 
 const nonce = `${Date.now()}-${Math.random()}`
 const realAnalytics = {
@@ -532,6 +535,44 @@ describe('generateSessionTitle', () => {
     expect(analyticsEvents).toContainEqual({
       name: 'tengu_session_title_generated',
       metadata: { success: false },
+    })
+  })
+})
+
+describe('generateTerminalTitleOnce', () => {
+  test.each(['empty', 'rejected'])('does not retry after a failed request (%s) until /clear', async failure => {
+    const { generateTerminalTitleOnce } = await importSubject()
+    const attempted = { current: undefined }
+    const setTitle = mock()
+    const prompt = (content: string) =>
+      generateTerminalTitleOnce(attempted, [createUserMessage({ content })], setTitle)
+
+    const context = {
+      sessionId: asSessionId('initial'),
+      sessionProjectDir: null,
+      cwd: process.cwd(),
+      originalCwd: process.cwd(),
+    }
+    await runWithSdkContext(context, async () => {
+      queryHaikuImpl = async () => {
+        if (failure === 'rejected') throw new Error('Title request failed')
+        return assistantText('')
+      }
+      await prompt('Investigate login failures')
+      expect(queryHaikuCalls).toHaveLength(1)
+      await prompt('Check the logs')
+      expect(queryHaikuCalls).toHaveLength(1)
+      expect(setTitle).not.toHaveBeenCalled()
+
+      const sessionId = regenerateSessionId({ setCurrentAsParent: true })
+      queryHaikuImpl = async () => assistantText('{"title":"Fix the login button"}')
+      await prompt('<command-name>/clear</command-name>')
+      expect(queryHaikuCalls).toHaveLength(1)
+      await prompt('Repair the login button')
+      expect(setTitle).toHaveBeenCalledWith({ sessionId, title: 'Fix the login button' })
+      await prompt('Run the tests')
+      expect(queryHaikuCalls).toHaveLength(2)
+      expect(setTitle).toHaveBeenCalledTimes(1)
     })
   })
 })
