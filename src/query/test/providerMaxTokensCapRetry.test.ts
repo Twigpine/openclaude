@@ -344,6 +344,31 @@ test('provider text in a context overflow is safe to print', () => {
 })
 
 test.each([
+  ['plain text', (key: string) => `too many tokens for ${key}`],
+  [
+    'JSON body with escaped slashes',
+    (key: string) =>
+      JSON.stringify({
+        error: { message: `too many tokens for ${key}` },
+      }).replaceAll('/', '\\/'),
+  ],
+])('provider text never shows a configured key: %s', (_name, bodyFor) => {
+  const key = 'plain/gateway/key+without+prefix'
+  const previous = process.env.OPENAI_API_KEY
+  process.env.OPENAI_API_KEY = key
+  try {
+    for (const status of [400, 500]) {
+      const text = textOf(overflowFrom(bodyFor(key), status))
+      expect(text).toContain('Provider message: too many tokens for pla...fix')
+      expect(text).not.toContain(key)
+    }
+  } finally {
+    if (previous === undefined) delete process.env.OPENAI_API_KEY
+    else process.env.OPENAI_API_KEY = previous
+  }
+})
+
+test.each([
   "This model's maximum context length is 16384 tokens. However, you requested 44729 tokens (12729 in the messages, 32000 in the completion).",
   "'max_tokens' or 'max_completion_tokens' is too large: 32000. This model's maximum context length is 16384 tokens and your request has 12729 input tokens (32000 > 16384 - 12729).",
 ])('output larger than the whole context is not a compaction case: %s', body => {

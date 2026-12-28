@@ -97,7 +97,9 @@ export function formatProviderErrorText(rawMessage: string | undefined): string 
   } catch {
     // Not JSON: the body is the text.
   }
-  text = (redactSecretSubstringsForDisplay(text) ?? '')
+  // Again after decoding: a key with escaped characters in the JSON body was
+  // not recognized before.
+  text = (redactSecretSubstringsForDisplay(text, process.env) ?? '')
     .replace(/[\s\p{Cc}]+/gu, ' ')
     .trim()
   if (!text || text.startsWith('<')) return ''
