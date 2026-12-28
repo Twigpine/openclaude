@@ -869,7 +869,8 @@ addition to the `OPENCLAUDE_OPENAI_CONTEXT_WINDOWS` /
   least 33,000 tokens, long conversations are compacted before it fills up.
   Smaller windows are detected too, but can fill up before compaction starts.
   The window is read again each time OpenClaude starts; after restarting the
-  server with another `-c`, restart OpenClaude too.
+  server with another `-c`, restart OpenClaude too. A window you set yourself, for
+  example in `modelLimits`, still wins, so remove it if it no longer matches.
 - **When a gateway advertises the wrong window** — some OpenAI-compatible
   gateways report a flat `context_length` (often `128000`) for every model they
   proxy. OpenClaude keeps that value, because an advertised window can just as
