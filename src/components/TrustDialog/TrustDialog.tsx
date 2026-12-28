@@ -13,7 +13,6 @@ import { checkHasTrustDialogAccepted, saveCurrentProjectConfig } from '../../uti
 import { getCwd } from '../../utils/cwd.js';
 import { getFsImplementation } from '../../utils/fsOperations.js';
 import { gracefulShutdownSync } from '../../utils/gracefulShutdown.js';
-import { isSameRealPath } from '../../utils/path.js';
 import { Select } from '../CustomSelect/index.js';
 import { PermissionDialog } from '../permissions/PermissionDialog.js';
 import { getApiKeyHelperSources, getAwsCommandsSources, getBashPermissionSources, getDangerousEnvVarsSources, getGcpCommandsSources, getHooksSources, getOtelHeadersHelperSources } from './utils.js';
@@ -131,7 +130,7 @@ export function TrustDialog(t0) {
   let t13;
   if ($[13] !== hasAnyBashExecution) {
     t12 = () => {
-      const isHomeDir = isSameRealPath(homedir(), getCwd());
+      const isHomeDir = homedir() === getCwd();
       logEvent("tengu_trust_dialog_shown", {
         isHomeDir,
         hasMcpServers,
@@ -160,7 +159,7 @@ export function TrustDialog(t0) {
         gracefulShutdownSync(1);
         return;
       }
-      const isHomeDir_0 = isSameRealPath(homedir(), getCwd());
+      const isHomeDir_0 = homedir() === getCwd();
       logEvent("tengu_trust_dialog_accept", {
         isHomeDir: isHomeDir_0,
         hasMcpServers,

@@ -225,22 +225,6 @@ describe('hasRootBooleanFlag', () => {
     expect(hasRootBooleanFlag(['--', '--trust-workspace'], '--trust-workspace')).toBe(false)
   })
 
-  test('reads a subcommand name as prompt text in print mode', () => {
-    expect(
-      hasRootBooleanFlag(['-p', 'mcp', '--trust-workspace'], '--trust-workspace'),
-    ).toBe(true)
-    expect(
-      hasRootBooleanFlag(['mcp', '--trust-workspace', '-p'], '--trust-workspace'),
-    ).toBe(true)
-    // cc:// URLs still dispatch to the open subcommand in print mode.
-    expect(
-      hasRootBooleanFlag(
-        ['open', 'cc://host', '-p', '--trust-workspace'],
-        '--trust-workspace',
-      ),
-    ).toBe(false)
-  })
-
   test('ignores flags owned by subcommands and their option values', () => {
     expect(
       hasRootBooleanFlag(

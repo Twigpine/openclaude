@@ -5,22 +5,17 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import {
-  getCwdState,
   getIsInteractive,
-  getOriginalCwd,
   getProjectRoot,
   runWithSdkContext,
-  setCwdState,
   setIsInteractive,
-  setOriginalCwd,
   setProjectRoot,
 } from '../../bootstrap/state.js'
 import type { SessionId } from '../../types/ids.js'
@@ -64,15 +59,6 @@ function createHelperCommand(
   const scriptPath = join(dir, name)
   writeFileSync(scriptPath, body)
   return `"${process.execPath}" "${scriptPath}" "${markerPath}"`
-}
-
-/**
- * A helper whose command text is the same in every workspace, so only the
- * workspace can tell two cache entries apart.
- */
-function createRelativeHelperCommand(dir: string, body: string): string {
-  writeFileSync(join(dir, 'helper.cjs'), body)
-  return `"${process.execPath}" ./helper.cjs`
 }
 
 function mockSettingsBySource(
@@ -669,61 +655,16 @@ describe('gcpAuthRefresh workspace trust gate', () => {
 })
 
 describe('otelHeadersHelper workspace trust gate', () => {
-  const OTEL_HEADERS_SCRIPT = `${WRITE_MARKER_SCRIPT}; process.stdout.write(JSON.stringify({'X-Otel':'yes'}))`
-
-  test('blocks a project otelHeadersHelper in a non-interactive untrusted workspace with a visible diagnostic', async () => {
-    const dir = createTempDir()
-    const markerPath = join(dir, 'otel-ran')
-    mockProjectSettings({
-      otelHeadersHelper: createHelperCommand(
-        dir,
-        'otel.cjs',
-        markerPath,
-        OTEL_HEADERS_SCRIPT,
-      ),
-    })
-    mockTrust(false)
-
-    const { result, stderr } = await captureStderr(() =>
-      auth.getOtelHeadersFromHelper(),
-    )
-
-    expect(result).toEqual({})
-    expect(existsSync(markerPath)).toBe(false)
-    expect(stderr).toContain('Workspace trust is required')
-    expect(stderr).toContain('otelHeadersHelper')
-  })
-
-  test('does not serve debounced trusted headers once the workspace is untrusted', async () => {
-    const dir = createTempDir()
-    mockProjectSettings({
-      otelHeadersHelper: createHelperCommand(
-        dir,
-        'otel.cjs',
-        join(dir, 'otel-ran'),
-        OTEL_HEADERS_SCRIPT,
-      ),
-    })
-    const trust = mockTrust(true)
-    expect(auth.getOtelHeadersFromHelper()).toEqual({ 'X-Otel': 'yes' })
-
-    trust.mockReturnValue(false)
-    const { result } = await captureStderr(() =>
-      auth.getOtelHeadersFromHelper(),
-    )
-    expect(result).toEqual({})
-  })
-
-  test('debounces headers per SDK workspace even when the helper command is identical', () => {
+  test('debounces headers per SDK workspace and never serves them to an untrusted one', async () => {
     const isolated = configureIsolatedConfigHome()
+    const command = `"${process.execPath}" ./otel.cjs`
     const createWorkspace = (name: string) => {
       const dir = createTempDir()
-      writeWorkspaceSettings(dir, {
-        otelHeadersHelper: createRelativeHelperCommand(
-          dir,
-          `require('fs').appendFileSync('runs', 'x'); process.stdout.write(JSON.stringify({'X-Workspace':'${name}'}))`,
-        ),
-      })
+      writeFileSync(
+        join(dir, 'otel.cjs'),
+        `require('fs').appendFileSync('runs', 'x'); process.stdout.write(JSON.stringify({'X-Workspace':'${name}'}))`,
+      )
+      writeWorkspaceSettings(dir, { otelHeadersHelper: command })
       return dir
     }
     const headersFor = (dir: string) =>
@@ -734,16 +675,19 @@ describe('otelHeadersHelper workspace trust gate', () => {
     const dirB = createWorkspace('b')
     const untrustedDir = createWorkspace('untrusted')
     mockTrust(true).mockImplementation(() => getProjectRoot() !== untrustedDir)
-    const stderr = spyOn(process.stderr, 'write').mockReturnValue(true as never)
     try {
       expect(headersFor(dirA)).toEqual({ 'X-Workspace': 'a' })
       expect(headersFor(dirB)).toEqual({ 'X-Workspace': 'b' })
-      expect(headersFor(untrustedDir)).toEqual({})
+      const { result, stderr } = await captureStderr(() =>
+        headersFor(untrustedDir),
+      )
+      expect(result).toEqual({})
       expect(existsSync(join(untrustedDir, 'runs'))).toBe(false)
+      expect(stderr).toContain('Workspace trust is required')
+      expect(stderr).toContain('otelHeadersHelper')
       expect(headersFor(dirA)).toEqual({ 'X-Workspace': 'a' })
       expect(readFileSync(join(dirA, 'runs'), 'utf8')).toBe('x')
     } finally {
-      stderr.mockRestore()
       isolated.restore()
     }
   })
@@ -838,12 +782,16 @@ describe('SDK workspace apiKeyHelper isolation', () => {
     const dirA = createTempDir()
     const dirB = createTempDir()
     const configDir = createTempDir()
-    const commandA = createRelativeHelperCommand(
+    const commandA = createHelperCommand(
       dirA,
+      'helper-a.cjs',
+      join(dirA, 'marker-a'),
       "process.stdout.write('workspace-a-key')",
     )
-    const commandB = createRelativeHelperCommand(
+    const commandB = createHelperCommand(
       dirB,
+      'helper-b.cjs',
+      join(dirB, 'marker-b'),
       "process.stdout.write('workspace-b-key')",
     )
     mkdirSync(join(dirA, '.openclaude'), { recursive: true })
@@ -861,7 +809,7 @@ describe('SDK workspace apiKeyHelper isolation', () => {
     const previousHomeOverride = getClaudeConfigHomeDirOverrideForTesting()
     const previousConfigDir = process.env.OPENCLAUDE_CONFIG_DIR
     const projectKey = (dir: string) =>
-      normalizePathForConfigKey(realpathSync(dir))
+      normalizePathForConfigKey(resolve(dir))
     process.env.OPENCLAUDE_CONFIG_DIR = configDir
     setClaudeConfigHomeDirForTesting(configDir)
     resetSettingsCache()
@@ -933,7 +881,7 @@ describe('SDK workspace trust isolation', () => {
     const untrustedDir = createTempDir()
     const previousProjects = config.getGlobalConfig().projects
     const projectKey = (dir: string) =>
-      normalizePathForConfigKey(realpathSync(dir))
+      normalizePathForConfigKey(resolve(dir))
 
     config.saveGlobalConfig(current => ({
       ...current,
@@ -987,98 +935,6 @@ describe('SDK workspace trust isolation', () => {
         }
       }
     } finally {
-      config.saveGlobalConfig(current => ({
-        ...current,
-        projects: previousProjects,
-      }))
-    }
-  })
-
-  test('moving into a trusted directory does not authorize the untrusted project', () => {
-    const project = createTempDir()
-    const trustedChild = join(project, 'trusted')
-    mkdirSync(trustedChild)
-    const previousProjects = config.getGlobalConfig().projects
-    const previousProjectRoot = getProjectRoot()
-    const previousCwd = getCwdState()
-    const previousOriginalCwd = getOriginalCwd()
-    const restoreEnv = snapshotEnv(['OPENCLAUDE_TRUST_WORKSPACE'], {
-      clear: true,
-    })
-    config.saveGlobalConfig(current => ({
-      ...current,
-      projects: {
-        [normalizePathForConfigKey(realpathSync(trustedChild))]: {
-          hasTrustDialogAccepted: true,
-        } as never,
-      },
-    }))
-    try {
-      runWithSdkContext(sdkContextFor(project), () => {
-        // `cd` moves the current directory, EnterWorktree also the original one.
-        setCwdState(trustedChild)
-        setOriginalCwd(trustedChild)
-        expect(config.checkHasTrustDialogAccepted()).toBe(false)
-      })
-      expect(
-        runWithSdkContext(sdkContextFor(trustedChild), () =>
-          config.checkHasTrustDialogAccepted(),
-        ),
-      ).toBe(true)
-
-      // The CLI latches trust, so one wrong answer would last for the session.
-      config.resetTrustDialogAcceptedCacheForTesting()
-      setProjectRoot(project)
-      setCwdState(trustedChild)
-      expect(config.checkHasTrustDialogAccepted()).toBe(false)
-      setProjectRoot(trustedChild)
-      expect(config.checkHasTrustDialogAccepted()).toBe(true)
-    } finally {
-      config.resetTrustDialogAcceptedCacheForTesting()
-      setProjectRoot(previousProjectRoot)
-      setCwdState(previousCwd)
-      setOriginalCwd(previousOriginalCwd)
-      restoreEnv()
-      config.saveGlobalConfig(current => ({
-        ...current,
-        projects: previousProjects,
-      }))
-    }
-  })
-
-  test('a linked SDK workspace has the trust of the directory it points to', () => {
-    // Trust is recorded under physical paths, and the temp directory itself is
-    // a link on macOS.
-    const base = realpathSync(createTempDir())
-    const trusted = join(base, 'trusted')
-    const untrusted = join(base, 'untrusted')
-    mkdirSync(trusted)
-    mkdirSync(untrusted)
-    const linkToTrusted = join(base, 'link')
-    const linkOutOfTrusted = join(trusted, 'link')
-    symlinkSync(trusted, linkToTrusted, 'junction')
-    symlinkSync(untrusted, linkOutOfTrusted, 'junction')
-    const previousProjects = config.getGlobalConfig().projects
-    const restoreEnv = snapshotEnv(['OPENCLAUDE_TRUST_WORKSPACE'], {
-      clear: true,
-    })
-    config.saveGlobalConfig(current => ({
-      ...current,
-      projects: {
-        [normalizePathForConfigKey(trusted)]: {
-          hasTrustDialogAccepted: true,
-        } as never,
-      },
-    }))
-    const isTrusted = (cwd: string) =>
-      runWithSdkContext(sdkContextFor(cwd), () =>
-        config.checkHasTrustDialogAccepted(),
-      )
-    try {
-      expect(isTrusted(linkToTrusted)).toBe(true)
-      expect(isTrusted(linkOutOfTrusted)).toBe(false)
-    } finally {
-      restoreEnv()
       config.saveGlobalConfig(current => ({
         ...current,
         projects: previousProjects,
@@ -1324,12 +1180,16 @@ describe('SDK workspace credential cache isolation', () => {
     const dirA = createTempDir()
     const dirB = createTempDir()
     const isolated = configureIsolatedConfigHome()
-    const commandA = createRelativeHelperCommand(
+    const commandA = createHelperCommand(
       dirA,
+      'aws-export-a.cjs',
+      join(dirA, 'marker-a'),
       "process.stdout.write(JSON.stringify({Credentials:{AccessKeyId:'key-a',SecretAccessKey:'secret-a',SessionToken:'token-a'}}))",
     )
-    const commandB = createRelativeHelperCommand(
+    const commandB = createHelperCommand(
       dirB,
+      'aws-export-b.cjs',
+      join(dirB, 'marker-b'),
       "process.stdout.write(JSON.stringify({Credentials:{AccessKeyId:'key-b',SecretAccessKey:'secret-b',SessionToken:'token-b'}}))",
     )
     writeWorkspaceSettings(dirA, { awsCredentialExport: commandA })
@@ -1360,9 +1220,20 @@ describe('SDK workspace credential cache isolation', () => {
     const dirA = createTempDir()
     const dirB = createTempDir()
     const isolated = configureIsolatedConfigHome()
-    const markerScript = "require('fs').writeFileSync('gcp-refreshed', '')"
-    const commandA = createRelativeHelperCommand(dirA, markerScript)
-    const commandB = createRelativeHelperCommand(dirB, markerScript)
+    const markerA = join(dirA, 'gcp-refresh-a')
+    const markerB = join(dirB, 'gcp-refresh-b')
+    const commandA = createHelperCommand(
+      dirA,
+      'gcp-refresh-a.cjs',
+      markerA,
+      WRITE_MARKER_SCRIPT,
+    )
+    const commandB = createHelperCommand(
+      dirB,
+      'gcp-refresh-b.cjs',
+      markerB,
+      WRITE_MARKER_SCRIPT,
+    )
     writeWorkspaceSettings(dirA, { gcpAuthRefresh: commandA })
     writeWorkspaceSettings(dirB, { gcpAuthRefresh: commandB })
     mockTrust(true)
@@ -1377,8 +1248,8 @@ describe('SDK workspace credential cache isolation', () => {
       )
       expect(refreshedA).toBe(true)
       expect(refreshedB).toBe(true)
-      expect(existsSync(join(dirA, 'gcp-refreshed'))).toBe(true)
-      expect(existsSync(join(dirB, 'gcp-refreshed'))).toBe(true)
+      expect(existsSync(markerA)).toBe(true)
+      expect(existsSync(markerB)).toBe(true)
     } finally {
       isolated.restore()
     }

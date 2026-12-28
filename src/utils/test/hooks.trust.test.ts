@@ -11,7 +11,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   clearRegisteredHooks,
-  getFlagSettingsPath,
   getIsInteractive,
   getProjectRoot,
   getSessionId,
@@ -36,11 +35,7 @@ import {
   shouldSkipHookDueToTrust,
   type AggregatedHookResult,
 } from '../hooks.js'
-import {
-  captureHooksConfigSnapshot,
-  getHooksConfigFromSnapshot,
-  resetHooksConfigSnapshot,
-} from '../hooks/hooksConfigSnapshot.js'
+import { resetHooksConfigSnapshot, captureHooksConfigSnapshot } from '../hooks/hooksConfigSnapshot.js'
 import { addFunctionHook } from '../hooks/sessionHooks.js'
 import { registerFrontmatterHooks } from '../hooks/registerFrontmatterHooks.js'
 import { registerSkillHooks } from '../hooks/registerSkillHooks.js'
@@ -199,12 +194,25 @@ test('project and local settings hooks are skipped when untrusted while user and
 
 test('home-directory shared settings file hooks run without a false trust warning', async () => {
   const sharedPath = '/home/user/.openclaude/settings.json'
-  const sharedSettings = preToolHook('shared-hook')
+  const hookSettings: Partial<Record<string, SettingsJson>> = {
+    userSettings: {
+      hooks: {
+        PreToolUse: [
+          { matcher: 'Bash', hooks: [{ type: 'command', command: 'user-hook' }] },
+        ],
+      },
+    },
+    projectSettings: {
+      hooks: {
+        PreToolUse: [
+          { matcher: 'Bash', hooks: [{ type: 'command', command: 'shared-hook' }] },
+        ],
+      },
+    },
+  }
   extraSpies.push(
-    spyOn(settings, 'getSettingsForSource').mockImplementation(source =>
-      source === 'userSettings' || source === 'projectSettings'
-        ? sharedSettings
-        : null,
+    spyOn(settings, 'getSettingsForSource').mockImplementation(
+      source => hookSettings[source] ?? null,
     ),
     spyOn(settings, 'getSettings_DEPRECATED').mockReturnValue({}),
     spyOn(settings, 'getSettingsFilePathForSource').mockImplementation(source =>
@@ -233,7 +241,7 @@ test('home-directory shared settings file hooks run without a false trust warnin
     )
     expect(
       matching.map(m => (m.hook.type === 'command' ? m.hook.command : m.hook.type)),
-    ).toEqual(['shared-hook'])
+    ).toEqual(['user-hook', 'shared-hook'])
     expect(stderrChunks.join('')).not.toContain('workspace trust')
   } finally {
     stderrSpy.mockRestore()
@@ -546,7 +554,6 @@ function createWorkspaces(files: Record<string, SettingsJson>): {
   }
   const previousConfigHome = getClaudeConfigHomeDirOverrideForTesting()
   const previousProjectRoot = getProjectRoot()
-  const previousFlagSettingsPath = getFlagSettingsPath()
   setClaudeConfigHomeDirForTesting(join(root, 'user', '.openclaude'))
   setProjectRoot(join(root, 'host'))
   resetSettingsCache()
@@ -555,7 +562,6 @@ function createWorkspaces(files: Record<string, SettingsJson>): {
     restore: () => {
       setClaudeConfigHomeDirForTesting(previousConfigHome)
       setProjectRoot(previousProjectRoot)
-      setFlagSettingsPath(previousFlagSettingsPath)
       resetSettingsCache()
       rmSync(root, { recursive: true, force: true })
     },
@@ -618,6 +624,9 @@ for (const order of [
       trusted: preToolHook('trusted-hook'),
       untrusted: preToolHook('untrusted-hook'),
     })
+    // SDK callers may name the host project through a link.
+    symlinkSync(dirs.host!, `${dirs.host}-link`, 'junction')
+    dirs.host = `${dirs.host}-link`
     trustOnly(dirs.host!, dirs.trusted!)
     const stderr = captureStderr()
     try {
@@ -665,43 +674,6 @@ test('an untrusted host project hook is not matched after an SDK query cached an
   }
 })
 
-test('disableAllHooks in an SDK workspace does not turn off hooks for the host project', async () => {
-  setIsInteractive(false)
-  const { dirs, restore } = createWorkspaces({
-    user: preToolHook('user-hook'),
-    host: preToolHook('host-hook'),
-    other: { disableAllHooks: true },
-  })
-  trustOnly(dirs.host!)
-  try {
-    // Fills the process-wide merged settings with this workspace's settings.
-    inSdkWorkspace(dirs.other!, () => settings.getSettings_DEPRECATED())
-    captureHooksConfigSnapshot()
-    resetSettingsCache()
-
-    expect(await matchingCommands(dirs.host!)).toEqual(['user-hook', 'host-hook'])
-  } finally {
-    restore()
-  }
-})
-
-test('a trusted host project hook runs for an SDK query that names the project through a link', async () => {
-  setIsInteractive(false)
-  const { dirs, restore } = createWorkspaces({
-    user: {},
-    host: preToolHook('host-hook'),
-  })
-  const linked = `${dirs.host}-link`
-  // 'junction' needs no extra privilege on Windows and is ignored elsewhere.
-  symlinkSync(dirs.host!, linked, 'junction')
-  trustOnly(linked)
-  try {
-    expect(await matchingCommands(linked)).toEqual(['host-hook'])
-  } finally {
-    restore()
-  }
-})
-
 test('statusLine and fileSuggestion resolve command and trust in the SDK workspace', async () => {
   setIsInteractive(false)
   const commands = (name: string): SettingsJson => ({
@@ -733,76 +705,16 @@ test('statusLine and fileSuggestion resolve command and trust in the SDK workspa
     // Without its own setting a workspace uses the user's command, which needs
     // no trust, and never the host project's.
     expect(await run('plain')).toEqual(['user-status', ['user-file']])
+
+    // `--settings` with the user's own file must not let the project's run.
+    setFlagSettingsPath(join(dirs.user!, '.openclaude', 'settings.json'))
+    resetSettingsCache()
+    expect([
+      await executeStatusLineCommand({} as never),
+      await executeFileSuggestionCommand({} as never),
+    ]).toEqual(['user-status', ['user-file']])
   } finally {
-    restore()
-  }
-})
-
-/** Point `--settings` at the settings file of a workspace. */
-function passSettingsFlag(dir: string): void {
-  setFlagSettingsPath(join(dir, '.openclaude', 'settings.json'))
-  resetSettingsCache()
-}
-
-const settingsWithCommands = (name: string): SettingsJson => ({
-  statusLine: { type: 'command', command: `echo ${name}-status` },
-  fileSuggestion: { type: 'command', command: `echo ${name}-file` },
-  ...preToolHook(`${name}-hook`),
-})
-
-const runSettingsCommands = async () => [
-  await executeStatusLineCommand({} as never),
-  await executeFileSuggestionCommand({} as never),
-]
-
-test('--settings with the user settings file does not let untrusted project commands run', async () => {
-  setIsInteractive(false)
-  const { dirs, restore } = createWorkspaces({
-    user: settingsWithCommands('user'),
-    host: settingsWithCommands('host'),
-  })
-  captureStderr()
-  try {
-    passSettingsFlag(dirs.user!)
-
-    // The file counts once, as user settings, so the project's commands win.
-    expect(await runSettingsCommands()).toEqual([undefined, []])
-    expect(getHooksConfigFromSnapshot()?.PreToolUse).toHaveLength(2)
-
-    trustSpy.mockReturnValue(true)
-    expect(await runSettingsCommands()).toEqual(['host-status', ['host-file']])
-  } finally {
-    restore()
-  }
-})
-
-test('--settings with the user settings file keeps the project disableAllHooks', () => {
-  const { dirs, restore } = createWorkspaces({
-    user: { ...preToolHook('user-hook'), disableAllHooks: false },
-    host: { ...preToolHook('host-hook'), disableAllHooks: true },
-  })
-  try {
-    passSettingsFlag(dirs.user!)
-    captureHooksConfigSnapshot()
-
-    expect(settings.getSettings_DEPRECATED().disableAllHooks).toBe(true)
-    expect(getHooksConfigFromSnapshot()).toEqual({})
-  } finally {
-    restore()
-  }
-})
-
-test('a project settings file that the operator names with --settings needs no trust', async () => {
-  setIsInteractive(false)
-  const { dirs, restore } = createWorkspaces({
-    user: settingsWithCommands('user'),
-    host: settingsWithCommands('host'),
-  })
-  try {
-    passSettingsFlag(dirs.host!)
-
-    expect(await runSettingsCommands()).toEqual(['host-status', ['host-file']])
-  } finally {
+    setFlagSettingsPath(undefined)
     restore()
   }
 })

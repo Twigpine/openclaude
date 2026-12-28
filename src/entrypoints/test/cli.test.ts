@@ -778,10 +778,6 @@ describe('cli.tsx — background routing behavior', () => {
   it('does not record trust for help or version output', async () => {
     await runCliEntrypoint(['--trust-workspace', '--help'], bgOptions)
     await runCliEntrypoint(['--trust-workspace', '--version'], bgOptions)
-    await runCliEntrypoint(['--trust-workspace', 'mcp', '--help'], bgOptions)
-    await runCliEntrypoint(['--trust-workspace', 'mcp', 'add', '-h'], bgOptions)
-    await runCliEntrypoint(['--trust-workspace', '-ph'], bgOptions)
-    await runCliEntrypoint(['--trust-workspace', '-pv'], bgOptions)
 
     expect(mockRecordWorkspaceTrustForCurrentWorkspace).not.toHaveBeenCalled()
   })

@@ -76,10 +76,15 @@ import {
   getMacOsKeychainStorageServiceName,
   getUsername,
 } from './secureStorage/macOsKeychainHelpers.js'
-import { getEffectiveSettingsSources } from './settings/effectiveSettingsSources.js'
-import { getSettingsForSource } from './settings/settings.js'
-import { isRepositoryControlledSettingSource } from './settings/trustedUserSettingsPath.js'
-import type { SettingsJson } from './settings/types.js'
+import {
+  getEnabledSettingSources,
+  type SettingSource,
+} from './settings/constants.js'
+import {
+  getSettings_DEPRECATED,
+  getSettingsForSource,
+} from './settings/settings.js'
+import { isSettingsSourceSharedWithUser } from './settings/trustedUserSettingsPath.js'
 import { sleep } from './sleep.js'
 import { jsonParse } from './slowOperations.js'
 import { clearToolSchemaCache } from './toolSchemaCache.js'
@@ -121,7 +126,8 @@ export function isAnthropicAuthEnabled(): boolean {
 
   // Check if user has configured an external API key source
   // This allows externally-provided API keys to work (without requiring proxy configuration)
-  const apiKeyHelper = getWorkspaceSetting('apiKeyHelper')
+  const settings = getAuthSettingsForCurrentWorkspace()
+  const apiKeyHelper = settings.apiKeyHelper
   const hasExternalAuthToken =
     process.env.ANTHROPIC_AUTH_TOKEN ||
     apiKeyHelper ||
@@ -371,17 +377,33 @@ function getSdkWorkspaceDirectory(): string | undefined {
   return sdkContext.projectRoot ?? sdkContext.originalCwd ?? sdkContext.cwd
 }
 
-/** The source that supplies a setting in the SDK workspace or host project. */
-function findWorkspaceSettingsSource(key: keyof SettingsJson) {
-  return getEffectiveSettingsSources(
-    getSdkWorkspaceDirectory() ?? getProjectRoot(),
-  ).findLast(({ settings }) => settings[key] !== undefined)
+function getAuthSettingsFromSource(source: SettingSource) {
+  const workspace = getSdkWorkspaceDirectory()
+  if (
+    workspace !== undefined &&
+    (source === 'projectSettings' || source === 'localSettings')
+  ) {
+    return getSettingsForSource(source, workspace)
+  }
+  return getSettingsForSource(source)
 }
 
-function getWorkspaceSetting<K extends keyof SettingsJson>(
-  key: K,
-): SettingsJson[K] {
-  return findWorkspaceSettingsSource(key)?.settings[key]
+function getAuthSettingsForCurrentWorkspace() {
+  const workspace = getSdkWorkspaceDirectory()
+  if (workspace === undefined) {
+    return getSettings_DEPRECATED() || {}
+  }
+  // SDK processes can host multiple workspaces with different project/local
+  // settings. Avoid the process-wide merged settings cache so repo-controlled
+  // helpers are resolved for the current workspace.
+  let merged = {}
+  for (const source of getEnabledSettingSources()) {
+    const settings = getAuthSettingsFromSource(source)
+    if (settings) {
+      merged = { ...merged, ...settings }
+    }
+  }
+  return merged as ReturnType<typeof getSettings_DEPRECATED>
 }
 
 /**
@@ -393,7 +415,8 @@ export function getConfiguredApiKeyHelper(): string | undefined {
   if (isBareMode()) {
     return getSettingsForSource('flagSettings')?.apiKeyHelper
   }
-  return getWorkspaceSetting('apiKeyHelper')
+  const mergedSettings = getAuthSettingsForCurrentWorkspace()
+  return mergedSettings.apiKeyHelper
 }
 
 type RepositoryTrustGatedHelper =
@@ -421,13 +444,35 @@ function isSettingFromProjectOrLocalSettings(
     return false
   }
 
-  const winner = findWorkspaceSettingsSource(key)
-  // The settings changed after the caller read the value, so its source is
-  // unknown. Require trust.
-  if (winner?.settings[key] !== effectiveValue) return true
-  return isRepositoryControlledSettingSource(
-    winner.source,
-    getSdkWorkspaceDirectory(),
+  const workspace = getSdkWorkspaceDirectory()
+  let winningSource: string | null = null
+  let winningValue: string | undefined
+  for (const source of getEnabledSettingSources()) {
+    const value = getAuthSettingsFromSource(source)?.[key]
+    if (typeof value === 'string' && value.length > 0) {
+      winningSource = isSettingsSourceSharedWithUser(source, workspace)
+        ? 'userSettings'
+        : source
+      winningValue = value
+    }
+  }
+
+  if (winningSource !== null && winningValue === effectiveValue) {
+    return (
+      winningSource === 'projectSettings' || winningSource === 'localSettings'
+    )
+  }
+
+  // If the winning source could not be resolved to the effective value
+  // (for example a test harness stubbing only some sources), fail closed when
+  // a repository-controlled source still supplies the same effective command.
+  const projectSettings = getAuthSettingsFromSource('projectSettings')
+  const localSettings = getAuthSettingsFromSource('localSettings')
+  return (
+    (projectSettings?.[key] === effectiveValue &&
+      !isSettingsSourceSharedWithUser('projectSettings', workspace)) ||
+    (localSettings?.[key] === effectiveValue &&
+      !isSettingsSourceSharedWithUser('localSettings', workspace))
   )
 }
 
@@ -445,7 +490,8 @@ function isRepositoryHelperTrustBlocked(
  * Get the configured awsAuthRefresh from settings
  */
 function getConfiguredAwsAuthRefresh(): string | undefined {
-  return getWorkspaceSetting('awsAuthRefresh')
+  const mergedSettings = getAuthSettingsForCurrentWorkspace()
+  return mergedSettings.awsAuthRefresh
 }
 
 /**
@@ -462,7 +508,8 @@ export function isAwsAuthRefreshFromProjectSettings(): boolean {
  * Get the configured awsCredentialExport from settings
  */
 function getConfiguredAwsCredentialExport(): string | undefined {
-  return getWorkspaceSetting('awsCredentialExport')
+  const mergedSettings = getAuthSettingsForCurrentWorkspace()
+  return mergedSettings.awsCredentialExport
 }
 
 /**
@@ -954,7 +1001,8 @@ export function clearAwsCredentialsCache(): void {
  * Get the configured gcpAuthRefresh from settings
  */
 function getConfiguredGcpAuthRefresh(): string | undefined {
-  return getWorkspaceSetting('gcpAuthRefresh')
+  const mergedSettings = getAuthSettingsForCurrentWorkspace()
+  return mergedSettings.gcpAuthRefresh
 }
 
 /**
@@ -1908,7 +1956,8 @@ export function isUsing3PServices(): boolean {
  * Get the configured otelHeadersHelper from settings
  */
 function getConfiguredOtelHeadersHelper(): string | undefined {
-  return getWorkspaceSetting('otelHeadersHelper')
+  const mergedSettings = getAuthSettingsForCurrentWorkspace()
+  return mergedSettings.otelHeadersHelper
 }
 
 /**

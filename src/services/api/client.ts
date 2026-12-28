@@ -1077,13 +1077,12 @@ export async function getAnthropicClient({
 function resolveAllowedCredentialWithoutApiKeyHelper(
   apiKey?: string,
 ): string | null {
-  const callerKey = apiKey?.trim()
-  if (callerKey) {
-    return callerKey
+  const directCredential =
+    apiKey?.trim() || process.env.ANTHROPIC_API_KEY?.trim()
+  if (directCredential) {
+    return directCredential
   }
   try {
-    // The lookup the client config uses, so an ANTHROPIC_API_KEY that would not
-    // be sent because the user never approved it does not count either.
     const { key, source } = getAnthropicApiKeyWithSource({
       skipRetrievingKeyFromApiKeyHelper: true,
     })

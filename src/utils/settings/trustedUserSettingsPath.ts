@@ -50,17 +50,3 @@ export function isSettingsSourceSharedWithUser(
     isSameRealPath(sourcePath, userPath)
   )
 }
-
-/**
- * Whether a settings source belongs to the repository. A project settings file
- * that is also the user settings file is user-owned.
- */
-export function isRepositoryControlledSettingSource(
-  source: SettingSource,
-  projectDirectory?: string,
-): boolean {
-  return (
-    (source === 'projectSettings' || source === 'localSettings') &&
-    !isSettingsSourceSharedWithUser(source, projectDirectory)
-  )
-}
