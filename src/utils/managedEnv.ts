@@ -249,27 +249,13 @@ const TRUSTED_SETTING_SOURCES = [
 ] as const
 
 /**
- * Apply environment variables from trusted sources to process.env.
- * Called before the trust dialog so that user/enterprise env vars like
- * ANTHROPIC_BASE_URL take effect during first-run/onboarding.
- *
- * For trusted sources (user settings, managed settings, CLI flags), ALL env vars
- * are applied — including ones like ANTHROPIC_BASE_URL that would be dangerous
- * from project-scoped settings.
- *
- * For project-scoped sources (projectSettings, localSettings), only safe env vars
- * from the SAFE_ENV_VARS allowlist are applied. These are applied after trust is
- * fully established via applyConfigEnvironmentVariables().
+ * Apply env from global config and trusted setting sources in startup
+ * precedence order. Called before pinning the trusted user-settings identity
+ * so a trusted config-home change (e.g. userSettings.env.OPENCLAUDE_CONFIG_DIR
+ * changing from A to B during a runtime reload) is reflected in the pin.
+ * Repository-controlled env is applied later with source-aware filtering.
  */
-export function applySafeConfigEnvironmentVariables(): void {
-  // Capture CCD spawn-env keys before any settings.env is applied (once).
-  if (ccdSpawnEnvKeys === undefined) {
-    ccdSpawnEnvKeys =
-      process.env.OPENCLAUDE_ENTRYPOINT === 'claude-desktop'
-        ? new Set(Object.keys(process.env))
-        : null
-  }
-
+function applyTrustedSourceEnv(): void {
   // Global config (~/.openclaude.json) is user-controlled. In CCD mode,
   // filterSettingsEnv strips keys that were in the spawn env snapshot so
   // the desktop host's operational vars (OTEL, etc.) are not overridden.
@@ -300,6 +286,31 @@ export function applySafeConfigEnvironmentVariables(): void {
     process.env,
     filterSettingsEnv(getSettingsForSource('policySettings')?.env),
   )
+}
+
+/**
+ * Apply environment variables from trusted sources to process.env.
+ * Called before the trust dialog so that user/enterprise env vars like
+ * ANTHROPIC_BASE_URL take effect during first-run/onboarding.
+ *
+ * For trusted sources (user settings, managed settings, CLI flags), ALL env vars
+ * are applied — including ones like ANTHROPIC_BASE_URL that would be dangerous
+ * from project-scoped settings.
+ *
+ * For project-scoped sources (projectSettings, localSettings), only safe env vars
+ * from the SAFE_ENV_VARS allowlist are applied. These are applied after trust is
+ * fully established via applyConfigEnvironmentVariables().
+ */
+export function applySafeConfigEnvironmentVariables(): void {
+  // Capture CCD spawn-env keys before any settings.env is applied (once).
+  if (ccdSpawnEnvKeys === undefined) {
+    ccdSpawnEnvKeys =
+      process.env.OPENCLAUDE_ENTRYPOINT === 'claude-desktop'
+        ? new Set(Object.keys(process.env))
+        : null
+  }
+
+  applyTrustedSourceEnv()
 
   // Pin the trusted user-settings identity and trusted config-home inputs
   // before any repository-controlled env is applied.
@@ -349,7 +360,9 @@ export function applySafeConfigEnvironmentVariables(): void {
 export function applyConfigEnvironmentVariables(): void {
   const previousEnv = { ...process.env }
   try {
-    Object.assign(process.env, filterSettingsEnv(getGlobalConfig().env))
+    // Apply trusted-source env before pinning so a runtime config-home change
+    // is reflected in the pinned user-settings path, matching startup ordering.
+    applyTrustedSourceEnv()
 
     // Pin the trusted user-settings identity and trusted config-home inputs
     // before applying the merged settings env (which includes repository env).

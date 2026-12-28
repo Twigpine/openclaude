@@ -471,8 +471,10 @@ test('SDK query for a trusted workspace does not execute repository hooks captur
   const dirB = mkdtempSync(join(tmpdir(), 'openclaude-hooks-trust-b-'))
   const markerA = join(dirA, 'hook-a-ran')
   const markerUser = join(dirA, 'user-hook-ran')
+  // JSON.stringify escapes Windows path backslashes for JS; \u0027 keeps the
+  // single-quoted -e payload intact for bash/Git Bash and PowerShell.
   const markerCommand = (path: string) =>
-    `"${process.execPath}" -e "require('fs').writeFileSync('${path}', 'ran')"`
+    `"${process.execPath}" -e 'require("fs").writeFileSync(${JSON.stringify(path).replace(/'/g, '\\u0027')}, "ran")'`
   const hookSettings = (command: string): SettingsJson => ({
     hooks: {
       PreToolUse: [
