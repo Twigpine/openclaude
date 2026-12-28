@@ -870,6 +870,9 @@ addition to the `OPENCLAUDE_OPENAI_CONTEXT_WINDOWS` /
   it when you change the server's window. If the server does not answer, OpenClaude
   uses the last window it saw, if any. Run `/ctx` to check the window in use; the
   precedence above still applies, so another limit can replace the reported one.
+  This check at every start covers `localhost`, `.local` names and private IP
+  addresses. For other hostnames, such as `host.docker.internal`, the result is
+  kept for a day; press `r` in `/model` to refresh it sooner.
 - **Small windows** — part of the window is kept free for the summary. Below about
   60,000 tokens this makes automatic compaction start early, at about 20,000
   tokens for most of that range. Below about 33,000 tokens, the window can fill up
