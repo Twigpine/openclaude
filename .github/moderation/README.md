@@ -56,8 +56,10 @@ a message changes future notices for every account using that key.
 | `closeReason` | When to use it |
 | --- | --- |
 | `SPAM` | Repeated unsolicited ads, referral links, or sales pitches in project threads. |
+| `ISSUE_AND_REVIEW_SPAM` | Bursts of issue reports, repetitive review comments, or repeated review requests that overwhelm triage. |
 | `CONTRIBUTOR_GUIDELINES` | Repeatedly submitting changes outside agreed scope or resubmitting work maintainers declined. |
 | `RESOURCE_ABUSE` | Repeated submissions without meaningful changes that consume build, test, or automated review capacity. |
+| `RESOURCE_ABUSE_AND_ABANDONED_PRS` | Repeatedly consuming CI capacity and reviewer time on PRs left unfinished after feedback. |
 | `DUPLICATE_SUBMISSIONS` | Repeatedly opening parallel issues or PRs for work already under discussion. |
 | `ABANDONED_REVIEWS` | Repeatedly leaving requested revisions, test failures, or reviewer questions unanswered. |
 | `IGNORED_REVIEW_FEEDBACK` | Repeatedly seeking approval without fixing or explaining outstanding findings. |

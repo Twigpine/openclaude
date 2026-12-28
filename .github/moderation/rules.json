@@ -1,1 +1,14 @@
-{}
+{
+  "25621994": {
+    "until": "permanent",
+    "reason": "ABUSE",
+    "closeReason": "RESOURCE_ABUSE_AND_ABANDONED_PRS",
+    "mode": "enforce"
+  },
+  "321669285": {
+    "until": "permanent",
+    "reason": "SPAM",
+    "closeReason": "ISSUE_AND_REVIEW_SPAM",
+    "mode": "enforce"
+  }
+}
