@@ -334,10 +334,44 @@ export function hasPrintFlag(argv: readonly string[]): boolean {
   return hasRootBooleanFlagMatching(argv, isPrintFlag)
 }
 
+/**
+ * Whether startup skips subcommand registration, which makes every positional
+ * prompt text. cc:// URLs are the exception: they dispatch to `open`.
+ */
+export function skipsSubcommands(argv: readonly string[]): boolean {
+  return (
+    hasPrintFlag(argv) &&
+    !argv.some(a => a.startsWith('cc://') || a.startsWith('cc+unix://'))
+  )
+}
+
 /** Detect an exact root boolean flag without being fooled by option values. */
 export function hasRootBooleanFlag(
   argv: readonly string[],
   flag: string,
 ): boolean {
-  return hasRootBooleanFlagMatching(argv, arg => arg === flag, true)
+  return hasRootBooleanFlagMatching(
+    argv,
+    arg => arg === flag,
+    !skipsSubcommands(argv),
+  )
+}
+
+/**
+ * Whether the CLI only prints help or its version. Subcommands have their own
+ * help, but no version flag. Commander also accepts these flags grouped after
+ * the root's boolean short flags, such as `-ph`.
+ */
+export function printsHelpOrVersion(argv: readonly string[]): boolean {
+  return (
+    hasRootBooleanFlagMatching(
+      argv,
+      arg => arg === '--help' || /^-[cp]*h/.test(arg),
+    ) ||
+    hasRootBooleanFlagMatching(
+      argv,
+      arg => arg === '--version' || /^-[cp]*[vV]/.test(arg),
+      !skipsSubcommands(argv),
+    )
+  )
 }

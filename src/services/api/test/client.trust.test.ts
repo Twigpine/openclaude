@@ -9,6 +9,7 @@ import {
 } from '../../../test/sharedMutationLock.js'
 import { getApiKeyFromFd, setApiKeyFromFd } from '../../../bootstrap/state.js'
 import { getAnthropicClient } from '../client.js'
+import * as auth from '../../../utils/auth.js'
 import * as config from '../../../utils/config.js'
 import * as settings from '../../../utils/settings/settings.js'
 import type { SettingsJson } from '../../../utils/settings/types.js'
@@ -208,6 +209,32 @@ test('blocked apiKeyHelper still fails with a trust diagnostic when no credentia
   expect(String(error)).toContain('Workspace trust is required')
   expect(String(error)).toContain('apiKeyHelper')
   expect(stderr).toContain('Workspace trust is required')
+  expect(existsSync(markerPath)).toBe(false)
+})
+
+test('blocked apiKeyHelper fails with the diagnostic when ANTHROPIC_API_KEY is not approved', async () => {
+  const { command, markerPath } = createBlockedHelper()
+  mockBlockedProjectApiKeyHelper(command)
+  process.env.ANTHROPIC_API_KEY = 'unapproved-env-key'
+  // What the lookup returns for an unapproved key. The approval check itself
+  // is skipped under NODE_ENV=test.
+  spies.push(
+    spyOn(auth, 'getAnthropicApiKeyWithSource').mockReturnValue({
+      key: null,
+      source: 'apiKeyHelper',
+    }),
+  )
+
+  const { result, error } = await captureStderr(() =>
+    getAnthropicClient({
+      maxRetries: 0,
+      model: 'claude-sonnet-4-6',
+      fetchOverride: (async () => response('unused')) as unknown as typeof fetch,
+    }),
+  )
+
+  expect(result).toBeUndefined()
+  expect(String(error)).toContain('Workspace trust is required')
   expect(existsSync(markerPath)).toBe(false)
 })
 

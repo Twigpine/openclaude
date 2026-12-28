@@ -13,6 +13,7 @@ import {
   findRootCommandPathIndex,
   hasRootBooleanFlag,
   parseRootOptionValue,
+  printsHelpOrVersion,
 } from '../utils/printFlag.js'
 
 // Defensive compatibility guard for environments where globalThis.File is
@@ -377,16 +378,14 @@ export async function main(
   // subcommand dispatch (for example `skills list` and `mcp list`) so the
   // requested trust record is always persisted. Help/version output must not
   // write trust state.
-  if (hasRootBooleanFlag(args, '--trust-workspace')) {
-    const informational = ['-h', '--help', '-v', '--version', '-V'].some(
-      flag => hasRootBooleanFlag(args, flag),
-    )
-    if (!informational) {
-      const { enableConfigs, recordWorkspaceTrustForCurrentWorkspace } =
-        await importers.config()
-      enableConfigs()
-      recordWorkspaceTrustForCurrentWorkspace()
-    }
+  if (
+    hasRootBooleanFlag(args, '--trust-workspace') &&
+    !printsHelpOrVersion(args)
+  ) {
+    const { enableConfigs, recordWorkspaceTrustForCurrentWorkspace } =
+      await importers.config()
+    enableConfigs()
+    recordWorkspaceTrustForCurrentWorkspace()
   }
 
   // Fast-path for `openclaude wait`: recognized even when BG_SESSIONS is

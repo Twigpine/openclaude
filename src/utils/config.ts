@@ -5,7 +5,7 @@ import memoize from 'lodash-es/memoize.js'
 import pickBy from 'lodash-es/pickBy.js'
 import { homedir } from 'os'
 import { basename, dirname, join, resolve } from 'path'
-import { getOriginalCwd, getSdkContext, getSessionTrustAccepted, setSessionTrustAccepted } from '../bootstrap/state.js'
+import { getOriginalCwd, getProjectRoot, getSdkContext, getSessionTrustAccepted, setSessionTrustAccepted } from '../bootstrap/state.js'
 import { getAutoMemEntrypoint } from '../memdir/paths.js'
 import { logEvent } from '../services/analytics/index.js'
 import type { McpServerConfig } from '../services/mcp/types.js'
@@ -932,11 +932,12 @@ export function checkHasTrustDialogAccepted(): boolean {
   // would let a trusted query authorize a different untrusted workspace).
   const sdkContext = getSdkContext()
   if (sdkContext) {
-    const directory = getCwd()
-    const projectDirectory = sdkContext.originalCwd || directory
+    const workspace = resolveTrustDirectory(
+      sdkContext.projectRoot ?? sdkContext.originalCwd ?? sdkContext.cwd,
+    )
     return computeTrustDialogAcceptedForDirectory(
-      directory,
-      projectConfigKey(projectDirectory),
+      workspace,
+      projectConfigKey(workspace),
     )
   }
 
@@ -967,6 +968,20 @@ export function recordWorkspaceTrustForCurrentWorkspace(): void {
   )
 }
 
+/**
+ * Trust is recorded under physical paths, but SDK callers pass `cwd` as given.
+ * Without resolving links, a link would hide recorded trust, or put an
+ * untrusted directory under a trusted parent.
+ */
+function resolveTrustDirectory(directory: string): string {
+  try {
+    return getFsImplementation().realpathSync(directory).normalize('NFC')
+  } catch {
+    // Same fallback as the startup cwd, for mounts that refuse realpath.
+    return resolve(directory)
+  }
+}
+
 function computeTrustDialogAcceptedForDirectory(
   directory: string,
   projectPath: string,
@@ -980,7 +995,7 @@ function computeTrustDialogAcceptedForDirectory(
     return true
   }
 
-  // Now check from current working directory and its parents
+  // Now check the directory and its parents
   // Normalize paths for consistent JSON key lookup
   let currentPath = normalizePathForConfigKey(resolve(directory))
 
@@ -1010,8 +1025,10 @@ function computeTrustDialogAccepted(): boolean {
     return true
   }
 
+  // The project root supplies the settings that need trust. The current
+  // directory moves with `cd` and worktrees, possibly into a trusted directory.
   return computeTrustDialogAcceptedForDirectory(
-    getCwd(),
+    resolveTrustDirectory(getProjectRoot()),
     getProjectPathForConfig(),
   )
 }
