@@ -1,0 +1,31 @@
+name: Delete suspicious issue comments
+
+on:
+  issue_comment:
+    types: [created, edited]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: moderate-issue-comment-${{ github.event.comment.id }}
+  cancel-in-progress: false
+
+jobs:
+  moderate:
+    if: ${{ !github.event.issue.pull_request && github.event.comment.user.login != 'github-actions[bot]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # issue_comment runs at the default branch commit. Never check out a PR head.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { moderateIssueComment } = require('./scripts/moderate-issue-comment.ts')
+            await moderateIssueComment(github, context)

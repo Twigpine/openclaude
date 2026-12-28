@@ -57,6 +57,114 @@ const EXECUTABLE_PATH_REGEX =
   /\.(?:sh|bash|zsh|ps1|exe|msi|pkg|deb|rpm|zip|tar|tgz|gz|xz|dmg|appimage)(?:$|[?#])/i
 const SENSITIVE_PATH_REGEX =
   /^(?:\.github\/workflows\/|scripts\/|bin\/|install(?:\/|\.|$)|.*(?:Dockerfile|docker-compose|compose\.ya?ml)$)/i
+const POWERSHELL_EXECUTION = /\b(iex|invoke-expression)\b/i
+const POWERSHELL_REQUEST = /\b(?:irm|iwr|invoke-restmethod|invoke-webrequest)\b/i
+const POWERSHELL_METHOD = /\.(?:downloadstring|downloadfile)\s*\(/i
+const POWERSHELL_CLIENT = /(?:\$\w+|\(\s*new-object\b[^)]{1,200}\))/i
+// Direct arguments include "iex (irm ...)" and "iex $client.DownloadString(...)".
+const POWERSHELL_ARGUMENT = new RegExp(
+  String.raw`${POWERSHELL_EXECUTION.source}\s*(?:-command\s+)?(?=[($])(?:\(\s*){0,2}` +
+    String.raw`(?:${POWERSHELL_REQUEST.source}|${POWERSHELL_CLIENT.source}${POWERSHELL_METHOD.source})`,
+  'i',
+)
+const SHELL_EXECUTION = /^(?:(?:sudo|env)\s+)*(?:ba|z|k)?sh\b/i
+
+function tableCells(line: string): string[] {
+  // Escaped pipes are part of a cell. The two outer pipes are optional.
+  return line.replace(/\\\|/g, '').replace(/^\||\|$/g, '').split('|')
+}
+
+function startsTable(header: string, divider: string): boolean {
+  if (!header.includes('|') || !divider.includes('|')) return false
+  const cells = tableCells(divider)
+  return (
+    cells.length === tableCells(header).length &&
+    cells.every(cell => /^:?-+:?$/.test(cell.trim()))
+  )
+}
+
+function commentTextOutsideTables(body: string): string {
+  const lines = body.split(/\r\n?|\n/)
+  // Inspect Markdown structure without changing whitespace in command text.
+  const blocks = lines.map(line => {
+    const trimmed = line.trim()
+    const text = trimmed.replace(/^(?:>[ \t]*)+/, '')
+    return { text, quoted: text !== trimmed }
+  })
+  let fence = ''
+  let inTable = false
+  for (let i = 0; i < lines.length; i++) {
+    const { text: line, quoted } = blocks[i]!
+    const marker = /^(`{3,}|~{3,})/.exec(line)?.[0]
+    if (fence) {
+      if (marker?.startsWith(fence) && marker === line) {
+        fence = ''
+        lines[i] = ''
+      }
+      continue
+    }
+    // A backtick fence cannot have another backtick in its info string.
+    if (marker && (marker[0] === '~' || !line.slice(marker.length).includes('`'))) {
+      fence = marker
+      inTable = false
+      lines[i] = ''
+      continue
+    }
+
+    // A short row can have just one cell. Stop at a blank line or new block.
+    if (
+      inTable &&
+      line &&
+      quoted === blocks[i - 1]!.quoted &&
+      !/^(?:#{1,6}|[-+*]|\d+[.)])(?:\s|$)/.test(line)
+    ) {
+      lines[i] = ''
+      continue
+    }
+    const next = blocks[i + 1]
+    inTable = next?.quoted === quoted && startsTable(line, next.text)
+    if (inTable) {
+      lines[i] = ''
+      lines[++i] = ''
+    }
+  }
+  return lines.join('\n')
+}
+
+export function hasDownloadAndExecuteCommand(body: string): boolean {
+  const text = commentTextOutsideTables(body)
+    // Strip paired inline code delimiters before joining shell and PowerShell
+    // continuations so a closing Markdown backtick cannot join separate commands.
+    .replace(/`([^`\n]*)`/g, '$1')
+    .replace(/[\\`]\n/g, '')
+    .replaceAll('`', '')
+    // Pasted output can contain bordered table rows even inside code fences.
+    // Join explicit continuations first so a pipeline can resume with a pipe.
+    .replace(/^[ \t>]*\|.*\|[ \t]*$/gm, '')
+    // Quoted arguments and escaped characters are data, even when they contain
+    // pipes or command separators. Keep a placeholder for the argument itself.
+    .replace(/\\.|"(?:[^"\\\n]|\\.)*"|(?<!\w)'[^'\n]*'/g, '_')
+    .replace(/\|[ \t]*\n/g, '| ')
+  for (const command of text.split(/[\r\n;]|&&|\|\||\s&|&\s/)) {
+    // Match a download passed as an argument or piped directly to an interpreter.
+    let previous = ''
+    for (const stage of command.split('|')) {
+      const current = stage.trim()
+      if (POWERSHELL_ARGUMENT.test(current)) return true
+      if (SHELL_EXECUTION.test(current) && /\b(?:curl|wget)\s+\S/i.test(previous)) {
+        return true
+      }
+      if (
+        current.search(POWERSHELL_EXECUTION) === 0 &&
+        (POWERSHELL_REQUEST.test(previous) || POWERSHELL_METHOD.test(previous))
+      ) {
+        return true
+      }
+      previous = current
+    }
+  }
+  return false
+}
 
 function parseOptions(argv: string[]): CliOptions {
   const options: CliOptions = {
@@ -300,7 +408,7 @@ function findCommandFindings(line: DiffLine): Finding[] {
     ],
     [
       'invoke-expression',
-      /\b(iex|invoke-expression)\b/i,
+      POWERSHELL_EXECUTION,
       'Added PowerShell expression execution',
     ],
   ]
