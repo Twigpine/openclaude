@@ -100,9 +100,23 @@ function isKeyLinePrefix(prefix: string, markerPrefix: string): boolean {
 const KEY_TEXT_ESCAPE = /(?:\\\/|\\u002[fFbB])$/
 
 /** Width of the key text character ending at `end`, or 0 for any other text. */
-function keyTextCharWidth(line: string, end: number): number {
+function keyTextCharWidth(
+  line: string,
+  end: number,
+  markerPrefix: string,
+): number {
   const escape = KEY_TEXT_ESCAPE.exec(line.slice(Math.max(0, end - 6), end))
-  if (escape) return escape[0].length
+  if (escape) {
+    const width = escape[0].length
+    // The backslash of a prefix such as "C:\" does not escape the key text.
+    const prefix = line.slice(0, end - width + 1)
+    if (
+      prefix.length > MAX_LINE_PREFIX ||
+      normalizePrefix(prefix) !== markerPrefix
+    ) {
+      return width
+    }
+  }
   return /[A-Za-z0-9+/=]/.test(line[end - 1]!) ? 1 : 0
 }
 
@@ -118,7 +132,7 @@ function keyTextLength(line: string, markerPrefix: string): number {
   // Counted apart from the width: an escape such as "\u002f" is one character.
   let length = 0
   while (start > 0) {
-    const width = keyTextCharWidth(line, start)
+    const width = keyTextCharWidth(line, start, markerPrefix)
     if (width === 0) break
     start -= width
     length++
