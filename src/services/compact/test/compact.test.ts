@@ -1471,11 +1471,11 @@ describe('summary request API errors', () => {
     assistantMessage('four'),
   ]
 
-  /** Answers each summary request in turn and records its message count. */
+  /** Answers each summary request in turn and records what was sent. */
   async function setup(responses: Message[]) {
     process.env.OPENCLAUDE_USE_OPENAI = '1'
     process.env.OPENAI_API_KEY = 'test-openai-key'
-    const requestSizes: number[] = []
+    const requests: string[] = []
     const mod = await importCompact({
       groupMessagesByApiRound: msgs => msgs.map(message => [message]),
       queryModelWithStreaming: mock(async function* ({
@@ -1483,12 +1483,12 @@ describe('summary request API errors', () => {
       }: {
         messages: Message[]
       }) {
-        yield responses[requestSizes.push(messages.length) - 1]
+        yield responses[requests.push(JSON.stringify(messages)) - 1]
       }),
     })
     const messages = conversation()
     return {
-      requestSizes,
+      requests,
       full: () =>
         mod.compactConversation(
           messages,
@@ -1522,13 +1522,19 @@ describe('summary request API errors', () => {
     async kind => {
       const run = await setup([overflow, assistantMessage('A real summary.')])
       await run[kind]()
-      expect(run.requestSizes).toHaveLength(2)
+      expect(run.requests).toHaveLength(2)
+      const [first, retry] = run.requests
+      expect(first).toContain('"one"')
+      expect(retry).not.toContain('"one"')
+      expect(retry).toContain('"two"')
     },
   )
 
   test('gives up without a summary when every retry overflows', async () => {
     const run = await setup([overflow, overflow, overflow, overflow])
     await expect(run.full()).rejects.toThrow('Conversation too long')
+    expect(run.requests).toHaveLength(4)
+    expect(run.requests[3]).not.toContain('"three"')
   })
 })
 
