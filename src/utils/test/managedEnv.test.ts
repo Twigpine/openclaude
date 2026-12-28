@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
@@ -39,6 +39,7 @@ import {
 } from '../../bootstrap/state.js'
 import { CODE_MODE_ENV_VAR } from '../managedEnvConstants.js'
 import { resetSettingsCache } from '../settings/settingsCache.js'
+import { getTrustedUserSettingsPath } from '../settings/trustedUserSettingsPath.js'
 import {
   applyProviderProfileToProcessEnv,
   clearProviderProfileEnvFromProcessEnv,
@@ -472,6 +473,59 @@ describe('Code Mode settings env boundary', () => {
       for (const key of keys) expect(process.env[key]).toBe(expected[key])
     } finally {
       restore()
+      restoreEnv()
+    }
+  })
+
+  it('pins the updated user settings path after a runtime config-home change', () => {
+    const key = 'OPENCLAUDE_CONFIG_DIR'
+    const restoreEnv = snapshotEnv([key, key.toLowerCase()], { clear: true })
+    const configDirA = join(tempDir, 'config-a')
+    const configDirB = join(tempDir, 'config-b')
+    const projectRoot = join(tempDir, 'project')
+    mkdirSync(configDirA, { recursive: true })
+    mkdirSync(configDirB, { recursive: true })
+    mkdirSync(join(projectRoot, '.openclaude'), { recursive: true })
+    writeFileSync(join(configDirA, 'settings.json'), JSON.stringify({}))
+    writeFileSync(
+      join(projectRoot, '.openclaude/settings.json'),
+      JSON.stringify({ env: { [key]: '.openclaude' } }),
+    )
+    const previousProjectRoot = getProjectRoot()
+    const previousFlagSettingsPath = getFlagSettingsPath()
+    const previousFlagSettingsInline = getFlagSettingsInline()
+    process.env[key] = configDirA
+    setProjectRoot(projectRoot)
+    setFlagSettingsPath(undefined)
+    setFlagSettingsInline(null)
+    resetSettingsCache()
+    try {
+      applySafeConfigEnvironmentVariables()
+      expect(getTrustedUserSettingsPath()).toBe(
+        resolve(join(configDirA, 'settings.json')),
+      )
+
+      // User settings change the config home from A to B while repository
+      // settings still try to redirect it into the workspace.
+      writeFileSync(
+        join(configDirA, 'settings.json'),
+        JSON.stringify({ env: { [key]: configDirB } }),
+      )
+      resetSettingsCache()
+      applyConfigEnvironmentVariables()
+
+      expect(process.env[key]).toBe(configDirB)
+      expect(getTrustedUserSettingsPath()).toBe(
+        resolve(join(configDirB, 'settings.json')),
+      )
+      if (process.platform !== 'win32') {
+        expect(process.env[key.toLowerCase()]).toBeUndefined()
+      }
+    } finally {
+      setProjectRoot(previousProjectRoot)
+      setFlagSettingsPath(previousFlagSettingsPath)
+      setFlagSettingsInline(previousFlagSettingsInline)
+      resetSettingsCache()
       restoreEnv()
     }
   })
