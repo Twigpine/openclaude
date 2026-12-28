@@ -1,10 +1,10 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 language: "en-US"
 early_access: false
-tone_instructions: "Be direct, concise, and maintainer-minded. Separate blocking issues from non-blocking suggestions."
+tone_instructions: "Be direct and concise. Explain why each blocker matters and omit non-blocking suggestions."
 
 reviews:
-  profile: "assertive"
+  profile: "quiet"
   request_changes_workflow: true
   high_level_summary: true
   review_status: true
@@ -21,7 +21,7 @@ reviews:
   auto_assign_reviewers: false
   in_progress_fortune: false
   poem: false
-  enable_prompt_for_ai_agents: true
+  enable_prompt_for_ai_agents: false
 
   auto_review:
     enabled: true
@@ -47,7 +47,10 @@ reviews:
   path_instructions:
     - path: "**/*"
       instructions: |
-        Apply the OpenClaude maintainer review rubric from AGENTS.md. Review the current diff, not stale discussion context. Separate real blockers from suggestions. Do not request changes for vague style churn. Treat approval as merge-ready from CodeRabbit's side, pending required human review and GitHub Checks. If checks are failing or unavailable, say so clearly instead of implying the PR is fully ready.
+        Apply the OpenClaude maintainer review rubric from AGENTS.md. Report only blockers introduced by the current diff or failures to meet the PR's stated requirements.
+        Describe the concrete impact and the smallest in-scope fix. Omit optional refactors, speculative hardening, style nits, and unrelated pre-existing issues.
+        On follow-up reviews, revisit a justified decline only if new evidence changes the assessment.
+        Treat approval as merge-ready from CodeRabbit's side, pending required human review and GitHub Checks. If checks are failing or unavailable, say so clearly instead of implying the PR is fully ready.
 
     - path: "{src/services/api/**,src/integrations/**,src/utils/model/**,src/utils/provider*.ts,src/commands/provider/**}"
       instructions: |
@@ -71,7 +74,7 @@ reviews:
 
     - path: "{README.md,CONTRIBUTING.md,docs/**,.github/pull_request_template.md}"
       instructions: |
-        Review docs for accuracy against current code behavior. Flag security or provider claims that overpromise, stale install commands, missing setup caveats, and instructions that could push users toward unsafe credential handling. Keep purely wording-level suggestions non-blocking.
+        Review docs for accuracy against current code behavior. Flag security or provider claims that overpromise, stale install commands, missing setup caveats, and instructions that could push users toward unsafe credential handling. Omit wording-only suggestions.
 
     - path: "{src/**/*.test.ts,src/**/*.test.tsx,tests/**,scripts/**/*.test.ts,vscode-extension/**/*.test.js}"
       instructions: |
@@ -107,7 +110,6 @@ reviews:
   tools:
     github-checks:
       enabled: true
-      timeout_ms: 900000
     actionlint:
       enabled: true
     zizmor:
