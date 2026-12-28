@@ -1,4 +1,4 @@
-name: Moderate suspicious issue comments
+name: Delete suspicious issue comments
 
 on:
   issue_comment:
@@ -25,9 +25,7 @@ jobs:
           sparse-checkout: scripts
 
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          MODE: ${{ vars.ISSUE_COMMENT_MODERATION_MODE }}
         with:
           script: |
-            const { moderateIssueComment } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/moderate-issue-comment.ts`)
-            await moderateIssueComment(github, context, process.env.MODE)
+            const { moderateIssueComment } = require('./scripts/moderate-issue-comment.ts')
+            await moderateIssueComment(github, context)

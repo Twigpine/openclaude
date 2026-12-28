@@ -643,19 +643,11 @@ That is normal and helps keep the project reviewable as it grows.
 
 ### Issue comment moderation
 
-The [moderation workflow](.github/workflows/moderate-issue-comments.yml) checks
-new and edited issue comments for shell and PowerShell commands that download
-and run code. It treats comments as text, skips pull requests and its own
-notices, and does not scan past comments. It can miss unsafe commands or flag
-legitimate examples.
+The [moderation workflow](.github/workflows/moderate-issue-comments.yml)
+automatically deletes new or edited issue comments that match common shell or
+PowerShell commands for downloading and running code. It posts an explanation
+without quoting the deleted text. The workflow skips pull requests and its own
+notices. It never runs commands from comments.
 
-Maintainers can set the Actions variable `ISSUE_COMMENT_MODERATION_MODE` under
-**Settings → Secrets and variables → Actions → Variables**.
-
-| Value | Action |
-| --- | --- |
-| `warn` (default) | Leave the comment visible and post a warning. Missing or unrecognized values also use this mode. |
-| `hide` | Collapse the comment as spam and post a notice. Readers can expand it and maintainers can unhide it. |
-| `delete` | Permanently remove the comment and post a notice without quoting or linking to the deleted text. |
-
-Start with `warn` to check for false positives before enabling automatic removal.
+Deletion is permanent. The check can miss unsafe commands or remove legitimate
+examples, including commands quoted in bug reports.
