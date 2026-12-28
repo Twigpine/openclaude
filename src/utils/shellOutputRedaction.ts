@@ -107,22 +107,25 @@ function keyTextCharWidth(line: string, end: number): number {
 }
 
 /**
- * Length of the key text at the end of a line, or -1 if the line cannot be part
- * of a key.
+ * Number of key text characters at the end of a line, or -1 if the line cannot
+ * be part of a key.
  */
 function keyTextLength(line: string, markerPrefix: string): number {
   const header = KEY_HEADER.exec(line)
   let end = line.length
   while (end > 0 && ' \t\r'.includes(line[end - 1]!)) end--
   let start = end
+  // Counted apart from the width: an escape such as "\u002f" is one character.
+  let length = 0
   while (start > 0) {
     const width = keyTextCharWidth(line, start)
     if (width === 0) break
     start -= width
+    length++
   }
   const prefix = header ? header[1]! : line.slice(0, start)
   if (!isKeyLinePrefix(prefix, markerPrefix)) return -1
-  return header ? 0 : end - start
+  return header ? 0 : length
 }
 
 /** Text between the start of the marker's line and the marker. */
