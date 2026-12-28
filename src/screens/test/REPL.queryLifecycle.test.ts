@@ -33,6 +33,13 @@ function getOnQueryImplBody(): string {
   return source.slice(start, end)
 }
 
+test('a query cannot re-enable terminal title generation for later prompts', () => {
+  const query = getOnQueryImplBody()
+  expect(query).toContain('!haikuTitleAttemptedRef.current')
+  expect(query).toContain('haikuTitleAttemptedRef.current = true')
+  expect(query).not.toContain('haikuTitleAttemptedRef.current = false')
+})
+
 describe('REPL query lifecycle timeout logging', () => {
   test('wires the executable timeout boundary into the production query start', () => {
     expect(source).toContain('new QueryGuard(getQueryGuardOptionsFromEnv())')

@@ -3343,13 +3343,14 @@ export function REPL({
       // (/help → <command-name>), and bash-mode (!cmd → <bash-input>).
       // None of these are the user's topic; wait for real prose.
       if (text && !text.startsWith(`<${LOCAL_COMMAND_STDOUT_TAG}>`) && !text.startsWith(`<${COMMAND_MESSAGE_TAG}>`) && !text.startsWith(`<${COMMAND_NAME_TAG}>`) && !text.startsWith(`<${BASH_INPUT_TAG}>`)) {
+        // Retrying a failed title on later turns can evict the conversation's cached prefix.
         haikuTitleAttemptedRef.current = true;
-        void generateSessionTitle(text, new AbortController().signal).then(title => {
-          const generatedTitle = titleOrNullForPromptFallback(title);
-          if (generatedTitle) setHaikuTitle(generatedTitle); else haikuTitleAttemptedRef.current = false;
-        }, () => {
-          haikuTitleAttemptedRef.current = false;
-        });
+        void generateSessionTitle(text, new AbortController().signal)
+          .catch(() => null)
+          .then(title => {
+            const generatedTitle = titleOrNullForPromptFallback(title);
+            if (generatedTitle) setHaikuTitle(generatedTitle);
+          });
       }
     }
 

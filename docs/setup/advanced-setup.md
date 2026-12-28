@@ -795,6 +795,25 @@ for that profile. Query options such as `?reasoning=high` or `?thinking=disabled
 remain in the selected model, but context-limit keys use the model name before
 `?`. For example, `gpt-5.4?reasoning=high` uses the `gpt-5.4` context limit.
 
+### Long prompts on local OpenAI-compatible servers
+
+For streaming Chat Completions, `OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS` sets how
+long OpenClaude waits without output, including before the first token. The
+default is `300000` ms for local URLs (including loopback, private IP addresses
+and `.local` names) and `90000` ms otherwise. If processing the prompt can take
+more than five minutes, raise both this limit and the separate interactive
+`OPENCLAUDE_QUERY_IDLE_TIMEOUT_MS` above the expected wait.
+
+On servers that cache only one prompt prefix, background requests and changes
+to the tool list can force the server to process the whole conversation again.
+
+- `OPENCLAUDE_DISABLE_TERMINAL_TITLE=1` disables terminal title updates and
+  skips the background title request. By default, the interactive CLI tries
+  once on the first eligible prompt, even if the model returns no usable title.
+- `ENABLE_TOOL_SEARCH=0` sends available tool definitions from the first turn.
+  This uses more context up front but avoids changing the prompt prefix when
+  the model would otherwise load a deferred tool through `ToolSearch`.
+
 ### Session behavior
 
 | Variable | Required | Description |
