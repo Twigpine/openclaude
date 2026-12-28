@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import {
   getCwdState,
   getIsInteractive,
@@ -732,13 +732,18 @@ describe('otelHeadersHelper workspace trust gate', () => {
       )
     const dirA = createWorkspace('a')
     const dirB = createWorkspace('b')
-    mockTrust(true)
+    const untrustedDir = createWorkspace('untrusted')
+    mockTrust(true).mockImplementation(() => getProjectRoot() !== untrustedDir)
+    const stderr = spyOn(process.stderr, 'write').mockReturnValue(true as never)
     try {
       expect(headersFor(dirA)).toEqual({ 'X-Workspace': 'a' })
       expect(headersFor(dirB)).toEqual({ 'X-Workspace': 'b' })
+      expect(headersFor(untrustedDir)).toEqual({})
+      expect(existsSync(join(untrustedDir, 'runs'))).toBe(false)
       expect(headersFor(dirA)).toEqual({ 'X-Workspace': 'a' })
       expect(readFileSync(join(dirA, 'runs'), 'utf8')).toBe('x')
     } finally {
+      stderr.mockRestore()
       isolated.restore()
     }
   })
@@ -856,7 +861,7 @@ describe('SDK workspace apiKeyHelper isolation', () => {
     const previousHomeOverride = getClaudeConfigHomeDirOverrideForTesting()
     const previousConfigDir = process.env.OPENCLAUDE_CONFIG_DIR
     const projectKey = (dir: string) =>
-      normalizePathForConfigKey(resolve(dir))
+      normalizePathForConfigKey(realpathSync(dir))
     process.env.OPENCLAUDE_CONFIG_DIR = configDir
     setClaudeConfigHomeDirForTesting(configDir)
     resetSettingsCache()
@@ -928,7 +933,7 @@ describe('SDK workspace trust isolation', () => {
     const untrustedDir = createTempDir()
     const previousProjects = config.getGlobalConfig().projects
     const projectKey = (dir: string) =>
-      normalizePathForConfigKey(resolve(dir))
+      normalizePathForConfigKey(realpathSync(dir))
 
     config.saveGlobalConfig(current => ({
       ...current,
@@ -1003,7 +1008,7 @@ describe('SDK workspace trust isolation', () => {
     config.saveGlobalConfig(current => ({
       ...current,
       projects: {
-        [normalizePathForConfigKey(resolve(trustedChild))]: {
+        [normalizePathForConfigKey(realpathSync(trustedChild))]: {
           hasTrustDialogAccepted: true,
         } as never,
       },

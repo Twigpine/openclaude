@@ -38,14 +38,12 @@ import {
   setProjectRoot,
 } from '../../bootstrap/state.js'
 import { CODE_MODE_ENV_VAR } from '../managedEnvConstants.js'
-import {
-  isRepositoryControlledSettingSource,
-  updateHooksConfigSnapshot,
-} from '../hooks/hooksConfigSnapshot.js'
+import { updateHooksConfigSnapshot } from '../hooks/hooksConfigSnapshot.js'
 import { getSettingsFilePathForSource } from '../settings/settings.js'
 import { resetSettingsCache } from '../settings/settingsCache.js'
 import {
   getTrustedUserSettingsPath,
+  isRepositoryControlledSettingSource,
   resetTrustedUserSettingsPathForTesting,
 } from '../settings/trustedUserSettingsPath.js'
 import {

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 
 import {
   getIsInteractive,
@@ -153,7 +153,8 @@ test('headersHelper trust follows the current SDK workspace', async () => {
   const trustedDir = mkdtempSync(join(tmpdir(), 'openclaude-mcp-trust-'))
   const untrustedDir = mkdtempSync(join(tmpdir(), 'openclaude-mcp-untrust-'))
   const previousProjects = config.getGlobalConfig().projects
-  const projectKey = (dir: string) => normalizePathForConfigKey(resolve(dir))
+  // Trust is recorded under physical paths; the temp directory can be a link.
+  const projectKey = (dir: string) => normalizePathForConfigKey(realpathSync(dir))
   config.saveGlobalConfig(current => ({
     ...current,
     projects: {

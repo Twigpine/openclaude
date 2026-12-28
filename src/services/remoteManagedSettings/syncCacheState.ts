@@ -44,6 +44,10 @@ export function resetSyncCache(): void {
 }
 
 export function setEligibility(v: boolean): boolean {
+  // Settings read before this moment lack the remote layer, and working out
+  // the eligibility reads them itself: the auth check looks for an apiKeyHelper
+  // in every source. A cached "no managed settings" would hide the remote ones.
+  if (v && eligible !== true) resetSettingsCache()
   eligible = v
   return v
 }

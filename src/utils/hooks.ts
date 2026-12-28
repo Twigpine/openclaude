@@ -36,7 +36,6 @@ import {
   addToTurnHookDuration,
   getOriginalCwd,
   getMainThreadAgentType,
-  getSdkContext,
 } from '../bootstrap/state.js'
 import {
   checkHasTrustDialogAccepted,
@@ -47,7 +46,6 @@ import {
   getHookWorkspaceIdentity,
   getHooksConfigFromSnapshot,
   isRepositoryControlledHookMatcher,
-  isRepositoryControlledSettingSource,
   shouldAllowManagedHooksOnly,
   shouldDisableAllHooksIncludingManaged,
 } from './hooks/hooksConfigSnapshot.js'
@@ -56,11 +54,9 @@ import {
   getAgentTranscriptPath,
 } from './sessionStorage.js'
 import type { AgentId } from '../types/ids.js'
-import {
-  getSettings_DEPRECATED,
-  getSettingsForSource,
-} from './settings/settings.js'
-import { getEnabledSettingSources, type SettingSource } from './settings/constants.js'
+import { getSettingsForSource } from './settings/settings.js'
+import { getEffectiveSettingsSources } from './settings/effectiveSettingsSources.js'
+import { isRepositoryControlledSettingSource } from './settings/trustedUserSettingsPath.js'
 import type { SettingsJson } from './settings/types.js'
 import {
   logEvent,
@@ -511,12 +507,10 @@ function reportWorkspaceTrustDeniedOnce(feature: string): void {
 }
 
 /**
- * Resolve a settings-backed shell command (statusLine, fileSuggestion) and
- * whether repository-controlled project/local settings supplied it. Uses
- * settings merge precedence so a managed/flag/user override wins.
- *
- * An SDK query resolves both for its own workspace: the merged settings and
- * the per-source cache are process-wide and may describe another project.
+ * Resolve a settings-backed shell command (statusLine, fileSuggestion) for the
+ * current workspace, and whether repository-controlled project/local settings
+ * supplied it. Uses settings merge precedence so a managed/flag/user override
+ * wins.
  */
 function resolveSettingsCommand<K extends 'statusLine' | 'fileSuggestion'>(
   key: K,
@@ -530,22 +524,15 @@ function resolveSettingsCommand<K extends 'statusLine' | 'fileSuggestion'>(
     }
   }
 
-  const workspace = getSdkContext() ? getHookWorkspaceIdentity() : undefined
-  let winningSource: SettingSource | null = null
-  let winningValue: SettingsJson[K] | undefined = undefined
-  for (const source of getEnabledSettingSources()) {
-    const value = getSettingsForSource(source, workspace)?.[key]
-    if (value !== undefined) {
-      winningSource = source
-      winningValue = value
-    }
-  }
+  const workspace = getHookWorkspaceIdentity()
+  const winner = getEffectiveSettingsSources(workspace).findLast(
+    ({ settings }) => settings[key] !== undefined,
+  )
   return {
-    setting:
-      workspace === undefined ? getSettings_DEPRECATED()?.[key] : winningValue,
+    setting: winner?.settings[key],
     repositoryControlled:
-      winningSource !== null &&
-      isRepositoryControlledSettingSource(winningSource, workspace),
+      winner !== undefined &&
+      isRepositoryControlledSettingSource(winner.source, workspace),
   }
 }
 

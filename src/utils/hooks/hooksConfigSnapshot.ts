@@ -4,16 +4,14 @@ import {
   resetSdkInitState,
   runOutsideSdkContext,
 } from '../../bootstrap/state.js'
-import {
-  getEnabledSettingSources,
-  type SettingSource,
-} from '../settings/constants.js'
+import type { SettingSource } from '../settings/constants.js'
+import { getEffectiveSettingsSources } from '../settings/effectiveSettingsSources.js'
 import { isRestrictedToPluginOnly } from '../settings/pluginOnlyPolicy.js'
 // Import as module object so spyOn works in tests (direct imports bypass spies)
 import * as settingsModule from '../settings/settings.js'
 import { resetSettingsCache } from '../settings/settingsCache.js'
 import {
-  isSettingsSourceSharedWithUser,
+  isRepositoryControlledSettingSource,
   resetTrustedUserSettingsPathForTesting,
 } from '../settings/trustedUserSettingsPath.js'
 import type { HooksSettings } from '../settings/types.js'
@@ -46,20 +44,6 @@ export function getHookWorkspaceIdentity(): string {
     sdkContext?.cwd ??
     settingsModule.getSettingsRootPathForSource('projectSettings')
   return resolve(workspace)
-}
-
-/**
- * Whether a settings source belongs to the repository. A project settings file
- * that is also the user settings file is user-owned.
- */
-export function isRepositoryControlledSettingSource(
-  source: SettingSource,
-  projectDirectory?: string,
-): boolean {
-  return (
-    (source === 'projectSettings' || source === 'localSettings') &&
-    !isSettingsSourceSharedWithUser(source, projectDirectory)
-  )
 }
 
 function effectiveHookSettingSource(source: SettingSource): SettingSource {
@@ -146,15 +130,13 @@ function getHooksFromAllowedSources(): HooksSourceSnapshot[] {
     return policySources
   }
 
-  // Name the project directory: the settings caches are process-wide and may
-  // hold the project settings of an SDK query's workspace.
-  const workspace = getHookWorkspaceIdentity()
   const sources: HooksSourceSnapshot[] = []
   let disableAllHooks: boolean | undefined
-  for (const source of getEnabledSettingSources()) {
-    const settings = settingsModule.getSettingsForSource(source, workspace)
-    disableAllHooks = settings?.disableAllHooks ?? disableAllHooks
-    if (settings?.hooks && Object.keys(settings.hooks).length > 0) {
+  for (const { source, settings } of getEffectiveSettingsSources(
+    getHookWorkspaceIdentity(),
+  )) {
+    disableAllHooks = settings.disableAllHooks ?? disableAllHooks
+    if (settings.hooks && Object.keys(settings.hooks).length > 0) {
       sources.push({ source, hooks: settings.hooks })
     }
   }

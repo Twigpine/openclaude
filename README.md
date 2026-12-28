@@ -266,15 +266,17 @@ Non-interactive runs (`-p`/`--print`, the Agent SDK, and `stream-json`) do not
 show the workspace trust dialog. Repository-controlled hooks and settings shell
 helpers (`.openclaude/settings.json` and `.openclaude/settings.local.json`
 `hooks`, `apiKeyHelper`, `awsAuthRefresh`, `awsCredentialExport`,
-`gcpAuthRefresh`, `otelHeadersHelper`, `headersHelper`, `statusLine`, and
-`fileSuggestion`) run only after the workspace is trusted.
+`gcpAuthRefresh`, `otelHeadersHelper`, `statusLine`, and `fileSuggestion`) run
+only after the workspace is trusted. The same applies to the `headersHelper` of
+MCP servers in project and local scope.
 
 To opt in explicitly: run `openclaude` interactively in the directory and
 accept the trust dialog, run `openclaude --trust-workspace` once (this records
 trust for the current workspace), or set `OPENCLAUDE_TRUST_WORKSPACE=1` for a
-single headless process. Only trust directories you have reviewed. When a
-repository-controlled helper is blocked, OpenClaude prints the reason and these
-options to stderr.
+single headless process. With a subcommand, put the flag first:
+`openclaude --trust-workspace mcp list`. Only trust directories you have
+reviewed. When a repository-controlled helper is blocked, OpenClaude prints the
+reason and these options to stderr.
 
 In an SDK process, project hooks come only from the project the process was
 started in. A query for another directory does not load that directory's project
