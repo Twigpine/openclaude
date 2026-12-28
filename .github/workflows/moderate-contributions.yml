@@ -82,6 +82,10 @@ jobs:
           if (!rules || typeof rules !== 'object' || Array.isArray(rules)) {
             throw new Error('Expected a moderation rules object keyed by GitHub account ID');
           }
+          const reasons = JSON.parse(repo.closeReasons.text);
+          if (!reasons || typeof reasons !== 'object' || Array.isArray(reasons)) {
+            throw new Error('Expected a closeReasons object keyed by closure category');
+          }
           if (!Number.isSafeInteger(sender) || sender <= 0 || !Object.hasOwn(rules, sender)) process.exit(0);
           const rule = rules[sender];
 
@@ -92,9 +96,7 @@ jobs:
           }
           let explanation;
           if (closeReason !== undefined) {
-            const reasons = JSON.parse(repo.closeReasons.text);
-            if (!reasons || typeof reasons !== 'object' || Array.isArray(reasons) ||
-                typeof closeReason !== 'string' || !Object.hasOwn(reasons, closeReason) ||
+            if (typeof closeReason !== 'string' || !Object.hasOwn(reasons, closeReason) ||
                 typeof reasons[closeReason] !== 'string' || !reasons[closeReason].trim() ||
                 /[\r\n]/.test(reasons[closeReason])) {
               throw new Error('Invalid moderation closeReason');

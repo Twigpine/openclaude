@@ -33,13 +33,13 @@ function run(
   kind: string,
   payload: object,
   rules: unknown = { 123: rule },
-  { minimized = true, repository = {}, existing = '' }: {
+  { minimized = true, repository = {}, existing = '', calls = [] }: {
     minimized?: boolean
     repository?: object
     existing?: string
+    calls?: string[][]
   } = {},
 ) {
-  const calls: string[][] = []
   const reads: string[][] = []
   const messages: string[] = []
   const done = Symbol('exit')
@@ -136,6 +136,17 @@ describe('OpenClaude contribution moderation', () => {
       }
     }
     expect(() => run('issues', { issue }, {}, { repository: missing })).toThrow('moderation files')
+  })
+
+  test('rejects malformed explanations before skipping an account or enforcing a silent rule', () => {
+    for (const rules of [{}, { 123: rule }]) {
+      for (const text of ['{"SPAM":', 'null', '[]', '"invalid"']) {
+        const repository = { closeReasons: { text, isTruncated: false } }
+        const calls: string[][] = []
+        expect(() => run('issues', { issue }, rules, { repository, calls })).toThrow(/JSON|closeReasons/)
+        expect(calls).toEqual([])
+      }
+    }
   })
 
   test('skips unlisted and expired accounts, defaults to preview and rejects invalid rules', () => {
