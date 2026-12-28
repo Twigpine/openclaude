@@ -165,7 +165,10 @@ function isContextOverflowMessage(body: string): boolean {
     lower.includes('maximum context') ||
     lower.includes('input length') ||
     lower.includes('payload too large') ||
-    lower.includes('prompt is too long')
+    lower.includes('prompt is too long') ||
+    // llama.cpp. Proxies may forward only the message and not the error type.
+    lower.includes('exceed_context_size_error') ||
+    lower.includes('available context size')
   )
 }
 

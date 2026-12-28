@@ -267,6 +267,26 @@ export const ERROR_MESSAGE_NOT_ENOUGH_MESSAGES =
 const MAX_PTL_RETRIES = 3
 const PTL_RETRY_MARKER = '[earlier conversation truncated for compaction retry]'
 
+/** The summary request itself did not fit in the model's context window. */
+function isSummaryOverflow(
+  response: AssistantMessage,
+  text: string | null,
+): boolean {
+  return (
+    response.apiError === 'context_overflow' ||
+    text?.startsWith(PROMPT_TOO_LONG_ERROR_MESSAGE) === true
+  )
+}
+
+/**
+ * API errors arrive as assistant messages. Trust the flag as well as the text:
+ * many errors have their own wording, and accepting one as the summary would
+ * replace the whole conversation with it.
+ */
+function isSummaryApiError(response: AssistantMessage, text: string): boolean {
+  return response.isApiErrorMessage === true || startsWithApiErrorPrefix(text)
+}
+
 /**
  * Drops the oldest API-round groups from messages until tokenGap is covered.
  * Falls back to dropping 20% of groups when the gap is unparseable (some
@@ -527,7 +547,7 @@ export async function compactConversation(
         cacheSafeParams: retryCacheSafeParams,
       })
       summary = getAssistantMessageText(summaryResponse)
-      if (!summary?.startsWith(PROMPT_TOO_LONG_ERROR_MESSAGE)) break
+      if (!isSummaryOverflow(summaryResponse, summary)) break
 
       // CC-1180: compact request itself hit prompt-too-long. Truncate the
       // oldest API-round groups and retry rather than leaving the user stuck.
@@ -574,7 +594,7 @@ export async function compactConversation(
       throw new Error(
         `Failed to generate conversation summary - response did not contain valid text content`,
       )
-    } else if (startsWithApiErrorPrefix(summary)) {
+    } else if (isSummaryApiError(summaryResponse, summary)) {
       logEvent('tengu_compact_failed', {
         reason:
           'api_error' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
@@ -963,7 +983,7 @@ export async function partialCompactConversation(
         cacheSafeParams: retryCacheSafeParams,
       })
       summary = getAssistantMessageText(summaryResponse)
-      if (!summary?.startsWith(PROMPT_TOO_LONG_ERROR_MESSAGE)) break
+      if (!isSummaryOverflow(summaryResponse, summary)) break
 
       ptlAttempts++
       const truncated =
@@ -1000,7 +1020,7 @@ export async function partialCompactConversation(
       throw new Error(
         'Failed to generate conversation summary - response did not contain valid text content',
       )
-    } else if (startsWithApiErrorPrefix(summary)) {
+    } else if (isSummaryApiError(summaryResponse, summary)) {
       logEvent('tengu_partial_compact_failed', {
         reason:
           'api_error' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
