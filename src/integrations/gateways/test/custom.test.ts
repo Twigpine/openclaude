@@ -134,6 +134,20 @@ describe('custom gateway', () => {
     }
   })
 
+  test('prefers the allocated llama.cpp slot when the router advertises the training limit', () => {
+    const mapModel = getCatalogForGateway('custom')?.discovery?.mapModel
+    const model = {
+      id: 'qwen',
+      context_length: 1_048_576,
+      meta: { n_ctx: 131_072, n_ctx_train: 1_048_576 },
+    }
+
+    expect(mapModel?.(model)?.contextWindow).toBe(131_072)
+    expect(
+      mapModel?.({ ...model, meta: { n_ctx: 0 } })?.contextWindow,
+    ).toBe(1_048_576)
+  })
+
   test('falls back to LiteLLM model_info context fields', async () => {
     const catalog = getCatalogForGateway('custom')
     const mapModel = catalog?.discovery?.mapModel

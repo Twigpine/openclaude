@@ -62,6 +62,9 @@ export default defineGateway({
         }
         const modelInfo = getObject(model.model_info)
         const contextWindow =
+          // llama.cpp routers can advertise the training limit in context_length.
+          // Prefer the window allocated to each slot.
+          getContextWindow(getObject(model.meta)?.n_ctx) ??
           getContextWindow(model.context_length) ??
           getContextWindow(model.context_window) ??
           getContextWindow(model.max_model_len) ??
@@ -69,10 +72,7 @@ export default defineGateway({
           getContextWindow(modelInfo?.context_length) ??
           getContextWindow(modelInfo?.context_window) ??
           getContextWindow(modelInfo?.max_model_len) ??
-          getContextWindow(modelInfo?.max_input_tokens) ??
-          // llama.cpp: the window each request gets. Its `n_ctx_train` is what
-          // the model was trained for, which the server may not have allocated.
-          getContextWindow(getObject(model.meta)?.n_ctx)
+          getContextWindow(modelInfo?.max_input_tokens)
         return {
           id: modelId,
           apiName: modelId,
