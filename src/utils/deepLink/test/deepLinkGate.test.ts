@@ -9,7 +9,7 @@ import {
 } from 'bun:test'
 import { feature } from 'bun:bundle'
 import { existsSync } from 'fs'
-import { mkdir, mkdtemp, rm, writeFile } from 'fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { withMockMacro } from '../../../test/mockMacro.js'
@@ -24,7 +24,10 @@ import {
 import { resetSettingsCache } from '../../settings/settingsCache.js'
 import { handleUriArgIfEnabled } from '../handleUriArg.js'
 import { buildDeepLink, parseDeepLink } from '../parseDeepLink.js'
-import { ensureDeepLinkProtocolRegistered } from '../registerProtocol.js'
+import {
+  canOpenDeepLinks,
+  ensureDeepLinkProtocolRegistered,
+} from '../registerProtocol.js'
 
 const handleDeepLinkUriSpy = mock(async (_uri: string) => 0)
 const realProtocolHandler = {
@@ -230,7 +233,7 @@ describe('ensureDeepLinkProtocolRegistered opt-out', () => {
     resetSettingsCache()
 
     await withMockMacro({ PACKAGE_URL: 'Gitlawb/openclaude' }, () =>
-      ensureDeepLinkProtocolRegistered(),
+      ensureDeepLinkProtocolRegistered(true),
     )
 
     expect(existsSync(desktopPath())).toBe(false)
@@ -241,12 +244,41 @@ describe('ensureDeepLinkProtocolRegistered opt-out', () => {
     if (process.platform !== 'linux') return
 
     await withMockMacro({ PACKAGE_URL: 'Gitlawb/openclaude' }, () =>
-      ensureDeepLinkProtocolRegistered(),
+      ensureDeepLinkProtocolRegistered(true),
     )
 
     // Registration writes the .desktop artifact before any optional
     // xdg-mime call, so the file exists whether or not xdg-utils is
     // installed.
     expect(existsSync(desktopPath())).toBe(true)
+  })
+
+  test('leaves an existing handler alone when run as a script', async () => {
+    // Tests run as a script, like an npm install. The Linux path is used on
+    // every platform because it is the only one confined to XDG_DATA_HOME.
+    const existing = '[Desktop Entry]\nExec="/usr/bin/claude" --handle-uri %u\n'
+    await mkdir(join(dataDir, 'applications'), { recursive: true })
+    await writeFile(desktopPath(), existing)
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+    Object.defineProperty(process, 'platform', { ...platform, value: 'linux' })
+    try {
+      await withMockMacro({ PACKAGE_URL: 'Gitlawb/openclaude' }, () =>
+        ensureDeepLinkProtocolRegistered(),
+      )
+    } finally {
+      Object.defineProperty(process, 'platform', platform)
+    }
+
+    expect(await readFile(desktopPath(), 'utf8')).toBe(existing)
+  })
+})
+
+describe('canOpenDeepLinks', () => {
+  test('needs a standalone build, and cannot receive links on macOS', () => {
+    expect(canOpenDeepLinks('linux', true)).toBe(true)
+    expect(canOpenDeepLinks('win32', true)).toBe(true)
+    expect(canOpenDeepLinks('darwin', true)).toBe(false)
+    expect(canOpenDeepLinks('linux', false)).toBe(false)
+    expect(canOpenDeepLinks('win32', false)).toBe(false)
   })
 })
