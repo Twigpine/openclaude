@@ -1,0 +1,172 @@
+name: Moderate contributions
+
+on:
+  issues:
+    types: [opened, reopened]
+  pull_request_target:
+    types: [opened, reopened]
+  issue_comment:
+    types: [created, edited]
+  pull_request_review_comment:
+    types: [created, edited]
+  pull_request_review:
+    types: [submitted, edited]
+
+permissions: {}
+
+jobs:
+  moderate:
+    # Twigpine/openclaude only, including submissions from forks.
+    # Fork PR reviews have read-only tokens. Conversation comments use issue_comment.
+    if: >-
+      github.repository_id == '1197990888' &&
+      (github.event_name == 'issues' || github.event_name == 'issue_comment' ||
+       github.event_name == 'pull_request_target' ||
+       github.event.pull_request.head.repo.id == github.event.repository.id)
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    # Serialize closures of the same thread. Each comment or review gets its own run.
+    concurrency: >-
+      moderate-${{ github.event_name }}-${{
+        (github.event_name == 'issues' && github.event.issue.number) ||
+        (github.event_name == 'pull_request_target' && github.event.pull_request.number) ||
+        github.run_id }}
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      # Keep this separate from PR Checks. Never check out or run contributor
+      # code with the base repository token. See .github/moderation/README.md.
+      - name: Apply the maintainer rule to the sender's own contribution
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node <<'NODE'
+          const { readFileSync } = require('node:fs');
+          const { execFileSync } = require('node:child_process');
+          const env = process.env;
+          const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
+          const sender = event.sender.id;
+          const kind = env.GITHUB_EVENT_NAME;
+          const [owner, name] = env.GITHUB_REPOSITORY.split('/');
+          // Review events can run the workflow on the PR that introduces it.
+          // Check installation and read the policy from main in one request.
+          const lookup = `query ModerationRules($owner: String!, $name: String!) {
+            repository(owner: $owner, name: $name) {
+              main: ref(qualifiedName: "refs/heads/main") { id }
+              workflow: object(expression: "refs/heads/main:.github/workflows/moderate-contributions.yml") { __typename }
+              rules: object(expression: "refs/heads/main:.github/moderation/rules.json") {
+                ... on Blob { text isTruncated }
+              }
+              closeReasons: object(expression: "refs/heads/main:.github/moderation/close-reasons.json") {
+                ... on Blob { text isTruncated }
+              }
+            }
+          }`;
+          const repo = JSON.parse(execFileSync('gh', [
+            'api', 'graphql', '-f', 'query=' + lookup, '-f', 'owner=' + owner, '-f', 'name=' + name,
+          ], { encoding: 'utf8' })).data.repository;
+          if (!repo?.main) throw new Error('Cannot read the main branch');
+          if ((kind === 'pull_request_review' || kind === 'pull_request_review_comment') &&
+              repo.workflow === null && repo.rules === null && repo.closeReasons === null) {
+            console.log('Skipping review before moderation is installed on main.');
+            process.exit(0);
+          }
+          if (repo.workflow?.__typename !== 'Blob' || [repo.rules, repo.closeReasons].some(
+            file => typeof file?.text !== 'string' || file.isTruncated
+          )) {
+            throw new Error('Missing or incomplete moderation files on main');
+          }
+          const rules = JSON.parse(repo.rules.text);
+          if (!rules || typeof rules !== 'object' || Array.isArray(rules)) {
+            throw new Error('Expected a moderation rules object keyed by GitHub account ID');
+          }
+          const reasons = JSON.parse(repo.closeReasons.text);
+          if (!reasons || typeof reasons !== 'object' || Array.isArray(reasons)) {
+            throw new Error('Expected a closeReasons object keyed by closure category');
+          }
+          if (!Number.isSafeInteger(sender) || sender <= 0 || !Object.hasOwn(rules, sender)) process.exit(0);
+          const rule = rules[sender];
+
+          const { until, reason, closeReason, mode = 'preview' } = rule;
+          if (!['preview', 'enforce'].includes(mode) ||
+              !['OFF_TOPIC', 'LOW_QUALITY', 'SPAM', 'ABUSE'].includes(reason)) {
+            throw new Error('Invalid moderation mode or comment reason');
+          }
+          let explanation;
+          if (closeReason !== undefined) {
+            if (typeof closeReason !== 'string' || !Object.hasOwn(reasons, closeReason) ||
+                typeof reasons[closeReason] !== 'string' || !reasons[closeReason].trim() ||
+                /[\r\n]/.test(reasons[closeReason])) {
+              throw new Error('Invalid moderation closeReason');
+            }
+            explanation = reasons[closeReason];
+          }
+          if (until !== 'permanent') {
+            const end = new Date(until + 'T00:00:00Z');
+            if (!Number.isFinite(end.getTime()) || end.toISOString().slice(0, 10) !== until) {
+              throw new Error('Expected an exclusive UTC date (YYYY-MM-DD) or permanent');
+            }
+            if (end.getTime() <= Date.now()) process.exit(0);
+          }
+
+          const item = {
+            issues: event.issue,
+            pull_request_target: event.pull_request,
+            issue_comment: event.comment,
+            pull_request_review_comment: event.comment,
+            pull_request_review: event.review,
+          }[kind];
+          // Leave maintainer reopens and edits alone. Never act on the parent
+          // issue or PR just because somebody commented there.
+          if (item?.user?.id !== sender) process.exit(0);
+          if (kind === 'pull_request_review' && !item.body) process.exit(0);
+
+          const close = kind === 'issues' || kind === 'pull_request_target';
+          const target = close ? '#' + item.number : item.node_id;
+          const marker = '<!-- openclaude:moderation-closure -->';
+          const project = 'https://github.com/' + env.GITHUB_REPOSITORY + '/blob/main/';
+          const notice = close && explanation && [
+            marker,
+            'This ' + (kind === 'issues' ? 'issue' : 'pull request') +
+              ' was closed automatically because maintainers have restricted contributions from this account.',
+            explanation,
+            'See the [contributor guidelines](' + project + 'CONTRIBUTING.md#contributor-conduct) and ' +
+              '[Code of Conduct](' + project + 'CODE_OF_CONDUCT.md#enforcement). ' +
+              'If your restrictions allow contact, you can ask maintainers to review a possible mistake.',
+          ].join('\n\n');
+          if (mode === 'preview') {
+            console.log('Preview:', close ? 'close' : 'minimize', kind, target);
+            if (notice) console.log('Closure notice if none exists:', notice);
+            process.exit(0);
+          }
+
+          if (close) {
+            const resource = kind === 'issues' ? 'issues' : 'pulls';
+            const path = 'repos/' + env.GITHUB_REPOSITORY + '/' + resource + '/' + item.number;
+            // Issues and PRs share the conversation endpoint. Ignore copied markers from other authors.
+            const comments = 'repos/' + env.GITHUB_REPOSITORY + '/issues/' + item.number + '/comments';
+            const notified = notice && execFileSync('gh', [
+              'api', comments + '?per_page=100', '--paginate', '--jq',
+              '.[] | select(.user.login == "github-actions[bot]" and ((.body // "") | startswith("' + marker + '"))) | .id',
+            ], { encoding: 'utf8' }).trim();
+            const fields = ['-f', 'state=closed'];
+            if (kind === 'issues') fields.push('-f', 'state_reason=not_planned');
+            execFileSync('gh', ['api', '--method', 'PATCH', path, ...fields, '--silent']);
+            if (notice && !notified) {
+              execFileSync('gh', ['api', '--method', 'POST', comments, '-f', 'body=' + notice, '--silent']);
+            }
+          } else {
+            const query = `mutation($id: ID!, $reason: ReportedContentClassifiers!) {
+              minimizeComment(input: {subjectId: $id, classifier: $reason}) {
+                minimizedComment { isMinimized }
+              }
+            }`;
+            const result = execFileSync('gh', ['api', 'graphql', '-f', 'query=' + query,
+              '-f', 'id=' + item.node_id, '-f', 'reason=' + reason]);
+            if (!JSON.parse(result).data?.minimizeComment?.minimizedComment?.isMinimized) {
+              throw new Error('GitHub did not minimize the comment');
+            }
+          }
+          NODE

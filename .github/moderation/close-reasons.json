@@ -1,0 +1,10 @@
+{
+  "SPAM": "This account has repeatedly posted unsolicited advertisements, referral links, or sales pitches in project threads. These posts make it harder for contributors to find and discuss OpenClaude issues.",
+  "CONTRIBUTOR_GUIDELINES": "This account has repeatedly submitted changes outside the scope agreed with maintainers or resubmitted work they had already declined. Substantial changes require agreement on scope before implementation.",
+  "RESOURCE_ABUSE": "Repeated submissions or resubmissions from this account have triggered builds, tests, and automated reviews without meaningful changes to evaluate. This uses runner capacity and delays feedback for other contributors.",
+  "DUPLICATE_SUBMISSIONS": "This account has repeatedly opened new submissions for work already covered by an existing issue or pull request. Parallel threads split the discussion and require reviewers to evaluate the same work multiple times.",
+  "ABANDONED_REVIEWS": "This account has repeatedly left pull requests unattended after reviewers requested changes or clarification. Unanswered questions and unresolved test failures prevent maintainers from verifying the changes.",
+  "IGNORED_REVIEW_FEEDBACK": "This account has repeatedly sought approval while leaving actionable review findings unresolved. Contributors are expected to address each finding or explain why it does not apply, including findings from automated review.",
+  "OFF_TOPIC": "This account has repeatedly used OpenClaude issues or pull requests for unrelated topics. These threads are reserved for project bugs and proposed changes so maintainers can track work and follow up on reports.",
+  "HARASSMENT": "This restriction concerns personal attacks, intimidation, or unwanted contact in project spaces. The Code of Conduct requires participants to respect personal boundaries and keep disagreements focused on the work."
+}
