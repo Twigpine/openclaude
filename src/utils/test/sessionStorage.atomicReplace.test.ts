@@ -422,7 +422,12 @@ async function duringLockAcquisition(
       const release = await realLock(file, options)
       if (!ran) {
         ran = true
-        await action()
+        try {
+          await action()
+        } catch (error) {
+          await release()
+          throw error
+        }
       }
       return release
     },
