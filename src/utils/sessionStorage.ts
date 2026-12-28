@@ -112,7 +112,7 @@ import {
 import { shouldSkipSessionPersistence } from './sessionPersistencePolicy.js'
 import { jsonParse, jsonStringify } from './slowOperations.js'
 import {
-  isTranscriptFileLockHeldByAsyncOperation,
+  isTranscriptFileLockClaimedByAsyncOperation,
   withTranscriptFileLock,
   withTranscriptFileLockSync,
 } from './transcriptFileLock.js'
@@ -1954,7 +1954,7 @@ class Project {
   _deferSynchronousAppend(filePath: string, data: string): boolean {
     if (
       !this.rewriteBarrierFiles.has(filePath) &&
-      !isTranscriptFileLockHeldByAsyncOperation(filePath)
+      !isTranscriptFileLockClaimedByAsyncOperation(filePath)
     ) {
       return false
     }

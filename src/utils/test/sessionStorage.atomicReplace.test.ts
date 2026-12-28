@@ -39,7 +39,11 @@ import {
   getClaudeConfigHomeDirOverrideForTesting,
   setClaudeConfigHomeDirForTesting,
 } from '../envUtils.js'
-import { isTranscriptFileLockHeldForTesting } from '../transcriptFileLock.js'
+import * as lockfile from '../lockfile.js'
+import {
+  isTranscriptFileLockHeldForTesting,
+  withTranscriptFileLock,
+} from '../transcriptFileLock.js'
 import {
   buildConversationChain,
   flushSessionStorage,
@@ -402,6 +406,33 @@ test.each(['stream-write', 'data-flush', 'rename'] as const)(
     ).toBe(0)
   },
 )
+
+test('a synchronous append never waits for a lock this process is still acquiring', async () => {
+  const filePath = await useTranscript(`${line(KEEP_1)}\n`)
+  const realLock = lockfile.lock
+  let appendMs: number | undefined
+  const lockSpy = spyOn(lockfile, 'lock').mockImplementation(
+    async (file, options) => {
+      const release = await realLock(file, options)
+      if (appendMs === undefined) {
+        // The lock file exists, but the caller has not been told yet.
+        const startedAt = Date.now()
+        await saveCustomTitle(SESSION_ID as UUID, 'queued title', filePath)
+        appendMs = Date.now() - startedAt
+      }
+      return release
+    },
+  )
+  try {
+    await withTranscriptFileLock(filePath, async () => {})
+    await flushSessionStorage()
+  } finally {
+    lockSpy.mockRestore()
+  }
+
+  expect(appendMs).toBeLessThan(5_000)
+  expect(await readFile(filePath, 'utf8')).toContain('queued title')
+}, 40_000)
 
 test('middle tombstone preserves restrictive mode and follows the live symlink target', async () => {
   if (process.platform === 'win32') return
