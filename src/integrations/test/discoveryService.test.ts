@@ -1,3 +1,4 @@
+import type { RouteDiscoveryResult } from '../discoveryService.js'
 import { afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
@@ -1628,6 +1629,42 @@ describe('discoverModelsForRoute', () => {
     expect(result?.source).toBe('network')
     expect((result?.models ?? [])[0]?.contextWindow).toBe(1_000_000)
   })
+
+  test.each([
+    ['http://127.0.0.1:8080/v1', ['network', 'network', 'stale-cache'], 32_768],
+    ['https://llm.example.com/v1', ['network', 'cache', 'cache'], 65_536],
+  ])(
+    'startup refresh of the custom route at %s',
+    async (baseUrl, sources, finalWindow) => {
+      const { refreshStartupDiscoveryForActiveRoute } =
+        await loadDiscoveryServiceModule()
+      const processEnv: NodeJS.ProcessEnv = {
+        OPENCLAUDE_USE_OPENAI: '1',
+        OPENAI_BASE_URL: baseUrl,
+      }
+      // Restarted with a smaller window, then stopped.
+      const windows = [65_536, 32_768]
+      setMockFetch(mock(() => {
+        const n_ctx = windows.shift()
+        return n_ctx === undefined
+          ? Promise.reject(new Error('connection refused'))
+          : Promise.resolve(
+              new Response(
+                JSON.stringify({ data: [{ id: 'qwen', meta: { n_ctx } }] }),
+                { status: 200, headers: { 'Content-Type': 'application/json' } },
+              ),
+            )
+      }) as unknown as typeof globalThis.fetch)
+
+      const results: Array<RouteDiscoveryResult | null> = []
+      for (let start = 0; start < 3; start++) {
+        results.push(await refreshStartupDiscoveryForActiveRoute({ processEnv }))
+      }
+
+      expect(results.map(result => String(result?.source))).toEqual(sources)
+      expect(results[2]?.models[0]?.contextWindow).toBe(finalWindow)
+    },
+  )
 
   test('refreshStartupDiscoveryForActiveRoute partitions custom discovery by env custom headers', async () => {
     const { getDiscoveryCacheKey, refreshStartupDiscoveryForActiveRoute } =

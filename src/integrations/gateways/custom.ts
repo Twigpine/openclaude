@@ -12,13 +12,9 @@ function getContextWindow(value: unknown): number | undefined {
   return undefined
 }
 
-function getModelInfo(raw: unknown): Record<string, unknown> | undefined {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return undefined
-  }
-  const modelInfo = (raw as { model_info?: unknown }).model_info
-  return modelInfo && typeof modelInfo === 'object' && !Array.isArray(modelInfo)
-    ? (modelInfo as Record<string, unknown>)
+function getObject(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
     : undefined
 }
 
@@ -64,8 +60,11 @@ export default defineGateway({
         if (!modelId) {
           return null
         }
-        const modelInfo = getModelInfo(raw)
+        const modelInfo = getObject(model.model_info)
         const contextWindow =
+          // llama.cpp routers can advertise the training limit in context_length.
+          // Prefer the window allocated to each slot.
+          getContextWindow(getObject(model.meta)?.n_ctx) ??
           getContextWindow(model.context_length) ??
           getContextWindow(model.context_window) ??
           getContextWindow(model.max_model_len) ??

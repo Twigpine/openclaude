@@ -34,6 +34,7 @@ import {
   probeOllamaGenerationReadiness,
 } from '../utils/providerDiscovery.js'
 import { firstUsableCredential, hasInvalidCredentialPlaceholder } from '../services/api/credentialPool.js'
+import { isLocalProviderUrl } from '../services/api/providerConfig.js'
 import { parseCustomHeadersEnv } from '../utils/providerCustomHeaders.js'
 import { resolveAimlapiAttributionHeaders } from './aimlapi/config.js'
 import { isEssentialTrafficOnly } from '../utils/privacyLevel.js'
@@ -662,7 +663,12 @@ export async function refreshStartupDiscoveryForRoute(
     },
   )
   const cacheKey = getDiscoveryCacheKey(routeId, cachedOptions)
-  if (ttlMs > 0) {
+  // A local server can be restarted with another context size at any time, and a
+  // stale larger window makes compaction run too late. Asking it is cheap, and
+  // the cached list is still used if it does not answer.
+  const isLocalCustomServer =
+    routeId === 'custom' && isLocalProviderUrl(cachedOptions.baseUrl)
+  if (ttlMs > 0 && !isLocalCustomServer) {
     const cached = await getCachedModels(cacheKey, ttlMs)
     if (cached) {
       return {

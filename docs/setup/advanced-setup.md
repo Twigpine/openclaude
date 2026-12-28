@@ -864,10 +864,34 @@ addition to the `OPENCLAUDE_OPENAI_CONTEXT_WINDOWS` /
   discovery-cache value → the descriptor default. So env-var overrides and
   `modelLimits` both win over discovery. A known catalog model keeps its catalog
   limit unless you set an *exact* env override for it.
+- **llama.cpp servers** — on the custom OpenAI-compatible route, OpenClaude
+  prefers a positive integer `meta.n_ctx` from `/v1/models` over `context_length`
+  and other reported limits. The window per slot (`meta.n_ctx`) can be smaller
+  than the total context (`-c`) when you use multiple slots (`-np`). The
+  precedence above still applies to this discovered value.
+
+  Start OpenClaude after the model loads. Until then, `meta` can be missing
+  or null. Older routers can report only the training limit in
+  `context_length`, which can be much larger than the slot. If no limit is
+  available, proactive compaction stays off.
+- **Refreshing the window** — at startup, OpenClaude checks local custom servers
+  (`localhost`, `.local` names and private or loopback IP addresses) in the
+  background. Restart OpenClaude after changing the local window. For other
+  hosts, such as `host.docker.internal`, it caches the result for a day. Press
+  `r` in `/model` to refresh those hosts sooner.
+
+  With `OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC=1`, discovery skips the request.
+  If the request is skipped or fails, a cached window up to a day old can still
+  apply, even if you reduced the server's window. Check the window and its
+  source with `/ctx` after discovery finishes and set `modelLimits` if needed.
+- **Small windows** — part of the window is kept free for the summary. Below about
+  60,000 tokens this makes automatic compaction start early, at about 20,000
+  tokens for most of that range. Below about 33,000 tokens, the window can fill up
+  before compaction starts.
 - **When a gateway advertises the wrong window** — some OpenAI-compatible
   gateways report a flat `context_length` (often `128000`) for every model they
-  proxy. OpenClaude keeps that value, because an advertised window can just as
-  easily be a real per-deployment cap, and budgeting above the endpoint's true
+  proxy. Except for the slot override above, OpenClaude keeps that value because
+  it can be a real per-deployment cap, and budgeting above the endpoint's true
   limit turns early auto-compact into a mid-session API failure. If you know the
   real window, use an **exact** `OPENCLAUDE_OPENAI_CONTEXT_WINDOWS` entry for a
   catalogued model. For a custom or discovered model, use `modelLimits` or an
