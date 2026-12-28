@@ -1,5 +1,11 @@
+import assert from 'node:assert/strict'
 import { getFsImplementation, setFsImplementation } from '../../utils/fsOperations.js'
-import { gracefulShutdown, resetShutdownState } from '../../utils/gracefulShutdown.js'
+import {
+  gracefulShutdown,
+  isShuttingDown,
+  resetShutdownState,
+  subscribeToShutdown,
+} from '../../utils/gracefulShutdown.js'
 import {
   __resetInterruptionTraceForTests,
   requestAbort,
@@ -44,7 +50,16 @@ try {
       controllerRole: 'query-root',
     })
   }
-  await gracefulShutdown(0).catch(() => {})
+  // The REPL needs the new snapshot before shutdown yields to detach Ink.
+  const snapshots: boolean[] = []
+  const unsubscribe = subscribeToShutdown(() => {
+    snapshots.push(isShuttingDown())
+    throw new Error('failed final render')
+  })
+  const shutdown = gracefulShutdown(0).catch(() => {})
+  unsubscribe()
+  await shutdown
+  assert.deepEqual(snapshots, [true])
   console.log(
     `TRACE_SHUTDOWN_RESULT ${JSON.stringify({
       aborted: controller.signal.aborted,

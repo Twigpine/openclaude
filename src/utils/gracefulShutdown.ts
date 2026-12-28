@@ -40,6 +40,7 @@ import {
   logEvent,
 } from '../services/analytics/index.js'
 import type { AppState } from '../state/AppState.js'
+import { createStore } from '../state/store.js'
 import { noteBackgroundSessionTerminationSignal } from './backgroundSessionTermination.js'
 import { runCleanupFunctions } from './cleanupRegistry.js'
 import { createCombinedAbortSignal } from './combinedAbortSignal.js'
@@ -394,19 +395,17 @@ export function gracefulShutdownSync(
     .catch(() => {})
 }
 
-let shutdownInProgress = false
+const shutdownInProgress = createStore(false)
 let failsafeTimer: ReturnType<typeof setTimeout> | undefined
 let orphanCheckInterval: ReturnType<typeof setInterval> | undefined
 let pendingShutdown: Promise<void> | undefined
 
-/** Check if graceful shutdown is in progress */
-export function isShuttingDown(): boolean {
-  return shutdownInProgress
-}
+export const isShuttingDown = shutdownInProgress.getState
+export const subscribeToShutdown = shutdownInProgress.subscribe
 
 /** Reset shutdown state - only for use in tests */
 export function resetShutdownState(): void {
-  shutdownInProgress = false
+  shutdownInProgress.setState(() => false)
   resumeHintPrinted = false
   if (failsafeTimer !== undefined) {
     clearTimeout(failsafeTimer)
@@ -434,10 +433,15 @@ export async function gracefulShutdown(
     finalMessage?: string
   },
 ): Promise<void> {
-  if (shutdownInProgress) {
+  if (isShuttingDown()) {
     return
   }
-  shutdownInProgress = true
+  // Give the REPL a final render even when the active turn has gone quiet.
+  try {
+    shutdownInProgress.setState(() => true)
+  } catch {
+    // The store has already set the flag. A failed UI update must not stop cleanup.
+  }
 
   // Resolve the SessionEnd hook budget before arming the failsafe so the
   // failsafe can scale with it. Without this, a user-configured 10s hook
