@@ -526,6 +526,26 @@ test('a Command Code session ID set by the user wins', async () => {
   expect(headers.get('x-tenant')).toBeNull()
 })
 
+test.each([
+  ['old', 'new', 'new'],
+  ['mine', ' ', 'mine'],
+  [' ', 'mine', 'mine'],
+])(
+  'Command Code gets one session ID when the user sets "%s" and "%s" in different case',
+  async (first, second, expected) => {
+    useCommandCode()
+
+    const captured = await captureChatCompletionRequest(
+      'deepseek/deepseek-v4-flash',
+      { 'CommandCode-Session-Id': first, 'commandcode-session-id': second },
+    )
+
+    expect(new Headers(captured.headers).get('commandcode-session-id')).toBe(
+      expected,
+    )
+  },
+)
+
 test('an empty Command Code session ID from the user is replaced', async () => {
   useCommandCode()
 
@@ -599,6 +619,7 @@ test.each([
   'http://localhost:8080/provider/v1',
 ])('the Command Code session header is not sent to %s', async baseUrl => {
   useCommandCode(baseUrl)
+  const restoreRouteId = snapshotEnv(['OPENCLAUDE_PROVIDER_ROUTE_ID'])
   process.env.OPENCLAUDE_PROVIDER_ROUTE_ID = 'commandcode'
 
   try {
@@ -611,7 +632,7 @@ test.each([
       new Headers(captured.headers).get('commandcode-session-id'),
     ).toBeNull()
   } finally {
-    delete process.env.OPENCLAUDE_PROVIDER_ROUTE_ID
+    restoreRouteId()
   }
 })
 

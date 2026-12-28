@@ -306,13 +306,16 @@ export async function executeOpenAIRequest(
   // Command Code rejects requests without a session ID. A value the user set
   // wins. Set it here, not per attempt, so that retries send the same one.
   if (isCommandcodeHost) {
-    const ownNames = Object.keys(baseHeaders).filter(
-      name => name.toLowerCase() === COMMANDCODE_SESSION_HEADER.toLowerCase(),
-    )
-    if (!ownNames.some(name => baseHeaders[name]?.trim())) {
-      for (const name of ownNames) delete baseHeaders[name]
-      baseHeaders[COMMANDCODE_SESSION_HEADER] = getSessionId()
+    let ownId: string | undefined
+    for (const [name, value] of Object.entries(baseHeaders)) {
+      if (name.toLowerCase() !== COMMANDCODE_SESSION_HEADER.toLowerCase()) {
+        continue
+      }
+      // The same name in another case would be joined to "a, b": keep the last.
+      if (value.trim()) ownId = value
+      delete baseHeaders[name]
     }
+    baseHeaders[COMMANDCODE_SESSION_HEADER] = ownId ?? getSessionId()
   }
 
   const isGemini = isGeminiMode()
