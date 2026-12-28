@@ -8,6 +8,10 @@ const TRANSCRIPT_LOCK_STALE_MS = 30_000
 const TRANSCRIPT_LOCK_WAIT_MS = 30_000
 const syncWaitBuffer = new Int32Array(new SharedArrayBuffer(4))
 const asyncHeldLockCounts = new Map<string, number>()
+// Counted from before acquisition: the lock file exists some time before the
+// acquiring call returns, and a synchronous wait then would block the very
+// event loop that has to finish and release it.
+const asyncClaimedLockCounts = new Map<string, number>()
 const syncHeldLockCounts = new Map<string, number>()
 
 async function resolveTranscriptMutationTarget(
@@ -132,6 +136,18 @@ export async function withTranscriptFileLock<T>(
   operation: (signal: AbortSignal) => Promise<T>,
 ): Promise<T> {
   const targetPath = await resolveTranscriptMutationTarget(requestedPath)
+  incrementHeldLock(asyncClaimedLockCounts, targetPath)
+  try {
+    return await runWithTranscriptFileLock(targetPath, operation)
+  } finally {
+    decrementHeldLock(asyncClaimedLockCounts, targetPath)
+  }
+}
+
+async function runWithTranscriptFileLock<T>(
+  targetPath: string,
+  operation: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
   const controller = new AbortController()
   const release = await lockfile.lock(
     targetPath,
@@ -180,12 +196,12 @@ export function withTranscriptFileLockSync<T>(
   }
 }
 
-/** Return whether this process currently holds an async mutation lock. */
-export function isTranscriptFileLockHeldByAsyncOperation(
+/** Return whether this process holds, or is acquiring, an async mutation lock. */
+export function isTranscriptFileLockClaimedByAsyncOperation(
   requestedPath: string,
 ): boolean {
   const targetPath = resolveTranscriptMutationTargetSync(requestedPath)
-  return (asyncHeldLockCounts.get(targetPath) ?? 0) > 0
+  return (asyncClaimedLockCounts.get(targetPath) ?? 0) > 0
 }
 
 /** @internal Verify exact lock coverage in deterministic concurrency tests. */

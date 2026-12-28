@@ -112,7 +112,7 @@ import {
 import { shouldSkipSessionPersistence } from './sessionPersistencePolicy.js'
 import { jsonParse, jsonStringify } from './slowOperations.js'
 import {
-  isTranscriptFileLockHeldByAsyncOperation,
+  isTranscriptFileLockClaimedByAsyncOperation,
   withTranscriptFileLock,
   withTranscriptFileLockSync,
 } from './transcriptFileLock.js'
@@ -1787,6 +1787,8 @@ class Project {
   private writeQueues = new Map<string, TranscriptWriteOperation[]>()
   private rewriteBarrierFiles = new Set<string>()
   private pendingRewriteCounts = new Map<string, number>()
+  /** Synchronous appends queued behind an async write, until they are written. */
+  private deferredSynchronousAppends = new Map<string, Set<{ data: string }>>()
   private pendingDirectAppends = new Map<string, Set<Promise<void>>>()
   private flushTimer: ReturnType<typeof setTimeout> | null = null
   private activeDrain: Promise<void> | null = null
@@ -1805,6 +1807,7 @@ class Project {
     this.writeQueues = new Map()
     this.rewriteBarrierFiles = new Set()
     this.pendingRewriteCounts = new Map()
+    this.deferredSynchronousAppends = new Map()
     this.pendingDirectAppends = new Map()
   }
 
@@ -1954,12 +1957,42 @@ class Project {
   _deferSynchronousAppend(filePath: string, data: string): boolean {
     if (
       !this.rewriteBarrierFiles.has(filePath) &&
-      !isTranscriptFileLockHeldByAsyncOperation(filePath)
+      !this.deferredSynchronousAppends.has(filePath) &&
+      !isTranscriptFileLockClaimedByAsyncOperation(filePath)
     ) {
       return false
     }
-    this.queueDirectAppend(filePath, { data })
+    const deferred = this.deferredSynchronousAppends.get(filePath) ?? new Set()
+    this.deferredSynchronousAppends.set(filePath, deferred)
+    const append = { data }
+    deferred.add(append)
+    const settle = () => {
+      deferred.delete(append)
+      if (
+        deferred.size === 0 &&
+        this.deferredSynchronousAppends.get(filePath) === deferred
+      ) {
+        this.deferredSynchronousAppends.delete(filePath)
+      }
+    }
+    this.queueDirectAppend(filePath, {
+      data,
+      resolve: settle,
+      reject: error => {
+        settle()
+        logError(error)
+      },
+    })
     return true
+  }
+
+  /** The transcript tail as it will read once deferred appends are written. */
+  private readFileTailWithDeferredAppends(filePath: string): string {
+    const deferred = this.deferredSynchronousAppends.get(filePath) ?? []
+    return (
+      readFileTailSync(filePath) +
+      Array.from(deferred, append => append.data).join('')
+    )
   }
 
   private async runRewriteOperation(
@@ -2284,7 +2317,7 @@ class Project {
     // One sync tail read to refresh SDK-mutable fields. Same
     // LITE_READ_BUF_SIZE window readLiteMetadata uses. Empty string on
     // failure → extract returns null → cache is the only source of truth.
-    const tail = readFileTailSync(sessionFile)
+    const tail = this.readFileTailWithDeferredAppends(sessionFile)
 
     // Absorb any fresher SDK-written title/tag into our cache. If the SDK
     // wrote while we had the session open, our cache is stale — the tail
