@@ -53,3 +53,9 @@ test.each([
 ])('redacts a JSON key with %s', (_name, input, expected) => {
   expect(redactShellSecrets(input)).toBe(expected)
 })
+
+test('counts an escape as one character of key text', () => {
+  // 5 characters of text, but 20 characters wide when escaped.
+  const text = `{"k":"${pem('BEGIN')}\\n\\u002f\\u002f\\u002fab"}`
+  expect(redactShellSecrets(text)).toBe(text)
+})
