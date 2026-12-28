@@ -103,6 +103,37 @@ test('returns fallback when queryHaiku returns only thinking blocks with no text
   expect(output).toContain('Raw fetched page content.')
 })
 
+test('returns fallback when queryHaiku returns thinking followed by an empty text block', async () => {
+  haikuMock.mockImplementation(async () => ({
+    message: {
+      content: [
+        { type: 'thinking', thinking: 'Thinking without final answer.' },
+        { type: 'text', text: '' },
+      ],
+    },
+  }))
+
+  const output = await runApply('Raw fetched page content.')
+  expect(output).toContain('[Secondary-model summarization unavailable')
+  expect(output).toContain('Raw fetched page content.')
+})
+
+test('returns fallback when queryHaiku returns thinking followed by whitespace-only text blocks', async () => {
+  haikuMock.mockImplementation(async () => ({
+    message: {
+      content: [
+        { type: 'thinking', thinking: 'Thinking with blank output.' },
+        { type: 'text', text: '   ' },
+        { type: 'text', text: '\n\t' },
+      ],
+    },
+  }))
+
+  const output = await runApply('Raw fetched page content.')
+  expect(output).toContain('[Secondary-model summarization unavailable')
+  expect(output).toContain('Raw fetched page content.')
+})
+
 test('returns fallback when queryHaiku resolves with empty content', async () => {
   haikuMock.mockImplementation(async () => ({ message: { content: [] } }))
 
