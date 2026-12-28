@@ -186,6 +186,47 @@ test('redacts before trimming a long line', () => {
   expect(redactShellOutput(reversed, 'start')).not.toContain(GITHUB_TOKEN.slice(-10))
 })
 
+// "/" and "+" so that JSON-escaped forms change the key text.
+const ESCAPED_KEY_LINE = 'b3BlbnNzaC1rZXktZ/+A1B2C3+/'
+const ESCAPED_KEY = [pem('BEGIN'), ESCAPED_KEY_LINE, ESCAPED_KEY_LINE, 'AAEC', pem('END')].join('\n')
+const jsonKey = (escape: (line: string) => string) =>
+  `{"k":"${escape(ESCAPED_KEY.replaceAll('\n', '\\n'))}"}`
+
+test.each([
+  ['escaped slashes', jsonKey(line => line.replaceAll('/', '\\/')), `{"k":"${MARK}"}`],
+  [
+    'lower-case unicode escapes',
+    jsonKey(line => line.replaceAll('/', '\\u002f').replaceAll('+', '\\u002b')),
+    `{"k":"${MARK}"}`,
+  ],
+  [
+    'upper-case unicode escapes',
+    jsonKey(line => line.replaceAll('/', '\\u002F').replaceAll('+', '\\u002B')),
+    `{"k":"${MARK}"}`,
+  ],
+  [
+    'end of key with escaped slashes',
+    ESCAPED_KEY.split('\n').slice(1).join('\\n').replaceAll('/', '\\/'),
+    MARK,
+  ],
+])('redacts a JSON key with %s', (_name, input, expected) => {
+  expect(redactShellSecrets(input)).toBe(expected)
+})
+
+test('counts an escape as one character of key text', () => {
+  // 5 characters of text, but 20 characters wide when escaped.
+  const text = `{"k":"${pem('BEGIN')}\\n\\u002f\\u002f\\u002fab"}`
+  expect(redactShellSecrets(text)).toBe(text)
+})
+
+// The backslash ends the prefix, so "\/" and "\u002f" are not escapes here.
+test.each(['/', 'u002f'])('redacts a key with prefix "C:\\" and text starting with "%s"', first => {
+  const prefix = 'C:\\'
+  const line = `${prefix}${first}${KEY_LINE}`
+  expect(redactShellSecrets(`${prefix}${pem('BEGIN')}\n${line}`)).toBe(`${prefix}${MARK}`)
+  expect(redactShellSecrets(`before\n${line}\n${prefix}${pem('END')}`)).toBe(`before\n${MARK}`)
+})
+
 test('trims only the text next to a cut', () => {
   expect(redactShellOutput('one\ntwo\nthr', 'end')).toBe('one\ntwo\n')
   expect(redactShellOutput('ne\ntwo\nthree', 'start')).toBe('two\nthree')
