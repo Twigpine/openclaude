@@ -142,8 +142,8 @@ import { getFeatureValue_CACHED_MAY_BE_STALE } from 'src/services/analytics/grow
 import { textForResubmit, handleMessageFromStream, type StreamingToolUse, type StreamingThinking, isCompactBoundaryMessage, getMessagesAfterCompactBoundary, getContentText, createUserMessage, createAssistantMessage, createTurnDurationMessage, createAgentsKilledMessage, createSystemMessage, createCommandInputMessage, formatCommandInputTags } from '../utils/messages.js';
 import { getCurrentTurnCacheMetrics, resetCurrentTurn } from '../services/api/cacheStatsTracker.js';
 import { formatCacheMetricsCompact, formatCacheMetricsFull } from '../services/api/cacheMetrics.js';
-import { generateSessionTitle, titleOrNullForPromptFallback } from '../utils/sessionTitle.js';
-import { BASH_INPUT_TAG, COMMAND_MESSAGE_TAG, COMMAND_NAME_TAG, LOCAL_COMMAND_STDOUT_TAG } from '../constants/xml.js';
+import { generateTerminalTitleOnce, type GeneratedTerminalTitle } from '../utils/sessionTitle.js';
+import { LOCAL_COMMAND_STDOUT_TAG } from '../constants/xml.js';
 import { escapeXml } from '../utils/xml.js';
 import { mainResponseProgress } from '../utils/responseProgress.js';
 import type { ThinkingConfig } from '../utils/thinking.js';
@@ -1279,14 +1279,13 @@ export function REPL({
   // the agent name, which wins over the Haiku-extracted topic;
   // all fall back to the product name.
   const terminalTitleFromRename = useAppState(s => s.settings.terminalTitleFromRename) !== false;
-  const sessionTitle = terminalTitleFromRename ? getCurrentSessionTitle(getSessionId()) : undefined;
-  const [haikuTitle, setHaikuTitle] = useState<string>();
-  // Gates the one-shot Haiku call that generates the tab title. Seeded true
-  // on resume (initialMessages present) so we don't re-title a resumed
-  // session from mid-conversation context.
-  const haikuTitleAttemptedRef = useRef((initialMessages?.length ?? 0) > 0);
+  const titleSessionId = getSessionId();
+  const sessionTitle = terminalTitleFromRename ? getCurrentSessionTitle(titleSessionId) : undefined;
+  const [haikuTitle, setHaikuTitle] = useState<GeneratedTerminalTitle>();
+  // Don't title a resumed session from mid-conversation context.
+  const titleAttemptedSessionRef = useRef(initialMessages?.length ? titleSessionId : undefined);
   const agentTitle = mainThreadAgentDefinition?.agentType;
-  const terminalTitle = sessionTitle ?? agentTitle ?? haikuTitle ?? 'OpenClaude';
+  const terminalTitle = sessionTitle ?? agentTitle ?? (haikuTitle?.sessionId === titleSessionId ? haikuTitle.title : 'OpenClaude');
   const isWaitingForApproval = activeToolUseConfirmQueue.length > 0 || promptQueue.length > 0 || pendingWorkerRequest || pendingSandboxRequest;
   // Local-jsx commands (like /plugin, /config) show user-facing dialogs that
   // wait for input. Require jsx != null — if the flag is stuck true but jsx
@@ -2218,11 +2217,6 @@ export function REPL({
         // cached name and write it to the wrong transcript on first message.
         clearSessionMetadata();
         restoreSessionMetadata(log);
-        // Resumed sessions shouldn't re-title from mid-conversation context
-        // (same reasoning as the useRef seed), and the previous session's
-        // Haiku title shouldn't carry over.
-        haikuTitleAttemptedRef.current = true;
-        setHaikuTitle(undefined);
 
         // Exit any worktree a prior /resume entered, then cd into the one
         // this session was in. Without the exit, resuming from worktree B
@@ -2283,6 +2277,8 @@ export function REPL({
         setToolJSX(null);
         setInputValue('');
         setResumeCompactPending(compactPending);
+        titleAttemptedSessionRef.current = getSessionId();
+        setHaikuTitle(undefined);
         setConversationId(sessionId);
 
         logEvent('tengu_session_resumed', {
@@ -3328,29 +3324,8 @@ export function REPL({
     // Mark onboarding as complete when any user message is sent to Claude
     void maybeMarkProjectOnboardingComplete();
 
-    // Extract a session title from the first real user message. One-shot
-    // via ref (was tengu_birch_mist experiment: first-message-only to save
-    // Haiku calls). The ref replaces the old `messages.length <= 1` check,
-    // which was broken by SessionStart hook messages (prepended via
-    // useDeferredHookMessages) and attachment messages (appended by
-    // processTextPrompt) — both pushed length past 1 on turn one, so the
-    // title silently fell through to the "Claude Code" default.
-    if (!titleDisabled && !sessionTitle && !agentTitle && !haikuTitleAttemptedRef.current) {
-      const firstUserMessage = newMessages.find(m => m.type === 'user' && !m.isMeta);
-      const text = firstUserMessage?.type === 'user' ? getContentText(firstUserMessage.message.content) : null;
-      // Skip synthetic breadcrumbs — slash-command output, prompt-skill
-      // expansions (/commit → <command-message>), local-command headers
-      // (/help → <command-name>), and bash-mode (!cmd → <bash-input>).
-      // None of these are the user's topic; wait for real prose.
-      if (text && !text.startsWith(`<${LOCAL_COMMAND_STDOUT_TAG}>`) && !text.startsWith(`<${COMMAND_MESSAGE_TAG}>`) && !text.startsWith(`<${COMMAND_NAME_TAG}>`) && !text.startsWith(`<${BASH_INPUT_TAG}>`)) {
-        haikuTitleAttemptedRef.current = true;
-        void generateSessionTitle(text, new AbortController().signal).then(title => {
-          const generatedTitle = titleOrNullForPromptFallback(title);
-          if (generatedTitle) setHaikuTitle(generatedTitle); else haikuTitleAttemptedRef.current = false;
-        }, () => {
-          haikuTitleAttemptedRef.current = false;
-        });
-      }
+    if (!titleDisabled && !sessionTitle && !agentTitle) {
+      void generateTerminalTitleOnce(titleAttemptedSessionRef, newMessages, setHaikuTitle);
     }
 
     // Apply slash-command-scoped allowedTools (from skill frontmatter) to the
@@ -3882,8 +3857,6 @@ export function REPL({
           setAppState,
           setConversationId
         });
-        haikuTitleAttemptedRef.current = false;
-        setHaikuTitle(undefined);
         bashTools.current.clear();
         bashToolsProcessedIdx.current = 0;
 
@@ -5602,8 +5575,6 @@ export function REPL({
                 setAppState,
                 setConversationId
               });
-              haikuTitleAttemptedRef.current = false;
-              setHaikuTitle(undefined);
               bashTools.current.clear();
               bashToolsProcessedIdx.current = 0;
             }
