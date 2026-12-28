@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, symlinkSync, unlinkSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -42,14 +42,27 @@ test('recordWorkspaceTrustForCurrentWorkspace keeps home-directory trust session
     ...current,
     hasTrustDialogAccepted: false,
   }))
-  setSessionTrustAccepted(false)
+  const linkParent = mkdtempSync(join(tmpdir(), 'openclaude-home-link-'))
+  tempDirs.push(linkParent)
+  const linkedHome = join(linkParent, 'home')
+  symlinkSync(homedir(), linkedHome, 'junction')
 
-  runWithCwdOverride(homedir(), () => {
-    config.recordWorkspaceTrustForCurrentWorkspace()
-  })
+  try {
+    for (const home of [homedir(), linkedHome]) {
+      setSessionTrustAccepted(false)
+      runWithCwdOverride(home, () => {
+        config.recordWorkspaceTrustForCurrentWorkspace()
+      })
 
-  expect(getSessionTrustAccepted()).toBe(true)
-  expect(config.getCurrentProjectConfig().hasTrustDialogAccepted).toBe(false)
+      expect(getSessionTrustAccepted()).toBe(true)
+      expect(config.getCurrentProjectConfig().hasTrustDialogAccepted).toBe(
+        false,
+      )
+    }
+  } finally {
+    // Before the cleanup deletes the parent: the link points at the real home.
+    unlinkSync(linkedHome)
+  }
 })
 
 test('recordWorkspaceTrustForCurrentWorkspace persists trust for ordinary project directories', () => {
