@@ -30,26 +30,27 @@ import { jsonStringify } from '../../utils/slowOperations.js'
 // What a further value of -e and -H looks like. Anything else, such as the
 // server name or its URL, ends the list.
 const LIST_OPTIONS: Record<string, RegExp> = {
-  '--env': /^[^\s=:/]+=/,
-  '--header': /^(?!https?:\/\/)[^\s:]+\s*:/i,
+  '--env': /^(?!https?:\/\/).*=/is,
+  '--header': /^(?!https?:\/\/).*:/is,
 }
 
 /**
  * Commander gives a variadic option every word up to the next dash, so
  * `-e KEY=value my-server` also takes the server name. The `--env=KEY=value`
  * form takes one value, so rewrite the list to that while the name or the
- * command is still missing. After those two, Commander's own reading is right.
+ * command is still missing. After that, Commander's own reading is right. With
+ * `--` the command comes behind it, so only the name can be missing.
  */
 function splitListOptions(
   argv: string[],
   options: readonly Pick<Option, 'short' | 'long' | 'required'>[],
 ): string[] {
   const result: string[] = []
-  let positionals = 0
+  let missing = argv.includes('--') ? 1 : 2
   let i = 0
-  while (i < argv.length && positionals < 2 && argv[i] !== '--') {
+  while (i < argv.length && missing > 0 && argv[i] !== '--') {
     const arg = argv[i++]!
-    if (!arg.startsWith('-')) positionals++
+    if (arg === '-' || !arg.startsWith('-')) missing--
     const option = options.find(o => o.short === arg || o.long === arg)
     if (!option?.required || i === argv.length) {
       result.push(arg)

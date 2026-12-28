@@ -101,9 +101,9 @@ test.each([
 })
 
 test.each([
-  ['before the name', ['-H', 'A: 1', 'X-Path://share', 'B : 2', 'web', url]],
-  ['before the URL', ['web', '-H', 'A: 1', 'X-Path://share', 'B : 2', url]],
-  ['after the URL', ['web', url, '-H', 'A: 1', 'X-Path://share', 'B : 2']],
+  ['before the name', ['-H', 'A: 1', 'X-Path://share', ' B : 2', 'web', url]],
+  ['before the URL', ['web', '-H', 'A: 1', 'X-Path://share', ' B : 2', url]],
+  ['after the URL', ['web', url, '-H', 'A: 1', 'X-Path://share', ' B : 2']],
 ])('takes unusual headers %s', async (_name, args) => {
   expect(await add('--transport', 'http', ...args)).toMatchObject({
     name: 'web',
@@ -122,7 +122,9 @@ test('takes a URL with a query between two lists', async () => {
 test.each([
   ['header', ['--transport', 'http', 'web', url, '-H', 'A: 1', 'WRONG']],
   ['variable', ['my-server', 'npx', '-e', 'A=1', 'WRONG']],
-])('still reports a wrong %s at the end', async (_name, args) => {
+  ['variable after "-"', ['-', 'npx', '-e', 'A=1', 'WRONG']],
+  ['variable before --', ['my-server', '-e', 'A=1', 'WRONG', '--', 'npx']],
+])('still reports a wrong %s', async (_name, args) => {
   await expect(add(...args)).rejects.toThrow('WRONG')
 })
 
@@ -130,4 +132,14 @@ test('leaves the value of another option alone', async () => {
   expect(
     await add('--transport', 'http', '--client-id', '-e', 'web', url),
   ).toMatchObject({ name: 'web', url, oauth: { clientId: '-e' } })
+})
+
+test.each([
+  ['before the name', ['-e', 'A=1', 'B:C=2', 'D E=3', 'my-server']],
+  ['after the name', ['my-server', '-e', 'A=1', 'B:C=2', 'D E=3']],
+])('takes unusual variable names %s', async (_name, args) => {
+  expect(await add(...args, '--', 'npx', 'my-mcp-server')).toEqual({
+    ...stdio,
+    env: { A: '1', 'B:C': '2', 'D E': '3' },
+  })
 })
