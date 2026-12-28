@@ -54,11 +54,13 @@ import {
   loadTranscriptFile,
   recordGoalState,
   recordSpeculationAccept,
+  reAppendSessionMetadata,
   recordTranscript,
   removeTranscriptMessage,
   resetTranscriptRewriteHooksForTesting,
   resetProjectForTesting,
   saveCustomTitle,
+  saveTag,
   setInternalEventReader,
   setSessionFileForTesting,
   setTranscriptRewriteHooksForTesting,
@@ -407,18 +409,19 @@ test.each(['stream-write', 'data-flush', 'rename'] as const)(
   },
 )
 
-test('a synchronous append never waits for a lock this process is still acquiring', async () => {
-  const filePath = await useTranscript(`${line(KEEP_1)}\n`)
+/** Runs `action` once the lock file exists but before its caller is told. */
+async function duringLockAcquisition(
+  filePath: string,
+  action: () => Promise<void>,
+): Promise<void> {
   const realLock = lockfile.lock
-  let appendMs: number | undefined
+  let ran = false
   const lockSpy = spyOn(lockfile, 'lock').mockImplementation(
     async (file, options) => {
       const release = await realLock(file, options)
-      if (appendMs === undefined) {
-        // The lock file exists, but the caller has not been told yet.
-        const startedAt = Date.now()
-        await saveCustomTitle(SESSION_ID as UUID, 'queued title', filePath)
-        appendMs = Date.now() - startedAt
+      if (!ran) {
+        ran = true
+        await action()
       }
       return release
     },
@@ -429,9 +432,39 @@ test('a synchronous append never waits for a lock this process is still acquirin
   } finally {
     lockSpy.mockRestore()
   }
+}
+
+test('a synchronous append never waits for a lock this process is still acquiring', async () => {
+  const filePath = await useTranscript(`${line(KEEP_1)}\n`)
+  let appendMs = Infinity
+  await duringLockAcquisition(filePath, async () => {
+    const startedAt = Date.now()
+    await saveCustomTitle(SESSION_ID as UUID, 'queued title', filePath)
+    appendMs = Date.now() - startedAt
+  })
 
   expect(appendMs).toBeLessThan(5_000)
   expect(await readFile(filePath, 'utf8')).toContain('queued title')
+}, 40_000)
+
+test('a metadata refresh keeps a title and tag that are still queued', async () => {
+  const filePath = await useTranscript(`${line(KEEP_1)}\n`)
+  await saveCustomTitle(SESSION_ID as UUID, 'old title', filePath)
+  await saveTag(SESSION_ID as UUID, 'old-tag', filePath)
+  await duringLockAcquisition(filePath, async () => {
+    await saveCustomTitle(SESSION_ID as UUID, 'new title', filePath)
+    await saveTag(SESSION_ID as UUID, 'new-tag', filePath)
+    reAppendSessionMetadata()
+  })
+
+  const entries = (await readFile(filePath, 'utf8'))
+    .trim()
+    .split('\n')
+    .map(entry => JSON.parse(entry) as Record<string, unknown>)
+  expect(entries.findLast(e => e.type === 'custom-title')?.customTitle).toBe(
+    'new title',
+  )
+  expect(entries.findLast(e => e.type === 'tag')?.tag).toBe('new-tag')
 }, 40_000)
 
 test('middle tombstone preserves restrictive mode and follows the live symlink target', async () => {
