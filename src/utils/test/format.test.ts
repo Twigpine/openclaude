@@ -82,9 +82,7 @@ test('formats rate-limit reset meridiem consistently for time and date displays'
   )
   const timezoneSuffix = ` (${getTimeZone()})`
 
-  expect(timeOnly).toMatch(/(?:am|pm)/)
-  expect(timeOnly).not.toMatch(/(?:AM|PM)/)
-  expect(dateAndTime).toMatch(/(?:am|pm)/)
-  expect(dateAndTime).not.toMatch(/(?:AM|PM)/)
+  expect(timeOnly).toMatch(/\d(?:am|pm)$/)
+  expect(dateAndTime).toMatch(/\d(?:am|pm)$/)
   expect(timeWithTimezone?.endsWith(timezoneSuffix)).toBe(true)
 })
