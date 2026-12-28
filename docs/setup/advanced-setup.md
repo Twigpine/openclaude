@@ -963,6 +963,16 @@ reject accidental absurd values. An invalid pricing map is ignored without
 discarding unrelated settings from the same file. `/config` does not currently
 edit record-valued settings, so edit the JSON file directly.
 
+## Update Notice
+
+When a newer release is available, OpenClaude shows a short notice in the footer
+at startup with your version and the latest one. It never installs anything by
+itself; run `/update` when you want to upgrade.
+
+The npm registry is checked at most once a day for each release channel you use
+(`latest` or `stable`). To turn off the check and the notice, set
+`DISABLE_AUTOUPDATER=1` or `OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC=1`.
+
 ## Optional Error Reporting (Sentry)
 
 OpenClaude can optionally report sanitized error events to Sentry. This is

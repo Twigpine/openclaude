@@ -266,6 +266,11 @@ export type ProviderProfile = {
   compactModel?: string
 }
 
+export type UpdateCheckResult = {
+  checkedAt: number
+  latestVersion: string | null
+}
+
 export type GlobalConfig = {
   /**
    * @deprecated Use settings.apiKeyHelper instead.
@@ -288,6 +293,9 @@ export type GlobalConfig = {
   lastReleaseNotesSeen?: string
   // Timestamp when changelog was last fetched (content stored in ~/.claude/cache/changelog.md)
   changelogLastFetched?: number
+  // Last once-a-day registry check behind the "update available" notice, kept
+  // per channel so projects on different channels don't evict each other
+  lastUpdateChecks?: Partial<Record<ReleaseChannel, UpdateCheckResult>>
   // @deprecated - Migrated to ~/.claude/cache/changelog.md. Keep for migration support.
   cachedChangelog?: string
   mcpServers?: Record<string, McpServerConfig>
@@ -2222,6 +2230,19 @@ export function getAutoUpdaterDisabledReason(): AutoUpdaterDisabledReason | null
   if (process.env.NODE_ENV === 'development') {
     return { type: 'development' }
   }
+  return getAutoUpdaterOptOutReason()
+}
+
+/**
+ * Why the user turned updates off, ignoring whether this is a development
+ * build. Published builds are compiled with NODE_ENV=development, so
+ * getAutoUpdaterDisabledReason() reports 'development' for them and hides the
+ * user's own choice.
+ */
+export function getAutoUpdaterOptOutReason(): Exclude<
+  AutoUpdaterDisabledReason,
+  { type: 'development' }
+> | null {
   if (isEnvTruthy(process.env.DISABLE_AUTOUPDATER)) {
     return { type: 'env', envVar: 'DISABLE_AUTOUPDATER' }
   }
