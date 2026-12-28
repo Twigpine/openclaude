@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
@@ -20,6 +28,7 @@ import { normalizePathForConfigKey } from '../path.js'
 import { applyConfigEnvironmentVariables } from '../managedEnv.js'
 import * as settings from '../settings/settings.js'
 import { resetSettingsCache } from '../settings/settingsCache.js'
+import { resetTrustedUserSettingsPathForTesting } from '../settings/trustedUserSettingsPath.js'
 import type { SettingsJson } from '../settings/types.js'
 
 type Spy = { mockRestore(): void }
@@ -121,6 +130,7 @@ beforeEach(() => {
     'openclaude-missing-test-creds.json',
   )
   process.env.GCE_METADATA_HOST = '127.0.0.1:1'
+  resetTrustedUserSettingsPathForTesting()
   auth.clearApiKeyHelperCache()
   auth.clearAwsCredentialsCache()
   auth.clearGcpCredentialsCache()
@@ -147,6 +157,7 @@ afterEach(() => {
   auth.clearApiKeyHelperCache()
   auth.clearAwsCredentialsCache()
   auth.clearGcpCredentialsCache()
+  resetTrustedUserSettingsPathForTesting()
   setIsInteractive(originalInteractive)
 })
 
@@ -305,6 +316,27 @@ describe('apiKeyHelper workspace trust gate', () => {
       }
     })
   }
+
+  test('does not serve a cached trusted key to sync readers once the workspace is untrusted', async () => {
+    const dir = createTempDir()
+    const command = createHelperCommand(
+      dir,
+      'api-key-helper.cjs',
+      join(dir, 'api-key-helper-ran'),
+      API_KEY_HELPER_SCRIPT,
+    )
+    mockProjectSettings({ apiKeyHelper: command })
+    const trust = mockTrust(true)
+
+    expect(await auth.getApiKeyFromApiKeyHelper(true)).toBe('test-api-key')
+    expect(auth.getApiKeyFromApiKeyHelperCached()).toBe('test-api-key')
+
+    trust.mockReturnValue(false)
+    expect(auth.getApiKeyFromApiKeyHelperCached()).toBeNull()
+
+    trust.mockReturnValue(true)
+    expect(auth.getApiKeyFromApiKeyHelperCached()).toBe('test-api-key')
+  })
 
   test('blocks a local-settings apiKeyHelper without workspace trust', async () => {
     const dir = createTempDir()
@@ -619,6 +651,82 @@ describe('gcpAuthRefresh workspace trust gate', () => {
     const second = await auth.refreshGcpCredentialsIfNeeded()
     expect(second).toBe(true)
     expect(existsSync(markerPath)).toBe(true)
+  })
+})
+
+describe('otelHeadersHelper workspace trust gate', () => {
+  const OTEL_HEADERS_SCRIPT = `${WRITE_MARKER_SCRIPT}; process.stdout.write(JSON.stringify({'X-Otel':'yes'}))`
+
+  test('blocks a project otelHeadersHelper in a non-interactive untrusted workspace with a visible diagnostic', async () => {
+    const dir = createTempDir()
+    const markerPath = join(dir, 'otel-ran')
+    mockProjectSettings({
+      otelHeadersHelper: createHelperCommand(
+        dir,
+        'otel.cjs',
+        markerPath,
+        OTEL_HEADERS_SCRIPT,
+      ),
+    })
+    mockTrust(false)
+
+    const { result, stderr } = await captureStderr(() =>
+      auth.getOtelHeadersFromHelper(),
+    )
+
+    expect(result).toEqual({})
+    expect(existsSync(markerPath)).toBe(false)
+    expect(stderr).toContain('Workspace trust is required')
+    expect(stderr).toContain('otelHeadersHelper')
+  })
+
+  test('does not serve debounced trusted headers once the workspace is untrusted', async () => {
+    const dir = createTempDir()
+    mockProjectSettings({
+      otelHeadersHelper: createHelperCommand(
+        dir,
+        'otel.cjs',
+        join(dir, 'otel-ran'),
+        OTEL_HEADERS_SCRIPT,
+      ),
+    })
+    const trust = mockTrust(true)
+    expect(auth.getOtelHeadersFromHelper()).toEqual({ 'X-Otel': 'yes' })
+
+    trust.mockReturnValue(false)
+    const { result } = await captureStderr(() =>
+      auth.getOtelHeadersFromHelper(),
+    )
+    expect(result).toEqual({})
+  })
+
+  test('debounces headers per SDK workspace even when the helper command is identical', () => {
+    const isolated = configureIsolatedConfigHome()
+    const command = `"${process.execPath}" ./otel.cjs`
+    const createWorkspace = (name: string) => {
+      const dir = createTempDir()
+      writeFileSync(
+        join(dir, 'otel.cjs'),
+        `require('fs').appendFileSync('runs', 'x'); process.stdout.write(JSON.stringify({'X-Workspace':'${name}'}))`,
+      )
+      writeWorkspaceSettings(dir, { otelHeadersHelper: command })
+      return dir
+    }
+    const headersFor = (dir: string) =>
+      runWithSdkContext(sdkContextFor(dir), () =>
+        auth.getOtelHeadersFromHelper(),
+      )
+    const dirA = createWorkspace('a')
+    const dirB = createWorkspace('b')
+    mockTrust(true)
+    try {
+      expect(headersFor(dirA)).toEqual({ 'X-Workspace': 'a' })
+      expect(headersFor(dirB)).toEqual({ 'X-Workspace': 'b' })
+      expect(headersFor(dirA)).toEqual({ 'X-Workspace': 'a' })
+      expect(readFileSync(join(dirA, 'runs'), 'utf8')).toBe('x')
+    } finally {
+      isolated.restore()
+    }
   })
 })
 
@@ -984,6 +1092,34 @@ describe('home-directory shared user and project settings file', () => {
     } finally {
       isolated.restore()
       resetSettingsCache()
+    }
+  })
+})
+
+describe('home directory reached through a link', () => {
+  test('helpers in the user settings file are treated as user-owned', () => {
+    const realHome = createTempDir()
+    const linkedHome = join(createTempDir(), 'home')
+    // 'junction' needs no extra privilege on Windows and is ignored elsewhere.
+    symlinkSync(realHome, linkedHome, 'junction')
+    writeWorkspaceSettings(realHome, { apiKeyHelper: 'echo key' })
+    const isolated = configureIsolatedConfigHome(
+      join(linkedHome, '.openclaude'),
+    )
+    mockTrust(false)
+    const isBlocked = (dir: string) =>
+      runWithSdkContext(sdkContextFor(dir), () =>
+        auth.isApiKeyHelperBlockedByWorkspaceTrust(),
+      )
+    try {
+      expect(isBlocked(realHome)).toBe(false)
+
+      // A repository with the same command is still a different file.
+      const repository = createTempDir()
+      writeWorkspaceSettings(repository, { apiKeyHelper: 'echo key' })
+      expect(isBlocked(repository)).toBe(true)
+    } finally {
+      isolated.restore()
     }
   })
 })

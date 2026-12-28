@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -31,7 +38,12 @@ import { resetHooksConfigSnapshot, captureHooksConfigSnapshot } from '../hooks/h
 import { addFunctionHook } from '../hooks/sessionHooks.js'
 import { registerFrontmatterHooks } from '../hooks/registerFrontmatterHooks.js'
 import { registerSkillHooks } from '../hooks/registerSkillHooks.js'
+import {
+  getClaudeConfigHomeDirOverrideForTesting,
+  setClaudeConfigHomeDirForTesting,
+} from '../envUtils.js'
 import * as settings from '../settings/settings.js'
+import { resetSettingsCache } from '../settings/settingsCache.js'
 import type { SettingsJson } from '../settings/types.js'
 import type { PreToolUseHookInput } from '../../entrypoints/agentSdkTypes.js'
 
@@ -521,5 +533,212 @@ test('SDK query for a trusted workspace does not execute repository hooks captur
     setProjectRoot(previousProjectRoot)
     rmSync(dirA, { recursive: true, force: true })
     rmSync(dirB, { recursive: true, force: true })
+  }
+})
+
+/** Real settings files for a user config home, a host project and SDK workspaces. */
+function createWorkspaces(files: Record<string, SettingsJson>): {
+  dirs: Record<string, string>
+  restore: () => void
+} {
+  const root = mkdtempSync(join(tmpdir(), 'openclaude-hooks-workspaces-'))
+  const dirs: Record<string, string> = {}
+  for (const [name, value] of Object.entries(files)) {
+    dirs[name] = join(root, name)
+    mkdirSync(join(root, name, '.openclaude'), { recursive: true })
+    writeFileSync(
+      join(root, name, '.openclaude', 'settings.json'),
+      JSON.stringify(value),
+    )
+  }
+  const previousConfigHome = getClaudeConfigHomeDirOverrideForTesting()
+  const previousProjectRoot = getProjectRoot()
+  setClaudeConfigHomeDirForTesting(join(root, 'user', '.openclaude'))
+  setProjectRoot(join(root, 'host'))
+  resetSettingsCache()
+  return {
+    dirs,
+    restore: () => {
+      setClaudeConfigHomeDirForTesting(previousConfigHome)
+      setProjectRoot(previousProjectRoot)
+      resetSettingsCache()
+      rmSync(root, { recursive: true, force: true })
+    },
+  }
+}
+
+function inSdkWorkspace<T>(dir: string, fn: () => T): T {
+  return runWithSdkContext(
+    {
+      sessionId: getSessionId(),
+      sessionProjectDir: null,
+      cwd: dir,
+      originalCwd: dir,
+      projectRoot: dir,
+    },
+    fn,
+  )
+}
+
+function trustOnly(...trusted: string[]): void {
+  trustSpy.mockImplementation(() => trusted.includes(getProjectRoot()))
+}
+
+function captureStderr(): string[] {
+  const chunks: string[] = []
+  extraSpies.push(
+    spyOn(process.stderr, 'write').mockImplementation(((chunk: unknown) => {
+      chunks.push(String(chunk))
+      return true
+    }) as never),
+  )
+  return chunks
+}
+
+const preToolHook = (command: string): SettingsJson => ({
+  hooks: {
+    PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command }] }],
+  },
+})
+
+async function matchingCommands(dir: string): Promise<string[]> {
+  const matching = await inSdkWorkspace(dir, () =>
+    getMatchingHooks(undefined, getSessionId(), 'PreToolUse', preToolInput()),
+  )
+  return matching.map(m =>
+    m.hook.type === 'command' ? m.hook.command : m.hook.type,
+  )
+}
+
+for (const order of [
+  ['trusted', 'untrusted', 'host'],
+  ['untrusted', 'trusted', 'host'],
+  ['host', 'untrusted', 'trusted'],
+]) {
+  test(`SDK queries get the same settings hooks in any order: ${order.join(', ')}`, async () => {
+    setIsInteractive(false)
+    const { dirs, restore } = createWorkspaces({
+      user: preToolHook('user-hook'),
+      host: preToolHook('host-hook'),
+      trusted: preToolHook('trusted-hook'),
+      untrusted: preToolHook('untrusted-hook'),
+    })
+    trustOnly(dirs.host!, dirs.trusted!)
+    const stderr = captureStderr()
+    try {
+      // init() reads the merged settings outside the SDK context first.
+      settings.getSettings_DEPRECATED()
+      const commands: Record<string, string[]> = {}
+      for (const name of order) {
+        commands[name] = await matchingCommands(dirs[name]!)
+      }
+
+      // The settings hooks of a process are those of its host project.
+      expect(commands).toEqual({
+        trusted: ['user-hook'],
+        untrusted: ['user-hook'],
+        host: ['user-hook', 'host-hook'],
+      })
+      expect(stderr.join('')).not.toContain('Workspace trust is required')
+    } finally {
+      restore()
+    }
+  })
+}
+
+test('an untrusted host project hook is not matched after an SDK query cached another workspace', async () => {
+  setIsInteractive(false)
+  const { dirs, restore } = createWorkspaces({
+    user: {},
+    host: preToolHook('host-hook'),
+    other: {},
+  })
+  trustOnly()
+  const stderr = captureStderr()
+  try {
+    settings.getSettings_DEPRECATED()
+    // Fills the process-wide per-source cache with this workspace's settings.
+    inSdkWorkspace(dirs.other!, () =>
+      settings.getSettingsForSource('projectSettings'),
+    )
+
+    expect(await matchingCommands(dirs.other!)).toEqual([])
+    expect(await matchingCommands(dirs.host!)).toEqual([])
+    expect(stderr.join('')).toContain('PreToolUse hook')
+  } finally {
+    restore()
+  }
+})
+
+test('disableAllHooks in an SDK workspace does not turn off hooks for the host project', async () => {
+  setIsInteractive(false)
+  const { dirs, restore } = createWorkspaces({
+    user: preToolHook('user-hook'),
+    host: preToolHook('host-hook'),
+    other: { disableAllHooks: true },
+  })
+  trustOnly(dirs.host!)
+  try {
+    // Fills the process-wide merged settings with this workspace's settings.
+    inSdkWorkspace(dirs.other!, () => settings.getSettings_DEPRECATED())
+    captureHooksConfigSnapshot()
+    resetSettingsCache()
+
+    expect(await matchingCommands(dirs.host!)).toEqual(['user-hook', 'host-hook'])
+  } finally {
+    restore()
+  }
+})
+
+test('a trusted host project hook runs for an SDK query that names the project through a link', async () => {
+  setIsInteractive(false)
+  const { dirs, restore } = createWorkspaces({
+    user: {},
+    host: preToolHook('host-hook'),
+  })
+  const linked = `${dirs.host}-link`
+  // 'junction' needs no extra privilege on Windows and is ignored elsewhere.
+  symlinkSync(dirs.host!, linked, 'junction')
+  trustOnly(linked)
+  try {
+    expect(await matchingCommands(linked)).toEqual(['host-hook'])
+  } finally {
+    restore()
+  }
+})
+
+test('statusLine and fileSuggestion resolve command and trust in the SDK workspace', async () => {
+  setIsInteractive(false)
+  const commands = (name: string): SettingsJson => ({
+    statusLine: { type: 'command', command: `echo ${name}-status` },
+    fileSuggestion: { type: 'command', command: `echo ${name}-file` },
+  })
+  const { dirs, restore } = createWorkspaces({
+    user: commands('user'),
+    host: commands('host'),
+    trusted: commands('trusted'),
+    untrusted: commands('untrusted'),
+    plain: {},
+  })
+  trustOnly(dirs.trusted!)
+  captureStderr()
+  const run = (name: string) =>
+    inSdkWorkspace(dirs[name]!, async () => [
+      await executeStatusLineCommand({} as never),
+      await executeFileSuggestionCommand({} as never),
+    ])
+  try {
+    // The process-wide settings belong to the host project.
+    expect(settings.getSettings_DEPRECATED().statusLine?.command).toBe(
+      'echo host-status',
+    )
+
+    expect(await run('trusted')).toEqual(['trusted-status', ['trusted-file']])
+    expect(await run('untrusted')).toEqual([undefined, []])
+    // Without its own setting a workspace uses the user's command, which needs
+    // no trust, and never the host project's.
+    expect(await run('plain')).toEqual(['user-status', ['user-file']])
+  } finally {
+    restore()
   }
 })

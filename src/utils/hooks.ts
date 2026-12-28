@@ -3,9 +3,10 @@
  * Hooks are user-defined shell commands that can be executed at various points
  * in Claude Code's lifecycle.
  */
-import { basename, resolve } from 'path'
+import { basename } from 'path'
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process'
 import { pathExists } from './file.js'
+import { isSameRealPath } from './path.js'
 import { wrapSpawn } from './ShellCommand.js'
 import { TaskOutput } from './task/TaskOutput.js'
 import { getCwd } from './cwd.js'
@@ -35,6 +36,7 @@ import {
   addToTurnHookDuration,
   getOriginalCwd,
   getMainThreadAgentType,
+  getSdkContext,
 } from '../bootstrap/state.js'
 import {
   checkHasTrustDialogAccepted,
@@ -59,6 +61,7 @@ import {
   getSettingsForSource,
 } from './settings/settings.js'
 import { getEnabledSettingSources, type SettingSource } from './settings/constants.js'
+import type { SettingsJson } from './settings/types.js'
 import {
   logEvent,
   type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
@@ -491,11 +494,6 @@ export function shouldSkipHookDueToTrust(): boolean {
   return !checkHasTrustDialogAccepted()
 }
 
-/**
- * Whether the effective value of a settings-backed shell command (statusLine,
- * fileSuggestion) was supplied by repository-controlled project/local settings.
- * Uses settings merge precedence so a managed/flag/user override wins.
- */
 const reportedWorkspaceTrustDeniedFeatures = new Set<string>()
 
 export function resetWorkspaceTrustDeniedReportCacheForTesting(): void {
@@ -512,17 +510,43 @@ function reportWorkspaceTrustDeniedOnce(feature: string): void {
   reportWorkspaceTrustDenied(feature)
 }
 
-function isSettingFromRepositorySettings(
-  key: 'statusLine' | 'fileSuggestion',
-): boolean {
-  let winningSource: SettingSource | null = null
-  for (const source of getEnabledSettingSources()) {
-    const value = getSettingsForSource(source)?.[key]
-    if (value !== undefined) {
-      winningSource = source
+/**
+ * Resolve a settings-backed shell command (statusLine, fileSuggestion) and
+ * whether repository-controlled project/local settings supplied it. Uses
+ * settings merge precedence so a managed/flag/user override wins.
+ *
+ * An SDK query resolves both for its own workspace: the merged settings and
+ * the per-source cache are process-wide and may describe another project.
+ */
+function resolveSettingsCommand<K extends 'statusLine' | 'fileSuggestion'>(
+  key: K,
+): { setting: SettingsJson[K] | undefined; repositoryControlled: boolean } {
+  // When disableAllHooks is set in non-managed settings, only the managed command runs
+  // (non-managed settings cannot disable managed commands, but non-managed commands are disabled)
+  if (shouldAllowManagedHooksOnly()) {
+    return {
+      setting: getSettingsForSource('policySettings')?.[key],
+      repositoryControlled: false,
     }
   }
-  return winningSource !== null && isRepositoryControlledSettingSource(winningSource)
+
+  const workspace = getSdkContext() ? getHookWorkspaceIdentity() : undefined
+  let winningSource: SettingSource | null = null
+  let winningValue: SettingsJson[K] | undefined = undefined
+  for (const source of getEnabledSettingSources()) {
+    const value = getSettingsForSource(source, workspace)?.[key]
+    if (value !== undefined) {
+      winningSource = source
+      winningValue = value
+    }
+  }
+  return {
+    setting:
+      workspace === undefined ? getSettings_DEPRECATED()?.[key] : winningValue,
+    repositoryControlled:
+      winningSource !== null &&
+      isRepositoryControlledSettingSource(winningSource, workspace),
+  }
 }
 
 /**
@@ -1752,12 +1776,13 @@ function getTrustedSnapshotHooks(hookEvent: HookEvent): HookMatcher[] {
       const originWorkspace = getHookMatcherWorkspace(matcher)
       if (
         originWorkspace !== undefined &&
-        resolve(originWorkspace) !== currentWorkspace
+        !isSameRealPath(originWorkspace, currentWorkspace)
       ) {
+        // Not a trust denial: another project's hooks never apply here, and
+        // trusting this workspace would not change that.
         logForDebugging(
           `Skipping repository-controlled ${hookEvent} hook matcher from a different workspace`,
         )
-        reportWorkspaceTrustDeniedOnce(`${hookEvent} hook`)
         continue
       }
       if (skipRepositoryHooks === undefined) {
@@ -4937,25 +4962,15 @@ export async function executeStatusLineCommand(
     return undefined
   }
 
-  // When disableAllHooks is set in non-managed settings, only managed statusLine runs
-  // (non-managed settings cannot disable managed commands, but non-managed commands are disabled)
-  let statusLine
-  if (shouldAllowManagedHooksOnly()) {
-    statusLine = getSettingsForSource('policySettings')?.statusLine
-  } else {
-    statusLine = getSettings_DEPRECATED()?.statusLine
-  }
-
+  const { setting: statusLine, repositoryControlled } =
+    resolveSettingsCommand('statusLine')
   if (!statusLine || statusLine.type !== 'command') {
     return undefined
   }
 
   // SECURITY: repository-controlled project/local settings commands require
   // workspace trust in every session mode. User/managed commands stay allowed.
-  if (
-    isSettingFromRepositorySettings('statusLine') &&
-    shouldSkipHookDueToTrust()
-  ) {
+  if (repositoryControlled && shouldSkipHookDueToTrust()) {
     logForDebugging(
       `Skipping StatusLine command execution - workspace trust not accepted`,
     )
@@ -5035,25 +5050,15 @@ export async function executeFileSuggestionCommand(
     return []
   }
 
-  // When disableAllHooks is set in non-managed settings, only managed fileSuggestion runs
-  // (non-managed settings cannot disable managed commands, but non-managed commands are disabled)
-  let fileSuggestion
-  if (shouldAllowManagedHooksOnly()) {
-    fileSuggestion = getSettingsForSource('policySettings')?.fileSuggestion
-  } else {
-    fileSuggestion = getSettings_DEPRECATED()?.fileSuggestion
-  }
-
+  const { setting: fileSuggestion, repositoryControlled } =
+    resolveSettingsCommand('fileSuggestion')
   if (!fileSuggestion || fileSuggestion.type !== 'command') {
     return []
   }
 
   // SECURITY: repository-controlled project/local settings commands require
   // workspace trust in every session mode. User/managed commands stay allowed.
-  if (
-    isSettingFromRepositorySettings('fileSuggestion') &&
-    shouldSkipHookDueToTrust()
-  ) {
+  if (repositoryControlled && shouldSkipHookDueToTrust()) {
     logForDebugging(
       `Skipping FileSuggestion command execution - workspace trust not accepted`,
     )

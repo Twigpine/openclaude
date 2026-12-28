@@ -2611,13 +2611,13 @@ async function run(): Promise<CommanderCommand> {
         setHasFormattedOutput(true);
       }
 
-      // Apply full environment variables in print mode since trust dialog is bypassed
-      // This includes potentially dangerous environment variables from untrusted sources
-      // but print mode is considered trusted (as documented in help text)
+      // Print mode has no trust dialog, so the full settings environment is applied
+      // here, including variables from project settings. Repository-controlled hooks
+      // and shell helpers still require explicit workspace trust.
       applyConfigEnvironmentVariables();
 
-      // Initialize telemetry after env vars are applied so OTEL endpoint env vars and
-      // otelHeadersHelper (which requires trust to execute) are available.
+      // Initialize telemetry after env vars are applied so OTEL endpoint env vars are
+      // available. A repository-controlled otelHeadersHelper runs only in a trusted workspace.
       initializeTelemetryAfterTrust();
 
       // Kick SessionStart hooks now so the subprocess spawn overlaps with

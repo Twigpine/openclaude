@@ -1,4 +1,3 @@
-import { resetTrustedUserSettingsPath } from './trustedUserSettingsPath.js'
 import type { SettingSource } from './constants.js'
 import type { SettingsJson } from './types.js'
 import type { SettingsWithErrors, ValidationError } from './validation.js'
@@ -57,7 +56,6 @@ export function resetSettingsCache(): void {
   sessionSettingsCache = null
   perSourceCache.clear()
   parseFileCache.clear()
-  resetTrustedUserSettingsPath()
 }
 
 /**

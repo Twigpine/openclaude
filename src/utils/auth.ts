@@ -3,7 +3,7 @@ import { exec } from 'child_process'
 import { execa } from 'execa'
 import { mkdir, stat } from 'fs/promises'
 import memoize from 'lodash-es/memoize.js'
-import { join, resolve } from 'path'
+import { join } from 'path'
 import { CLAUDE_AI_PROFILE_SCOPE } from 'src/constants/oauth.js'
 import {
   type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
@@ -82,10 +82,9 @@ import {
 } from './settings/constants.js'
 import {
   getSettings_DEPRECATED,
-  getSettingsFilePathForSource,
   getSettingsForSource,
 } from './settings/settings.js'
-import { getTrustedUserSettingsPath } from './settings/trustedUserSettingsPath.js'
+import { isSettingsSourceSharedWithUser } from './settings/trustedUserSettingsPath.js'
 import { sleep } from './sleep.js'
 import { jsonParse } from './slowOperations.js'
 import { clearToolSchemaCache } from './toolSchemaCache.js'
@@ -428,29 +427,6 @@ type RepositoryTrustGatedHelper =
   | 'otelHeadersHelper'
 
 /**
- * In the home directory, project settings resolve to the same
- * `~/.openclaude/settings.json` file as user settings. Treat that shared file
- * as user-owned so the user's own helpers do not require project trust.
- */
-function isAuthSettingsSourceSharedWithUserSettings(
-  source: SettingSource,
-): boolean {
-  if (source !== 'projectSettings' && source !== 'localSettings') {
-    return false
-  }
-  const workspace = getSdkWorkspaceDirectory()
-  const sourcePath = getSettingsFilePathForSource(source, workspace)
-  const userPath =
-    getTrustedUserSettingsPath() ??
-    getSettingsFilePathForSource('userSettings')
-  return (
-    sourcePath !== undefined &&
-    userPath !== undefined &&
-    resolve(sourcePath) === resolve(userPath)
-  )
-}
-
-/**
  * Check whether the effective value of a trust-gated settings helper came from
  * repository-controlled project/local settings. Uses merge precedence so a
  * managed/flag/user override wins even when project/local contains the same
@@ -468,12 +444,13 @@ function isSettingFromProjectOrLocalSettings(
     return false
   }
 
+  const workspace = getSdkWorkspaceDirectory()
   let winningSource: string | null = null
   let winningValue: string | undefined
   for (const source of getEnabledSettingSources()) {
     const value = getAuthSettingsFromSource(source)?.[key]
     if (typeof value === 'string' && value.length > 0) {
-      winningSource = isAuthSettingsSourceSharedWithUserSettings(source)
+      winningSource = isSettingsSourceSharedWithUser(source, workspace)
         ? 'userSettings'
         : source
       winningValue = value
@@ -493,9 +470,9 @@ function isSettingFromProjectOrLocalSettings(
   const localSettings = getAuthSettingsFromSource('localSettings')
   return (
     (projectSettings?.[key] === effectiveValue &&
-      !isAuthSettingsSourceSharedWithUserSettings('projectSettings')) ||
+      !isSettingsSourceSharedWithUser('projectSettings', workspace)) ||
     (localSettings?.[key] === effectiveValue &&
-      !isAuthSettingsSourceSharedWithUserSettings('localSettings'))
+      !isSettingsSourceSharedWithUser('localSettings', workspace))
   )
 }
 
@@ -598,8 +575,8 @@ function getSdkScopedWorkspaceKey(): string {
   )
 }
 
-function getApiKeyHelperCacheKey(apiKeyHelper: string): string {
-  return `${getSdkScopedWorkspaceKey()}\0${apiKeyHelper}`
+function getHelperCacheKey(command: string): string {
+  return `${getSdkScopedWorkspaceKey()}\0${command}`
 }
 
 export function getApiKeyHelperElapsedMs(): number {
@@ -653,7 +630,7 @@ export async function getApiKeyFromApiKeyHelper(
     return null
   }
   const ttl = calculateApiKeyHelperTTL()
-  const cacheKey = getApiKeyHelperCacheKey(apiKeyHelper)
+  const cacheKey = getHelperCacheKey(apiKeyHelper)
   const cached = _apiKeyHelperCache.get(cacheKey)
   if (cached) {
     if (Date.now() - cached.timestamp < ttl) {
@@ -746,14 +723,14 @@ async function _executeApiKeyHelper(apiKeyHelper: string): Promise<string | null
 /**
  * Sync cache reader — returns the last fetched apiKeyHelper value without executing.
  * Returns stale values to match SWR semantics of the async reader.
- * Returns null only if the async fetch hasn't completed yet.
+ * Returns null if the async fetch hasn't completed yet, or if workspace trust
+ * blocks the helper: a value cached while trusted must not outlive that trust.
  */
 export function getApiKeyFromApiKeyHelperCached(): string | null {
   const apiKeyHelper = getConfiguredApiKeyHelper()
   if (!apiKeyHelper) return null
-  return (
-    _apiKeyHelperCache.get(getApiKeyHelperCacheKey(apiKeyHelper))?.value ?? null
-  )
+  if (isRepositoryHelperTrustBlocked('apiKeyHelper', apiKeyHelper)) return null
+  return _apiKeyHelperCache.get(getHelperCacheKey(apiKeyHelper))?.value ?? null
 }
 
 export function clearApiKeyHelperCache(): void {
@@ -1993,9 +1970,12 @@ export function isOtelHeadersHelperFromProjectOrLocalSettings(): boolean {
   )
 }
 
-// Cache for debouncing otelHeadersHelper calls
-let cachedOtelHeaders: Record<string, string> | null = null
-let cachedOtelHeadersTimestamp = 0
+// Cache for debouncing otelHeadersHelper calls. Entries are keyed by workspace +
+// helper command, like the apiKeyHelper cache.
+const otelHeadersCache = new Map<
+  string,
+  { headers: Record<string, string>; timestamp: number }
+>()
 const DEFAULT_OTEL_HEADERS_DEBOUNCE_MS = 29 * 60 * 1000 // 29 minutes
 
 export function getOtelHeadersFromHelper(): Record<string, string> {
@@ -2005,24 +1985,21 @@ export function getOtelHeadersFromHelper(): Record<string, string> {
     return {}
   }
 
+  // SECURITY: block a repository-controlled helper before consulting the cache.
+  if (isRepositoryHelperTrustBlocked('otelHeadersHelper', otelHeadersHelper)) {
+    reportWorkspaceTrustDenied('otelHeadersHelper')
+    return {}
+  }
+
   // Return cached headers if still valid (debounce)
   const debounceMs = parseInt(
     process.env.OPENCLAUDE_OTEL_HEADERS_HELPER_DEBOUNCE_MS ||
       DEFAULT_OTEL_HEADERS_DEBOUNCE_MS.toString(),
   )
-  if (
-    cachedOtelHeaders &&
-    Date.now() - cachedOtelHeadersTimestamp < debounceMs
-  ) {
-    return cachedOtelHeaders
-  }
-
-  if (isOtelHeadersHelperFromProjectOrLocalSettings()) {
-    // Check if trust has been established for this project
-    const hasTrust = checkHasTrustDialogAccepted()
-    if (!hasTrust) {
-      return {}
-    }
+  const cacheKey = getHelperCacheKey(otelHeadersHelper)
+  const cached = otelHeadersCache.get(cacheKey)
+  if (cached && Date.now() - cached.timestamp < debounceMs) {
+    return cached.headers
   }
 
   try {
@@ -2056,11 +2033,12 @@ export function getOtelHeadersFromHelper(): Record<string, string> {
       }
     }
 
-    // Cache the result
-    cachedOtelHeaders = headers as Record<string, string>
-    cachedOtelHeadersTimestamp = Date.now()
+    otelHeadersCache.set(cacheKey, {
+      headers: headers as Record<string, string>,
+      timestamp: Date.now(),
+    })
 
-    return cachedOtelHeaders
+    return headers as Record<string, string>
   } catch (error) {
     logError(
       new Error(

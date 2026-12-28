@@ -38,12 +38,15 @@ import {
   setProjectRoot,
 } from '../../bootstrap/state.js'
 import { CODE_MODE_ENV_VAR } from '../managedEnvConstants.js'
-import { isRepositoryControlledSettingSource } from '../hooks/hooksConfigSnapshot.js'
+import {
+  isRepositoryControlledSettingSource,
+  updateHooksConfigSnapshot,
+} from '../hooks/hooksConfigSnapshot.js'
 import { getSettingsFilePathForSource } from '../settings/settings.js'
 import { resetSettingsCache } from '../settings/settingsCache.js'
 import {
   getTrustedUserSettingsPath,
-  pinTrustedUserSettingsPath,
+  resetTrustedUserSettingsPathForTesting,
 } from '../settings/trustedUserSettingsPath.js'
 import {
   applyProviderProfileToProcessEnv,
@@ -106,6 +109,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   try {
+    resetTrustedUserSettingsPathForTesting()
     clearRememberedEnvFileValuesForTests()
     saveGlobalConfig(current => ({
       ...current,
@@ -482,6 +486,39 @@ describe('Code Mode settings env boundary', () => {
     }
   })
 
+  it('keeps the pinned user settings path across a hooks-only settings reload', () => {
+    const key = 'OPENCLAUDE_CONFIG_DIR'
+    const restoreEnv = snapshotEnv([key], { clear: true })
+    const configDir = join(tempDir, 'config')
+    const projectRoot = join(tempDir, 'project')
+    const projectConfigDir = join(projectRoot, '.openclaude')
+    mkdirSync(configDir, { recursive: true })
+    mkdirSync(projectConfigDir, { recursive: true })
+    writeFileSync(join(configDir, 'settings.json'), JSON.stringify({}))
+    writeFileSync(join(projectConfigDir, 'settings.json'), JSON.stringify({}))
+    const previousProjectRoot = getProjectRoot()
+    process.env[key] = configDir
+    setProjectRoot(projectRoot)
+    resetSettingsCache()
+    try {
+      applySafeConfigEnvironmentVariables()
+      const pinned = resolve(join(configDir, 'settings.json'))
+      expect(getTrustedUserSettingsPath()).toBe(pinned)
+
+      // No env change, so nothing pins the path again after this reload. A
+      // config home that now points into the repository must not be believed.
+      process.env[key] = projectConfigDir
+      updateHooksConfigSnapshot()
+
+      expect(getTrustedUserSettingsPath()).toBe(pinned)
+      expect(isRepositoryControlledSettingSource('projectSettings')).toBe(true)
+    } finally {
+      setProjectRoot(previousProjectRoot)
+      restoreEnv()
+      updateHooksConfigSnapshot()
+    }
+  })
+
   it('pins the updated user settings path after a runtime config-home change', () => {
     const key = 'OPENCLAUDE_CONFIG_DIR'
     const restoreEnv = snapshotEnv([key, key.toLowerCase()], { clear: true })
@@ -708,9 +745,8 @@ describe('remembered custom Anthropic validation', () => {
         }),
       )
       resetSettingsCache()
-      // Retain the pin from the previous successful merge, so the failed
-      // runtime merge must roll the pin back to A along with process.env.
-      pinTrustedUserSettingsPath(resolve(sharedSettingsPath))
+      // The pin from the previous successful merge survives the reload, so the
+      // failed merge must roll it back to A along with process.env.
       expect(() => applyConfigEnvironmentVariables()).toThrow(
         'ANTHROPIC_BASE_URL',
       )

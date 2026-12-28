@@ -29,7 +29,7 @@ import { stripBOM } from './jsonRead.js'
 import * as lockfile from './lockfile.js'
 import { logError } from './log.js'
 import type { MemoryType } from './memory/types.js'
-import { normalizePathForConfigKey } from './path.js'
+import { isSameRealPath, normalizePathForConfigKey } from './path.js'
 import { getEssentialTrafficOnlyReason } from './privacyLevel.js'
 import { getManagedFilePath } from './settings/managedPath.js'
 import type { ThemeSetting } from './theme.js'
@@ -957,7 +957,7 @@ export function recordWorkspaceTrustForCurrentWorkspace(): void {
   // Match the trust dialog's home-directory exception: accepting trust in the
   // home directory stays session-scoped so it cannot authorize every
   // descendant workspace on future runs.
-  if (resolve(getCwd()) === resolve(homedir())) {
+  if (isSameRealPath(getCwd(), homedir())) {
     return
   }
   saveCurrentProjectConfig(current =>

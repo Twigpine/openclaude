@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import {
+  mkdtempSync,
+  rmdirSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+} from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -47,6 +53,31 @@ test('recordWorkspaceTrustForCurrentWorkspace keeps home-directory trust session
   runWithCwdOverride(homedir(), () => {
     config.recordWorkspaceTrustForCurrentWorkspace()
   })
+
+  expect(getSessionTrustAccepted()).toBe(true)
+  expect(config.getCurrentProjectConfig().hasTrustDialogAccepted).toBe(false)
+})
+
+test('recordWorkspaceTrustForCurrentWorkspace keeps trust session-scoped in a home directory reached through a link', () => {
+  const linkParent = mkdtempSync(join(tmpdir(), 'openclaude-home-link-'))
+  const linkedHome = join(linkParent, 'home')
+  // 'junction' needs no extra privilege on Windows and is ignored elsewhere.
+  symlinkSync(homedir(), linkedHome, 'junction')
+  config.saveCurrentProjectConfig(current => ({
+    ...current,
+    hasTrustDialogAccepted: false,
+  }))
+  setSessionTrustAccepted(false)
+
+  try {
+    runWithCwdOverride(linkedHome, () => {
+      config.recordWorkspaceTrustForCurrentWorkspace()
+    })
+  } finally {
+    // Never delete recursively here: the link points at the real home directory.
+    unlinkSync(linkedHome)
+    rmdirSync(linkParent)
+  }
 
   expect(getSessionTrustAccepted()).toBe(true)
   expect(config.getCurrentProjectConfig().hasTrustDialogAccepted).toBe(false)
