@@ -168,10 +168,18 @@ const REASONING_OPEN_TAG_RE =
 
 // The scanner extends a lone opener to EOF. If only prose follows it up to
 // the reasoning close, let the filter see that close and the public suffix.
-function isBareToolCallMention(block: string): boolean {
-  if (block.endsWith('</tool_call>')) return false
+function isBareToolCallMention(
+  block: string,
+  preceding: string | undefined,
+): boolean {
+  const opener = '<tool_call>'
+  if (!block.startsWith(opener) || block.endsWith('</tool_call>')) return false
   const close = CLOSE_TAG_RE.exec(block)
-  return !!close && /^<tool_call>[^<{"]*$/.test(block.slice(0, close.index))
+  if (!close) return false
+  // A matching quote belongs to the mention. A lone quote may start JSON.
+  const quoted = preceding === '"' && block[opener.length] === '"'
+  const body = block.slice(opener.length + (quoted ? 1 : 0), close.index)
+  return !/[<{"]/.test(body)
 }
 
 /**
@@ -620,19 +628,18 @@ export async function* openaiStreamToAnthropic(
     }
   }
 
-  // Normal and incomplete finishes must agree on which held calls are
-  // visible. A null result means a parsed call crossed an ambiguous boundary.
+  // A null calls list means the boundaries are ambiguous. Even then, return
+  // filtered prose so a normal finish never replays the raw XML as text.
   const readHeldXml = (buffered: string) => {
     const raw = parseXmlToolCalls(buffered, allowHy3ToolCalls)
     // A literal opener flushed by a structured call must not consume a
     // later block. Use the same held ranges for call recovery and prose.
     const blockRanges = findXmlToolCallBlockRanges(buffered, allowHy3ToolCalls)
-    let calls = raw.calls
-    if (calls.length > 0) {
+    const heldStart = accumulatedText.length - buffered.length
+    const recoverCalls = () => {
+      if (!raw.calls.length) return raw.calls
       const blocks = topLevelBlockRanges(blockRanges)
       if (!blocks) return null
-      // Look back into the prefix only to detect a tag crossing the opener.
-      const heldStart = accumulatedText.length - buffered.length
       for (const [start, end] of blocks) {
         const block = buffered.slice(start, end)
         if (reasoningMarkupTouchesBlock(accumulatedText, heldStart + start, block)) {
@@ -647,9 +654,10 @@ export async function* openaiStreamToAnthropic(
       const callKey = (tc: ParsedTextToolCall) =>
         `${tc.name}\0${JSON.stringify(tc.arguments)}`
       const rawCallKeys = new Set(raw.calls.map(callKey))
-      calls = parseXmlToolCalls(visible, allowHy3ToolCalls).calls
-      if (calls.some(tc => !rawCallKeys.has(callKey(tc)))) return null
+      const calls = parseXmlToolCalls(visible, allowHy3ToolCalls).calls
+      return calls.some(tc => !rawCallKeys.has(callKey(tc))) ? null : calls
     }
+    const calls = recoverCalls()
 
     // Keep hidden blocks opaque even if no visible call survives. A tag in
     // a JSON argument must not close the surrounding reasoning.
@@ -657,23 +665,34 @@ export async function* openaiStreamToAnthropic(
     let prose = ''
     let position = 0
     for (const [start, end] of blockRanges) {
-      if (start < position) continue
+      if (start < position) {
+        // Rejecting overlapping calls must also hide the overlapping tail.
+        if (calls === null) position = Math.max(position, end)
+        continue
+      }
       prose += thinkFilter.feed(buffered.slice(position, start))
       const isCall = toolCallRanges.some(
         ([from, to]) => from < end && to > start,
       )
       const block = buffered.slice(start, end)
-      if (isCall || (thinkFilter.isInsideBlock() && !isBareToolCallMention(block))) {
+      const preceding = accumulatedText[heldStart + start - 1]
+      const hidden = thinkFilter.isInsideBlock()
+      if (isCall || (hidden && !isBareToolCallMention(block, preceding))) {
         // Break any partial tag without resetting the filter or emitting the
         // boundary itself. Inside reasoning the filter returns nothing.
         prose += thinkFilter.feed(TOOL_CALL_BLOCK_BOUNDARY).slice(0, -1)
+        if (calls === null && !hidden) {
+          // Reasoning can start inside a rejected call and continue past it.
+          // Keep only the filter state, excluding tags in JSON arguments.
+          thinkFilter.feed(xmlToolCallBlockMarkup(block))
+        }
       } else {
         prose += thinkFilter.feed(block)
       }
       position = end
     }
     const tail = buffered.slice(position)
-    prose += thinkFilter.feed(calls.length ? tail.trimEnd() : tail)
+    prose += thinkFilter.feed(calls?.length ? tail.trimEnd() : tail)
     prose += thinkFilter.flush()
     return { calls, prose }
   }
@@ -689,7 +708,7 @@ export async function* openaiStreamToAnthropic(
     if (
       activeToolCalls.size > 0 ||
       bufferedRawToolCallsText !== null ||
-      (xmlToolCallText !== null && (!xml || xml.calls.length > 0)) ||
+      (xml && (!xml.calls || xml.calls.length > 0)) ||
       (isOllamaStream && !hasRefusal && parseTextToolCalls(accumulatedText).calls.length > 0)
     ) {
       throw new Error('OpenAI-compatible stream ended before a tool call completed')
@@ -702,8 +721,8 @@ export async function* openaiStreamToAnthropic(
       hasClosedThinking = true
     }
 
-    if (xmlToolCallText !== null) {
-      yield* emitTextDelta(xmlToolCallText, xml?.prose)
+    if (xml && xmlToolCallText !== null) {
+      yield* emitTextDelta(xmlToolCallText, xml.prose)
       xmlToolCallText = null
     }
     if (xmlHoldback) {
@@ -1262,7 +1281,7 @@ export async function* openaiStreamToAnthropic(
             const buffered: string = xmlToolCallText
             xmlToolCallText = null
             const xml = readHeldXml(buffered)
-            if (xml && xml.calls.length > 0) {
+            if (xml.calls?.length) {
               const strippedVisible = xml.prose.trim()
               if (strippedVisible) {
                 // emitTextDelta opens a text block if one is not already open;
@@ -1296,8 +1315,8 @@ export async function* openaiStreamToAnthropic(
                 choice.finish_reason = 'tool_calls'
               }
             } else {
-              // Literal mentions and hidden-only calls can still have public prose.
-              yield* emitTextDelta(buffered, xml?.prose)
+              // Rejected and hidden-only calls can still have public prose.
+              yield* emitTextDelta(buffered, xml.prose)
             }
           } else if (!isOllamaStream && xmlHoldback) {
             // A trailing partial opener that never completed is just text.

@@ -754,6 +754,20 @@ describe('GLM streaming — XML tool calls', () => {
     expect(textOf(events)).toBe('Public.')
   })
 
+  test.each(['stop', '[DONE]'])(
+    'keeps public prose after a quoted literal opener on %s',
+    async ending => {
+      const events = await run([
+        glmChunk('<think>The "<tool_'),
+        glmChunk('call>" tag.</think>Public.'),
+        ...(ending === 'stop' ? [glmChunk('', 'stop')] : []),
+      ])
+      expect(toolStarts(events)).toHaveLength(0)
+      expect(textOf(events)).toBe('Public.')
+      expect(events.at(-1)?.type).toBe('message_stop')
+    },
+  )
+
   test('keeps an unterminated JSON body inside reasoning opaque', async () => {
     const events = await run([
       glmChunk('<think><tool_call>{"note":"</think>PRIVATE'),
@@ -785,6 +799,41 @@ describe('GLM streaming — XML tool calls', () => {
       glmChunk('', 'stop'),
     ])
     expect(toolStarts(events)).toHaveLength(0)
+  })
+
+  test('keeps hidden XML opaque when a later call crosses a reasoning boundary', async () => {
+    const content = glmChunk(
+      '<think><tool_call>{"note":"</think>"}</tool_call>PRIVATE</think>Public.' +
+        '<tool_call></think>{"name":"Read","arguments":{}}</tool_call>',
+    )
+    const events = await run([content, glmChunk('', 'stop')])
+    expect(toolStarts(events)).toHaveLength(0)
+    expect(textOf(events)).toBe('Public.')
+    expect(events.at(-1)?.type).toBe('message_stop')
+    await expect(run([content])).rejects.toThrow('ended before a tool call completed')
+  })
+
+  test('keeps reasoning that opens inside a rejected call hidden until it closes', async () => {
+    const events = await run([
+      glmChunk(
+        '<tool_call><think>{"name":"Read","arguments":{}}</tool_call>PRIVATE</think>Public.',
+      ),
+      glmChunk('', 'stop'),
+    ])
+    expect(toolStarts(events)).toHaveLength(0)
+    expect(textOf(events)).toBe('Public.')
+  })
+
+  test('keeps the overlapping tail of rejected XML and HY3 calls opaque', async () => {
+    const events = await run([
+      hy3Chunk(
+        '<think><tool_call:call_1>Read\n description: <tool_call></tool_call:call_1>' +
+          '{"name":"Read","arguments":{"note":"</think>"}}</tool_call>PRIVATE</think>Public.',
+      ),
+      hy3Chunk('', 'stop'),
+    ], 'tencent/hy3')
+    expect(toolStarts(events)).toHaveLength(0)
+    expect(textOf(events)).toBe('Public.')
   })
 
   test('keeps hidden XML blocks opaque when filtering trailing prose', async () => {
