@@ -1122,6 +1122,35 @@ describe('createPostCompactFileAttachments', () => {
     expect(passedCtx.readFileState.size).toBe(0)
     expect(passedCtx.readFileState).not.toBe(liveStore)
   })
+
+  test.each([
+    ['24000', 3_000],
+    ['200000', 5_000],
+  ])('with a %s window, a restored file may use %i tokens', async (window, maxTokens) => {
+    const originalWindow = process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW
+    process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW = window
+    try {
+      const generateFileAttachment = mock(async () => ({}))
+      const { createPostCompactFileAttachments } = await importCompact({
+        generateFileAttachment,
+      })
+      await createPostCompactFileAttachments(
+        { '/tmp/keep.ts': { content: 'x', timestamp: 1 } },
+        { ...(toolUseContext() as object), readFileState: new Map() } as never,
+        5,
+      )
+      const passedCtx = (
+        generateFileAttachment.mock.calls[0] as unknown[]
+      )[1] as { fileReadingLimits: { maxTokens: number } }
+      expect(passedCtx.fileReadingLimits.maxTokens).toBe(maxTokens)
+    } finally {
+      if (originalWindow === undefined) {
+        delete process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW
+      } else {
+        process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW = originalWindow
+      }
+    }
+  })
 })
 
 describe('compactConversation compactModel override', () => {

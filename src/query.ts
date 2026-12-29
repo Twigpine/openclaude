@@ -119,7 +119,10 @@ import {
   finalContextTokensFromLastResponse,
   tokenCountWithEstimation,
 } from './utils/tokens.js'
-import { ESCALATED_MAX_TOKENS } from './utils/context.js'
+import {
+  ESCALATED_MAX_TOKENS,
+  getSmallContextWindowHint,
+} from './utils/context.js'
 import { getFeatureValue_CACHED_MAY_BE_STALE } from './services/analytics/growthbook.js'
 import { SLEEP_TOOL_NAME } from './tools/SleepTool/prompt.js'
 import { executePostSamplingHooks } from './utils/hooks/postSamplingHooks.js'
@@ -1514,8 +1517,11 @@ async function* queryLoop(
         (hasExplicitBlockingLimitOverride ||
           !hasUnknownContextWindow(toolUseContext.options.mainLoopModel))
       ) {
+        const hint = getSmallContextWindowHint(
+          toolUseContext.options.mainLoopModel,
+        )
         yield createAssistantAPIErrorMessage({
-          content: PROMPT_TOO_LONG_ERROR_MESSAGE,
+          content: PROMPT_TOO_LONG_ERROR_MESSAGE + (hint && `.${hint}`),
           error: 'invalid_request',
         })
         return { reason: 'blocking_limit' }

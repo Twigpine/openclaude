@@ -40,6 +40,7 @@ import {
   API_PDF_MAX_PAGES,
   PDF_TARGET_RAW_SIZE,
 } from '../../constants/apiLimits.js'
+import { getSmallContextWindowHint } from '../../utils/context.js'
 import { isEnvTruthy } from '../../utils/envUtils.js'
 import { formatFileSize } from '../../utils/format.js'
 import {
@@ -220,7 +221,7 @@ function mapOpenAICompatibilityFailureToAssistantMessage(options: {
         })
       }
       return createAssistantAPIErrorMessage({
-        content: `The conversation exceeded the provider context limit. ${compactHint}${providerText}`,
+        content: `The conversation exceeded the provider context limit. ${compactHint}${getSmallContextWindowHint(options.model)}${providerText}`,
         apiError: 'context_overflow',
         error: 'invalid_request',
         errorDetails: stripOpenAICompatibilityMetadata(options.rawMessage),

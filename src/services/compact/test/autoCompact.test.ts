@@ -356,14 +356,54 @@ describe('getAutoCompactThreshold', () => {
     }
   })
 
-  test('keeps the floor buffer for constrained context windows', async () => {
+  test('leaves room to compact in constrained context windows', async () => {
     process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW = '30000'
     process.env.OPENCLAUDE_MAX_OUTPUT_TOKENS = '20000'
     const { getAutoCompactThreshold } = await importAutoCompact()
 
-    // The effective window is floor-raised to 33k in this configuration.
-    // Selecting the 30k buffer here would compact after only 3k tokens.
-    expect(getAutoCompactThreshold('claude-sonnet-4')).toBe(20_000)
+    expect(getAutoCompactThreshold('claude-sonnet-4')).toBe(22_500)
+  })
+
+  test.each([
+    [8_000, 6_000],
+    [16_000, 12_000],
+    [24_000, 18_000],
+    [32_000, 24_000],
+    [40_000, 30_000],
+    [60_000, 30_000],
+    // Unchanged from here up.
+    [63_000, 30_000],
+    [80_000, 30_000],
+    [100_000, 50_000],
+    [128_000, 78_000],
+    [200_000, 150_000],
+  ])('a %i window compacts at %i', async (contextWindow, threshold) => {
+    process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW = String(contextWindow)
+    process.env.OPENCLAUDE_MAX_OUTPUT_TOKENS = '20000'
+    delete process.env.OPENCLAUDE_AUTOCOMPACT_PCT_OVERRIDE
+    const {
+      calculateTokenWarningState,
+      getAutoCompactThreshold,
+      getEffectiveContextWindowSize,
+      getPostCompactRestoreBudget,
+    } = await importAutoCompact()
+    const model = 'claude-sonnet-4'
+
+    expect(getAutoCompactThreshold(model)).toBe(threshold)
+    expect(getEffectiveContextWindowSize(model)).toBeLessThan(contextWindow)
+    const atThreshold = calculateTokenWarningState(threshold, model)
+    expect(atThreshold.isAboveAutoCompactThreshold).toBe(true)
+    expect(atThreshold.isAtBlockingLimit).toBe(false)
+    expect(
+      calculateTokenWarningState(contextWindow, model).isAtBlockingLimit,
+    ).toBe(true)
+    expect(calculateTokenWarningState(0, model).isAboveWarningThreshold).toBe(
+      false,
+    )
+    // From 100k up, only the fixed 25k budgets limit what is restored.
+    const restore = getPostCompactRestoreBudget(model)
+    if (contextWindow >= 100_000) expect(restore).toBeGreaterThanOrEqual(25_000)
+    else expect(restore).toBeLessThanOrEqual(threshold / 6)
   })
 
   test('internal context cap keeps precedence over session override and auto-compact cap', async () => {
