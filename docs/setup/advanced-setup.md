@@ -80,6 +80,17 @@ GPT-6 Luna defaults to Chat Completions without a catalog effort setting.
 so OpenClaude suppresses selected effort on those requests. Set
 `OPENAI_API_FORMAT=responses` to use reasoning with tools.
 
+### XML tool calls on OpenAI-compatible gateways
+
+Some models, including GLM and Qwen, write `<tool_call>` blocks in a streamed
+Chat Completions reply. OpenClaude can recover these calls even when the
+gateway sends whitespace or part of the opening tag in a separate chunk.
+Calls inside closed reasoning blocks are ignored. An unclosed `<think>` tag
+alone does not suppress a later call.
+
+A complete XML example in visible text can also be interpreted as a tool
+request. Keep permission prompts enabled for tools such as `Bash`.
+
 ### Codex via ChatGPT auth
 
 `codexplan` maps to GPT-5.6 Sol on the Codex backend with high reasoning.

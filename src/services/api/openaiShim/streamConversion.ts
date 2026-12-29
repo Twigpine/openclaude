@@ -175,15 +175,16 @@ function reasoningClosesAfter(
   from: number,
   blockRanges: Array<[number, number]>,
 ): boolean {
-  let rest = ''
   let position = from
   for (const [start, end] of blockRanges) {
     if (end <= position) continue
-    if (start > position) rest += text.slice(position, start)
+    // A closing tag cannot span an opaque block.
+    if (start > position && CLOSE_TAG_RE.test(text.slice(position, start))) {
+      return true
+    }
     position = Math.max(position, end)
   }
-  rest += text.slice(position)
-  return CLOSE_TAG_RE.test(rest)
+  return CLOSE_TAG_RE.test(text.slice(position))
 }
 
 /**
@@ -617,19 +618,102 @@ export async function* openaiStreamToAnthropic(
     }
   }
 
+  // Normal and incomplete finishes must agree on which held calls are
+  // visible. A null result means a parsed call crossed an ambiguous boundary.
+  const readHeldXml = (buffered: string) => {
+    const raw = parseXmlToolCalls(buffered, allowHy3ToolCalls)
+    if (!raw.calls.length) {
+      return { calls: raw.calls, prose: thinkFilter.feed(buffered) }
+    }
+
+    const blockRanges = findXmlToolCallBlockRanges(
+      accumulatedText,
+      allowHy3ToolCalls,
+    )
+    const heldStart = accumulatedText.endsWith(buffered)
+      ? accumulatedText.length - buffered.length
+      : Math.max(0, accumulatedText.lastIndexOf(buffered))
+    // Earlier XML regions may already have been flushed as text
+    // (for example when a structured tool call arrived). Mask those
+    // blocks so they cannot affect held-region recovery.
+    let scopedText = accumulatedText
+    for (const [start, end] of blockRanges) {
+      if (start >= heldStart) break
+      const maskedEnd = Math.min(end, heldStart)
+      scopedText =
+        scopedText.slice(0, start) +
+        ' '.repeat(maskedEnd - start) +
+        scopedText.slice(maskedEnd)
+    }
+    const visibleSource = projectReasoningAwareText(
+      scopedText,
+      blockRanges,
+      heldStart,
+    )
+    if (visibleSource === null) return null
+
+    const heldVisible = visibleSource.slice(heldStart)
+    const visibleParsed = parseXmlToolCalls(
+      heldVisible,
+      allowHy3ToolCalls,
+    )
+    const crossesHeldBoundary = parseXmlToolCalls(
+      visibleSource,
+      allowHy3ToolCalls,
+    ).toolCallRanges.some(
+      ([start, end]) => start < heldStart && end > heldStart,
+    )
+    const callKey = (tc: ParsedTextToolCall) =>
+      `${tc.name}\0${JSON.stringify(tc.arguments)}`
+    const rawCallKeys = new Set(raw.calls.map(callKey))
+    if (
+      crossesHeldBoundary ||
+      visibleParsed.calls.some(tc => !rawCallKeys.has(callKey(tc)))
+    ) {
+      return null
+    }
+
+    // Keep hidden blocks opaque even if no visible call survives. A tag in
+    // a JSON argument must not close the surrounding reasoning.
+    const { toolCallRanges } = raw
+    let prose = ''
+    let position = 0
+    for (const [start, end] of findXmlToolCallBlockRanges(
+      buffered,
+      allowHy3ToolCalls,
+    )) {
+      if (start < position) continue
+      prose += thinkFilter.feed(buffered.slice(position, start))
+      const isCall = toolCallRanges.some(
+        ([from, to]) => from < end && to > start,
+      )
+      if (isCall || thinkFilter.isInsideBlock()) {
+        // Break any partial tag without resetting the filter or emitting the
+        // boundary itself. Inside reasoning the filter returns nothing.
+        prose += thinkFilter.feed(TOOL_CALL_BLOCK_BOUNDARY).slice(0, -1)
+      } else {
+        prose += thinkFilter.feed(buffered.slice(start, end))
+      }
+      position = end
+    }
+    const tail = buffered.slice(position)
+    prose += thinkFilter.feed(visibleParsed.calls.length ? tail.trimEnd() : tail)
+    prose += thinkFilter.flush()
+    return { calls: visibleParsed.calls, prose }
+  }
+
   const finalizeIncompleteStream = async function* () {
     if (hasProcessedFinishReason) return
     hasProcessedFinishReason = true
 
+    const xml = xmlToolCallText === null ? null : readHeldXml(xmlToolCallText)
     // A terminal provider reason is required before exposing a tool call as
     // complete. Finishing a transport-truncated tool stream could otherwise
     // hand a partial command to the executor.
     if (
       activeToolCalls.size > 0 ||
       bufferedRawToolCallsText !== null ||
-      (xmlToolCallText !== null &&
-        parseXmlToolCalls(xmlToolCallText, allowHy3ToolCalls).calls.length >
-          0) ||
+      (xmlToolCallText !== null && (!xml || xml.calls.length > 0)) ||
       (isOllamaStream && !hasRefusal && parseTextToolCalls(accumulatedText).calls.length > 0)
     ) {
       throw new Error('OpenAI-compatible stream ended before a tool call completed')
@@ -643,7 +727,7 @@ export async function* openaiStreamToAnthropic(
     }
 
     if (xmlToolCallText !== null) {
-      yield* emitTextDelta(xmlToolCallText)
+      yield* emitTextDelta(xmlToolCallText, xml?.prose)
       xmlToolCallText = null
     }
     if (xmlHoldback) {
@@ -1200,94 +1284,10 @@ export async function* openaiStreamToAnthropic(
           let xmlClosedContentBlock = false
           if (!isOllamaStream && xmlToolCallText !== null) {
             const buffered: string = xmlToolCallText
-            const bufferedLength = buffered.length
             xmlToolCallText = null
-            const rawParsed = parseXmlToolCalls(buffered, allowHy3ToolCalls)
-            let calls = rawParsed.calls
-            const toolCallRanges = rawParsed.toolCallRanges
-            if (calls.length > 0) {
-              // Exclude XML tool calls that opened inside reasoning tags,
-              // matching the Ollama fallback path above.
-              // Only treat reasoning as hiding a call when a reasoning close
-              // tag appears outside the tool-call blocks. An unclosed `<think>`
-              // (or a literal mention of the tag) must not drop a later call.
-              // Boundary validation always runs: a block whose markup crosses a
-              // reasoning boundary is rejected even when the only close tag
-              // sits inside a tool-call block. Unclosed reasoning recovery is
-              // scoped to the reasoning block that contains each call.
-              const blockRanges = findXmlToolCallBlockRanges(
-                accumulatedText,
-                allowHy3ToolCalls,
-              )
-              const heldStart = accumulatedText.endsWith(buffered)
-                ? accumulatedText.length - bufferedLength
-                : Math.max(0, accumulatedText.lastIndexOf(buffered))
-              // Earlier XML regions may already have been flushed as text
-              // (for example when a structured tool call arrived). Mask those
-              // blocks so they cannot affect held-region recovery.
-              let scopedText = accumulatedText
-              for (const [start, end] of blockRanges) {
-                if (start >= heldStart) break
-                const maskedEnd = Math.min(end, heldStart)
-                scopedText =
-                  scopedText.slice(0, start) +
-                  ' '.repeat(maskedEnd - start) +
-                  scopedText.slice(maskedEnd)
-              }
-              const visibleSource = projectReasoningAwareText(
-                scopedText,
-                blockRanges,
-                heldStart,
-              )
-              const callKey = (tc: ParsedTextToolCall) =>
-                `${tc.name}\0${JSON.stringify(tc.arguments)}`
-              const rawCallKeys = new Set(calls.map(callKey))
-              if (visibleSource === null) {
-                calls = []
-              } else {
-                const heldVisible = visibleSource.slice(heldStart)
-                const visibleParsed = parseXmlToolCalls(
-                  heldVisible,
-                  allowHy3ToolCalls,
-                )
-                const crossesHeldBoundary = parseXmlToolCalls(
-                  visibleSource,
-                  allowHy3ToolCalls,
-                ).toolCallRanges.some(
-                  ([start, end]) => start < heldStart && end > heldStart,
-                )
-                calls =
-                  crossesHeldBoundary ||
-                  visibleParsed.calls.some(tc => !rawCallKeys.has(callKey(tc)))
-                    ? []
-                    : visibleParsed.calls
-              }
-            }
-            if (calls.length > 0) {
-              // Emit the text around the held calls through the streaming think
-              // filter, which already tracks whether it is inside reasoning.
-              // Tool-call blocks stay away from the filter: parsed calls are
-              // dropped, and an unparsed block is fed only when it opens in
-              // visible text, so markup inside hidden reasoning stays hidden
-              // and cannot end that reasoning early.
-              let prose = ''
-              let position = 0
-              for (const [start, end] of findXmlToolCallBlockRanges(
-                buffered,
-                allowHy3ToolCalls,
-              )) {
-                if (start < position) continue
-                prose += thinkFilter.feed(buffered.slice(position, start))
-                const isCall = toolCallRanges.some(
-                  ([from, to]) => from < end && to > start,
-                )
-                if (!isCall && !thinkFilter.isInsideBlock()) {
-                  prose += thinkFilter.feed(buffered.slice(start, end))
-                }
-                position = end
-              }
-              prose += thinkFilter.feed(buffered.slice(position).trimEnd())
-              const strippedVisible = prose.trim()
+            const xml = readHeldXml(buffered)
+            if (xml && xml.calls.length > 0) {
+              const strippedVisible = xml.prose.trim()
               if (strippedVisible) {
                 // emitTextDelta opens a text block if one is not already open;
                 // when prose preceded the opener the block is still open and we
@@ -1298,7 +1298,7 @@ export async function* openaiStreamToAnthropic(
                 yield* closeActiveContentBlock()
                 xmlClosedContentBlock = true
               }
-              for (const tc of calls) {
+              for (const tc of xml.calls) {
                 throwIfStreamAborted(signal)
                 const toolBlockIndex = contentBlockIndex
                 yield {
@@ -1320,10 +1320,8 @@ export async function* openaiStreamToAnthropic(
                 choice.finish_reason = 'tool_calls'
               }
             } else {
-              // No valid tool calls parsed — the buffered text was a false
-              // positive (e.g. the model wrote about `<tool_call>` literally).
-              // Emit it verbatim so nothing is lost.
-              yield* emitTextDelta(buffered)
+              // Literal mentions and hidden-only calls can still have public prose.
+              yield* emitTextDelta(buffered, xml?.prose)
             }
           } else if (!isOllamaStream && xmlHoldback) {
             // A trailing partial opener that never completed is just text.

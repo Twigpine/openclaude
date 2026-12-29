@@ -710,6 +710,31 @@ describe('GLM streaming — XML tool calls', () => {
     ).rejects.toThrow('ended before a tool call completed')
   })
 
+  test('a split close across XML cannot hide an unfinished stream with a recoverable call', async () => {
+    await expect(
+      run([
+        glmChunk('<think>plan<tool_call>{"name":"Read","arguments":{}}</tool_call>'),
+        glmChunk('</thi<tool_call>{"note":"x"}</tool_call>nk>'),
+      ]),
+    ).rejects.toThrow('ended before a tool call completed')
+  })
+
+  test('finishes visible prose when the only call is hidden and finish_reason is absent', async () => {
+    const events = await run([
+      glmChunk('\n'),
+      glmChunk(
+        '<think><tool_call>{"name":"Read","arguments":{"file_path":"</think>"}}</tool_call>' +
+          'PRIVATE</think>Public.',
+      ),
+    ])
+    expect(toolStarts(events)).toHaveLength(0)
+    expect(textOf(events)).toBe('\nPublic.')
+    expect(events.find(e => e.type === 'message_delta')).toMatchObject({
+      delta: { stop_reason: 'end_turn' },
+    })
+    expect(events.at(-1)?.type).toBe('message_stop')
+  })
+
   test('recovers an XML tool call that follows a complete raw-prefix line', async () => {
     const events = await run([
       glmChunk('\n'),
@@ -830,16 +855,31 @@ describe('GLM streaming — XML tool calls', () => {
     expect(textOf(events)).toBe('')
   })
 
-  test('emits a trailing partial tag after a recovered call only once', async () => {
+  test('does not join a reasoning close across a skipped XML block', async () => {
     const events = await run([
       glmChunk(
-        '<tool_call><function=Read><parameter=file_path>a.ts</parameter></function></tool_call>x<',
+        '<think>secret</thi<tool_call>{"note":"x"}</tool_call>nk>PRIVATE</think>Public.' +
+          '<tool_call>{"name":"Read","arguments":{"file_path":"a.ts"}}</tool_call>',
       ),
       glmChunk('', 'stop'),
     ])
-    expect(toolStarts(events)).toHaveLength(1)
-    expect(textOf(events)).toBe('x<')
+    expect(toolStarts(events)).toMatchObject([{ content_block: { name: 'Read' } }])
+    expect(textOf(events)).toBe('Public.')
   })
+
+  test.each(['x<', '<'])(
+    'emits trailing text %s after a recovered call only once',
+    async tail => {
+      const events = await run([
+        glmChunk(
+          '<tool_call><function=Read><parameter=file_path>a.ts</parameter></function></tool_call>' + tail,
+        ),
+        glmChunk('', 'stop'),
+      ])
+      expect(toolStarts(events)).toHaveLength(1)
+      expect(textOf(events)).toBe(tail)
+    },
+  )
 
   test('removes a closed reasoning block between visible fragments after a recovered call', async () => {
     const events = await run([
