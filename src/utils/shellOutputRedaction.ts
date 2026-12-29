@@ -149,9 +149,13 @@ function getMarkerPrefix(text: string, index: number): string {
   return normalizePrefix(before.slice(before.lastIndexOf('\n') + 1))
 }
 
-const MAX_JSON_GAP_STRINGS = 8
+const MAX_JSON_GAP_STRINGS = 12
+const MAX_JSON_SKIPPED_ITEMS = 16
 const MAX_JSON_STRING_LENGTH = 16_384
-const JSON_STRING_TAIL = /^[ \t]{0,20}(?:(?:\\r)?\\n)?(?=")/
+// Accept \n, \r\n, or lone \r (e.g., `jq -R .` on a CRLF key file).
+const JSON_STRING_TAIL = /^[ \t]{0,20}(?:\\r(?:\\n)?|\\n)?(?=")/
+const KEY_BEGIN_TEST = /-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----/
+const KEY_END_TEST = /-----END[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----/
 const JSON_PRIMITIVE_FWD = /^(?:true|false|null|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)(?=[\s,:\]{}]|$)/
 const JSON_PRIMITIVE_BWD = /(?:^|[\s,:\[{}])(?:true|false|null|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)$/
 
@@ -160,6 +164,13 @@ type JsonStringToken = {
   closeQuote: number
   raw: string
   fieldName: string | undefined
+}
+
+function hasKeyMarker(raw: string): boolean {
+  return (
+    raw.includes('-----') &&
+    (KEY_BEGIN_TEST.test(raw) || KEY_END_TEST.test(raw))
+  )
 }
 
 function isEscapedQuote(text: string, index: number): boolean {
@@ -213,6 +224,10 @@ function findJsonMarkerString(
   const tail = JSON_STRING_TAIL.exec(text.slice(markerEnd, markerEnd + 30))
   if (!tail) return null
   const closeQuote = markerEnd + tail[0].length
+  // A JSON property name (`"-----BEGIN PRIVATE KEY-----": ...`) is not a value.
+  let after = closeQuote + 1
+  while (after < text.length && ' \t\r\n'.includes(text[after]!)) after++
+  if (text[after] === ':') return null
   const limit = Math.max(minStart, markerIndex - MAX_LINE_PREFIX - 1)
   let openQuote = -1
   for (let pos = markerIndex - 1; pos >= limit; pos--) {
@@ -235,15 +250,20 @@ function findJsonMarkerString(
 function readNextJsonString(
   text: string,
   start: number,
-): { token: JsonStringToken; nextCursor: number; closedObject: boolean } | null {
+): {
+  token: JsonStringToken
+  nextCursor: number
+  crossedContainer: boolean
+} | null {
   let pos = start
   let pendingField: string | undefined
-  let closedObject = false
+  let crossedContainer = false
+  let skippedItems = 0
   while (pos < text.length) {
     const ch = text[pos]!
     if (' \t\r\n,:{}[]'.includes(ch)) {
-      if (ch === '}' || ch === ']') {
-        closedObject = true
+      if (ch === '}' || ch === '{' || ch === ']' || ch === '[') {
+        crossedContainer = true
         pendingField = undefined
       } else if (ch === ',') {
         pendingField = undefined
@@ -275,7 +295,10 @@ function readNextJsonString(
       let after = pos
       while (after < text.length && ' \t\r\n'.includes(text[after]!)) after++
       if (text[after] === ':') {
-        pendingField = text.slice(openQuote + 1, closeQuote)
+        const propName = text.slice(openQuote + 1, closeQuote)
+        if (hasKeyMarker(propName)) return null
+        if (++skippedItems > MAX_JSON_SKIPPED_ITEMS) return null
+        pendingField = propName
         pos = after + 1
         continue
       }
@@ -287,11 +310,12 @@ function readNextJsonString(
           fieldName: pendingField,
         },
         nextCursor: pos,
-        closedObject,
+        crossedContainer,
       }
     }
     const prim = JSON_PRIMITIVE_FWD.exec(text.slice(pos, pos + 40))
     if (prim) {
+      if (++skippedItems > MAX_JSON_SKIPPED_ITEMS) return null
       pendingField = undefined
       pos += prim[0].length
       continue
@@ -305,11 +329,20 @@ function readPrevJsonString(
   text: string,
   end: number,
   minStart: number,
-): { token: JsonStringToken; prevCursor: number } | null {
+): {
+  token: JsonStringToken
+  prevCursor: number
+  crossedContainer: boolean
+} | null {
   let pos = end - 1
+  let crossedContainer = false
+  let skippedItems = 0
   while (pos >= minStart) {
     const ch = text[pos]!
     if (' \t\r\n,:{}[]'.includes(ch)) {
+      if (ch === '{' || ch === '}' || ch === '[' || ch === ']') {
+        crossedContainer = true
+      }
       pos--
       continue
     }
@@ -332,6 +365,9 @@ function readPrevJsonString(
       let after = closeQuote + 1
       while (after < end && ' \t\r\n'.includes(text[after]!)) after++
       if (text[after] === ':') {
+        const propName = text.slice(openQuote + 1, closeQuote)
+        if (hasKeyMarker(propName)) return null
+        if (++skippedItems > MAX_JSON_SKIPPED_ITEMS) return null
         pos = openQuote - 1
         continue
       }
@@ -344,11 +380,13 @@ function readPrevJsonString(
           fieldName,
         },
         prevCursor: openQuote,
+        crossedContainer,
       }
     }
     const sliceStart = Math.max(minStart, pos - 40)
     const prim = JSON_PRIMITIVE_BWD.exec(text.slice(sliceStart, pos + 1))
     if (prim) {
+      if (++skippedItems > MAX_JSON_SKIPPED_ITEMS) return null
       const matched = prim[0].replace(/^[\s,:\[{}]/, '')
       pos -= matched.length
       continue
@@ -364,8 +402,8 @@ function classifyJsonKeyValue(
   raw: string,
   innerPrefix: string,
 ): JsonKeyValueKind {
-  const trimmed = raw.replace(/(?:\\r)?\\n$/, '')
-  const sublines = trimmed.split(/(?:\\r)?\\n/)
+  const trimmed = raw.replace(/(?:\\r(?:\\n)?|\\n)$/, '')
+  const sublines = trimmed.split(/(?:\\r(?:\\n)?|\\n)/)
   let maxLen = -1
   let sawHeader = false
   let sawEnd = false
@@ -402,6 +440,37 @@ function classifyJsonKeyValue(
   return sawHeader ? 'header' : 'non-key'
 }
 
+/**
+ * Stricter check for key text in a different JSON field than the marker (e.g.,
+ * `{"l0":"-----BEGIN...","l1":"MIIE..."}`). Rejects pure hex strings (commit
+ * SHAs, trace IDs, container IDs) and ordinary words or identifiers.
+ */
+function isStrictCrossFieldKeyText(raw: string, innerPrefix: string): boolean {
+  const trimmed = raw.replace(/(?:\\r(?:\\n)?|\\n)$/, '')
+  const sublines = trimmed.split(/(?:\\r(?:\\n)?|\\n)/)
+  for (const subline of sublines) {
+    if (subline.trim() === '' || KEY_HEADER.test(subline)) continue
+    if (keyTextLength(subline, innerPrefix) < MIN_KEY_LINE) continue
+    const decoded = subline
+      .trimEnd()
+      .replace(/\\\/|\\u002[fF]/g, '/')
+      .replace(/\\u002[bB]/g, '+')
+      .replace(/\\u003[dD]/g, '=')
+    const match = /[A-Za-z0-9+/=]+$/.exec(decoded)
+    if (!match) continue
+    const keyChars = match[0]
+    if (/^[0-9a-fA-F]+$/.test(keyChars)) continue
+    if (
+      /[A-Z]/.test(keyChars) &&
+      /[a-z]/.test(keyChars) &&
+      /[0-9+/=]/.test(keyChars)
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
 function applySpans(
   text: string,
   start: number,
@@ -414,6 +483,117 @@ function applySpans(
     pos = spanEnd
   }
   return { built, end: pos }
+}
+
+function scanJsonSplitForwardSameField(
+  text: string,
+  beginIndex: number,
+  bounds: {
+    openQuote: number
+    closeQuote: number
+    innerPrefix: string
+    fieldName: string | undefined
+  },
+  kept: number,
+): { built: string; nextKept: number } | null {
+  const spans: Array<[number, number]> = [[beginIndex, bounds.closeQuote]]
+  let cursor = bounds.closeQuote + 1
+  let hasKeyText = false
+  let gapStrings = 0
+
+  while (cursor < text.length) {
+    const read = readNextJsonString(text, cursor)
+    if (!read) break
+    const { token, nextCursor } = read
+    if (token.fieldName !== bounds.fieldName) {
+      gapStrings++
+      if (gapStrings > MAX_JSON_GAP_STRINGS) break
+      cursor = nextCursor
+      continue
+    }
+    const kind = classifyJsonKeyValue(token.raw, bounds.innerPrefix)
+    if (kind === 'begin' || kind === 'non-key') break
+    if (kind === 'end') {
+      spans.push([token.openQuote + 1, token.closeQuote])
+      break
+    }
+    if (kind === 'key-long') {
+      spans.push([token.openQuote + 1, token.closeQuote])
+      hasKeyText = true
+      gapStrings = 0
+      cursor = nextCursor
+      continue
+    }
+    // header or key-short in the marker's own field / array
+    spans.push([token.openQuote + 1, token.closeQuote])
+    gapStrings = 0
+    cursor = nextCursor
+  }
+
+  if (!hasKeyText) return null
+  const { built, end } = applySpans(text, kept, spans)
+  return { built, nextKept: end }
+}
+
+function scanJsonSplitForwardCrossField(
+  text: string,
+  beginIndex: number,
+  bounds: {
+    openQuote: number
+    closeQuote: number
+    innerPrefix: string
+    fieldName: string
+  },
+  kept: number,
+): { built: string; nextKept: number } | null {
+  const spans: Array<[number, number]> = [[beginIndex, bounds.closeQuote]]
+  let cursor = bounds.closeQuote + 1
+  let keyLineCount = 0
+  let sawEnd = false
+  let pendingShort: [number, number] | null = null
+
+  while (cursor < text.length) {
+    const read = readNextJsonString(text, cursor)
+    if (!read || read.crossedContainer) break
+    const { token, nextCursor } = read
+    if (token.fieldName === undefined) break
+    const kind = classifyJsonKeyValue(token.raw, bounds.innerPrefix)
+    if (kind === 'end') {
+      if (pendingShort) {
+        spans.push(pendingShort)
+        pendingShort = null
+      }
+      spans.push([token.openQuote + 1, token.closeQuote])
+      sawEnd = true
+      break
+    }
+    if (kind === 'key-long') {
+      if (!isStrictCrossFieldKeyText(token.raw, bounds.innerPrefix)) break
+      if (pendingShort) {
+        spans.push(pendingShort)
+        pendingShort = null
+      }
+      spans.push([token.openQuote + 1, token.closeQuote])
+      keyLineCount++
+      cursor = nextCursor
+      continue
+    }
+    if (kind === 'header' && KEY_HEADER.test(token.raw)) {
+      spans.push([token.openQuote + 1, token.closeQuote])
+      cursor = nextCursor
+      continue
+    }
+    if (kind === 'key-short' && keyLineCount > 0 && !pendingShort) {
+      pendingShort = [token.openQuote + 1, token.closeQuote]
+      cursor = nextCursor
+      continue
+    }
+    break
+  }
+
+  if (keyLineCount === 0 || (!sawEnd && keyLineCount < 2)) return null
+  const { built, end } = applySpans(text, kept, spans)
+  return { built, nextKept: end }
 }
 
 /**
@@ -430,98 +610,112 @@ function redactJsonSplitKeyForward(
 ): { built: string; nextKept: number } | null {
   const bounds = findJsonMarkerString(text, beginIndex, beginEnd, kept)
   if (!bounds) return null
-  const spans: Array<[number, number]> = [[beginIndex, bounds.closeQuote]]
-  const metadataFields = new Set<string>()
-  let cursor = bounds.closeQuote + 1
-  let hasKeyText = false
-  let gapStrings = 0
-  let pendingShort: [number, number] | null = null
-  let endedOnBoundary = false
+  const sameField = scanJsonSplitForwardSameField(text, beginIndex, bounds, kept)
+  if (sameField) return sameField
+  if (bounds.fieldName === undefined) return null
+  return scanJsonSplitForwardCrossField(
+    text,
+    beginIndex,
+    { ...bounds, fieldName: bounds.fieldName },
+    kept,
+  )
+}
 
-  while (cursor < text.length) {
-    const read = readNextJsonString(text, cursor)
-    if (!read) {
-      endedOnBoundary = true
-      break
-    }
-    const { token, nextCursor, closedObject } = read
-    if (closedObject && pendingShort) {
-      pendingShort = null
+function scanJsonSplitBackwardSameField(
+  text: string,
+  endIndex: number,
+  bounds: {
+    openQuote: number
+    closeQuote: number
+    innerPrefix: string
+    fieldName: string | undefined
+  },
+  kept: number,
+): { built: string; nextKept: number } | null {
+  const reversedSpans: Array<[number, number]> = [[endIndex, bounds.closeQuote]]
+  let cursor = bounds.openQuote
+  let hasKeyText = false
+  let isLastLine = true
+  let gapStrings = 0
+
+  while (cursor > kept) {
+    const read = readPrevJsonString(text, cursor, kept)
+    if (!read) break
+    const { token, prevCursor } = read
+    if (token.fieldName !== bounds.fieldName) {
+      gapStrings++
+      if (gapStrings > MAX_JSON_GAP_STRINGS) break
+      cursor = prevCursor
+      continue
     }
     const kind = classifyJsonKeyValue(token.raw, bounds.innerPrefix)
-    if (kind === 'begin') break
-    if (kind === 'end') {
-      if (pendingShort) {
-        spans.push(pendingShort)
-        pendingShort = null
-      }
-      spans.push([token.openQuote + 1, token.closeQuote])
-      break
-    }
+    if (kind === 'begin' || kind === 'end' || kind === 'non-key') break
     if (kind === 'key-long') {
-      if (pendingShort) {
-        spans.push(pendingShort)
-        pendingShort = null
-      }
-      spans.push([token.openQuote + 1, token.closeQuote])
+      reversedSpans.push([token.openQuote + 1, token.closeQuote])
       hasKeyText = true
+      isLastLine = false
       gapStrings = 0
-      cursor = nextCursor
+      cursor = prevCursor
       continue
     }
-    const sameField = token.fieldName === bounds.fieldName
-    if (kind === 'header') {
-      if (
-        sameField ||
-        (token.fieldName !== undefined &&
-          !metadataFields.has(token.fieldName) &&
-          KEY_HEADER.test(token.raw))
-      ) {
-        spans.push([token.openQuote + 1, token.closeQuote])
-        gapStrings = 0
-      } else {
-        gapStrings++
-        if (gapStrings > MAX_JSON_GAP_STRINGS) break
-      }
-      cursor = nextCursor
+    if (kind === 'key-short' && isLastLine) {
+      reversedSpans.push([token.openQuote + 1, token.closeQuote])
+      isLastLine = false
+      gapStrings = 0
+      cursor = prevCursor
       continue
     }
-    if (kind === 'key-short') {
-      if (token.fieldName !== undefined && metadataFields.has(token.fieldName)) {
-        gapStrings++
-        if (gapStrings > MAX_JSON_GAP_STRINGS) break
-      } else if (sameField) {
-        spans.push([token.openQuote + 1, token.closeQuote])
-        gapStrings = 0
-      } else if (!hasKeyText) {
-        if (token.fieldName !== undefined) metadataFields.add(token.fieldName)
-        gapStrings++
-        if (gapStrings > MAX_JSON_GAP_STRINGS) break
-      } else {
-        pendingShort = [token.openQuote + 1, token.closeQuote]
-        gapStrings++
-        if (gapStrings > MAX_JSON_GAP_STRINGS) break
-      }
-      cursor = nextCursor
-      continue
-    }
-    // non-key string
-    pendingShort = null
-    if (token.fieldName !== undefined) {
-      metadataFields.add(token.fieldName)
-    } else if (bounds.fieldName === undefined) {
-      break
-    }
-    gapStrings++
-    if (gapStrings > MAX_JSON_GAP_STRINGS) break
-    cursor = nextCursor
+    break
   }
 
   if (!hasKeyText) return null
-  if (pendingShort && endedOnBoundary) {
-    spans.push(pendingShort)
+  reversedSpans.reverse()
+  const { built, end } = applySpans(text, kept, reversedSpans)
+  return { built, nextKept: end }
+}
+
+function scanJsonSplitBackwardCrossField(
+  text: string,
+  endIndex: number,
+  bounds: {
+    openQuote: number
+    closeQuote: number
+    innerPrefix: string
+    fieldName: string
+  },
+  kept: number,
+): { built: string; nextKept: number } | null {
+  const reversedSpans: Array<[number, number]> = [[endIndex, bounds.closeQuote]]
+  let cursor = bounds.openQuote
+  let hasKeyText = false
+  let isLastLine = true
+
+  while (cursor > kept) {
+    const read = readPrevJsonString(text, cursor, kept)
+    if (!read || read.crossedContainer) break
+    const { token, prevCursor } = read
+    if (token.fieldName === undefined) break
+    const kind = classifyJsonKeyValue(token.raw, bounds.innerPrefix)
+    if (kind === 'key-long') {
+      if (!isStrictCrossFieldKeyText(token.raw, bounds.innerPrefix)) break
+      reversedSpans.push([token.openQuote + 1, token.closeQuote])
+      hasKeyText = true
+      isLastLine = false
+      cursor = prevCursor
+      continue
+    }
+    if (kind === 'key-short' && isLastLine) {
+      reversedSpans.push([token.openQuote + 1, token.closeQuote])
+      isLastLine = false
+      cursor = prevCursor
+      continue
+    }
+    break
   }
-  const { built, end } = applySpans(text, kept, spans)
+
+  if (!hasKeyText) return null
+  reversedSpans.reverse()
+  const { built, end } = applySpans(text, kept, reversedSpans)
   return { built, nextKept: end }
 }
 
@@ -533,59 +727,15 @@ function redactJsonSplitKeyBackward(
 ): { built: string; nextKept: number } | null {
   const bounds = findJsonMarkerString(text, endIndex, endEnd, kept)
   if (!bounds) return null
-  const reversedSpans: Array<[number, number]> = [[endIndex, bounds.closeQuote]]
-  const metadataFields = new Set<string>()
-  let cursor = bounds.openQuote
-  let hasKeyText = false
-  let isLastLine = true
-  let gapStrings = 0
-
-  while (cursor > kept) {
-    const read = readPrevJsonString(text, cursor, kept)
-    if (!read) break
-    const { token, prevCursor } = read
-    const kind = classifyJsonKeyValue(token.raw, bounds.innerPrefix)
-    if (kind === 'begin' || kind === 'end') break
-    if (kind === 'key-long') {
-      reversedSpans.push([token.openQuote + 1, token.closeQuote])
-      hasKeyText = true
-      isLastLine = false
-      gapStrings = 0
-      cursor = prevCursor
-      continue
-    }
-    const sameField = token.fieldName === bounds.fieldName
-    if (kind === 'key-short') {
-      if (token.fieldName !== undefined && metadataFields.has(token.fieldName)) {
-        gapStrings++
-        if (gapStrings > MAX_JSON_GAP_STRINGS) break
-      } else if (isLastLine && sameField) {
-        reversedSpans.push([token.openQuote + 1, token.closeQuote])
-        isLastLine = false
-        gapStrings = 0
-      } else {
-        if (token.fieldName !== undefined) metadataFields.add(token.fieldName)
-        if (bounds.fieldName === undefined && token.fieldName === undefined) break
-        gapStrings++
-        if (gapStrings > MAX_JSON_GAP_STRINGS) break
-      }
-      cursor = prevCursor
-      continue
-    }
-    if (token.fieldName !== undefined) {
-      metadataFields.add(token.fieldName)
-    } else if (bounds.fieldName === undefined) {
-      break
-    }
-    gapStrings++
-    if (gapStrings > MAX_JSON_GAP_STRINGS) break
-    cursor = prevCursor
-  }
-
-  if (!hasKeyText) return null
-  reversedSpans.reverse()
-  const { built, end } = applySpans(text, kept, reversedSpans)
-  return { built, nextKept: end }
+  const sameField = scanJsonSplitBackwardSameField(text, endIndex, bounds, kept)
+  if (sameField) return sameField
+  if (bounds.fieldName === undefined) return null
+  return scanJsonSplitBackwardCrossField(
+    text,
+    endIndex,
+    { ...bounds, fieldName: bounds.fieldName },
+    kept,
+  )
 }
 
 /**

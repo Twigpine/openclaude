@@ -306,9 +306,77 @@ test.each([
       )
       .join('\n'),
   ],
+  [
+    'one JSON string per line (jq -R .) with CRLF line endings',
+    ESCAPED_LINES.map(l => JSON.stringify(`${l}\r`)).join('\n'),
+    ESCAPED_LINES.map(() => JSON.stringify(MARK)).join('\n'),
+  ],
+  [
+    'Docker json-file log records with hex traceId and container metadata',
+    ESCAPED_LINES.map((line, i) =>
+      JSON.stringify({
+        log: `${line}\n`,
+        stream: 'stdout',
+        traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+        container: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+        time: `2026-12-28T12:00:0${i}.000Z`,
+      }),
+    ).join('\n'),
+    ESCAPED_LINES.map((_, i) =>
+      JSON.stringify({
+        log: MARK,
+        stream: 'stdout',
+        traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+        container: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+        time: `2026-12-28T12:00:0${i}.000Z`,
+      }),
+    ).join('\n'),
+  ],
+  [
+    'headless Docker json-file key with hex traceId and container metadata',
+    ESCAPED_LINES.slice(1)
+      .map((line, i) =>
+        JSON.stringify({
+          log: `${line}\n`,
+          stream: 'stdout',
+          traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+          container: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+          time: `2026-12-28T12:00:0${i}.000Z`,
+        }),
+      )
+      .join('\n'),
+    ESCAPED_LINES.slice(1)
+      .map((_, i) =>
+        JSON.stringify({
+          log: MARK,
+          stream: 'stdout',
+          traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+          container: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+          time: `2026-12-28T12:00:0${i}.000Z`,
+        }),
+      )
+      .join('\n'),
+  ],
 ])('redacts multi-string JSON key: %s', (_name, input, expected) => {
   expect(redactShellSecrets(input)).toBe(expected)
   expect(redactShellSecrets(expected)).toBe(expected)
+})
+
+test.each([
+  [
+    'secret scanner report with commit SHA and author',
+    `{"Match":"${pem('BEGIN')}","Secret":"REDACTED","File":"k.pem","Commit":"da39a3ee5e6b4b0d3255bfef95601890afd80709","Author":"dev"}`,
+  ],
+  [
+    'object with lone marker directly followed by a commit SHA',
+    `{"Match":"${pem('BEGIN')}","Commit":"da39a3ee5e6b4b0d3255bfef95601890afd80709","Author":"dev"}`,
+  ],
+  [
+    'object with hex commit SHA before a lone END marker',
+    `{"Commit":"da39a3ee5e6b4b0d3255bfef95601890afd80709","Match":"${pem('END')}"}`,
+  ],
+])('leaves non-key JSON unchanged: %s', (_name, input) => {
+  expect(redactShellSecrets(input)).toBe(input)
 })
 
 test('counts an escape as one character of key text', () => {
@@ -339,10 +407,13 @@ test.each([
   ['name characters', 'A_'],
   ['key headers', `${pem('BEGIN')}\n`],
   ['JSON key headers', `"${pem('BEGIN')}"\n`],
+  ['JSON key header property names', `"${pem('BEGIN')}":1,`],
+  ['JSON key header value followed by property-name markers', `{"a":"${pem('BEGIN')}","${pem('BEGIN')}":1}`],
   ['Docker JSON key headers', `{"log":"${pem('BEGIN')}\\n","stream":"stdout"}\n`],
   ['URL prefixes', 'https://a:'],
   ['key ends', `${pem('END')}\n`],
   ['JSON key ends', `"${pem('END')}"\n`],
+  ['JSON key end property names', `"${pem('END')}":1,`],
   ['key ends on one line', pem('END')],
   ['key lines', `${KEY_LINE}\n`],
   ['file prefixes', 'a-'],
