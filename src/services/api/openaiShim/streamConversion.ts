@@ -89,7 +89,7 @@ export type StreamConversionDependencies = {
   ): Record<string, unknown> | undefined
   parseRawToolCallsRequestedText(text: string): ParsedRawToolCall[] | null
   parseTextToolCalls(text: string): ParsedToolCalls
-  parseXmlToolCalls(text: string, allowHy3?: boolean): ParsedToolCalls
+  parseXmlToolCalls(text: string, allowHy3?: boolean, mode?: 'held'): ParsedToolCalls
   readWithIdleTimeout(
     reader: ReadableStreamDefaultReader<Uint8Array>,
     timeoutMs: number,
@@ -165,22 +165,6 @@ function visibleTextKeepingToolCallBlocks(
 
 const REASONING_OPEN_TAG_RE =
   /<\s*(?:think|thinking|reasoning|thought|reasoning_scratchpad)\b[^>]*>/i
-
-// The scanner extends a lone opener to EOF. If only prose follows it up to
-// the reasoning close, let the filter see that close and the public suffix.
-function isBareToolCallMention(
-  block: string,
-  preceding: string | undefined,
-): boolean {
-  const opener = '<tool_call>'
-  if (!block.startsWith(opener) || block.endsWith('</tool_call>')) return false
-  const close = CLOSE_TAG_RE.exec(block)
-  if (!close) return false
-  // A matching quote belongs to the mention. A lone quote may start JSON.
-  const quoted = preceding === '"' && block[opener.length] === '"'
-  const body = block.slice(opener.length + (quoted ? 1 : 0), close.index)
-  return !/[<{"]/.test(body)
-}
 
 /**
  * Whether a reasoning close tag appears after `from`, ignoring text inside
@@ -513,8 +497,11 @@ export async function* openaiStreamToAnthropic(
   const closeActiveContentBlock = async function* () {
     if (!hasEmittedContentStart) return
 
-    // After a refusal the filters run on, so a tool call cannot expose reasoning.
-    const tail = hasRefusal ? '' : thinkFilter.flush()
+    // Reasoning can span a structured tool call and continue in the next
+    // content block. Only a terminal flush should reset that state.
+    const keepReasoning =
+      !isOllamaStream && !hasProcessedFinishReason && thinkFilter.isInsideBlock()
+    const tail = hasRefusal || keepReasoning ? '' : thinkFilter.flush()
     if (tail) {
       throwIfStreamAborted(signal)
       yield {
@@ -630,11 +617,19 @@ export async function* openaiStreamToAnthropic(
 
   // A null calls list means the boundaries are ambiguous. Even then, return
   // filtered prose so a normal finish never replays the raw XML as text.
-  const readHeldXml = (buffered: string) => {
-    const raw = parseXmlToolCalls(buffered, allowHy3ToolCalls)
+  const readHeldXml = (buffered: string, mode: 'finish' | 'release' = 'finish') => {
+    // Structured calls and refusals release visible XML as literal prose.
+    // Keep hidden blocks opaque without parsing calls or ending reasoning.
+    const raw = mode === 'finish'
+      ? parseXmlToolCalls(buffered, allowHy3ToolCalls, 'held')
+      : { calls: [], toolCallRanges: [] }
     // A literal opener flushed by a structured call must not consume a
     // later block. Use the same held ranges for call recovery and prose.
-    const blockRanges = findXmlToolCallBlockRanges(buffered, allowHy3ToolCalls)
+    const blockRanges = findXmlToolCallBlockRanges(
+      buffered,
+      allowHy3ToolCalls,
+      'held',
+    )
     const heldStart = accumulatedText.length - buffered.length
     const recoverCalls = () => {
       if (!raw.calls.length) return raw.calls
@@ -654,7 +649,7 @@ export async function* openaiStreamToAnthropic(
       const callKey = (tc: ParsedTextToolCall) =>
         `${tc.name}\0${JSON.stringify(tc.arguments)}`
       const rawCallKeys = new Set(raw.calls.map(callKey))
-      const calls = parseXmlToolCalls(visible, allowHy3ToolCalls).calls
+      const calls = parseXmlToolCalls(visible, allowHy3ToolCalls, 'held').calls
       return calls.some(tc => !rawCallKeys.has(callKey(tc))) ? null : calls
     }
     const calls = recoverCalls()
@@ -675,9 +670,8 @@ export async function* openaiStreamToAnthropic(
         ([from, to]) => from < end && to > start,
       )
       const block = buffered.slice(start, end)
-      const preceding = accumulatedText[heldStart + start - 1]
       const hidden = thinkFilter.isInsideBlock()
-      if (isCall || (hidden && !isBareToolCallMention(block, preceding))) {
+      if (isCall || hidden) {
         // Break any partial tag without resetting the filter or emitting the
         // boundary itself. Inside reasoning the filter returns nothing.
         prose += thinkFilter.feed(TOOL_CALL_BLOCK_BOUNDARY).slice(0, -1)
@@ -693,8 +687,15 @@ export async function* openaiStreamToAnthropic(
     }
     const tail = buffered.slice(position)
     prose += thinkFilter.feed(calls?.length ? tail.trimEnd() : tail)
-    prose += thinkFilter.flush()
+    if (mode === 'finish') prose += thinkFilter.flush()
     return { calls, prose }
+  }
+
+  const releaseHeldXml = async function* () {
+    if (xmlToolCallText === null) return
+    const buffered = xmlToolCallText
+    xmlToolCallText = null
+    yield* emitTextDelta(buffered, readHeldXml(buffered, 'release').prose)
   }
 
   const finalizeIncompleteStream = async function* () {
@@ -961,25 +962,17 @@ export async function* openaiStreamToAnthropic(
           // Release the content that was held back for tool-call recovery.
           hasRefusal = true
           yield* emitTextDelta(ollamaTextBuffer, ollamaTextBuffer)
-          yield* emitTextDelta(
-            xmlHoldback + (xmlToolCallText ?? '') + (bufferedRawToolCallsText ?? ''),
-          )
+          yield* releaseHeldXml()
+          yield* emitTextDelta(xmlHoldback + (bufferedRawToolCallsText ?? ''))
           ollamaTextBuffer = ''
           xmlHoldback = ''
-          xmlToolCallText = null
           bufferedRawToolCallsText = null
           yield* emitTextDelta(delta.refusal, refusalFilter.feed(delta.refusal))
         }
 
         // Tool calls
         if (delta.tool_calls) {
-          // Structured tool calls arrived — any held-back XML was a false
-          // positive (the model uses one mechanism or the other). Flush it
-          // as text so nothing is lost.
-          if (xmlToolCallText !== null) {
-            yield* emitTextDelta(xmlToolCallText)
-            xmlToolCallText = null
-          }
+          yield* releaseHeldXml()
           if (xmlHoldback) {
             yield* emitTextDelta(xmlHoldback)
             xmlHoldback = ''

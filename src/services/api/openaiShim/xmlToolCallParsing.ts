@@ -1,3 +1,4 @@
+import { CLOSE_TAG_RE } from '../thinkTagSanitizer.js'
 import { extractBalancedJson } from './rawToolCallParsing.js'
 
 const HY3_PARAMETER_RE = /<parameter\s+name=["']([^"'>\s]+)["']\s*>([\s\S]*?)<\/parameter>/g
@@ -61,6 +62,8 @@ const HY3_TOOL_CALL_BLOCK_RE = /<tool_call:[^>\s]+>([\s\S]*?)(?:<\/tool_call(?::
 const XML_FUNCTION_NAME_RE = /<function=([^>\s]+)\s*>/
 const XML_PARAMETER_RE = /<parameter=([^>\s]+)\s*>([\s\S]*?)<\/parameter>/g
 const XML_ARG_PAIR_RE = /<arg_key>([\s\S]*?)<\/arg_key>\s*<arg_value>([\s\S]*?)<\/arg_value>/g
+const XML_TOOL_CALL_TAG_RE = /<\/?tool_call>/
+
 export function isHy3Model(model: string): boolean {
   return model.split('?', 1)[0]?.toLowerCase() === 'tencent/hy3'
 }
@@ -140,6 +143,21 @@ export function xmlToolCallBlockMarkup(block: string): string {
   return block.slice(0, envelope.json[0]) + block.slice(envelope.json[1])
 }
 
+// A stream holds everything after the first possible opener. A bare mention
+// must not claim the rest of the stream or the closing tag of a later call.
+function isLiteralOpener(rest: string): boolean {
+  const next = XML_TOOL_CALL_TAG_RE.exec(rest)
+  if (next?.[0] === XML_TOOL_CALL_CLOSE) return false
+
+  // Only consider the text before the next opener or reasoning close.
+  const prefix = rest.slice(0, next?.index)
+  const body = prefix.slice(0, CLOSE_TAG_RE.exec(prefix)?.index)
+  // Once a body starts, later tags may be argument data. Keep truncated
+  // objects and JSON after a label or Markdown fence opaque too.
+  const hasObject = /^\s*\{|\{\s*["}]/.test(body)
+  return !hasObject && !XML_FUNCTION_NAME_RE.test(body) && !body.includes(XML_ARG_KEY_OPEN)
+}
+
 /**
  * Finds standard `<tool_call>` blocks. A JSON-envelope body (dialect C) is
  * bounded by its balanced JSON object, so a `</tool_call>` inside a JSON string
@@ -148,11 +166,16 @@ export function xmlToolCallBlockMarkup(block: string): string {
  */
 function findStandardXmlToolCallBlocks(
   text: string,
+  mode?: 'held',
 ): Array<{ range: [number, number]; inner: string; json?: string }> {
   const blocks: Array<{ range: [number, number]; inner: string; json?: string }> = []
   let start = text.indexOf(XML_TOOL_CALL_OPEN)
   while (start !== -1) {
     const bodyStart = start + XML_TOOL_CALL_OPEN.length
+    if (mode === 'held' && isLiteralOpener(text.slice(bodyStart))) {
+      start = text.indexOf(XML_TOOL_CALL_OPEN, bodyStart)
+      continue
+    }
     const envelope = findJsonEnvelopeBody(text, bodyStart)
     let end: number
     if (envelope) {
@@ -180,8 +203,9 @@ function findStandardXmlToolCallBlocks(
 export function findXmlToolCallBlockRanges(
   text: string,
   allowHy3 = false,
+  mode?: 'held',
 ): Array<[number, number]> {
-  const ranges = findStandardXmlToolCallBlocks(text).map(block => block.range)
+  const ranges = findStandardXmlToolCallBlocks(text, mode).map(block => block.range)
   if (allowHy3) {
     for (const blockRe of [HY3_TOOL_CALLS_BLOCK_RE, HY3_TOOL_CALL_BLOCK_RE]) {
       for (const block of text.matchAll(blockRe)) {
@@ -250,6 +274,7 @@ export function parseXmlToolCalls(
   text: string,
   allowHy3: boolean,
   nextSequence: () => number,
+  mode?: 'held',
 ): {
   calls: ParsedXmlToolCall[]
   toolCallRanges: Array<[number, number]>
@@ -311,7 +336,7 @@ export function parseXmlToolCalls(
     })
   }
 
-  for (const { range, inner, json } of findStandardXmlToolCallBlocks(text)) {
+  for (const { range, inner, json } of findStandardXmlToolCallBlocks(text, mode)) {
     const { name, args } = parseStandardXmlToolCallInner(inner, json)
     if (!name) continue
     candidates.push({
