@@ -119,6 +119,17 @@ test.each([
   ['local database', 'postgres://postgres:postgres@localhost:5432/dev'],
   ['public certificate', `-----BEGIN CERTIFICATE-----\n${KEY_LINE}\n-----END CERTIFICATE-----`],
   ['code between key markers', `if (s.includes('${pem('BEGIN')}')) {\n${'  doSomethingUseful()\n'.repeat(8)}}\ns.includes('${pem('END')}')`],
+  ['source constants for key markers', `const BEGIN = "${pem('BEGIN')}"\nconst END = "${pem('END')}"`],
+  ['JSON markers without key text', `{"begin":"${pem('BEGIN')}","note":"not a key","end":"${pem('END')}"}`],
+  ['JSON array markers with prose', JSON.stringify([pem('BEGIN'), 'hello world not a key line', pem('END')])],
+  [
+    'Docker json-file marker without key text',
+    [
+      JSON.stringify({ log: `${pem('BEGIN')}\n`, stream: 'stdout', time: '2026-12-28T12:00:00Z' }),
+      JSON.stringify({ log: 'plain log message\n', stream: 'stdout', time: '2026-12-28T12:00:01Z' }),
+      JSON.stringify({ log: `${pem('END')}\n`, stream: 'stdout', time: '2026-12-28T12:00:02Z' }),
+    ].join('\n'),
+  ],
 ])('leaves %s unchanged', (_name, input) => {
   expect(redactShellSecrets(input)).toBe(input)
 })
@@ -209,8 +220,95 @@ test.each([
     ESCAPED_KEY.split('\n').slice(1).join('\\n').replaceAll('/', '\\/'),
     MARK,
   ],
+  [
+    'escaped equals sign',
+    `{"k":"${[pem('BEGIN'), ESCAPED_KEY_LINE, 'AAEC\\u003d\\u003d', pem('END')].join('\\n')}"}`,
+    `{"k":"${MARK}"}`,
+  ],
 ])('redacts a JSON key with %s', (_name, input, expected) => {
   expect(redactShellSecrets(input)).toBe(expected)
+})
+
+const ESCAPED_LINES = ESCAPED_KEY.split('\n')
+const dockerLog = (lines: string[]) =>
+  lines
+    .map((line, i) =>
+      JSON.stringify({
+        log: `${line}\n`,
+        stream: 'stdout',
+        time: `2026-12-28T12:00:0${i}.000Z`,
+      }),
+    )
+    .join('\n')
+
+test.each([
+  [
+    'one JSON string per line (jq -R .)',
+    ESCAPED_LINES.map(l => JSON.stringify(l)).join('\n'),
+    ESCAPED_LINES.map(() => JSON.stringify(MARK)).join('\n'),
+  ],
+  [
+    'one JSON string per line with escaped slashes',
+    ESCAPED_LINES.map(l => JSON.stringify(l).replaceAll('/', '\\/')).join('\n'),
+    ESCAPED_LINES.map(() => JSON.stringify(MARK)).join('\n'),
+  ],
+  [
+    'Docker json-file log records',
+    dockerLog(ESCAPED_LINES),
+    ESCAPED_LINES.map((_, i) =>
+      JSON.stringify({
+        log: MARK,
+        stream: 'stdout',
+        time: `2026-12-28T12:00:0${i}.000Z`,
+      }),
+    ).join('\n'),
+  ],
+  [
+    'compact JSON array of lines',
+    JSON.stringify(ESCAPED_LINES),
+    JSON.stringify(ESCAPED_LINES.map(() => MARK)),
+  ],
+  [
+    'pretty JSON array of lines',
+    JSON.stringify(ESCAPED_LINES, null, 2),
+    JSON.stringify(ESCAPED_LINES.map(() => MARK), null, 2),
+  ],
+  [
+    'key lines in separate JSON object fields',
+    JSON.stringify(Object.fromEntries(ESCAPED_LINES.map((l, i) => [`l${i}`, l]))),
+    JSON.stringify(Object.fromEntries(ESCAPED_LINES.map((_, i) => [`l${i}`, MARK]))),
+  ],
+  [
+    'key lines with PEM headers in JSON array',
+    JSON.stringify([pem('BEGIN'), 'Proc-Type: 4,ENCRYPTED', 'DEK-Info: AES-256-CBC,AB12', '', KEY_LINE, 'AAEC', pem('END')]),
+    JSON.stringify([MARK, MARK, MARK, MARK, MARK, MARK, MARK]),
+  ],
+  [
+    'truncated JSON-lines key without END',
+    ESCAPED_LINES.slice(0, 3).map(l => JSON.stringify(l)).join('\n'),
+    ESCAPED_LINES.slice(0, 3).map(() => JSON.stringify(MARK)).join('\n'),
+  ],
+  [
+    'headless JSON-lines key without BEGIN',
+    ESCAPED_LINES.slice(1).map(l => JSON.stringify(l)).join('\n'),
+    ESCAPED_LINES.slice(1).map(() => JSON.stringify(MARK)).join('\n'),
+  ],
+  [
+    'headless Docker json-file key without BEGIN',
+    dockerLog(ESCAPED_LINES.slice(1)),
+    ESCAPED_LINES.slice(1)
+      .map((_, i) =>
+        JSON.stringify({
+          log: MARK,
+          stream: 'stdout',
+          time: `2026-12-28T12:00:0${i}.000Z`,
+        }),
+      )
+      .join('\n'),
+  ],
+])('redacts multi-string JSON key: %s', (_name, input, expected) => {
+  expect(redactShellSecrets(input)).toBe(expected)
+  expect(redactShellSecrets(expected)).toBe(expected)
 })
 
 test('counts an escape as one character of key text', () => {
@@ -240,8 +338,11 @@ test.each([
   ['spaces', ' '],
   ['name characters', 'A_'],
   ['key headers', `${pem('BEGIN')}\n`],
+  ['JSON key headers', `"${pem('BEGIN')}"\n`],
+  ['Docker JSON key headers', `{"log":"${pem('BEGIN')}\\n","stream":"stdout"}\n`],
   ['URL prefixes', 'https://a:'],
   ['key ends', `${pem('END')}\n`],
+  ['JSON key ends', `"${pem('END')}"\n`],
   ['key ends on one line', pem('END')],
   ['key lines', `${KEY_LINE}\n`],
   ['file prefixes', 'a-'],
