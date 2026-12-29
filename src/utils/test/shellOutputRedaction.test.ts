@@ -279,6 +279,43 @@ test.each([
     JSON.stringify(Object.fromEntries(ESCAPED_LINES.map((_, i) => [`l${i}`, MARK]))),
   ],
   [
+    'single-line Ed25519 key in separate JSON object fields without END',
+    JSON.stringify({
+      l0: pem('BEGIN'),
+      l1: 'MC4CAQAwBQYDK2VwBCIEIBw5M2x1bW15LWVkMjU1MTkta2V5',
+    }),
+    JSON.stringify({ l0: MARK, l1: MARK }),
+  ],
+  [
+    'encrypted RSA key with PEM headers and empty separator in separate JSON fields without END',
+    JSON.stringify({
+      l0: '-----BEGIN RSA PRIVATE KEY-----',
+      l1: 'Proc-Type: 4,ENCRYPTED',
+      l2: 'DEK-Info: AES-256-CBC,0123456789ABCDEF0123456789ABCDEF',
+      l3: '',
+      l4: 'ABCDEFGHIJKLMNOPQRSTUVWX',
+      l5: KEY_LINE,
+    }),
+    JSON.stringify({
+      l0: MARK,
+      l1: MARK,
+      l2: MARK,
+      l3: MARK,
+      l4: MARK,
+      l5: MARK,
+    }),
+  ],
+  [
+    'separate JSON fields with letters-only continuation line after DER key start',
+    JSON.stringify({
+      l0: pem('BEGIN'),
+      l1: 'MC4CAQAwBQYDK2VwBCIE',
+      l2: 'AbCdEfGhIjKlMnOpQrSt',
+      l3: pem('END'),
+    }),
+    JSON.stringify({ l0: MARK, l1: MARK, l2: MARK, l3: MARK }),
+  ],
+  [
     'key lines with PEM headers in JSON array',
     JSON.stringify([pem('BEGIN'), 'Proc-Type: 4,ENCRYPTED', 'DEK-Info: AES-256-CBC,AB12', '', KEY_LINE, 'AAEC', pem('END')]),
     JSON.stringify([MARK, MARK, MARK, MARK, MARK, MARK, MARK]),
