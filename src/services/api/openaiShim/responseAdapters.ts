@@ -151,7 +151,8 @@ export async function* openaiStreamToAnthropic(
       mergeGeminiThoughtSignature,
       parseRawToolCallsRequestedText,
       parseTextToolCalls,
-      parseXmlToolCalls,
+      parseXmlToolCalls: (text, allowHy3 = false, mode) =>
+        parseXmlToolCallsModule(text, allowHy3, nextTextToolCallSequence, mode),
       readWithIdleTimeout,
       repairPossiblyTruncatedObjectJson,
       stripRanges,

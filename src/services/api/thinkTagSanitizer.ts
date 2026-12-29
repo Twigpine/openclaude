@@ -33,7 +33,7 @@ const TAG_NAMES = [
 const TAG_ALT = TAG_NAMES.join('|')
 
 const OPEN_TAG_RE = new RegExp(`<\\s*(?:${TAG_ALT})\\b[^>]*>`, 'i')
-const CLOSE_TAG_RE = new RegExp(`<\\s*/\\s*(?:${TAG_ALT})\\s*>`, 'i')
+export const CLOSE_TAG_RE = new RegExp(`<\\s*/\\s*(?:${TAG_ALT})\\s*>`, 'i')
 
 const CLOSED_PAIR_RE_G = new RegExp(
   `<\\s*(${TAG_ALT})\\b[^>]*>[\\s\\S]*?<\\s*/\\s*\\1\\s*>`,
@@ -81,8 +81,7 @@ export interface ThinkTagFilter {
  * Handles tags split across chunk boundaries by holding back a short tail buffer
  * whenever the current buffer ends with what looks like a partial tag.
  */
-export function createThinkTagFilter(): ThinkTagFilter {
-  let inside = false
+export function createThinkTagFilter(inside = false): ThinkTagFilter {
   let buffer = ''
 
   function findPartialTagStart(s: string): number {
