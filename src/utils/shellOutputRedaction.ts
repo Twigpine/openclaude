@@ -440,14 +440,27 @@ function classifyJsonKeyValue(
   return sawHeader ? 'header' : 'non-key'
 }
 
+const RECOGNIZABLE_KEY_START = /^(?:M[C-I]|b3Bl)/
+
+type CrossFieldKeyLineQuality = 'recognized' | 'strict' | 'non-hex' | 'none'
+
 /**
- * Stricter check for key text in a different JSON field than the marker (e.g.,
- * `{"l0":"-----BEGIN...","l1":"MIIE..."}`). Rejects pure hex strings (commit
- * SHAs, trace IDs, container IDs) and ordinary words or identifiers.
+ * Classifies a candidate key-text string appearing in a different JSON field
+ * than the marker (e.g., `{"l0":"-----BEGIN...","l1":"MIIE..."}`).
+ * - `'recognized'`: starts with a canonical DER (`MC`–`MI`) or OpenSSH (`b3Bl`)
+ *   base64 key prefix and is not pure hex.
+ * - `'strict'`: non-hex base64 with upper, lower, and digit/symbol variety.
+ * - `'non-hex'`: non-hex base64 (e.g., a letters-only line inside an already
+ *   confirmed key body).
+ * - `'none'`: pure hex (commit SHAs, trace IDs, container IDs) or not key text.
  */
-function isStrictCrossFieldKeyText(raw: string, innerPrefix: string): boolean {
+function classifyCrossFieldKeyLine(
+  raw: string,
+  innerPrefix: string,
+): CrossFieldKeyLineQuality {
   const trimmed = raw.replace(/(?:\\r(?:\\n)?|\\n)$/, '')
   const sublines = trimmed.split(/(?:\\r(?:\\n)?|\\n)/)
+  let best: CrossFieldKeyLineQuality = 'none'
   for (const subline of sublines) {
     if (subline.trim() === '' || KEY_HEADER.test(subline)) continue
     if (keyTextLength(subline, innerPrefix) < MIN_KEY_LINE) continue
@@ -460,15 +473,23 @@ function isStrictCrossFieldKeyText(raw: string, innerPrefix: string): boolean {
     if (!match) continue
     const keyChars = match[0]
     if (/^[0-9a-fA-F]+$/.test(keyChars)) continue
+    if (RECOGNIZABLE_KEY_START.test(keyChars)) return 'recognized'
     if (
       /[A-Z]/.test(keyChars) &&
       /[a-z]/.test(keyChars) &&
       /[0-9+/=]/.test(keyChars)
     ) {
-      return true
+      best = 'strict'
+    } else if (best === 'none') {
+      best = 'non-hex'
     }
   }
-  return false
+  return best
+}
+
+function isStrictCrossFieldKeyText(raw: string, innerPrefix: string): boolean {
+  const q = classifyCrossFieldKeyLine(raw, innerPrefix)
+  return q === 'recognized' || q === 'strict'
 }
 
 function applySpans(
@@ -550,6 +571,8 @@ function scanJsonSplitForwardCrossField(
   let cursor = bounds.closeQuote + 1
   let keyLineCount = 0
   let sawEnd = false
+  let sawPemHeader = false
+  let confirmedKey = false
   let pendingShort: [number, number] | null = null
 
   while (cursor < text.length) {
@@ -568,7 +591,15 @@ function scanJsonSplitForwardCrossField(
       break
     }
     if (kind === 'key-long') {
-      if (!isStrictCrossFieldKeyText(token.raw, bounds.innerPrefix)) break
+      const quality = classifyCrossFieldKeyLine(token.raw, bounds.innerPrefix)
+      if (quality === 'none') break
+      if (keyLineCount === 0) {
+        if (quality === 'recognized') {
+          confirmedKey = true
+        } else if (quality === 'non-hex' && !sawPemHeader) {
+          break
+        }
+      }
       if (pendingShort) {
         spans.push(pendingShort)
         pendingShort = null
@@ -578,10 +609,24 @@ function scanJsonSplitForwardCrossField(
       cursor = nextCursor
       continue
     }
-    if (kind === 'header' && KEY_HEADER.test(token.raw)) {
-      spans.push([token.openQuote + 1, token.closeQuote])
-      cursor = nextCursor
-      continue
+    if (kind === 'header') {
+      if (KEY_HEADER.test(token.raw)) {
+        sawPemHeader = true
+        confirmedKey = true
+        spans.push([token.openQuote + 1, token.closeQuote])
+        cursor = nextCursor
+        continue
+      }
+      if (
+        sawPemHeader &&
+        keyLineCount === 0 &&
+        token.raw.replace(/(?:\\r(?:\\n)?|\\n)$/, '').trim() === ''
+      ) {
+        spans.push([token.openQuote + 1, token.closeQuote])
+        cursor = nextCursor
+        continue
+      }
+      break
     }
     if (kind === 'key-short' && keyLineCount > 0 && !pendingShort) {
       pendingShort = [token.openQuote + 1, token.closeQuote]
@@ -591,7 +636,9 @@ function scanJsonSplitForwardCrossField(
     break
   }
 
-  if (keyLineCount === 0 || (!sawEnd && keyLineCount < 2)) return null
+  if (keyLineCount === 0 || (!sawEnd && !confirmedKey && keyLineCount < 2)) {
+    return null
+  }
   const { built, end } = applySpans(text, kept, spans)
   return { built, nextKept: end }
 }
