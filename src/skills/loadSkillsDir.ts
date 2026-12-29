@@ -415,13 +415,17 @@ export function createSkillCommand({
       if (baseDir) {
         const skillDir =
           process.platform === 'win32' ? baseDir.replace(/\\/g, '/') : baseDir
-        finalContent = finalContent.replace(/\$\{CLAUDE_SKILL_DIR\}/g, skillDir)
+        finalContent = finalContent.replace(
+          /\$\{CLAUDE_SKILL_DIR\}/g,
+          () => skillDir,
+        )
       }
 
       // Replace ${CLAUDE_SESSION_ID} with the current session ID
+      const sessionId = getSessionId()
       finalContent = finalContent.replace(
         /\$\{CLAUDE_SESSION_ID\}/g,
-        getSessionId(),
+        () => sessionId,
       )
 
       // Security: MCP skills are remote and untrusted — never execute inline
