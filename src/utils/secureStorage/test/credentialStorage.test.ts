@@ -20,6 +20,11 @@ const realSlowOperations = {
   ...(await import(`../../slowOperations.js?real=${nonce}`)),
 }
 
+const realFs = { ...(await import('node:fs')) }
+
+// Windows has no POSIX permission bits, so stat() can't show 0600 there.
+const hasPosixModes = process.platform !== 'win32'
+
 type WriteCall = {
   mode: number
   optionMode: unknown
@@ -31,6 +36,7 @@ describe('plainTextStorage file permissions', () => {
   let setClaudeConfigHomeDirForTesting: typeof import('../../envUtils.js').setClaudeConfigHomeDirForTesting
   let writeCalls: WriteCall[] = []
   let tempDir: string | undefined
+  let denyChmod = false
 
   beforeAll(async () => {
     await acquireSharedMutationLock('secureStorage/credentialStorage.test.ts')
@@ -56,6 +62,17 @@ describe('plainTextStorage file permissions', () => {
         })
       },
     }))
+    mock.module('fs', () => ({
+      ...realFs,
+      chmodSync: (...args: Parameters<typeof realFs.chmodSync>) => {
+        if (denyChmod) {
+          throw Object.assign(new Error('EPERM: operation not permitted'), {
+            code: 'EPERM',
+          })
+        }
+        realFs.chmodSync(...args)
+      },
+    }))
     ;({ plainTextStorage } = await import(
       `../plainTextStorage.js?credentialStorageTest=${nonce}`
     ))
@@ -70,10 +87,12 @@ describe('plainTextStorage file permissions', () => {
       tempDir = undefined
     }
     writeCalls = []
+    denyChmod = false
   })
 
   afterAll(() => {
     try {
+      mock.module('fs', () => realFs)
       mock.module('../../slowOperations.js', () => realSlowOperations)
     } finally {
       releaseSharedMutationLock()
@@ -89,11 +108,13 @@ describe('plainTextStorage file permissions', () => {
 
     expect(result.success).toBe(true)
     expect(writeCalls).toHaveLength(1)
-    expect(writeCalls[0]?.mode).toBe(0o600)
     expect(writeCalls[0]?.optionMode).toBe(0o600)
-    expect(
-      statSync(join(tempDir, '.credentials.json')).mode & 0o777,
-    ).toBe(0o600)
+    if (hasPosixModes) {
+      expect(writeCalls[0]?.mode).toBe(0o600)
+      expect(
+        statSync(join(tempDir, '.credentials.json')).mode & 0o777,
+      ).toBe(0o600)
+    }
   })
 
   test('tightens an existing permissive file before overwriting it', () => {
@@ -108,7 +129,22 @@ describe('plainTextStorage file permissions', () => {
 
     expect(result.success).toBe(true)
     expect(writeCalls).toHaveLength(1)
-    expect(writeCalls[0]?.mode).toBe(0o600)
-    expect(statSync(storagePath).mode & 0o777).toBe(0o600)
+    if (hasPosixModes) {
+      expect(writeCalls[0]?.mode).toBe(0o600)
+      expect(statSync(storagePath).mode & 0o777).toBe(0o600)
+    }
+  })
+
+  test('writes new credentials even when the file mode cannot be changed', () => {
+    tempDir = mkdtempSync(join(tmpdir(), 'openclaude-credentials-'))
+    setClaudeConfigHomeDirForTesting(tempDir)
+    plainTextStorage.update({ trustedDeviceToken: 'old' })
+    denyChmod = true
+
+    const result = plainTextStorage.update({ trustedDeviceToken: 'new' })
+
+    expect(plainTextStorage.read()).toEqual({ trustedDeviceToken: 'new' })
+    // The chmod after the write still reports that the mode is not 0600.
+    expect(result.success).toBe(false)
   })
 })

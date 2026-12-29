@@ -58,10 +58,9 @@ export const plainTextStorage = {
       // with mode 0600 directly so there is no permissive window before chmod.
       try {
         chmodSync(storagePath, 0o600)
-      } catch (e: unknown) {
-        if (getErrnoCode(e) !== 'ENOENT') {
-          throw e
-        }
+      } catch {
+        // No file yet, or its mode can't be changed. Still write, so that new
+        // tokens aren't lost. The chmod below reports a mode that can't change.
       }
       writeFileSync_DEPRECATED(storagePath, jsonStringify(data), {
         encoding: 'utf8',
