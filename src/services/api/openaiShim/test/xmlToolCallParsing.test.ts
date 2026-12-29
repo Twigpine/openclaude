@@ -859,6 +859,69 @@ describe('GLM streaming — XML tool calls', () => {
     expect(textOf(events)).toBe('Hello!')
   })
 
+  test('an object example followed by a second mention keeps the public answer', async () => {
+    const text = '<think>I could use <tool_call> with {"name": ...} or a bare <tool_call>.</think>Hello!'
+    const events = await run([glmChunk(text), glmChunk('', 'stop')])
+    expect(textOf(events)).toBe('Hello!')
+    expect(toolStarts(events)).toHaveLength(0)
+  })
+
+  test.each([
+    ['{"name": ...}', 'secret'],
+    ['{"note":"<tool_call>"}', 'secret'],
+    ['{"name": ...}', '"secret'],
+  ])(
+    'a visible example with %s cannot claim the next call after reasoning %s',
+    async (example, reasoning) => {
+      const chunks = [
+        glmChunk('Use <tool_call> with ' + example + '. <think>' + reasoning + '</think>Hello! <tool_'),
+        glmChunk('call><function=Bash><parameter=command>pwd</parameter></function></tool_call>'),
+      ]
+      const events = await run([...chunks, glmChunk('', 'stop')])
+      expect(textOf(events)).toBe('Use <tool_call> with ' + example + '. Hello!')
+      expect(toolStarts(events)).toMatchObject([{ content_block: { name: 'Bash' } }])
+      expect(events.find(e => e.type === 'message_delta')).toMatchObject({
+        delta: { stop_reason: 'tool_use' },
+      })
+      await expect(run(chunks)).rejects.toThrow('ended before a tool call completed')
+    },
+  )
+
+  test('a later bare mention cannot hide a named call after unclosed reasoning', async () => {
+    const content = glmChunk('<think>plan <tool_call>{"name":"Read"} and a bare <tool_call>.')
+    const events = await run([content, glmChunk('', 'stop')])
+    expect(toolStarts(events)).toMatchObject([{ content_block: { name: 'Read' } }])
+    await expect(run([content])).rejects.toThrow('ended before a tool call completed')
+  })
+
+  test.each(['pwd', 'ls'])(
+    'public JSON for %s cannot turn a hidden mention into a call',
+    async command => {
+      const json = (cmd: string) => JSON.stringify({ name: 'Bash', arguments: { command: cmd } })
+      const content = glmChunk([
+        '<think><tool_call> is a tag.',
+        '<tool_call>' + json('pwd') + '</tool_call>',
+        '</think>',
+        json(command),
+        '<tool_call>{"name":"Read","arguments":{"file_path":"/tmp/visible"}}</tool_call>',
+      ].join('\n'))
+      const events = await run([content, glmChunk('', 'stop')])
+      expect(toolStarts(events)).toMatchObject([{ content_block: { name: 'Read' } }])
+      expect(textOf(events)).toBe(json(command))
+      await expect(run([content])).rejects.toThrow('ended before a tool call completed')
+    },
+  )
+
+  test('a hidden duplicate cannot move a visible call ahead of another tool', async () => {
+    const bash = '<tool_call>{"name":"Bash","arguments":{"command":"pwd"}}</tool_call>'
+    const events = await run([
+      glmChunk('<think>' + bash + '</think><tool_call>{"name":"Read"}</tool_call>' + bash + bash),
+      glmChunk('', 'stop'),
+    ])
+    expect(toolStarts(events).map(e => (e.content_block as { name: string }).name))
+      .toEqual(['Read', 'Bash'])
+  })
+
   test('an orphan reasoning close cannot turn a named XML call into prose', async () => {
     const events = await run([
       glmChunk('<tool_call>{"name":"Bash"}</think>'),

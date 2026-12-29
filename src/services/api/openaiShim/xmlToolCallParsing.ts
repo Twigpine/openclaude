@@ -130,9 +130,9 @@ function findJsonEnvelopeBody(
     : { json: [jsonStart, jsonEnd], bodyEnd: closeIndex, end: closeIndex + XML_TOOL_CALL_CLOSE.length }
 }
 
-// An incomplete object has no balanced envelope to skip. Mask its quoted
-// strings (including an unfinished final string) without moving tag offsets.
-function incompleteJsonMarkup(body: string): string | undefined {
+// A placeholder such as {"name": ...} can be balanced without being JSON.
+// Mask quoted strings only within the object, preserving all tag offsets.
+function unparsedJsonBody(body: string) {
   const start = body.indexOf('{')
   if (start === -1) return
   const lead = body.slice(0, start)
@@ -141,8 +141,11 @@ function incompleteJsonMarkup(body: string): string | undefined {
     XML_FUNCTION_NAME_RE.test(lead) ||
     lead.includes(XML_ARG_KEY_OPEN)
   ) return
+  const object = extractBalancedJson(body, start)
+  const end = object ? start + object.length : undefined
   const quoted = /"(?:\\[\s\S]|[^"\\])*(?:"|\\?$)/g
-  return lead + body.slice(start).replace(quoted, s => ' '.repeat(s.length))
+  const masked = body.slice(start, end).replace(quoted, s => ' '.repeat(s.length))
+  return { markup: lead + masked + body.slice(end ?? body.length), end }
 }
 
 /** Exclude JSON data when checking a tool block for reasoning markup. */
@@ -150,8 +153,8 @@ export function xmlToolCallBlockMarkup(block: string, isMention = false): string
   if (!block.startsWith(XML_TOOL_CALL_OPEN)) return block
   const envelope = findJsonEnvelopeBody(block, XML_TOOL_CALL_OPEN.length)
   if (!envelope && isMention && !block.endsWith(XML_TOOL_CALL_CLOSE)) {
-    const markup = incompleteJsonMarkup(block.slice(XML_TOOL_CALL_OPEN.length))
-    if (markup !== undefined) return XML_TOOL_CALL_OPEN + markup
+    const body = unparsedJsonBody(block.slice(XML_TOOL_CALL_OPEN.length))
+    if (body) return XML_TOOL_CALL_OPEN + body.markup
   }
   if (envelope?.end !== block.length) return block
   return block.slice(0, envelope.json[0]) + block.slice(envelope.json[1])
@@ -179,26 +182,43 @@ function heldJsonMentionEnd(
   text: string,
   bodyStart: number,
   envelope: ReturnType<typeof findJsonEnvelopeBody>,
+  insideReasoning: boolean,
 ): number | undefined {
   const from = envelope?.json[1] ?? bodyStart
   const rest = text.slice(from)
-  const markup = envelope ? rest : incompleteJsonMarkup(rest)
+  const unparsed = envelope ? undefined : unparsedJsonBody(rest)
+  const markup = envelope ? rest : unparsed?.markup
   if (markup === undefined) return
   const next = XML_TOOL_CALL_TAG_RE.exec(markup)
   if (next?.[0] === XML_TOOL_CALL_CLOSE) return
-  const close = CLOSE_TAG_RE.exec(markup.slice(0, next?.index))
-  if (!close) return
-  return from + close.index
+  const close = insideReasoning && CLOSE_TAG_RE.exec(markup)
+  if (close) {
+    // A second opener may precede the reasoning close. Leave both delimiters
+    // for the scanner instead of absorbing the rest of the reply.
+    return from + Math.min(close.index, next?.index ?? close.index)
+  }
+
+  // A visible, balanced example cannot borrow a later call's closer.
+  // End at the object so any intervening reasoning is filtered as prose.
+  if (!next) return
+  if (envelope) {
+    const object = JSON.parse(text.slice(...envelope.json)) as { name?: unknown }
+    return typeof object.name === 'string' ? undefined : from
+  }
+  if (unparsed?.end !== undefined && unparsed.end <= next.index) return from + unparsed.end
 }
 
-export type HeldXmlContext = { insideReasoning: boolean }
+export type HeldXmlContext = {
+  insideReasoning: boolean
+  hiddenBlocks?: Array<[number, number]>
+}
 
 /**
  * Finds standard `<tool_call>` blocks. A JSON-envelope body (dialect C) is
  * bounded by its balanced JSON object, so a `</tool_call>` inside a JSON string
  * is data and cannot end the block early. Other bodies end at the first closing
  * tag. Missing closing tags run to the end of the text, except for unpaired
- * mentions before a reasoning close in a held stream.
+ * mentions before a reasoning close or another opener in a held stream.
  */
 function findStandardXmlToolCallBlocks(
   text: string,
@@ -218,8 +238,8 @@ function findStandardXmlToolCallBlocks(
     // Only a mention inside reasoning can end at a reasoning close. Scan
     // the intervening prose, skipping earlier blocks and their quoted tags.
     reasoning?.feed(text.slice(position, bodyStart))
-    const mentionEnd = reasoning?.isInsideBlock()
-      ? heldJsonMentionEnd(text, bodyStart, envelope)
+    const mentionEnd = reasoning
+      ? heldJsonMentionEnd(text, bodyStart, envelope, reasoning.isInsideBlock())
       : undefined
     let end: number
     if (mentionEnd !== undefined) {
@@ -400,7 +420,12 @@ export function parseXmlToolCalls(
   candidates.sort((left, right) => left.range[0] - right.range[0])
 
   for (const candidate of candidates) {
-    addCall(candidate.name, candidate.args)
+    // Exclude hidden occurrences before deduplication and ID assignment.
+    // Keep their ranges for prose filtering, including nested HY3 calls.
+    const hidden = held?.hiddenBlocks?.some(
+      ([start, end]) => start <= candidate.range[0] && candidate.range[1] <= end,
+    )
+    if (!hidden) addCall(candidate.name, candidate.args)
     if (!candidate.coveredByWrapper) {
       ranges.push(candidate.range)
     }

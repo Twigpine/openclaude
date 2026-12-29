@@ -169,30 +169,6 @@ function visibleTextKeepingToolCallBlocks(
 }
 
 
-const REASONING_OPEN_TAG_RE =
-  /<\s*(?:think|thinking|reasoning|thought|reasoning_scratchpad)\b[^>]*>/i
-
-/**
- * Whether a reasoning close tag appears after `from`, ignoring text inside
- * tool-call blocks (a tag there is block content, not a reasoning boundary).
- */
-function reasoningClosesAfter(
-  text: string,
-  from: number,
-  blockRanges: Array<[number, number]>,
-): boolean {
-  let position = from
-  for (const [start, end] of blockRanges) {
-    if (end <= position) continue
-    // A closing tag cannot span an opaque block.
-    if (start > position && CLOSE_TAG_RE.test(text.slice(position, start))) {
-      return true
-    }
-    position = Math.max(position, end)
-  }
-  return CLOSE_TAG_RE.test(text.slice(position))
-}
-
 /**
  * Top-level tool-call block ranges in source order, or null when blocks
  * partially overlap.
@@ -214,65 +190,27 @@ function topLevelBlockRanges(
 }
 
 /**
- * Visible projection of the held XML, starting in the reasoning state
- * reached by the streamed prefix.
- *
- * Tool-call blocks stay opaque units: a block that opens in visible text is
- * copied verbatim, and a block that opens inside reasoning is dropped only
- * when that reasoning block closes afterwards. Reasoning that never closes (an
- * unclosed `<think>`, or a literal mention of the tag) does not hide a later
- * call, even when an earlier reasoning block closed. Closed reasoning is
- * removed, and a reasoning region that is still open at the end of the text is
- * kept so it does not hide a later call.
+ * Select whole blocks in closed reasoning without rewriting the source.
+ * A later close confirms all pending hidden blocks. An unclosed reasoning
+ * tag alone must not suppress a subsequent tool request.
  */
-function projectReasoningAwareText(
+function hiddenXmlBlocks(
   text: string,
   blocks: Array<[number, number]>,
   inside: boolean,
-): string {
-  let out = ''
+): Array<[number, number]> {
+  const filter = createThinkTagFilter(inside)
+  const hidden: Array<[number, number]> = []
+  let confirmed = 0
   let position = 0
-
-  const consumeProse = (segment: string) => {
-    let offset = 0
-    while (offset < segment.length) {
-      const rest = segment.slice(offset)
-      if (!inside) {
-        const open = REASONING_OPEN_TAG_RE.exec(rest)
-        if (!open) {
-          out += rest
-          return
-        }
-        out += rest.slice(0, open.index)
-        out += ' '.repeat(open[0].length)
-        inside = true
-        offset += open.index + open[0].length
-      } else {
-        const close = CLOSE_TAG_RE.exec(rest)
-        if (!close) {
-          out += rest
-          return
-        }
-        out += ' '.repeat(close.index + close[0].length)
-        inside = false
-        offset += close.index + close[0].length
-      }
-    }
+  for (const block of blocks) {
+    const prose = text.slice(position, block[0])
+    if (CLOSE_TAG_RE.test(prose)) confirmed = hidden.length
+    filter.feed(prose + TOOL_CALL_BLOCK_BOUNDARY)
+    if (filter.isInsideBlock()) hidden.push(block)
+    position = block[1]
   }
-
-  for (const [start, end] of blocks) {
-    const block = text.slice(start, end)
-    consumeProse(text.slice(position, start))
-    if (!inside || !reasoningClosesAfter(text, end, blocks)) {
-      out += block
-    } else {
-      // Do not splice the text on either side into a new call.
-      out += ' '.repeat(block.length)
-    }
-    position = end
-  }
-  consumeProse(text.slice(position))
-  return out
+  return CLOSE_TAG_RE.test(text.slice(position)) ? hidden : hidden.slice(0, confirmed)
 }
 
 export function convertOpenAIStreamUsage(
@@ -627,22 +565,21 @@ export async function* openaiStreamToAnthropic(
     // Structured calls and refusals release visible XML as literal prose.
     // Keep hidden blocks opaque without parsing calls or ending reasoning.
     const held = { insideReasoning: thinkFilter.isInsideBlock() }
+    const blockRanges = findXmlToolCallBlockRanges(buffered, allowHy3ToolCalls, held)
+    const blocks = topLevelBlockRanges(blockRanges)
+    // Parse only the original input. Replacing hidden XML with spaces can
+    // make a literal opener pair with unrelated JSON and a later tool tag.
     const raw = mode === 'finish'
-      ? parseXmlToolCalls(buffered, allowHy3ToolCalls, held)
+      ? parseXmlToolCalls(buffered, allowHy3ToolCalls, {
+        ...held,
+        hiddenBlocks: blocks ? hiddenXmlBlocks(buffered, blocks, held.insideReasoning) : [],
+      })
       : { calls: [], toolCallRanges: [] }
-    // A literal opener flushed by a structured call must not consume a
-    // later block. Use the same held ranges for call recovery and prose.
-    const blockRanges = findXmlToolCallBlockRanges(
-      buffered,
-      allowHy3ToolCalls,
-      held,
-    )
     const heldStart = accumulatedText.length - buffered.length
     const overlapsCall = (start: number, end: number) =>
       raw.toolCallRanges.some(([from, to]) => from < end && to > start)
     const recoverCalls = () => {
-      if (!raw.calls.length) return raw.calls
-      const blocks = topLevelBlockRanges(blockRanges)
+      if (!raw.toolCallRanges.length) return raw.calls
       if (!blocks) return null
       for (const [start, end] of blocks) {
         const block = buffered.slice(start, end)
@@ -653,16 +590,7 @@ export async function* openaiStreamToAnthropic(
           return null
         }
       }
-      const visible = projectReasoningAwareText(
-        buffered,
-        blocks,
-        held.insideReasoning,
-      )
-      const callKey = (tc: ParsedTextToolCall) =>
-        `${tc.name}\0${JSON.stringify(tc.arguments)}`
-      const rawCallKeys = new Set(raw.calls.map(callKey))
-      const calls = parseXmlToolCalls(visible, allowHy3ToolCalls, held).calls
-      return calls.some(tc => !rawCallKeys.has(callKey(tc))) ? null : calls
+      return raw.calls
     }
     const calls = recoverCalls()
 
