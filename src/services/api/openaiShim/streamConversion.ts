@@ -120,8 +120,13 @@ const TOOL_CALL_BLOCK_BOUNDARY = '\u0000'
  * before the block ends at its opener). Either way the block's range may cross
  * a reasoning boundary.
  */
-function reasoningMarkupTouchesBlock(text: string, start: number, block: string): boolean {
-  const markup = xmlToolCallBlockMarkup(block)
+function reasoningMarkupTouchesBlock(
+  text: string,
+  start: number,
+  block: string,
+  isMention = false,
+): boolean {
+  const markup = xmlToolCallBlockMarkup(block, isMention)
   if (stripThinkTags(markup) !== markup) return true
   const lastTagEnd = start > 0 ? text.lastIndexOf('>', start - 1) : -1
   const openerTail = text.slice(lastTagEnd + 1, text.indexOf('>', start) + 1)
@@ -631,13 +636,18 @@ export async function* openaiStreamToAnthropic(
       'held',
     )
     const heldStart = accumulatedText.length - buffered.length
+    const overlapsCall = (start: number, end: number) =>
+      raw.toolCallRanges.some(([from, to]) => from < end && to > start)
     const recoverCalls = () => {
       if (!raw.calls.length) return raw.calls
       const blocks = topLevelBlockRanges(blockRanges)
       if (!blocks) return null
       for (const [start, end] of blocks) {
         const block = buffered.slice(start, end)
-        if (reasoningMarkupTouchesBlock(accumulatedText, heldStart + start, block)) {
+        // An unpaired mention can end before the reasoning close. Never
+        // relax the crossing check for a candidate the parser would run.
+        const isMention = end < buffered.length && !overlapsCall(start, end)
+        if (reasoningMarkupTouchesBlock(accumulatedText, heldStart + start, block, isMention)) {
           return null
         }
       }
@@ -656,7 +666,6 @@ export async function* openaiStreamToAnthropic(
 
     // Keep hidden blocks opaque even if no visible call survives. A tag in
     // a JSON argument must not close the surrounding reasoning.
-    const { toolCallRanges } = raw
     let prose = ''
     let position = 0
     for (const [start, end] of blockRanges) {
@@ -666,9 +675,7 @@ export async function* openaiStreamToAnthropic(
         continue
       }
       prose += thinkFilter.feed(buffered.slice(position, start))
-      const isCall = toolCallRanges.some(
-        ([from, to]) => from < end && to > start,
-      )
+      const isCall = overlapsCall(start, end)
       const block = buffered.slice(start, end)
       const hidden = thinkFilter.isInsideBlock()
       if (isCall || hidden) {

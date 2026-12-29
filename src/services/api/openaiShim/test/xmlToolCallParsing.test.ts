@@ -816,9 +816,45 @@ describe('GLM streaming — XML tool calls', () => {
       .toMatchObject({ delta: { partial_json: JSON.stringify(args) } })
   })
 
+  test.each(['stop', '[DONE]'])(
+    'an unclosed XML mention with a JSON object keeps the answer on %s',
+    async ending => {
+      const events = await run([
+        glmChunk('<think>x <tool_call> {"a":1}</think>Public answer'),
+        ...(ending === 'stop' ? [glmChunk('', 'stop')] : []),
+      ])
+      expect(textOf(events)).toBe('Public answer')
+      expect(toolStarts(events)).toHaveLength(0)
+      expect(events.at(-1)?.type).toBe('message_stop')
+    },
+  )
+
+  test.each(['{"note":"</think>PRIVATE"}', '{"note":"</think>PRIVATE"', '{'])(
+    'an unpaired mention of %s stops at the reasoning close before a later call',
+    async body => {
+      const chunks = [
+        glmChunk('<think><tool_call>' + body + '</thi'),
+        glmChunk('nk>Public.<tool_call>{"name":"Read","arguments":{}}</tool_call>'),
+      ]
+      const events = await run([...chunks, glmChunk('', 'stop')])
+      expect(textOf(events)).toBe('Public.')
+      expect(toolStarts(events)).toMatchObject([{ content_block: { name: 'Read' } }])
+      await expect(run(chunks)).rejects.toThrow('ended before a tool call completed')
+    },
+  )
+
   test('keeps an unterminated JSON body inside reasoning opaque', async () => {
     const events = await run([
       glmChunk('<think><tool_call>{"note":"</think>PRIVATE'),
+    ])
+    expect(toolStarts(events)).toHaveLength(0)
+    expect(textOf(events)).toBe('')
+  })
+
+  test('a function inside an unfinished JSON string cannot become a visible call', async () => {
+    const events = await run([
+      glmChunk('<think><tool_call>{"example":"</think>PRIVATE<function=Read></function>'),
+      glmChunk('', 'stop'),
     ])
     expect(toolStarts(events)).toHaveLength(0)
     expect(textOf(events)).toBe('')

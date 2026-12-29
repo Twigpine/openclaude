@@ -130,15 +130,29 @@ function findJsonEnvelopeBody(
     : { json: [jsonStart, jsonEnd], bodyEnd: closeIndex, end: closeIndex + XML_TOOL_CALL_CLOSE.length }
 }
 
-/**
- * The part of a single tool-call block that can hold markup. For a standard
- * `<tool_call>` block with a JSON envelope this is the block without its JSON
- * object, since tag-like text inside the object lies in JSON strings; for any
- * other block it is the whole block.
- */
-export function xmlToolCallBlockMarkup(block: string): string {
+// An incomplete object has no balanced envelope to skip. Mask its quoted
+// strings (including an unfinished final string) without moving tag offsets.
+function incompleteJsonMarkup(body: string): string | undefined {
+  const start = body.indexOf('{')
+  if (start === -1) return
+  const lead = body.slice(0, start)
+  if (
+    XML_TOOL_CALL_TAG_RE.test(lead) ||
+    XML_FUNCTION_NAME_RE.test(lead) ||
+    lead.includes(XML_ARG_KEY_OPEN)
+  ) return
+  const quoted = /"(?:\\[\s\S]|[^"\\])*(?:"|\\?$)/g
+  return lead + body.slice(start).replace(quoted, s => ' '.repeat(s.length))
+}
+
+/** Exclude JSON data when checking a tool block for reasoning markup. */
+export function xmlToolCallBlockMarkup(block: string, isMention = false): string {
   if (!block.startsWith(XML_TOOL_CALL_OPEN)) return block
   const envelope = findJsonEnvelopeBody(block, XML_TOOL_CALL_OPEN.length)
+  if (!envelope && isMention && !block.endsWith(XML_TOOL_CALL_CLOSE)) {
+    const markup = incompleteJsonMarkup(block.slice(XML_TOOL_CALL_OPEN.length))
+    if (markup !== undefined) return XML_TOOL_CALL_OPEN + markup
+  }
   if (envelope?.end !== block.length) return block
   return block.slice(0, envelope.json[0]) + block.slice(envelope.json[1])
 }
@@ -158,11 +172,33 @@ function isLiteralOpener(rest: string): boolean {
   return !hasObject && !XML_FUNCTION_NAME_RE.test(body) && !body.includes(XML_ARG_KEY_OPEN)
 }
 
+// A JSON example without its own closing tag must not absorb the reasoning
+// close or borrow the closing tag of a later call. Keep the example opaque,
+// including tag-like text in a complete or truncated JSON string.
+function heldJsonMentionEnd(
+  text: string,
+  bodyStart: number,
+  envelope: ReturnType<typeof findJsonEnvelopeBody>,
+): number | undefined {
+  const from = envelope?.json[1] ?? bodyStart
+  const rest = text.slice(from)
+  const markup = envelope ? rest : incompleteJsonMarkup(rest)
+  if (markup === undefined) return
+  const next = XML_TOOL_CALL_TAG_RE.exec(markup)
+  if (next?.[0] === XML_TOOL_CALL_CLOSE) return
+  const close = CLOSE_TAG_RE.exec(markup.slice(0, next?.index))
+  if (!close) return
+  // Named calls still go through the normal crossing and completion checks.
+  if (envelope && parseStandardXmlToolCallInner('', text.slice(...envelope.json)).name) return
+  return from + close.index
+}
+
 /**
  * Finds standard `<tool_call>` blocks. A JSON-envelope body (dialect C) is
  * bounded by its balanced JSON object, so a `</tool_call>` inside a JSON string
  * is data and cannot end the block early. Other bodies end at the first closing
- * tag; a missing closing tag runs to the end of the text (stream cut off).
+ * tag. Missing closing tags run to the end of the text, except for unpaired
+ * mentions before a reasoning close in a held stream.
  */
 function findStandardXmlToolCallBlocks(
   text: string,
@@ -177,8 +213,14 @@ function findStandardXmlToolCallBlocks(
       continue
     }
     const envelope = findJsonEnvelopeBody(text, bodyStart)
+    const mentionEnd = mode === 'held'
+      ? heldJsonMentionEnd(text, bodyStart, envelope)
+      : undefined
     let end: number
-    if (envelope) {
+    if (mentionEnd !== undefined) {
+      end = mentionEnd
+      blocks.push({ range: [start, end], inner: '' })
+    } else if (envelope) {
       end = envelope.end
       blocks.push({
         range: [start, end],
