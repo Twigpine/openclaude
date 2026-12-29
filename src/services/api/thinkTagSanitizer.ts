@@ -81,8 +81,7 @@ export interface ThinkTagFilter {
  * Handles tags split across chunk boundaries by holding back a short tail buffer
  * whenever the current buffer ends with what looks like a partial tag.
  */
-export function createThinkTagFilter(): ThinkTagFilter {
-  let inside = false
+export function createThinkTagFilter(inside = false): ThinkTagFilter {
   let buffer = ''
 
   function findPartialTagStart(s: string): number {

@@ -23,6 +23,7 @@ import {
 import type { createProviderStreamTrace } from './streamControl.js'
 import {
   findXmlToolCallBlockRanges,
+  type HeldXmlContext,
   xmlToolCallBlockMarkup,
 } from './xmlToolCallParsing.js'
 
@@ -89,7 +90,7 @@ export type StreamConversionDependencies = {
   ): Record<string, unknown> | undefined
   parseRawToolCallsRequestedText(text: string): ParsedRawToolCall[] | null
   parseTextToolCalls(text: string): ParsedToolCalls
-  parseXmlToolCalls(text: string, allowHy3?: boolean, mode?: 'held'): ParsedToolCalls
+  parseXmlToolCalls(text: string, allowHy3?: boolean, held?: HeldXmlContext): ParsedToolCalls
   readWithIdleTimeout(
     reader: ReadableStreamDefaultReader<Uint8Array>,
     timeoutMs: number,
@@ -625,15 +626,16 @@ export async function* openaiStreamToAnthropic(
   const readHeldXml = (buffered: string, mode: 'finish' | 'release' = 'finish') => {
     // Structured calls and refusals release visible XML as literal prose.
     // Keep hidden blocks opaque without parsing calls or ending reasoning.
+    const held = { insideReasoning: thinkFilter.isInsideBlock() }
     const raw = mode === 'finish'
-      ? parseXmlToolCalls(buffered, allowHy3ToolCalls, 'held')
+      ? parseXmlToolCalls(buffered, allowHy3ToolCalls, held)
       : { calls: [], toolCallRanges: [] }
     // A literal opener flushed by a structured call must not consume a
     // later block. Use the same held ranges for call recovery and prose.
     const blockRanges = findXmlToolCallBlockRanges(
       buffered,
       allowHy3ToolCalls,
-      'held',
+      held,
     )
     const heldStart = accumulatedText.length - buffered.length
     const overlapsCall = (start: number, end: number) =>
@@ -654,12 +656,12 @@ export async function* openaiStreamToAnthropic(
       const visible = projectReasoningAwareText(
         buffered,
         blocks,
-        thinkFilter.isInsideBlock(),
+        held.insideReasoning,
       )
       const callKey = (tc: ParsedTextToolCall) =>
         `${tc.name}\0${JSON.stringify(tc.arguments)}`
       const rawCallKeys = new Set(raw.calls.map(callKey))
-      const calls = parseXmlToolCalls(visible, allowHy3ToolCalls, 'held').calls
+      const calls = parseXmlToolCalls(visible, allowHy3ToolCalls, held).calls
       return calls.some(tc => !rawCallKeys.has(callKey(tc))) ? null : calls
     }
     const calls = recoverCalls()

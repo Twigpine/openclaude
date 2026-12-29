@@ -829,7 +829,13 @@ describe('GLM streaming — XML tool calls', () => {
     },
   )
 
-  test.each(['{"note":"</think>PRIVATE"}', '{"note":"</think>PRIVATE"', '{'])(
+  test.each([
+    '{"note":"</think>PRIVATE"}',
+    '{"note":"</think>PRIVATE"',
+    '{',
+    ' with {"name": ...}.',
+    ' with {"name":"Bash","arguments":{"command":"</think>PRIVATE"}}.',
+  ])(
     'an unpaired mention of %s stops at the reasoning close before a later call',
     async body => {
       const chunks = [
@@ -842,6 +848,25 @@ describe('GLM streaming — XML tool calls', () => {
       await expect(run(chunks)).rejects.toThrow('ended before a tool call completed')
     },
   )
+
+  test('a named example in reasoning after a call keeps the public answer', async () => {
+    const events = await run([
+      glmChunk('<tool_call>{"name":"Read"}</tool_call>'),
+      glmChunk('<think>I should use <tool_call> with {"name":"Bash"}.</think>Hello!'),
+      glmChunk('', 'stop'),
+    ])
+    expect(toolStarts(events)).toMatchObject([{ content_block: { name: 'Read' } }])
+    expect(textOf(events)).toBe('Hello!')
+  })
+
+  test('an orphan reasoning close cannot turn a named XML call into prose', async () => {
+    const events = await run([
+      glmChunk('<tool_call>{"name":"Bash"}</think>'),
+      glmChunk('', 'stop'),
+    ])
+    expect(toolStarts(events)).toHaveLength(0)
+    expect(textOf(events)).toBe('')
+  })
 
   test('keeps an unterminated JSON body inside reasoning opaque', async () => {
     const events = await run([

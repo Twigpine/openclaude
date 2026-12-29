@@ -1,4 +1,4 @@
-import { CLOSE_TAG_RE } from '../thinkTagSanitizer.js'
+import { CLOSE_TAG_RE, createThinkTagFilter } from '../thinkTagSanitizer.js'
 import { extractBalancedJson } from './rawToolCallParsing.js'
 
 const HY3_PARAMETER_RE = /<parameter\s+name=["']([^"'>\s]+)["']\s*>([\s\S]*?)<\/parameter>/g
@@ -188,10 +188,10 @@ function heldJsonMentionEnd(
   if (next?.[0] === XML_TOOL_CALL_CLOSE) return
   const close = CLOSE_TAG_RE.exec(markup.slice(0, next?.index))
   if (!close) return
-  // Named calls still go through the normal crossing and completion checks.
-  if (envelope && parseStandardXmlToolCallInner('', text.slice(...envelope.json)).name) return
   return from + close.index
 }
+
+export type HeldXmlContext = { insideReasoning: boolean }
 
 /**
  * Finds standard `<tool_call>` blocks. A JSON-envelope body (dialect C) is
@@ -202,18 +202,23 @@ function heldJsonMentionEnd(
  */
 function findStandardXmlToolCallBlocks(
   text: string,
-  mode?: 'held',
+  held?: HeldXmlContext,
 ): Array<{ range: [number, number]; inner: string; json?: string }> {
   const blocks: Array<{ range: [number, number]; inner: string; json?: string }> = []
+  const reasoning = held && createThinkTagFilter(held.insideReasoning)
+  let position = 0
   let start = text.indexOf(XML_TOOL_CALL_OPEN)
   while (start !== -1) {
     const bodyStart = start + XML_TOOL_CALL_OPEN.length
-    if (mode === 'held' && isLiteralOpener(text.slice(bodyStart))) {
+    if (held && isLiteralOpener(text.slice(bodyStart))) {
       start = text.indexOf(XML_TOOL_CALL_OPEN, bodyStart)
       continue
     }
     const envelope = findJsonEnvelopeBody(text, bodyStart)
-    const mentionEnd = mode === 'held'
+    // Only a mention inside reasoning can end at a reasoning close. Scan
+    // the intervening prose, skipping earlier blocks and their quoted tags.
+    reasoning?.feed(text.slice(position, bodyStart))
+    const mentionEnd = reasoning?.isInsideBlock()
       ? heldJsonMentionEnd(text, bodyStart, envelope)
       : undefined
     let end: number
@@ -233,6 +238,7 @@ function findStandardXmlToolCallBlocks(
       end = closeIndex === -1 ? text.length : closeIndex + XML_TOOL_CALL_CLOSE.length
       blocks.push({ range: [start, end], inner: text.slice(bodyStart, bodyEnd) })
     }
+    position = end
     start = text.indexOf(XML_TOOL_CALL_OPEN, end)
   }
   return blocks
@@ -245,9 +251,9 @@ function findStandardXmlToolCallBlocks(
 export function findXmlToolCallBlockRanges(
   text: string,
   allowHy3 = false,
-  mode?: 'held',
+  held?: HeldXmlContext,
 ): Array<[number, number]> {
-  const ranges = findStandardXmlToolCallBlocks(text, mode).map(block => block.range)
+  const ranges = findStandardXmlToolCallBlocks(text, held).map(block => block.range)
   if (allowHy3) {
     for (const blockRe of [HY3_TOOL_CALLS_BLOCK_RE, HY3_TOOL_CALL_BLOCK_RE]) {
       for (const block of text.matchAll(blockRe)) {
@@ -316,7 +322,7 @@ export function parseXmlToolCalls(
   text: string,
   allowHy3: boolean,
   nextSequence: () => number,
-  mode?: 'held',
+  held?: HeldXmlContext,
 ): {
   calls: ParsedXmlToolCall[]
   toolCallRanges: Array<[number, number]>
@@ -378,7 +384,7 @@ export function parseXmlToolCalls(
     })
   }
 
-  for (const { range, inner, json } of findStandardXmlToolCallBlocks(text, mode)) {
+  for (const { range, inner, json } of findStandardXmlToolCallBlocks(text, held)) {
     const { name, args } = parseStandardXmlToolCallInner(inner, json)
     if (!name) continue
     candidates.push({
