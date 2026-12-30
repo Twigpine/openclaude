@@ -1032,6 +1032,48 @@ describe('resolveOpenAIShimRuntimeContext - Moonshot and Kimi Code catalog metad
   })
 })
 
+describe('resolveOpenAIShimRuntimeContext - Venice catalog metadata', () => {
+  const model = 'obliteratus-kimi-k3-1-pro'
+  const processEnv = { OPENCLAUDE_USE_OPENAI: '1' }
+
+  it('uses Venice limits, reasoning levels, and reasoning replay for Obliteratus Kimi K3.1 Pro', () => {
+    const baseUrl = 'https://api.venice.ai/api/v1'
+    expect(resolveModelRuntimeLimits({ model, baseUrl, processEnv })).toEqual({
+      contextWindow: 1_000_000,
+      maxOutputTokens: 131_072,
+    })
+
+    const result = resolveOpenAIShimRuntimeContext({ model, baseUrl, processEnv })
+    expect(result.routeId).toBe('venice')
+    expect(result.catalogEntry?.apiName).toBe(model)
+    expect(result.catalogEntry?.reasoning).toEqual({
+      mode: 'levels',
+      levels: ['low', 'high', 'max'],
+      defaultLevel: 'high',
+      wireFormat: 'reasoning_effort',
+    })
+    expect(result.openaiShimConfig.preserveReasoningContent).toBe(true)
+  })
+
+  it('does not apply the entry to other Venice models or other hosts', () => {
+    const otherModel = resolveOpenAIShimRuntimeContext({
+      model: 'venice-uncensored',
+      baseUrl: 'https://api.venice.ai/api/v1',
+      processEnv,
+    })
+    expect(otherModel.routeId).toBe('venice')
+    expect(otherModel.openaiShimConfig.preserveReasoningContent).toBeUndefined()
+
+    const otherHost = resolveOpenAIShimRuntimeContext({
+      model,
+      baseUrl: 'https://gateway.example.test/v1',
+      processEnv,
+    })
+    expect(otherHost.catalogEntry).toBeNull()
+    expect(otherHost.openaiShimConfig.preserveReasoningContent).toBeUndefined()
+  })
+})
+
 describe('resolveOpenAIShimRuntimeContext - GLM catalog-aware gating', () => {
   it('does NOT apply the Z.A.I GLM shim to a non-Z.A.I catalog route (NEAR AI)', () => {
     const result = resolveOpenAIShimRuntimeContext({

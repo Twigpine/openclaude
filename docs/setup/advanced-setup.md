@@ -1268,6 +1268,10 @@ is enabled. Venice does not accept DeepSeek's top-level `thinking` field. This
 translation applies only to `api.venice.ai`; direct DeepSeek endpoints and other
 gateways retain their own request format.
 
+The Venice model picker also lists `obliteratus-kimi-k3-1-pro`, with a
+1,000,000-token context window, 131,072 maximum output tokens, and `/effort`
+levels `low`, `high`, and `max` (defaulting to `high`).
+
 Launch reconstruction retains these dedicated keys only for their matching
 routes. A shell override to another provider's URL does not carry the saved
 source provider's dedicated key into the new launch.
