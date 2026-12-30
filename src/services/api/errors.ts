@@ -42,6 +42,10 @@ import {
 } from '../../constants/apiLimits.js'
 import { isEnvTruthy } from '../../utils/envUtils.js'
 import { formatFileSize } from '../../utils/format.js'
+import {
+  redactEncodedSecretSubstringsForDisplay,
+  redactSecretSubstringsForDisplay,
+} from '../../utils/providerSecrets.js'
 import { ImageResizeError } from '../../utils/imageResizer.js'
 import { RequestImageDimensionsError } from '../../utils/requestImageValidation.js'
 import { ImageSizeError } from '../../utils/imageValidation.js'
@@ -72,11 +76,74 @@ function stripOpenAICompatibilityMetadata(message: string): string {
     .trim()
 }
 
+const MAX_PROVIDER_ERROR_TEXT_LENGTH = 400
+
+/**
+ * The provider's own words from a raw API error, for display behind one of our
+ * general sentences: ` Provider message: ...`, or '' when there is nothing
+ * readable, such as an HTML page from a proxy. `requestApiKey` is the key of a
+ * provider override, which is not in the environment.
+ */
+export function formatProviderErrorText(
+  rawMessage: string | undefined,
+  requestApiKey?: string,
+): string {
+  if (!rawMessage) return ''
+  let text = stripOpenAICompatibilityMetadata(rawMessage)
+    // Our own hint for this category, see classifyOpenAIHttpFailure.
+    .replace(/\s*Hint: Prompt context exceeded model\/server limits\..*$/s, '')
+    .replace(/^(?:Context overflow \(\d+\): )?(?:\d{3} )?(?:OpenAI API error \d{3}: )?/, '')
+  try {
+    const body = JSON.parse(
+      text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1),
+    ) as { error?: { message?: unknown } | string; message?: unknown }
+    const nested = typeof body.error === 'object' ? body.error?.message : body.error
+    const message = nested ?? body.message
+    if (typeof message === 'string') text = message
+  } catch {
+    // Not JSON: the body is the text.
+  }
+  // Again after decoding: a key with escaped characters in the JSON body was
+  // not recognized before. Percent-encoded keys first: masking a literal key
+  // must not leave part of an encoded one.
+  const secrets = [process.env, { OPENAI_API_KEY: requestApiKey }]
+  text = redactEncodedSecretSubstringsForDisplay(text, ...secrets) ?? ''
+  text = (redactSecretSubstringsForDisplay(text, ...secrets) ?? '')
+    .replace(/[\s\p{Cc}]+/gu, ' ')
+    .trim()
+  if (!text || text.startsWith('<')) return ''
+  if (text.length > MAX_PROVIDER_ERROR_TEXT_LENGTH) {
+    text = `${text.slice(0, MAX_PROVIDER_ERROR_TEXT_LENGTH)}…`
+  }
+  return ` Provider message: ${text}`
+}
+
+/**
+ * Compaction cannot help when the requested output alone fills the whole
+ * context. Reads the wording of OpenAI and vLLM. Any other overflow, also one
+ * that names max_tokens, may fit once the conversation is shorter.
+ */
+function parseOutputLargerThanContext(
+  rawMessage: string,
+): { outputTokens: number; contextTokens: number } | undefined {
+  const context = rawMessage.match(/maximum context length is (\d+) tokens/i)
+  const output =
+    rawMessage.match(/\b(\d+) in the completion\b/i) ??
+    rawMessage.match(/\bmax_(?:completion_)?tokens\b['"`]? is too large: (\d+)/i)
+  if (!context || !output) return undefined
+  const outputTokens = Number(output[1])
+  const contextTokens = Number(context[1])
+  return outputTokens >= contextTokens
+    ? { outputTokens, contextTokens }
+    : undefined
+}
+
 function mapOpenAICompatibilityFailureToAssistantMessage(options: {
   category: OpenAICompatibilityFailureCategory
   model: string
   rawMessage: string
   host?: string
+  requestApiKey?: string
 }): AssistantMessage {
   const switchCmd = getIsNonInteractiveSession() ? '--model' : '/model'
   const compactHint = getIsNonInteractiveSession()
@@ -139,13 +206,26 @@ function mapOpenAICompatibilityFailureToAssistantMessage(options: {
         error: 'unknown',
       })
 
-    case 'context_overflow':
+    case 'context_overflow': {
+      const providerText = formatProviderErrorText(
+        options.rawMessage,
+        options.requestApiKey,
+      )
+      const tooLarge = parseOutputLargerThanContext(options.rawMessage)
+      if (tooLarge) {
+        return createAssistantAPIErrorMessage({
+          content: `The request asked for up to ${tooLarge.outputTokens} output tokens, but the provider limits the whole context to ${tooLarge.contextTokens}. Set OPENCLAUDE_MAX_OUTPUT_TOKENS to a lower value.${providerText}`,
+          error: 'invalid_request',
+          errorDetails: stripOpenAICompatibilityMetadata(options.rawMessage),
+        })
+      }
       return createAssistantAPIErrorMessage({
-        content: `The conversation exceeded the provider context limit. ${compactHint}`,
+        content: `The conversation exceeded the provider context limit. ${compactHint}${providerText}`,
         apiError: 'context_overflow',
         error: 'invalid_request',
         errorDetails: stripOpenAICompatibilityMetadata(options.rawMessage),
       })
+    }
 
     case 'tool_call_incompatible':
       return createAssistantAPIErrorMessage({
@@ -790,6 +870,7 @@ export function getAssistantMessageFromError(
   options?: {
     messages?: Message[]
     messagesForAPI?: (UserMessage | AssistantMessage)[]
+    requestApiKey?: string
   },
 ): AssistantMessage {
   // Check for SDK timeout errors
@@ -846,6 +927,7 @@ export function getAssistantMessageFromError(
         model,
         rawMessage: error.message,
         host: extractOpenAICategoryHost(error.message),
+        requestApiKey: options?.requestApiKey,
       })
     }
   }
@@ -1349,7 +1431,7 @@ export function getAssistantMessageFromError(
       ? ''
       : ' Press esc twice to go up a few messages, or run /compact to reduce context.'
     return createAssistantAPIErrorMessage({
-      content: `The conversation has grown too large for the API to process.${rewindInstruction} Alternatively, start a new session with /new.`,
+      content: `The conversation has grown too large for the API to process.${rewindInstruction} Alternatively, start a new session with /new.${formatProviderErrorText(error.message, options?.requestApiKey)}`,
       apiError: 'context_overflow',
       error: 'invalid_request',
       errorDetails: `Context overflow (500): ${error.message}`,

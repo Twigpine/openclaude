@@ -364,7 +364,9 @@ export function redactEncodedSecretSubstringsForDisplay(
   )
   for (const secretValue of secretValues) {
     const mask = maskSecretForDisplay(secretValue) ?? 'configured'
-    redacted = redacted.replace(encodedSecretPattern(secretValue), mask)
+    // A callback, because the mask keeps the end of the key and a key may end
+    // in a replacement pattern such as `$&`.
+    redacted = redacted.replace(encodedSecretPattern(secretValue), () => mask)
   }
 
   return redacted

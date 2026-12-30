@@ -50,6 +50,7 @@ import { logError } from './utils/log.js'
 import {
   getProviderMaxTokensCapFromMessage,
   PROMPT_TOO_LONG_ERROR_MESSAGE,
+  formatProviderErrorText,
   isPromptTooLongMessage,
 } from './services/api/errors.js'
 import { logAntError, logForDebugging } from './utils/debug.js'
@@ -1527,7 +1528,8 @@ async function* queryLoop(
     ) {
       yield createAssistantAPIErrorMessage({
         content:
-          'The provider reported a context-window overflow, but automatic compaction could not reduce the conversation before retry. Run /compact, undo recent large output, or start a new session with /new.',
+          'The provider reported a context-window overflow, but automatic compaction could not reduce the conversation before retry. Run /compact, undo recent large output, or start a new session with /new.' +
+          state.transition.providerText,
         apiError: 'context_overflow',
         error: 'invalid_request',
       })
@@ -2429,7 +2431,13 @@ async function* queryLoop(
           turnCount,
           continuationNudgeCount: state.continuationNudgeCount,
           agentStepLimit,
-          transition: { reason: 'context_overflow_compact_retry' },
+          transition: {
+            reason: 'context_overflow_compact_retry',
+            providerText: formatProviderErrorText(
+              lastMessage?.errorDetails,
+              toolUseContext.options.providerOverride?.apiKey,
+            ),
+          },
         }
         state = next
         continue

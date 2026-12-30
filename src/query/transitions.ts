@@ -20,7 +20,7 @@ export type Terminal =
 export type Continue =
   | { reason: 'collapse_drain_retry'; committed: number }
   | { reason: 'reactive_compact_retry' }
-  | { reason: 'context_overflow_compact_retry' }
+  | { reason: 'context_overflow_compact_retry'; providerText: string }
   | { reason: 'provider_max_tokens_retry'; cap: number }
   | { reason: 'provider_fallback_retry' }
   | { reason: 'max_output_tokens_escalate' }
