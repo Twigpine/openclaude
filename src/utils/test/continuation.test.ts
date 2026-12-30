@@ -106,6 +106,14 @@ describe('analyzeContinuationIntent modes', () => {
     ).toEqual({ shouldNudge: true, reason: 'possible_truncation' })
   })
 
+  test('an opening fence after inline code backticks is still detected as truncation', () => {
+    const text = 'The fence delimiter is `` ``` ``.\n\n```sh\n'
+    expect(analyzeContinuationIntent(text, 'structural')).toEqual({
+      shouldNudge: true,
+      reason: 'possible_truncation',
+    })
+  })
+
   test('full mode retains the prose-intent heuristics', () => {
     expect(
       analyzeContinuationIntent(
