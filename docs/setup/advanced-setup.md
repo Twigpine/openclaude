@@ -914,10 +914,11 @@ addition to the `OPENCLAUDE_OPENAI_CONTEXT_WINDOWS` /
   If the request is skipped or fails, a cached window up to a day old can still
   apply, even if you reduced the server's window. Check the window and its
   source with `/ctx` after discovery finishes and set `modelLimits` if needed.
-- **Small windows** — part of the window is kept free for the summary. Below about
-  60,000 tokens this makes automatic compaction start early, at about 20,000
-  tokens for most of that range. Below about 33,000 tokens, the window can fill up
-  before compaction starts.
+- **Small windows** — part of the window is kept free for the reply and the
+  summary, so automatic compaction starts at 75% of a small window, and at 30,000
+  tokens for windows from 40,000 to about 80,000. OpenClaude's own instructions
+  and tools need about 13,000 tokens, so use a window of at least 24,000. With
+  less, start OpenClaude with `--bare`.
 - **When a gateway advertises the wrong window** — some OpenAI-compatible
   gateways report a flat `context_length` (often `128000`) for every model they
   proxy. Except for the slot override above, OpenClaude keeps that value because

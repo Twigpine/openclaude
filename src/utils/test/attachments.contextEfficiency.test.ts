@@ -91,7 +91,7 @@ describe('snip nudge policy', () => {
   test('keeps small effective windows eligible for early nudges', () => {
     process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW = '40000'
 
-    expect(getSnipNudgeStartThreshold('claude-sonnet-4')).toBe(10_000)
+    expect(getSnipNudgeStartThreshold('claude-sonnet-4')).toBe(20_000)
     expect(getSnipNudgeRepeatInterval('claude-sonnet-4')).toBe(10_000)
   })
 })
@@ -114,7 +114,7 @@ describe('getContextEfficiencyAttachment', () => {
       process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW = '40000'
 
       expect(
-        getContextEfficiencyAttachment([userMessage(12_000)], 'claude-sonnet-4'),
+        getContextEfficiencyAttachment([userMessage(22_000)], 'claude-sonnet-4'),
       ).toEqual([{ type: 'context_efficiency' }])
     },
   )

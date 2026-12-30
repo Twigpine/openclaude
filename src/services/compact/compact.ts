@@ -125,6 +125,7 @@ import {
   roughTokenCountEstimation,
   roughTokenCountEstimationForMessages,
 } from '../tokenEstimation.js'
+import { getPostCompactRestoreBudget } from './autoCompact.js'
 import { groupMessagesByApiRound } from './grouping.js'
 import {
   getCompactPrompt,
@@ -643,7 +644,10 @@ export async function compactConversation(
     }
 
     // Add skill attachment if skills were invoked in this session
-    const skillAttachment = createSkillAttachmentIfNeeded(context.agentId)
+    const skillAttachment = createSkillAttachmentIfNeeded(
+      context.agentId,
+      getPostCompactRestoreBudget(context.options.mainLoopModel),
+    )
     if (skillAttachment) {
       postCompactFileAttachments.push(skillAttachment)
     }
@@ -1060,7 +1064,10 @@ export async function partialCompactConversation(
       postCompactFileAttachments.push(planModeAttachment)
     }
 
-    const skillAttachment = createSkillAttachmentIfNeeded(context.agentId)
+    const skillAttachment = createSkillAttachmentIfNeeded(
+      context.agentId,
+      getPostCompactRestoreBudget(context.options.mainLoopModel),
+    )
     if (skillAttachment) {
       postCompactFileAttachments.push(skillAttachment)
     }
@@ -1630,6 +1637,10 @@ export async function createPostCompactFileAttachments(
   maxFiles: number,
   preservedMessages: Message[] = [],
 ): Promise<AttachmentMessage[]> {
+  const tokenBudget = Math.min(
+    POST_COMPACT_TOKEN_BUDGET,
+    getPostCompactRestoreBudget(toolUseContext.options.mainLoopModel),
+  )
   const preservedReadPaths = collectReadToolFilePaths(preservedMessages)
   const recentFiles = Object.entries(readFileState)
     .map(([filename, state]) => ({ filename, ...state }))
@@ -1650,7 +1661,7 @@ export async function createPostCompactFileAttachments(
         {
           ...toolUseContext,
           fileReadingLimits: {
-            maxTokens: POST_COMPACT_MAX_TOKENS_PER_FILE,
+            maxTokens: Math.min(POST_COMPACT_MAX_TOKENS_PER_FILE, tokenBudget),
           },
           // The restore read must not hit the readFileState dedup stub:
           // the earlier read was compacted away, so a file_unchanged
@@ -1676,7 +1687,7 @@ export async function createPostCompactFileAttachments(
       return false
     }
     const attachmentTokens = roughTokenCountEstimation(jsonStringify(result))
-    if (usedTokens + attachmentTokens <= POST_COMPACT_TOKEN_BUDGET) {
+    if (usedTokens + attachmentTokens <= tokenBudget) {
       usedTokens += attachmentTokens
       return true
     }
@@ -1714,7 +1725,9 @@ export function createPlanAttachmentIfNeeded(
  */
 export function createSkillAttachmentIfNeeded(
   agentId?: string,
+  maxTokens = POST_COMPACT_SKILLS_TOKEN_BUDGET,
 ): AttachmentMessage | null {
+  const tokenBudget = Math.min(POST_COMPACT_SKILLS_TOKEN_BUDGET, maxTokens)
   const invokedSkills = getInvokedSkillsForAgent(agentId)
 
   if (invokedSkills.size === 0) {
@@ -1732,12 +1745,12 @@ export function createSkillAttachmentIfNeeded(
       path: skill.skillPath,
       content: truncateToTokens(
         skill.content,
-        POST_COMPACT_MAX_TOKENS_PER_SKILL,
+        Math.min(POST_COMPACT_MAX_TOKENS_PER_SKILL, tokenBudget),
       ),
     }))
     .filter(skill => {
       const tokens = roughTokenCountEstimation(skill.content)
-      if (usedTokens + tokens > POST_COMPACT_SKILLS_TOKEN_BUDGET) {
+      if (usedTokens + tokens > tokenBudget) {
         return false
       }
       usedTokens += tokens

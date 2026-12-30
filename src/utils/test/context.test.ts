@@ -9,6 +9,7 @@ import {
   calculateContextPercentages,
   getContextWindowForModel,
   getModelMaxOutputTokens,
+  getSmallContextWindowHint,
   modelSupports1M,
   clearSessionContextWindowOverride,
   resolveContextWindowForModel,
@@ -20,6 +21,7 @@ const contextEnvKeys = [
   'OPENCLAUDE_USE_GEMINI',
   'OPENCLAUDE_USE_OPENAI',
   'OPENCLAUDE_MAX_OUTPUT_TOKENS',
+  'OPENCLAUDE_SIMPLE',
   'OPENCLAUDE_OPENAI_CONTEXT_WINDOWS',
   'OPENCLAUDE_OPENAI_MAX_OUTPUT_TOKENS',
   'OPENAI_BASE_URL',
@@ -1293,3 +1295,23 @@ test.each([[32_000, 32_000], [90_000, 64_000]])(
     expect(getMaxOutputTokensForModel('anthropic/claude-sonnet-4.6')).toBe(expected)
   },
 )
+
+test('small-window hint names the size and the way out', () => {
+  process.env.OPENCLAUDE_USE_OPENAI = '1'
+  process.env.OPENAI_BASE_URL = 'http://127.0.0.1:8080/v1'
+  process.env.OPENCLAUDE_OPENAI_CONTEXT_WINDOWS = JSON.stringify({
+    small: 16_000,
+    enough: 24_000,
+  })
+  delete process.env.OPENCLAUDE_SIMPLE
+
+  expect(getSmallContextWindowHint('small')).toContain('16,000')
+  expect(getSmallContextWindowHint('small')).toContain('--bare')
+  expect(getSmallContextWindowHint('enough')).toBe('')
+  // An unknown window is a guess, so it is never blamed.
+  expect(getSmallContextWindowHint('unlisted-model')).toBe('')
+
+  process.env.OPENCLAUDE_SIMPLE = '1'
+  expect(getSmallContextWindowHint('small')).toContain('Use a larger one')
+  expect(getSmallContextWindowHint('small')).not.toContain('--bare')
+})

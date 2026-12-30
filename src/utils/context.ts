@@ -2,7 +2,7 @@
 import { CONTEXT_1M_BETA_HEADER } from '../constants/betas.js'
 import { getGlobalConfig } from './config.js'
 import { logForDebugging } from './debug.js'
-import { isEnvTruthy } from './envUtils.js'
+import { isBareMode, isEnvTruthy } from './envUtils.js'
 import {
   type ModelContextWindowSource,
   resolveModelRuntimeLimits,
@@ -55,8 +55,7 @@ const PROFILE_ENV_APPLIED_ID = 'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED_ID'
 // Value: context window in tokens
 const sessionContextWindowOverrides = new Map<string, number>()
 
-// Minimum context window to avoid auto-compact floor paradox
-// (reservedTokensForSummary + autocompactBuffer = 20k + 13k = 33k)
+// Smallest window a session override accepts.
 const MIN_CONTEXT_WINDOW_OVERRIDE = 33_000
 
 /**
@@ -499,4 +498,20 @@ export function getModelMaxOutputTokens(model: string): {
  */
 export function getMaxThinkingTokensForModel(model: string): number {
   return getModelMaxOutputTokens(model).upperLimit - 1
+}
+
+// OpenClaude's own instructions and tools need about 13k tokens before the
+// conversation starts, unless it runs with --bare.
+const MIN_COMFORTABLE_CONTEXT_WINDOW = 24_000
+
+/** Advice to append to a too-long error when the window itself is the cause. */
+export function getSmallContextWindowHint(model: string): string {
+  const { contextWindow, source } = resolveContextWindowForModel(model)
+  if (source === 'fallback' || contextWindow >= MIN_COMFORTABLE_CONTEXT_WINDOW) {
+    return ''
+  }
+  const size = contextWindow.toLocaleString('en-US')
+  return isBareMode()
+    ? ` The context window is only ${size} tokens. Use a larger one.`
+    : ` The context window is only ${size} tokens, and OpenClaude's own instructions take up much of it. Use at least ${MIN_COMFORTABLE_CONTEXT_WINDOW.toLocaleString('en-US')} tokens, or start with --bare.`
 }

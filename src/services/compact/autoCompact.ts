@@ -39,16 +39,22 @@ import { trySessionMemoryCompaction } from './sessionMemoryCompact.js'
 // Based on p99.99 of compact summary output being 17,387 tokens.
 const MAX_OUTPUT_TOKENS_FOR_SUMMARY = 20_000
 
-// Returns the context window size minus the max output tokens for the model
-export function getEffectiveContextWindowSize(
+// The reserves are sized for large windows. On small ones they would take most
+// of the window, or more than all of it, so there a share of the window is used
+// instead. Each cap is where the large-window formula takes over.
+const SMALL_WINDOW_EFFECTIVE_RATIO = 0.9
+const SMALL_WINDOW_EFFECTIVE_CAP_TOKENS = 40_000
+const SMALL_WINDOW_THRESHOLD_RATIO = 0.75
+const SMALL_WINDOW_THRESHOLD_CAP_TOKENS = 30_000
+
+type RuntimeLimits = { contextWindow?: number; maxOutputTokens?: number }
+
+/** The model's context window after user and internal caps. */
+function getCappedContextWindow(
   model: string,
-  runtimeLimits?: { contextWindow?: number; maxOutputTokens?: number },
+  runtimeLimits?: RuntimeLimits,
 ): number {
-  const reservedTokensForSummary = Math.min(
-    runtimeLimits?.maxOutputTokens ?? getMaxOutputTokensForModel(model),
-    MAX_OUTPUT_TOKENS_FOR_SUMMARY,
-  )
-  let contextWindow = getContextWindowForModel(
+  const contextWindow = getContextWindowForModel(
     model,
     getSdkBetas(),
     runtimeLimits,
@@ -71,20 +77,32 @@ export function getEffectiveContextWindowSize(
   if (autoCompactWindow && !hasSessionOverride) {
     const parsed = parseInt(autoCompactWindow, 10)
     if (!isNaN(parsed) && parsed > 0) {
-      contextWindow = Math.min(contextWindow, parsed)
+      return Math.min(contextWindow, parsed)
     }
   }
+  return contextWindow
+}
 
-  // Floor: effective context must be at least the summary reservation plus a
-  // usable buffer. If it goes lower, the auto-compact threshold becomes
-  // negative and fires on every message (issue #635). This floor buffer is
-  // intentionally decoupled from AUTOCOMPACT_BUFFER_TOKENS: the latter is the
-  // (larger) threshold buffer used by getAutoCompactThreshold(), while this
-  // stays at the conservative 13k so getEffectiveContextWindowSize() —
-  // also consumed by tool-history compression — is unchanged (issue #1949).
-  const autocompactBuffer = AUTOCOMPACT_FLOOR_BUFFER_TOKENS
-  const effectiveContext = contextWindow - reservedTokensForSummary
-  return Math.max(effectiveContext, reservedTokensForSummary + autocompactBuffer)
+// Returns the context window size minus the max output tokens for the model
+export function getEffectiveContextWindowSize(
+  model: string,
+  runtimeLimits?: RuntimeLimits,
+): number {
+  const reservedTokensForSummary = Math.min(
+    runtimeLimits?.maxOutputTokens ?? getMaxOutputTokensForModel(model),
+    MAX_OUTPUT_TOKENS_FOR_SUMMARY,
+  )
+  const contextWindow = getCappedContextWindow(model, runtimeLimits)
+
+  // The floor keeps the result positive (issue #635) and, being a share of the
+  // window, always inside it.
+  return Math.max(
+    contextWindow - reservedTokensForSummary,
+    Math.min(
+      SMALL_WINDOW_EFFECTIVE_CAP_TOKENS,
+      Math.floor(contextWindow * SMALL_WINDOW_EFFECTIVE_RATIO),
+    ),
+  )
 }
 
 export type AutoCompactTrackingState = {
@@ -113,15 +131,11 @@ export type AutoCompactTrackingState = {
 // Threshold buffer: auto-compact fires when token usage reaches this far below
 // the effective context window. Bumped from 13_000 -> 30_000 so compaction runs
 // earlier and with less accumulated history, bounding per-turn latency growth
-// in a single session (issue #1949). Kept below the effective-context floor
-// (AUTOCOMPACT_FLOOR_BUFFER_TOKENS) for large-context models; for small-context
-// models getAutoCompactThreshold() falls back to the floor buffer so the
-// threshold can never go negative (issue #635).
+// in a single session (issue #1949). getAutoCompactThreshold() uses a smaller
+// buffer for mid-sized windows and a share of the window for small ones.
 export const AUTOCOMPACT_BUFFER_TOKENS = 30_000
 
-// Conservative floor buffer for getEffectiveContextWindowSize(). Must guarantee
-// a non-negative auto-compact threshold for small-context models, so it stays at
-// the pre-#1949 value of 13_000 and is decoupled from AUTOCOMPACT_BUFFER_TOKENS.
+// Smallest threshold buffer, the pre-#1949 value of AUTOCOMPACT_BUFFER_TOKENS.
 const AUTOCOMPACT_FLOOR_BUFFER_TOKENS = 13_000
 
 export const WARNING_THRESHOLD_BUFFER_TOKENS = 20_000
@@ -244,7 +258,13 @@ export function getAutoCompactThreshold(model: string): number {
       effectiveContextWindow - AUTOCOMPACT_BUFFER_TOKENS,
     ),
   )
-  const autocompactThreshold = effectiveContextWindow - buffer
+  const autocompactThreshold = Math.max(
+    effectiveContextWindow - buffer,
+    Math.min(
+      SMALL_WINDOW_THRESHOLD_CAP_TOKENS,
+      Math.floor(getCappedContextWindow(model) * SMALL_WINDOW_THRESHOLD_RATIO),
+    ),
+  )
 
   // Token-percent trigger: a saved /config percentage takes precedence over
   // OPENCLAUDE_AUTOCOMPACT_PCT_OVERRIDE. The percentage is of effective
@@ -261,6 +281,16 @@ export function getAutoCompactThreshold(model: string): number {
   }
 
   return autocompactThreshold
+}
+
+/**
+ * Tokens that restored files, and separately skills, may add back after a
+ * compaction. Large windows are limited only by the fixed budgets; near a low
+ * threshold those would refill the window and compact again at once.
+ */
+export function getPostCompactRestoreBudget(model: string): number {
+  const threshold = getAutoCompactThreshold(model)
+  return Math.max(Math.floor(threshold / 6), threshold - 25_000)
 }
 
 export function calculateTokenWarningState(
@@ -288,8 +318,12 @@ export function calculateTokenWarningState(
     Math.round(((rawContextWindow - tokenUsage) / rawContextWindow) * 100),
   )
 
-  const warningThreshold = threshold - WARNING_THRESHOLD_BUFFER_TOKENS
-  const errorThreshold = threshold - ERROR_THRESHOLD_BUFFER_TOKENS
+  // Below a 30k threshold the full buffers would warn from the first message.
+  const maxWarningBuffer = Math.floor((threshold * 2) / 3)
+  const warningThreshold =
+    threshold - Math.min(WARNING_THRESHOLD_BUFFER_TOKENS, maxWarningBuffer)
+  const errorThreshold =
+    threshold - Math.min(ERROR_THRESHOLD_BUFFER_TOKENS, maxWarningBuffer)
 
   const isAboveWarningThreshold = tokenUsage >= warningThreshold
   const isAboveErrorThreshold = tokenUsage >= errorThreshold
@@ -298,8 +332,13 @@ export function calculateTokenWarningState(
     isAutoCompactEnabled() && tokenUsage >= autoCompactThreshold
 
   const actualContextWindow = getEffectiveContextWindowSize(model)
+  // Keep the limit above the compaction threshold when 3k is a large share.
   const defaultBlockingLimit =
-    actualContextWindow - MANUAL_COMPACT_BUFFER_TOKENS
+    actualContextWindow -
+    Math.min(
+      MANUAL_COMPACT_BUFFER_TOKENS,
+      Math.floor(actualContextWindow * 0.08),
+    )
 
   // Allow override for testing
   const blockingLimitOverride = process.env.OPENCLAUDE_BLOCKING_LIMIT_OVERRIDE
