@@ -279,6 +279,21 @@ test.each([
     JSON.stringify(Object.fromEntries(ESCAPED_LINES.map((_, i) => [`l${i}`, MARK]))),
   ],
   [
+    'truncated numbered fields ending in a short line',
+    JSON.stringify({ l0: pem('BEGIN'), l1: KEY_LINE, l2: KEY_LINE, l3: 'AAEC' }),
+    JSON.stringify({ l0: MARK, l1: MARK, l2: MARK, l3: MARK }),
+  ],
+  [
+    'truncated fields followed by unrelated metadata',
+    JSON.stringify({ l0: pem('BEGIN'), l1: KEY_LINE, host: 'prod' }),
+    JSON.stringify({ l0: MARK, l1: MARK, host: 'prod' }),
+  ],
+  [
+    'headless sibling key beside a nested marker',
+    JSON.stringify({ outer: { log: pem('BEGIN') }, log: KEY_LINE, end: pem('END') }),
+    JSON.stringify({ outer: { log: pem('BEGIN') }, log: MARK, end: MARK }),
+  ],
+  [
     'single-line Ed25519 key in separate JSON object fields without END',
     JSON.stringify({
       l0: pem('BEGIN'),
@@ -400,6 +415,38 @@ test.each([
 })
 
 test.each([
+  [
+    'mixed build ID and letters-only author beside a marker',
+    JSON.stringify({ Match: pem('BEGIN'), BuildId: 'BuildPipelineRun123456789', Author: 'JohnMichaelFitzgerald' }),
+  ],
+  [
+    'two build identifiers beside a marker',
+    JSON.stringify({ Match: pem('BEGIN'), BuildId: 'BuildPipelineRun123456789', JobId: 'ProductionBuildRun123456789' }),
+  ],
+  [
+    'rule name starting with MC',
+    JSON.stringify({ Match: pem('BEGIN'), Rule: 'MCPServerPrivateKeyRule' }),
+  ],
+  [
+    'component name starting with MI before END',
+    JSON.stringify({ Component: 'MICROSERVICECONFIGURATION', Match: pem('END') }),
+  ],
+  [
+    'same field outside a nested BEGIN',
+    JSON.stringify({ outer: { log: pem('BEGIN') }, log: KEY_LINE }),
+  ],
+  [
+    'same field outside a nested END',
+    JSON.stringify({ log: KEY_LINE, outer: { log: pem('END') } }),
+  ],
+  [
+    'strings in separate nested arrays',
+    JSON.stringify([[pem('BEGIN')], [KEY_LINE], [pem('END')]]),
+  ],
+  [
+    'adjacent source literals without JSON separators',
+    `["${pem('BEGIN')}" "${KEY_LINE}" "${pem('END')}"]`,
+  ],
   [
     'secret scanner report with commit SHA and author',
     `{"Match":"${pem('BEGIN')}","Secret":"REDACTED","File":"k.pem","Commit":"da39a3ee5e6b4b0d3255bfef95601890afd80709","Author":"dev"}`,

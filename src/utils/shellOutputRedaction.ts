@@ -247,6 +247,23 @@ function findJsonMarkerString(
   }
 }
 
+// A repeated field can continue across adjacent records (NDJSON or an array
+// of objects), but never across a change of nesting level.
+function adjacentRecord(text: string, brace: number, step: 1 | -1): number {
+  let pos = brace + step
+  let newline = false
+  let comma = false
+  while (pos >= 0 && pos < text.length) {
+    const ch = text[pos]!
+    if (ch === ',' && !comma) comma = true
+    else if (ch === '\n') newline = true
+    else if (!' \t\r'.includes(ch)) break
+    pos += step
+  }
+  if ((!newline && !comma) || text[pos] !== (step === 1 ? '{' : '}')) return -1
+  return pos
+}
+
 function readNextJsonString(
   text: string,
   start: number,
@@ -261,17 +278,21 @@ function readNextJsonString(
   let skippedItems = 0
   while (pos < text.length) {
     const ch = text[pos]!
-    if (' \t\r\n,:{}[]'.includes(ch)) {
-      if (ch === '}' || ch === '{' || ch === ']' || ch === '[') {
-        crossedContainer = true
-        pendingField = undefined
-      } else if (ch === ',') {
-        pendingField = undefined
-      }
+    if (ch === '}') {
+      pos = adjacentRecord(text, pos, 1)
+      if (pos < 0 || crossedContainer) return null
+      crossedContainer = true
+      pendingField = undefined
+      pos++
+      continue
+    }
+    if (' \t\r\n,:'.includes(ch)) {
+      if (ch === ',') pendingField = undefined
       pos++
       continue
     }
     if (ch === '"') {
+      if (!/[,\r\n]/.test(text.slice(start, pos))) return null
       const openQuote = pos
       pos++
       const maxEnd = Math.min(text.length, openQuote + MAX_JSON_STRING_LENGTH)
@@ -339,10 +360,14 @@ function readPrevJsonString(
   let skippedItems = 0
   while (pos >= minStart) {
     const ch = text[pos]!
-    if (' \t\r\n,:{}[]'.includes(ch)) {
-      if (ch === '{' || ch === '}' || ch === '[' || ch === ']') {
-        crossedContainer = true
-      }
+    if (ch === '{') {
+      pos = adjacentRecord(text, pos, -1)
+      if (pos < minStart || crossedContainer) return null
+      crossedContainer = true
+      pos--
+      continue
+    }
+    if (' \t\r\n,:'.includes(ch)) {
       pos--
       continue
     }
@@ -371,6 +396,7 @@ function readPrevJsonString(
         pos = openQuote - 1
         continue
       }
+      if (!/[,\r\n]/.test(text.slice(closeQuote + 1, end))) return null
       const fieldName = readJsonFieldBefore(text, openQuote, minStart)
       return {
         token: {
@@ -440,15 +466,28 @@ function classifyJsonKeyValue(
   return sawHeader ? 'header' : 'non-key'
 }
 
-const RECOGNIZABLE_KEY_START = /^(?:M[C-I]|b3Bl)/
+// A two-character prefix such as MC also matches names like MCPServer.
+// Inspect just the opening bytes of a DER sequence for a version integer
+// or an encrypted key's algorithm identifier (a sequence starting with an OID).
+function hasKeyPreamble(chars: string): boolean {
+  if (chars.startsWith('b3BlbnNzaC1rZXkt')) return true // openssh-key-
+  if (!chars.startsWith('M')) return false
+  const bytes = Buffer.from(chars.slice(0, 12), 'base64')
+  if (bytes[0] !== 0x30) return false
+  const length = bytes[1]!
+  const first = length < 0x80 ? 2 : 2 + (length & 0x7f)
+  return (
+    (bytes[first] === 2 && bytes[first + 1] === 1 && bytes[first + 2]! <= 1) ||
+    (bytes[first] === 0x30 && bytes[first + 2] === 6)
+  )
+}
 
 type CrossFieldKeyLineQuality = 'recognized' | 'strict' | 'non-hex' | 'none'
 
 /**
  * Classifies a candidate key-text string appearing in a different JSON field
  * than the marker (e.g., `{"l0":"-----BEGIN...","l1":"MIIE..."}`).
- * - `'recognized'`: starts with a canonical DER (`MC`–`MI`) or OpenSSH (`b3Bl`)
- *   base64 key prefix and is not pure hex.
+ * - `'recognized'`: starts with a DER or OpenSSH key header.
  * - `'strict'`: non-hex base64 with upper, lower, and digit/symbol variety.
  * - `'non-hex'`: non-hex base64 (e.g., a letters-only line inside an already
  *   confirmed key body).
@@ -473,7 +512,7 @@ function classifyCrossFieldKeyLine(
     if (!match) continue
     const keyChars = match[0]
     if (/^[0-9a-fA-F]+$/.test(keyChars)) continue
-    if (RECOGNIZABLE_KEY_START.test(keyChars)) return 'recognized'
+    if (hasKeyPreamble(keyChars)) return 'recognized'
     if (
       /[A-Z]/.test(keyChars) &&
       /[a-z]/.test(keyChars) &&
@@ -569,7 +608,7 @@ function scanJsonSplitForwardCrossField(
 ): { built: string; nextKept: number } | null {
   const spans: Array<[number, number]> = [[beginIndex, bounds.closeQuote]]
   let cursor = bounds.closeQuote + 1
-  let keyLineCount = 0
+  let lastBodyField: string | undefined
   let sawEnd = false
   let sawPemHeader = false
   let confirmedKey = false
@@ -592,20 +631,14 @@ function scanJsonSplitForwardCrossField(
     }
     if (kind === 'key-long') {
       const quality = classifyCrossFieldKeyLine(token.raw, bounds.innerPrefix)
-      if (quality === 'none') break
-      if (keyLineCount === 0) {
-        if (quality === 'recognized') {
-          confirmedKey = true
-        } else if (quality === 'non-hex' && !sawPemHeader) {
-          break
-        }
-      }
+      if (quality === 'none' || (quality === 'non-hex' && !confirmedKey)) break
+      if (lastBodyField === undefined && quality === 'recognized') confirmedKey = true
       if (pendingShort) {
         spans.push(pendingShort)
         pendingShort = null
       }
       spans.push([token.openQuote + 1, token.closeQuote])
-      keyLineCount++
+      lastBodyField = token.fieldName
       cursor = nextCursor
       continue
     }
@@ -619,7 +652,7 @@ function scanJsonSplitForwardCrossField(
       }
       if (
         sawPemHeader &&
-        keyLineCount === 0 &&
+        lastBodyField === undefined &&
         token.raw.replace(/(?:\\r(?:\\n)?|\\n)$/, '').trim() === ''
       ) {
         spans.push([token.openQuote + 1, token.closeQuote])
@@ -628,17 +661,28 @@ function scanJsonSplitForwardCrossField(
       }
       break
     }
-    if (kind === 'key-short' && keyLineCount > 0 && !pendingShort) {
+    if (kind === 'key-short' && lastBodyField !== undefined && !pendingShort) {
       pendingShort = [token.openQuote + 1, token.closeQuote]
+      // Without END, only include a short final value when its field continues
+      // the numbered lines. An unrelated field like "host" may also be short.
+      const numbered = /^(\D*)(\d+)$/.exec(lastBodyField)
+      if (
+        numbered &&
+        token.fieldName === numbered[1] + String(Number(numbered[2]) + 1) &&
+        /^\s*}/.test(text.slice(nextCursor))
+      ) {
+        spans.push(pendingShort)
+        break
+      }
       cursor = nextCursor
       continue
     }
     break
   }
 
-  if (keyLineCount === 0 || (!sawEnd && !confirmedKey && keyLineCount < 2)) {
-    return null
-  }
+  // Several unrelated identifiers can all pass the mixed-character test.
+  // Require a key header or the closing marker before committing their spans.
+  if (lastBodyField === undefined || (!sawEnd && !confirmedKey)) return null
   const { built, end } = applySpans(text, kept, spans)
   return { built, nextKept: end }
 }
