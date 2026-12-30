@@ -407,6 +407,41 @@ test('the compaction failure text never shows a percent-encoded key', async () =
   })
 })
 
+test('the compaction failure text never shows the key of a provider override', async () => {
+  const params = makeParams(async function* () {
+    yield overflowFrom('too many tokens for agent/route/key+without+prefix')
+  })
+  params.toolUseContext.options.providerOverride = {
+    model: 'local/model',
+    baseURL: 'http://localhost/v1',
+    apiKey: 'agent/route/key+without+prefix',
+  }
+  const messages = await collect(params)
+  const text = textOf(
+    messages.findLast(message => message?.type === 'assistant'),
+  )
+  expect(text).toContain('automatic compaction could not reduce')
+  expect(text).toContain('Provider message: too many tokens for age...fix')
+  expect(text).not.toContain('without+prefix')
+})
+
+test('a server error without a category never shows the key of the request', () => {
+  const key = 'agent/route/key+without+prefix'
+  const message = getAssistantMessageFromError(
+    APIError.generate(
+      500,
+      undefined,
+      `too many tokens for ${encodeURIComponent(key)}`,
+      new Headers(),
+    ),
+    'local/model',
+    { requestApiKey: key },
+  )
+  expect(textOf(message)).toEndWith(
+    'Provider message: too many tokens for age...fix',
+  )
+})
+
 test('provider text leaves out every category marker', () => {
   for (const status of [400, 500]) {
     const text = textOf(

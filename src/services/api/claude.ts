@@ -3486,6 +3486,7 @@ async function* queryModel(
         yield getAssistantMessageFromError(error, errorModel, {
           messages,
           messagesForAPI,
+          requestApiKey: options.providerOverride?.apiKey,
         })
         releaseStreamResources()
         return
@@ -3543,6 +3544,7 @@ async function* queryModel(
       yield getAssistantMessageFromError(error, errorModel, {
         messages,
         messagesForAPI,
+        requestApiKey: options.providerOverride?.apiKey,
       })
       releaseStreamResources()
       return

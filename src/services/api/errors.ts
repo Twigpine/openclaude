@@ -81,9 +81,13 @@ const MAX_PROVIDER_ERROR_TEXT_LENGTH = 400
 /**
  * The provider's own words from a raw API error, for display behind one of our
  * general sentences: ` Provider message: ...`, or '' when there is nothing
- * readable, such as an HTML page from a proxy.
+ * readable, such as an HTML page from a proxy. `requestApiKey` is the key of a
+ * provider override, which is not in the environment.
  */
-export function formatProviderErrorText(rawMessage: string | undefined): string {
+export function formatProviderErrorText(
+  rawMessage: string | undefined,
+  requestApiKey?: string,
+): string {
   if (!rawMessage) return ''
   let text = stripOpenAICompatibilityMetadata(rawMessage)
     // Our own hint for this category, see classifyOpenAIHttpFailure.
@@ -102,8 +106,9 @@ export function formatProviderErrorText(rawMessage: string | undefined): string 
   // Again after decoding: a key with escaped characters in the JSON body was
   // not recognized before. Percent-encoded keys first: masking a literal key
   // must not leave part of an encoded one.
-  text = redactEncodedSecretSubstringsForDisplay(text, process.env) ?? ''
-  text = (redactSecretSubstringsForDisplay(text, process.env) ?? '')
+  const secrets = [process.env, { OPENAI_API_KEY: requestApiKey }]
+  text = redactEncodedSecretSubstringsForDisplay(text, ...secrets) ?? ''
+  text = (redactSecretSubstringsForDisplay(text, ...secrets) ?? '')
     .replace(/[\s\p{Cc}]+/gu, ' ')
     .trim()
   if (!text || text.startsWith('<')) return ''
@@ -138,6 +143,7 @@ function mapOpenAICompatibilityFailureToAssistantMessage(options: {
   model: string
   rawMessage: string
   host?: string
+  requestApiKey?: string
 }): AssistantMessage {
   const switchCmd = getIsNonInteractiveSession() ? '--model' : '/model'
   const compactHint = getIsNonInteractiveSession()
@@ -201,7 +207,10 @@ function mapOpenAICompatibilityFailureToAssistantMessage(options: {
       })
 
     case 'context_overflow': {
-      const providerText = formatProviderErrorText(options.rawMessage)
+      const providerText = formatProviderErrorText(
+        options.rawMessage,
+        options.requestApiKey,
+      )
       const tooLarge = parseOutputLargerThanContext(options.rawMessage)
       if (tooLarge) {
         return createAssistantAPIErrorMessage({
@@ -861,6 +870,7 @@ export function getAssistantMessageFromError(
   options?: {
     messages?: Message[]
     messagesForAPI?: (UserMessage | AssistantMessage)[]
+    requestApiKey?: string
   },
 ): AssistantMessage {
   // Check for SDK timeout errors
@@ -917,6 +927,7 @@ export function getAssistantMessageFromError(
         model,
         rawMessage: error.message,
         host: extractOpenAICategoryHost(error.message),
+        requestApiKey: options?.requestApiKey,
       })
     }
   }
@@ -1420,7 +1431,7 @@ export function getAssistantMessageFromError(
       ? ''
       : ' Press esc twice to go up a few messages, or run /compact to reduce context.'
     return createAssistantAPIErrorMessage({
-      content: `The conversation has grown too large for the API to process.${rewindInstruction} Alternatively, start a new session with /new.${formatProviderErrorText(error.message)}`,
+      content: `The conversation has grown too large for the API to process.${rewindInstruction} Alternatively, start a new session with /new.${formatProviderErrorText(error.message, options?.requestApiKey)}`,
       apiError: 'context_overflow',
       error: 'invalid_request',
       errorDetails: `Context overflow (500): ${error.message}`,

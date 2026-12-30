@@ -11,6 +11,7 @@ import type { AnthropicProxyDescriptor, ProviderPresetManifestEntry } from '../.
 import {
   getKnownProviderSecretEnvKeys,
   maskSecretForDisplay,
+  redactEncodedSecretSubstringsForDisplay,
   redactSecretValueForDisplay,
   redactSecretSubstringsForDisplay,
   sanitizeApiKey,
@@ -333,4 +334,21 @@ describe('sanitizeProviderConfigValue', () => {
     expect(sanitizeProviderConfigValue('https://api.openai.com/v1')).toBe('https://api.openai.com/v1')
     expect(sanitizeProviderConfigValue('Qwen3-Coder-480B-A35B-Instruct')).toBe('Qwen3-Coder-480B-A35B-Instruct')
   })
+})
+
+describe('redactEncodedSecretSubstringsForDisplay', () => {
+  test.each(['$&', '$$', '$`', "$'"])(
+    'masks a key that ends in the replacement pattern %s',
+    ending => {
+      const key = `gateway/key/ending-in${ending}`
+
+      for (const shown of [key, encodeURIComponent(key)]) {
+        expect(
+          redactEncodedSecretSubstringsForDisplay(`before ${shown} after`, {
+            OPENAI_API_KEY: key,
+          }),
+        ).toBe(`before ${maskSecretForDisplay(key)} after`)
+      }
+    },
+  )
 })

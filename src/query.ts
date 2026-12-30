@@ -2433,7 +2433,10 @@ async function* queryLoop(
           agentStepLimit,
           transition: {
             reason: 'context_overflow_compact_retry',
-            providerText: formatProviderErrorText(lastMessage?.errorDetails),
+            providerText: formatProviderErrorText(
+              lastMessage?.errorDetails,
+              toolUseContext.options.providerOverride?.apiKey,
+            ),
           },
         }
         state = next

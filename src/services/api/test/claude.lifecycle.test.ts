@@ -1321,6 +1321,70 @@ describeLifecycle('Claude API lifecycle tracking', () => {
     })
   })
 
+  test.each([
+    ['plain text', (key: string) => `too many tokens for ${key}`],
+    [
+      'JSON body with escaped slashes',
+      (key: string) =>
+        JSON.stringify({
+          error: { message: `too many tokens for ${key}` },
+        }).replaceAll('/', '\\/'),
+    ],
+    [
+      'percent-encoded',
+      (key: string) => `too many tokens for ${encodeURIComponent(key)}`,
+    ],
+  ])(
+    'a context overflow never shows the key of a provider override: %s',
+    async (_name, bodyFor) => {
+      const key = 'agent/route/key+without+prefix'
+      for (const [streamStatus, status] of [
+        [400, 400],
+        [500, 500],
+        // The stream is not available and the fallback request overflows.
+        [404, 400],
+      ]) {
+        setClientTestEnv()
+        process.env.OPENCLAUDE_MAX_RETRIES = '0'
+        globalThis.fetch = (async (_input, init) =>
+          streamStatus === 404 && parseRequestBody(init).stream === true
+            ? makeErrorResponse(404, 'streaming unavailable')
+            : new Response(bodyFor(key), { status })) as typeof fetch
+
+        const messages: unknown[] = []
+        for await (const message of queryModelWithStreaming({
+          messages: [createUserMessage({ content: 'hello' })],
+          systemPrompt: asSystemPrompt([]),
+          thinkingConfig: { type: 'disabled' },
+          tools: [],
+          signal: new AbortController().signal,
+          options: {
+            ...makeOptions(new QueryLifecycleOperationTracker()),
+            providerOverride: {
+              model: 'gpt-override',
+              baseURL: 'https://provider.example/v1',
+              apiKey: key,
+            },
+          },
+        })) {
+          messages.push(message)
+        }
+
+        const shown = JSON.stringify(
+          messages.map(
+            message =>
+              (message as { message?: { content?: unknown } }).message?.content,
+          ),
+        )
+        expect(shown).toContain(
+          'Provider message: too many tokens for age...fix',
+        )
+        expect(shown).not.toContain(key)
+        expect(shown).not.toContain(encodeURIComponent(key))
+      }
+    },
+  )
+
   test('preserves the Codex SSE error from the default fallback', async () => {
     setClientTestEnv()
     process.env.OPENCLAUDE_USE_OPENAI = '1'
