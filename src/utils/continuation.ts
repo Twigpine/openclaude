@@ -6,8 +6,7 @@
 
 export type ContinuationNudgeMode = 'off' | 'structural' | 'full'
 
-export const DEFAULT_CONTINUATION_NUDGE_MODE: ContinuationNudgeMode =
-  'structural'
+export const DEFAULT_CONTINUATION_NUDGE_MODE: ContinuationNudgeMode = 'full'
 
 const CONTINUATION_NUDGE_MODES: ReadonlySet<string> = new Set([
   'off',
@@ -17,8 +16,8 @@ const CONTINUATION_NUDGE_MODES: ReadonlySet<string> = new Set([
 
 /**
  * Resolve the continuation nudge sensitivity from OPENCLAUDE_CONTINUATION_NUDGE.
- * - structural (default): only high-confidence truncation signals
- * - full: also nudge on prose intent ("Let me...", "next step", trailing colon)
+ * - full (default): truncation signals plus prose intent ("Let me...", "next step", trailing colon)
+ * - structural: only high-confidence truncation signals
  * - off: disable the automatic nudge completely
  */
 export function getContinuationNudgeMode(
@@ -133,8 +132,8 @@ export type ContinuationResult = {
   reason?: 'possible_truncation' | 'continuation_signal'
 }
 
-// NOTE: an unclosed Markdown fence is detected via fence parity in
-// analyzeContinuationIntent. Do not add a trailing-fence regex here: a
+// NOTE: an unclosed Markdown fence is detected via per-line fence tracking
+// in hasUnclosedMarkdownCodeFence. Do not add a trailing-fence regex here: a
 // properly closed final code block also ends with ``` and would be
 // misclassified as truncated.
 export const UNFINISHED_SENTIMENT_SIGNALS = [
@@ -154,15 +153,14 @@ export const UNFINISHED_SENTIMENT_SIGNALS = [
 function hasUnclosedMarkdownCodeFence(text: string): boolean {
   let openFenceLength = 0
   for (const line of text.split(/\r?\n/)) {
-    const match = line.match(/^ {0,3}(`{3,})/)
+    const match = line.match(
+      /^(?:[ \t>]|[-*+][ \t]|\d+[.)][ \t])*(`{3,})([^`]*)$/,
+    )
     if (!match) continue
     const fence = match[1]!
     if (openFenceLength === 0) {
       openFenceLength = fence.length
-    } else if (
-      fence.length >= openFenceLength &&
-      line.slice(match[0].length).trim() === ''
-    ) {
+    } else if (fence.length >= openFenceLength && match[2]!.trim() === '') {
       openFenceLength = 0
     }
   }
@@ -202,8 +200,9 @@ export function analyzeContinuationIntent(
     return { shouldNudge: true, reason: 'possible_truncation' }
   }
 
-  // "structural" (the default) only nudges on high-confidence truncation.
-  // Prose-intent heuristics are opt-in via OPENCLAUDE_CONTINUATION_NUDGE=full.
+  // "structural" only nudges on high-confidence truncation.
+  // Prose-intent heuristics are enabled by default; opt out with
+  // OPENCLAUDE_CONTINUATION_NUDGE=structural.
   if (mode === 'structural') return { shouldNudge: false }
 
   // 2. Late Intent-based signals (Overriding earlier completion markers)

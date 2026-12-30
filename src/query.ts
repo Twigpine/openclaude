@@ -2802,9 +2802,10 @@ async function* queryLoop(
         }
       }
 
-      // Continuation nudge: recover from high-confidence truncation, and (only
-      // when OPENCLAUDE_CONTINUATION_NUDGE=full) prose intent to continue,
-      // when the model stopped without tool calls.
+      // Continuation nudge: recover from high-confidence truncation and, in the
+      // default `full` mode, prose intent to continue, when the model stopped
+      // without tool calls (`structural` limits it to truncation; `off`
+      // disables the nudge).
       //
       // Guard: capped at MAX_CONTINUATION_NUDGES to prevent infinite loops
       // when the model keeps matching signals without ever calling tools.
