@@ -526,9 +526,9 @@ function classifyCrossFieldKeyLine(
   return best
 }
 
-function isStrictCrossFieldKeyText(raw: string, innerPrefix: string): boolean {
-  const q = classifyCrossFieldKeyLine(raw, innerPrefix)
-  return q === 'recognized' || q === 'strict'
+function isNextLineField(previous: string, next: string): boolean {
+  const numbered = /^(\D*)(\d+)$/.exec(previous)
+  return numbered !== null && next === numbered[1] + String(Number(numbered[2]) + 1)
 }
 
 function applySpans(
@@ -665,10 +665,8 @@ function scanJsonSplitForwardCrossField(
       pendingShort = [token.openQuote + 1, token.closeQuote]
       // Without END, only include a short final value when its field continues
       // the numbered lines. An unrelated field like "host" may also be short.
-      const numbered = /^(\D*)(\d+)$/.exec(lastBodyField)
       if (
-        numbered &&
-        token.fieldName === numbered[1] + String(Number(numbered[2]) + 1) &&
+        isNextLineField(lastBodyField, token.fieldName) &&
         /^\s*}/.test(text.slice(nextCursor))
       ) {
         spans.push(pendingShort)
@@ -778,7 +776,8 @@ function scanJsonSplitBackwardCrossField(
 ): { built: string; nextKept: number } | null {
   const reversedSpans: Array<[number, number]> = [[endIndex, bounds.closeQuote]]
   let cursor = bounds.openQuote
-  let hasKeyText = false
+  let confirmedSpans = 0
+  let pendingLetters: string | undefined
   let isLastLine = true
 
   while (cursor > kept) {
@@ -788,9 +787,23 @@ function scanJsonSplitBackwardCrossField(
     if (token.fieldName === undefined) break
     const kind = classifyJsonKeyValue(token.raw, bounds.innerPrefix)
     if (kind === 'key-long') {
-      if (!isStrictCrossFieldKeyText(token.raw, bounds.innerPrefix)) break
+      const quality = classifyCrossFieldKeyLine(token.raw, bounds.innerPrefix)
+      if (quality === 'none') break
       reversedSpans.push([token.openQuote + 1, token.closeQuote])
-      hasKeyText = true
+      // A letters-only line needs an earlier key header or a strong line
+      // in the same numbered series. A build ID and author are insufficient.
+      if (quality === 'non-hex') {
+        pendingLetters = token.fieldName
+      } else if (
+        quality === 'recognized' ||
+        pendingLetters === undefined ||
+        isNextLineField(token.fieldName, pendingLetters)
+      ) {
+        confirmedSpans = reversedSpans.length
+        pendingLetters = undefined
+        // Fields before the key's own preamble are unrelated metadata.
+        if (quality === 'recognized') break
+      }
       isLastLine = false
       cursor = prevCursor
       continue
@@ -804,7 +817,8 @@ function scanJsonSplitBackwardCrossField(
     break
   }
 
-  if (!hasKeyText) return null
+  if (confirmedSpans === 0) return null
+  reversedSpans.length = confirmedSpans
   reversedSpans.reverse()
   const { built, end } = applySpans(text, kept, reversedSpans)
   return { built, nextKept: end }

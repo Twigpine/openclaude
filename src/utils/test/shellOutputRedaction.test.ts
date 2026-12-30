@@ -331,6 +331,16 @@ test.each([
     JSON.stringify({ l0: MARK, l1: MARK, l2: MARK, l3: MARK }),
   ],
   [
+    'headless separate fields ending with a letters-only continuation',
+    JSON.stringify({
+      BuildId: 'BuildPipelineRun123456789',
+      l1: 'MC4CAQAwBQYDK2VwBCIE',
+      l2: 'AbCdEfGhIjKlMnOpQrSt',
+      l3: pem('END'),
+    }),
+    JSON.stringify({ BuildId: 'BuildPipelineRun123456789', l1: MARK, l2: MARK, l3: MARK }),
+  ],
+  [
     'key lines with PEM headers in JSON array',
     JSON.stringify([pem('BEGIN'), 'Proc-Type: 4,ENCRYPTED', 'DEK-Info: AES-256-CBC,AB12', '', KEY_LINE, 'AAEC', pem('END')]),
     JSON.stringify([MARK, MARK, MARK, MARK, MARK, MARK, MARK]),
@@ -418,6 +428,10 @@ test.each([
   [
     'mixed build ID and letters-only author beside a marker',
     JSON.stringify({ Match: pem('BEGIN'), BuildId: 'BuildPipelineRun123456789', Author: 'JohnMichaelFitzgerald' }),
+  ],
+  [
+    'mixed build ID and letters-only author before END',
+    JSON.stringify({ BuildId: 'BuildPipelineRun123456789', Author: 'JohnMichaelFitzgerald', Match: pem('END') }),
   ],
   [
     'two build identifiers beside a marker',
