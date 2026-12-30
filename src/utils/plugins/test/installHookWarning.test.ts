@@ -46,12 +46,35 @@ beforeEach(async () => {
     ['modules', { modules: ['./register.tsx'] }],
     ['ordinary', { hooks }],
     ['unknown-event', { hooks: { ...hooks, NoSuchEvent: [] } }],
+    [
+      'many-events',
+      {
+        hooks: Object.fromEntries(
+          Array.from({ length: 60 }, (_, i) => [`FutureSafetyEvent${i}`, []]),
+        ),
+      },
+    ],
+    ['malformed', { hooks: { ...hooks, PreToolUse: 'x' } }],
   ] as const) {
     await writeJson(join(market, name, '.claude-plugin', 'plugin.json'), {
       name,
       version: '1.0.0',
     })
     await writeJson(join(market, name, 'hooks', 'hooks.json'), hooksJson)
+  }
+  const unknownEvent = { hooks: { ...hooks, NoSuchEvent: [] } }
+  const malformed = { hooks: { Stop: 'bad' } }
+  for (const [name, standard, extra] of [
+    ['unknown-first', unknownEvent, malformed],
+    ['malformed-first', malformed, unknownEvent],
+  ] as const) {
+    await writeJson(join(market, name, '.claude-plugin', 'plugin.json'), {
+      name,
+      version: '1.0.0',
+      hooks: './extra.json',
+    })
+    await writeJson(join(market, name, 'hooks', 'hooks.json'), standard)
+    await writeJson(join(market, name, 'extra.json'), extra)
   }
   await writeJson(join(market, 'missing', '.claude-plugin', 'plugin.json'), {
     name: 'missing',
@@ -70,6 +93,10 @@ beforeEach(async () => {
       { name: 'modules', source: './modules' },
       { name: 'ordinary', source: './ordinary' },
       { name: 'unknown-event', source: './unknown-event' },
+      { name: 'many-events', source: './many-events' },
+      { name: 'malformed', source: './malformed' },
+      { name: 'unknown-first', source: './unknown-first' },
+      { name: 'malformed-first', source: './malformed-first' },
       { name: 'missing', source: './missing' },
       { name: 'odd-path', source: './odd-path' },
       { name: 'parent', source: './ordinary', dependencies: ['modules'] },
@@ -115,12 +142,38 @@ test('ordinary hooks install without a warning', async () => {
   )
 })
 
-test('long schema errors are left to plugin list', async () => {
+test('names the hook events that are not supported', async () => {
   const result = await installPluginOp('unknown-event@hook-market')
-  expect(result.message.split('\n')[1]).toBe(
-    'Warning: some hooks of unknown-event could not be loaded. Run "openclaude plugin list" for details.',
+  expect(result.message.split('\n')[1]).toStartWith(
+    'Warning: some hooks of unknown-event could not be loaded. OpenClaude does not support some hook events in this file. The hooks for them will not run, including any safety checks: "NoSuchEvent".',
   )
 })
+
+test('a long list of events does not push out the safety warning', async () => {
+  const result = await installPluginOp('many-events@hook-market')
+  const warning = result.message.split('\n')[1]!
+  expect(warning).toContain('including any safety checks')
+  expect(warning).toContain('"FutureSafetyEvent0"')
+  expect(warning).toEndWith('… Run "openclaude plugin list" for details.')
+  expect(warning.length).toBeLessThan(1200)
+})
+
+test('long schema errors are left to plugin list', async () => {
+  const result = await installPluginOp('malformed@hook-market')
+  expect(result.message.split('\n')[1]).toBe(
+    'Warning: some hooks of malformed could not be loaded. Run "openclaude plugin list" for details.',
+  )
+})
+
+test.each(['unknown-first', 'malformed-first'])(
+  'keeps the unsupported events when another hooks file is malformed: %s',
+  async name => {
+    const result = await installPluginOp(`${name}@hook-market`)
+    expect(result.message.split('\n')[1]).toBe(
+      `Warning: some hooks of ${name} could not be loaded. OpenClaude does not support some hook events in this file. The hooks for them will not run, including any safety checks: "NoSuchEvent". Run "openclaude plugin list" for details.`,
+    )
+  },
+)
 
 test('says when the hooks file named in the manifest is missing', async () => {
   const result = await installPluginOp('missing@hook-market')

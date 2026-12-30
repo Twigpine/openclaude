@@ -111,8 +111,9 @@ import { validatePathWithinBase } from './pluginInstallationHelpers.js'
 import { calculatePluginVersion } from './pluginVersioning.js'
 import {
   describeModuleOnlyHooks,
+  describeUnknownHookEvents,
   type CommandMetadata,
-  PluginHooksSchema,
+  parsePluginHooks,
   PluginIdSchema,
   PluginManifestSchema,
   type PluginMarketplaceEntry,
@@ -1296,13 +1297,13 @@ export async function loadPluginManifest(
  *
  * @param hooksConfigPath - Full path to the hooks.json file
  * @param pluginName - Plugin name for error messages
- * @returns Validated HooksSettings
+ * @returns Validated hooks, and the events that were left out as unknown
  * @throws Error if file doesn't exist or is invalid
  */
 async function loadPluginHooks(
   hooksConfigPath: string,
   pluginName: string,
-): Promise<HooksSettings> {
+): Promise<ReturnType<typeof parsePluginHooks>> {
   if (!(await pathExists(hooksConfigPath))) {
     throw new Error(
       `Hooks file not found at ${hooksConfigPath} for plugin ${pluginName}. If the manifest declares hooks, the file must exist.`,
@@ -1316,10 +1317,8 @@ async function loadPluginHooks(
   if (unsupported) throw new Error(unsupported)
 
   // The hooks.json file has a wrapper structure with description and hooks
-  // Use PluginHooksSchema to validate and extract the hooks property
-  const validatedPluginHooks = PluginHooksSchema().parse(rawHooksConfig)
-
-  return validatedPluginHooks.hooks as HooksSettings
+  // Validate it and extract the hooks property
+  return parsePluginHooks(rawHooksConfig)
 }
 
 /**
@@ -1826,6 +1825,18 @@ export async function createPluginFromPath(
   // Step 7: Load hooks configuration
   let mergedHooks: HooksSettings | undefined
   const loadedHookPaths = new Set<string>() // Track loaded hook files
+  const reportUnknownEvents = (hookPath: string, unknownEvents: string[]) => {
+    if (unknownEvents.length === 0) return
+    const reason = describeUnknownHookEvents(unknownEvents)
+    logForDebugging(`${manifest.name}: ${reason}`, { level: 'warn' })
+    errors.push({
+      type: 'hook-load-failed',
+      source,
+      plugin: manifest.name,
+      hookPath,
+      reason,
+    })
+  }
 
   // Load from standard hooks/hooks.json if it exists
   const standardHooksPath = join(pluginPath, 'hooks', 'hooks.json')
@@ -1846,7 +1857,12 @@ export async function createPluginFromPath(
     })
   } else if (standardHooks.exists && standardHooks.fullPath) {
     try {
-      mergedHooks = await loadPluginHooks(standardHooks.fullPath, manifest.name)
+      const loaded = await loadPluginHooks(
+        standardHooks.fullPath,
+        manifest.name,
+      )
+      mergedHooks = loaded.hooks
+      reportUnknownEvents(standardHooks.fullPath, loaded.unknownEvents)
       // Track the normalized path to prevent duplicate loading
       try {
         loadedHookPaths.add(await realpath(standardHooks.fullPath))
@@ -1954,10 +1970,9 @@ export async function createPluginFromPath(
         }
 
         try {
-          const additionalHooks = await loadPluginHooks(
-            hookFilePath,
-            manifest.name,
-          )
+          const { hooks: additionalHooks, unknownEvents } =
+            await loadPluginHooks(hookFilePath, manifest.name)
+          reportUnknownEvents(hookFilePath, unknownEvents)
           try {
             mergedHooks = mergeHooksSettings(mergedHooks, additionalHooks)
             loadedHookPaths.add(normalizedPath)
