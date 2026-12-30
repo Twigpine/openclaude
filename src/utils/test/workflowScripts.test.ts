@@ -13,6 +13,9 @@ afterEach(() => {
   } else {
     process.env.WORKFLOW_SCRIPTS = savedEnv.WORKFLOW_SCRIPTS
   }
+  // Review 6555357611: clear the memoized gate so no test observes a value
+  // computed under another test's env.
+  isWorkflowScriptsEnabled.cache.clear()
 })
 
 describe('isWorkflowScriptsEnabled', () => {

@@ -7,12 +7,18 @@ beforeEach(() => {
   savedEnv.WORKFLOW_SCRIPTS = process.env.WORKFLOW_SCRIPTS
 })
 
-afterEach(() => {
+afterEach(async () => {
   if (savedEnv.WORKFLOW_SCRIPTS === undefined) {
     delete process.env.WORKFLOW_SCRIPTS
   } else {
     process.env.WORKFLOW_SCRIPTS = savedEnv.WORKFLOW_SCRIPTS
   }
+  // Review 6555357611: clear the memoized gate so no test observes a value
+  // computed under another test's env.
+  const { isWorkflowScriptsEnabled } = await import(
+    '../../../utils/workflowScripts.js'
+  )
+  isWorkflowScriptsEnabled.cache.clear()
 })
 
 describe('/workflows command', () => {

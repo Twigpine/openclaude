@@ -109,8 +109,8 @@ const voiceCommand = feature('VOICE_MODE')
   ? require('./commands/voice/index.js').default
   : null
 // Runtime-gated (WORKFLOW_SCRIPTS=1) instead of build-flag-gated: the
-// engine is unimplemented, so the command is registered unconditionally and
-// its isEnabled() reads the env var (see src/utils/workflowScripts.ts).
+// engine is unimplemented, so the command's isEnabled() reads the env var
+// (see src/utils/workflowScripts.ts).
 const workflowsCmd = require('./commands/workflows/index.js')
   .default as typeof import('./commands/workflows/index.js').default
 const webCmd = feature('CCR_REMOTE_SETUP')
@@ -206,6 +206,7 @@ import {
 import memoize from 'lodash-es/memoize.js'
 import { isUsing3PServices, isClaudeAISubscriber } from './utils/auth.js'
 import { isFirstPartyAnthropicBaseUrl } from './utils/model/providers.js'
+import { isWorkflowScriptsEnabled } from './utils/workflowScripts.js'
 import env from './commands/env/index.js'
 import exit from './commands/exit/index.js'
 import exportCommand from './commands/export/index.js'
@@ -407,7 +408,12 @@ const COMMANDS = memoize((): Command[] => [
   ...(peersCmd ? [peersCmd] : []),
   tasks,
   todos,
-  workflowsCmd,
+  // The disabled placeholder must not reserve the `workflows` name for
+  // sibling-skill shadowing or builtin-name maps while the gate is off
+  // (review 6555357611): a sibling-home `workflows` skill must stay
+  // invocable when the builtin surface is inert. COMMANDS() is memoized and
+  // clearCommandMemoizationCaches() clears it on gate change.
+  ...(isWorkflowScriptsEnabled() ? [workflowsCmd] : []),
   ...(torch ? [torch] : []),
   ...(process.env.USER_TYPE === 'ant' && !process.env.IS_DEMO
     ? INTERNAL_ONLY_COMMANDS
