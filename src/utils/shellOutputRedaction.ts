@@ -247,30 +247,83 @@ function findJsonMarkerString(
   }
 }
 
-// A repeated field can continue across adjacent records (NDJSON or an array
-// of objects), but never across a change of nesting level.
+// From inside a container, find its edge in either direction. Nested values
+// are opaque unless we're looking for a specific object field in this record.
+function jsonContainerEdge(
+  text: string,
+  start: number,
+  step: 1 | -1,
+  minStart: number,
+  field?: string,
+): number {
+  const opening = step === 1 ? '{[' : '}]'
+  const closing = step === 1 ? '}]' : '{['
+  const stack: number[] = []
+  let quoted = false
+  for (let pos = start + step; pos >= minStart && pos < text.length; pos += step) {
+    if (Math.abs(pos - start) >= MAX_JSON_STRING_LENGTH) break
+    const ch = text[pos]!
+    if (ch === '"' && !isEscapedQuote(text, pos)) quoted = !quoted
+    if (quoted) continue
+    if (opening.includes(ch)) {
+      stack.push(pos)
+    } else if (closing.includes(ch)) {
+      const other = stack.pop()
+      if (other === undefined) return field === undefined ? pos : -1
+      if (opening.indexOf(text[other]!) !== closing.indexOf(ch)) break
+      if (
+        field !== undefined &&
+        stack.length === 0 &&
+        ch === closing[0] &&
+        readJsonFieldBefore(text, Math.min(pos, other), minStart) === field
+      ) {
+        return other
+      }
+    }
+  }
+  return -1
+}
+
+// A comma separates array records. A newline can include a cat -n prefix.
 function adjacentRecord(text: string, brace: number, step: 1 | -1): number {
   let pos = brace + step
-  let newline = false
-  let comma = false
-  while (pos >= 0 && pos < text.length) {
-    const ch = text[pos]!
-    if (ch === ',' && !comma) comma = true
-    else if (ch === '\n') newline = true
-    else if (!' \t\r'.includes(ch)) break
+  while (pos >= 0 && pos < text.length && /[ \t\r\n,0-9]/.test(text[pos]!)) {
     pos += step
   }
-  if ((!newline && !comma) || text[pos] !== (step === 1 ? '{' : '}')) return -1
-  return pos
+  if (text[pos] !== (step === 1 ? '{' : '}')) return -1
+  const gap = text.slice(Math.min(brace, pos) + 1, Math.max(brace, pos))
+  return /^(?:\s*,\s*|[ \t\r]*\n\s*(?:\d{1,9}\t[ \t]*)?)$/.test(gap) ? pos : -1
+}
+
+function adjacentFieldContainer(
+  text: string,
+  brace: number,
+  step: 1 | -1,
+  minStart: number,
+): number {
+  const adjacent = adjacentRecord(text, brace, step)
+  if (adjacent >= minStart) return adjacent
+
+  // For records like {"data":{"log":"..."}}, move between the two
+  // "data" objects only. A sibling or a differently named parent won't do.
+  const open = step === 1 ? jsonContainerEdge(text, brace, -1, minStart) : brace
+  if (text[open] !== '{') return -1
+  const field = readJsonFieldBefore(text, open, minStart)
+  if (field === undefined) return -1
+  const outer = jsonContainerEdge(text, brace, step, minStart)
+  if (text[outer] !== text[brace]) return -1
+  const neighbor = adjacentRecord(text, outer, step)
+  if (neighbor < minStart) return -1
+  return jsonContainerEdge(text, neighbor, step, minStart, field)
 }
 
 function readNextJsonString(
   text: string,
   start: number,
+  recordField?: string,
 ): {
   token: JsonStringToken
   nextCursor: number
-  crossedContainer: boolean
 } | null {
   let pos = start
   let pendingField: string | undefined
@@ -278,9 +331,23 @@ function readNextJsonString(
   let skippedItems = 0
   while (pos < text.length) {
     const ch = text[pos]!
+    if (ch === '{' || ch === '[') {
+      if (
+        recordField === undefined ||
+        pendingField === undefined ||
+        pendingField === recordField
+      ) return null
+      if (++skippedItems > MAX_JSON_SKIPPED_ITEMS) return null
+      pos = jsonContainerEdge(text, pos, 1, start)
+      if (text[pos] !== (ch === '{' ? '}' : ']')) return null
+      pendingField = undefined
+      pos++
+      continue
+    }
     if (ch === '}') {
-      pos = adjacentRecord(text, pos, 1)
-      if (pos < 0 || crossedContainer) return null
+      if (recordField === undefined || crossedContainer) return null
+      pos = adjacentFieldContainer(text, pos, 1, 0)
+      if (pos < 0) return null
       crossedContainer = true
       pendingField = undefined
       pos++
@@ -331,7 +398,6 @@ function readNextJsonString(
           fieldName: pendingField,
         },
         nextCursor: pos,
-        crossedContainer,
       }
     }
     const prim = JSON_PRIMITIVE_FWD.exec(text.slice(pos, pos + 40))
@@ -350,19 +416,29 @@ function readPrevJsonString(
   text: string,
   end: number,
   minStart: number,
+  recordField?: string,
 ): {
   token: JsonStringToken
   prevCursor: number
-  crossedContainer: boolean
 } | null {
   let pos = end - 1
   let crossedContainer = false
   let skippedItems = 0
   while (pos >= minStart) {
     const ch = text[pos]!
+    if (ch === '}' || ch === ']') {
+      if (recordField === undefined || ++skippedItems > MAX_JSON_SKIPPED_ITEMS) return null
+      pos = jsonContainerEdge(text, pos, -1, minStart)
+      if (text[pos] !== (ch === '}' ? '{' : '[')) return null
+      const field = readJsonFieldBefore(text, pos, minStart)
+      if (field === undefined || field === recordField) return null
+      pos--
+      continue
+    }
     if (ch === '{') {
-      pos = adjacentRecord(text, pos, -1)
-      if (pos < minStart || crossedContainer) return null
+      if (recordField === undefined || crossedContainer) return null
+      pos = adjacentFieldContainer(text, pos, -1, minStart)
+      if (pos < minStart) return null
       crossedContainer = true
       pos--
       continue
@@ -406,7 +482,6 @@ function readPrevJsonString(
           fieldName,
         },
         prevCursor: openQuote,
-        crossedContainer,
       }
     }
     const sliceStart = Math.max(minStart, pos - 40)
@@ -527,6 +602,9 @@ function classifyCrossFieldKeyLine(
 }
 
 function isNextLineField(previous: string, next: string): boolean {
+  if (/^[a-yA-Y]$/.test(previous)) {
+    return next === String.fromCharCode(previous.charCodeAt(0) + 1)
+  }
   const numbered = /^(\D*)(\d+)$/.exec(previous)
   return numbered !== null && next === numbered[1] + String(Number(numbered[2]) + 1)
 }
@@ -562,7 +640,7 @@ function scanJsonSplitForwardSameField(
   let gapStrings = 0
 
   while (cursor < text.length) {
-    const read = readNextJsonString(text, cursor)
+    const read = readNextJsonString(text, cursor, bounds.fieldName)
     if (!read) break
     const { token, nextCursor } = read
     if (token.fieldName !== bounds.fieldName) {
@@ -613,10 +691,11 @@ function scanJsonSplitForwardCrossField(
   let sawPemHeader = false
   let confirmedKey = false
   let pendingShort: [number, number] | null = null
+  let inShortTail = false
 
   while (cursor < text.length) {
     const read = readNextJsonString(text, cursor)
-    if (!read || read.crossedContainer) break
+    if (!read) break
     const { token, nextCursor } = read
     if (token.fieldName === undefined) break
     const kind = classifyJsonKeyValue(token.raw, bounds.innerPrefix)
@@ -629,6 +708,11 @@ function scanJsonSplitForwardCrossField(
       sawEnd = true
       break
     }
+    // After a short line, only the same series or END can continue the key.
+    // Otherwise a host and a mixed-case build ID can look like two more lines.
+    const continuesSeries = lastBodyField !== undefined &&
+      isNextLineField(lastBodyField, token.fieldName)
+    if (inShortTail && !continuesSeries) break
     if (kind === 'key-long') {
       const quality = classifyCrossFieldKeyLine(token.raw, bounds.innerPrefix)
       if (quality === 'none' || (quality === 'non-hex' && !confirmedKey)) break
@@ -642,7 +726,9 @@ function scanJsonSplitForwardCrossField(
       cursor = nextCursor
       continue
     }
-    if (kind === 'header') {
+    // PEM headers precede the body. A later metadata field cannot confirm
+    // that an earlier identifier was key material.
+    if (kind === 'header' && lastBodyField === undefined) {
       if (KEY_HEADER.test(token.raw)) {
         sawPemHeader = true
         confirmedKey = true
@@ -652,7 +738,6 @@ function scanJsonSplitForwardCrossField(
       }
       if (
         sawPemHeader &&
-        lastBodyField === undefined &&
         token.raw.replace(/(?:\\r(?:\\n)?|\\n)$/, '').trim() === ''
       ) {
         spans.push([token.openQuote + 1, token.closeQuote])
@@ -662,15 +747,14 @@ function scanJsonSplitForwardCrossField(
       break
     }
     if (kind === 'key-short' && lastBodyField !== undefined && !pendingShort) {
-      pendingShort = [token.openQuote + 1, token.closeQuote]
-      // Without END, only include a short final value when its field continues
-      // the numbered lines. An unrelated field like "host" may also be short.
-      if (
-        isNextLineField(lastBodyField, token.fieldName) &&
-        /^\s*}/.test(text.slice(nextCursor))
-      ) {
-        spans.push(pendingShort)
-        break
+      // A line sequence identifies a continuation even before metadata or a
+      // cut. Other short values (like host: "prod") still need a following line.
+      if (continuesSeries) {
+        spans.push([token.openQuote + 1, token.closeQuote])
+        lastBodyField = token.fieldName
+        inShortTail = true
+      } else {
+        pendingShort = [token.openQuote + 1, token.closeQuote]
       }
       cursor = nextCursor
       continue
@@ -728,7 +812,7 @@ function scanJsonSplitBackwardSameField(
   let gapStrings = 0
 
   while (cursor > kept) {
-    const read = readPrevJsonString(text, cursor, kept)
+    const read = readPrevJsonString(text, cursor, kept, bounds.fieldName)
     if (!read) break
     const { token, prevCursor } = read
     if (token.fieldName !== bounds.fieldName) {
@@ -782,7 +866,7 @@ function scanJsonSplitBackwardCrossField(
 
   while (cursor > kept) {
     const read = readPrevJsonString(text, cursor, kept)
-    if (!read || read.crossedContainer) break
+    if (!read) break
     const { token, prevCursor } = read
     if (token.fieldName === undefined) break
     const kind = classifyJsonKeyValue(token.raw, bounds.innerPrefix)
@@ -791,7 +875,7 @@ function scanJsonSplitBackwardCrossField(
       if (quality === 'none') break
       reversedSpans.push([token.openQuote + 1, token.closeQuote])
       // A letters-only line needs an earlier key header or a strong line
-      // in the same numbered series. A build ID and author are insufficient.
+      // in the same series. A build ID and author are insufficient.
       if (quality === 'non-hex') {
         pendingLetters = token.fieldName
       } else if (

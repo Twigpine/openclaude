@@ -242,6 +242,30 @@ const dockerLog = (lines: string[]) =>
     .join('\n')
 
 test.each([
+  ['complete', ESCAPED_LINES],
+  ['without BEGIN', ESCAPED_LINES.slice(1)],
+  ['without END', ESCAPED_LINES.slice(0, -1)],
+] as const)('redacts %s Docker records without changing nested metadata', (_, lines) => {
+  const records = (redacted: boolean) => lines.map(line => JSON.stringify({
+    tags: ['web', { note: 'quoted "]}', log: 'unrelated' }],
+    log: redacted ? MARK : `${line}\n`,
+    stream: 'stdout',
+    attrs: { tag: 'web', meta: {} },
+  })).join('\n')
+  expect(redactShellSecrets(records(false))).toBe(records(true))
+})
+
+test.each([
+  ['numbered records', (log: string, i: number) => `${String(i + 1).padStart(6)}\t${JSON.stringify({ log })}`],
+  ['nested log field', (log: string) => JSON.stringify({ data: { log } })],
+] as const)('redacts %s in either direction', (_, record) => {
+  for (const lines of [ESCAPED_LINES.slice(1), ESCAPED_LINES.slice(0, -1)]) {
+    const input = lines.map(record).join('\r\n')
+    expect(redactShellSecrets(input)).toBe(lines.map((_, i) => record(MARK, i)).join('\r\n'))
+  }
+})
+
+test.each([
   [
     'one JSON string per line (jq -R .)',
     ESCAPED_LINES.map(l => JSON.stringify(l)).join('\n'),
@@ -287,6 +311,32 @@ test.each([
     'truncated fields followed by unrelated metadata',
     JSON.stringify({ l0: pem('BEGIN'), l1: KEY_LINE, host: 'prod' }),
     JSON.stringify({ l0: MARK, l1: MARK, host: 'prod' }),
+  ],
+  [
+    'short numbered line before metadata',
+    JSON.stringify({
+      l0: pem('BEGIN'), l1: KEY_LINE, l2: 'AbCdEf12',
+      host: 'prod', BuildId: 'BuildPipelineRun123456789',
+    }),
+    JSON.stringify({
+      l0: MARK, l1: MARK, l2: MARK,
+      host: 'prod', BuildId: 'BuildPipelineRun123456789',
+    }),
+  ],
+  [
+    'consecutive short numbered lines without END',
+    JSON.stringify({ l0: pem('BEGIN'), l1: KEY_LINE, l2: 'AAEC', l3: 'XY' }),
+    JSON.stringify({ l0: MARK, l1: MARK, l2: MARK, l3: MARK }),
+  ],
+  [
+    'short final line in alphabetically ordered fields',
+    JSON.stringify({ a: pem('BEGIN'), b: KEY_LINE, c: KEY_LINE, d: 'AAEC' }),
+    JSON.stringify({ a: MARK, b: MARK, c: MARK, d: MARK }),
+  ],
+  [
+    'headless letters-only continuation in alphabetically ordered fields',
+    JSON.stringify({ a: 'AbCdEfGhIjKlMnOpQr12', b: 'AbCdEfGhIjKlMnOpQrSt', c: pem('END') }),
+    JSON.stringify({ a: MARK, b: MARK, c: MARK }),
   ],
   [
     'headless sibling key beside a nested marker',
@@ -425,6 +475,15 @@ test.each([
 })
 
 test.each([
+  [
+    'header-like metadata after a build ID',
+    JSON.stringify({ Match: pem('BEGIN'), BuildId: 'BuildPipelineRun123456789', note: 'Proc-Type: 4,ENCRYPTED' }),
+  ],
+  [
+    'different parent fields across records',
+    [{ data: { log: pem('BEGIN') } }, { other: { log: KEY_LINE } }, { data: { log: pem('END') } }]
+      .map(value => JSON.stringify(value)).join('\n'),
+  ],
   [
     'mixed build ID and letters-only author beside a marker',
     JSON.stringify({ Match: pem('BEGIN'), BuildId: 'BuildPipelineRun123456789', Author: 'JohnMichaelFitzgerald' }),
