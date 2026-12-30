@@ -4,6 +4,33 @@
  * but stopped (potentially due to truncation or missed tool calls).
  */
 
+export type ContinuationNudgeMode = 'off' | 'structural' | 'full'
+
+export const DEFAULT_CONTINUATION_NUDGE_MODE: ContinuationNudgeMode =
+  'structural'
+
+const CONTINUATION_NUDGE_MODES: ReadonlySet<string> = new Set([
+  'off',
+  'structural',
+  'full',
+])
+
+/**
+ * Resolve the continuation nudge sensitivity from OPENCLAUDE_CONTINUATION_NUDGE.
+ * - structural (default): only high-confidence truncation signals
+ * - full: also nudge on prose intent ("Let me...", "next step", trailing colon)
+ * - off: disable the automatic nudge completely
+ */
+export function getContinuationNudgeMode(
+  env: NodeJS.ProcessEnv = process.env,
+): ContinuationNudgeMode {
+  const raw = env.OPENCLAUDE_CONTINUATION_NUDGE?.trim().toLowerCase()
+  if (raw && CONTINUATION_NUDGE_MODES.has(raw)) {
+    return raw as ContinuationNudgeMode
+  }
+  return DEFAULT_CONTINUATION_NUDGE_MODE
+}
+
 // Shared verb list used across all continuation patterns.
 // Build regexes from this array so maintenance stays in one place.
 const ACTION_VERBS = [
@@ -106,6 +133,10 @@ export type ContinuationResult = {
   reason?: 'possible_truncation' | 'continuation_signal'
 }
 
+// NOTE: an unclosed Markdown fence is detected via fence parity in
+// analyzeContinuationIntent. Do not add a trailing-fence regex here: a
+// properly closed final code block also ends with ``` and would be
+// misclassified as truncated.
 export const UNFINISHED_SENTIMENT_SIGNALS = [
   // English trailing connectors
   /\b(and|with|the|to|of|for|at|by|in|on|a|an|is|are|was|were|my|your|his|her|its|our|their|if|as|but|or|so|which|that)\s*$/i,
@@ -113,8 +144,6 @@ export const UNFINISHED_SENTIMENT_SIGNALS = [
   /\b(et|avec|le|la|les|un|une|de|du|des|pour|au|aux|dans|sur|par|à|en|si|car|mais|ou|donc|ni|que|ce|ma|ta|sa|mes|tes|ses|notre|votre|leur|nos|vos|leurs)\s*$/i,
   // Trailing non-terminal punctuation
   /[,;]\s*$/,
-  // Unclosed code block starter
-  /```[a-z]*\s*$/i,
 ]
 
 /**
@@ -122,9 +151,10 @@ export const UNFINISHED_SENTIMENT_SIGNALS = [
  */
 export function analyzeContinuationIntent(
   text: string,
+  mode: ContinuationNudgeMode = getContinuationNudgeMode(),
 ): ContinuationResult {
   const lastText = text.trim()
-  if (lastText.length === 0) return { shouldNudge: false }
+  if (lastText.length === 0 || mode === 'off') return { shouldNudge: false }
   
   const lowerText = lastText.toLowerCase()
 
@@ -149,6 +179,10 @@ export function analyzeContinuationIntent(
     // Structural cut-offs always trigger a nudge, even if "done" was said earlier.
     return { shouldNudge: true, reason: 'possible_truncation' }
   }
+
+  // "structural" (the default) only nudges on high-confidence truncation.
+  // Prose-intent heuristics are opt-in via OPENCLAUDE_CONTINUATION_NUDGE=full.
+  if (mode === 'structural') return { shouldNudge: false }
 
   // 2. Late Intent-based signals (Overriding earlier completion markers)
 
