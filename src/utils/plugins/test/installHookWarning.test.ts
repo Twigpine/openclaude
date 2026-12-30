@@ -59,6 +59,20 @@ beforeEach(async () => {
     })
     await writeJson(join(market, name, 'hooks', 'hooks.json'), hooksJson)
   }
+  const unknownEvent = { hooks: { ...hooks, NoSuchEvent: [] } }
+  const malformed = { hooks: { Stop: 'bad' } }
+  for (const [name, standard, extra] of [
+    ['unknown-first', unknownEvent, malformed],
+    ['malformed-first', malformed, unknownEvent],
+  ] as const) {
+    await writeJson(join(market, name, '.claude-plugin', 'plugin.json'), {
+      name,
+      version: '1.0.0',
+      hooks: './extra.json',
+    })
+    await writeJson(join(market, name, 'hooks', 'hooks.json'), standard)
+    await writeJson(join(market, name, 'extra.json'), extra)
+  }
   await writeJson(join(market, 'missing', '.claude-plugin', 'plugin.json'), {
     name: 'missing',
     version: '1.0.0',
@@ -78,6 +92,8 @@ beforeEach(async () => {
       { name: 'unknown-event', source: './unknown-event' },
       { name: 'many-events', source: './many-events' },
       { name: 'malformed', source: './malformed' },
+      { name: 'unknown-first', source: './unknown-first' },
+      { name: 'malformed-first', source: './malformed-first' },
       { name: 'missing', source: './missing' },
       { name: 'odd-path', source: './odd-path' },
       { name: 'parent', source: './ordinary', dependencies: ['modules'] },
@@ -145,6 +161,16 @@ test('long schema errors are left to plugin list', async () => {
     'Warning: some hooks of malformed could not be loaded. Run "openclaude plugin list" for details.',
   )
 })
+
+test.each(['unknown-first', 'malformed-first'])(
+  'keeps the unsupported events when another hooks file is malformed: %s',
+  async name => {
+    const result = await installPluginOp(`${name}@hook-market`)
+    expect(result.message.split('\n')[1]).toBe(
+      `Warning: some hooks of ${name} could not be loaded. OpenClaude does not support some hook events in this file. The hooks for them will not run, including any safety checks: "NoSuchEvent". Run "openclaude plugin list" for details.`,
+    )
+  },
+)
 
 test('says when the hooks file named in the manifest is missing', async () => {
   const result = await installPluginOp('missing@hook-market')
