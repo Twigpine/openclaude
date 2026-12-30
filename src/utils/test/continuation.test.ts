@@ -22,11 +22,11 @@ afterEach(() => {
 })
 
 describe('getContinuationNudgeMode', () => {
-  test('defaults to structural', () => {
+  test('defaults to full', () => {
     delete process.env[ENV_KEY]
-    expect(DEFAULT_CONTINUATION_NUDGE_MODE).toBe('structural')
-    expect(getContinuationNudgeMode()).toBe('structural')
-    expect(getContinuationNudgeMode({})).toBe('structural')
+    expect(DEFAULT_CONTINUATION_NUDGE_MODE).toBe('full')
+    expect(getContinuationNudgeMode()).toBe('full')
+    expect(getContinuationNudgeMode({})).toBe('full')
   })
 
   test('parses off, structural, and full case-insensitively', () => {
@@ -38,31 +38,31 @@ describe('getContinuationNudgeMode', () => {
     expect(getContinuationNudgeMode({ [ENV_KEY]: 'FULL' })).toBe('full')
   })
 
-  test('falls back to structural for empty or invalid values', () => {
-    expect(getContinuationNudgeMode({ [ENV_KEY]: '' })).toBe('structural')
+  test('falls back to full for empty or invalid values', () => {
+    expect(getContinuationNudgeMode({ [ENV_KEY]: '' })).toBe('full')
     expect(getContinuationNudgeMode({ [ENV_KEY]: 'aggressive' })).toBe(
-      'structural',
+      'full',
     )
   })
 })
 
 describe('analyzeContinuationIntent modes', () => {
-  test('default structural mode ignores prose-intent signals', () => {
+  test('default full mode nudges on prose-intent signals', () => {
     delete process.env[ENV_KEY]
-    expect(analyzeContinuationIntent('So now I will start task 2')).toEqual({
-      shouldNudge: false,
-    })
+    expect(
+      analyzeContinuationIntent('So now I will start task 2').shouldNudge,
+    ).toBe(true)
     expect(
       analyzeContinuationIntent('Task 1 is done. Let me update the status.')
         .shouldNudge,
-    ).toBe(false)
+    ).toBe(true)
     expect(
       analyzeContinuationIntent('Next step is to add tests.').shouldNudge,
-    ).toBe(false)
+    ).toBe(true)
     expect(
       analyzeContinuationIntent('The plan is as follows:').shouldNudge,
-    ).toBe(false)
-    expect(analyzeContinuationIntent('◻ run the tests').shouldNudge).toBe(false)
+    ).toBe(true)
+    expect(analyzeContinuationIntent('◻ run the tests').shouldNudge).toBe(true)
   })
 
   test('structural mode still nudges on high-confidence truncation', () => {
@@ -112,6 +112,35 @@ describe('analyzeContinuationIntent modes', () => {
       shouldNudge: true,
       reason: 'possible_truncation',
     })
+  })
+
+  test('inline code span containing a fence is not an unclosed fence', () => {
+    const text = '```hello``` is inline code.\n\nAll done.'
+    expect(analyzeContinuationIntent(text, 'full')).toEqual({
+      shouldNudge: false,
+    })
+  })
+
+  test('fenced code blocks in lists and blockquotes', () => {
+    // Closed block in a list is complete, not truncation.
+    expect(
+      analyzeContinuationIntent(
+        'All done:\n\n- ```sh\n  echo hello\n  ```',
+        'structural',
+      ),
+    ).toEqual({ shouldNudge: false })
+
+    // Cut-off blocks in lists and quotes are still detected.
+    for (const text of [
+      'Example:\n\n- ```sh\n  echo hello',
+      'Example:\n\n1. Run:\n\n    ```sh\n    echo hello',
+      'Example:\n\n> ```sh\n> echo hello',
+    ]) {
+      expect(analyzeContinuationIntent(text, 'structural')).toEqual({
+        shouldNudge: true,
+        reason: 'possible_truncation',
+      })
+    }
   })
 
   test('full mode retains the prose-intent heuristics', () => {
