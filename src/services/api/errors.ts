@@ -42,7 +42,10 @@ import {
 } from '../../constants/apiLimits.js'
 import { isEnvTruthy } from '../../utils/envUtils.js'
 import { formatFileSize } from '../../utils/format.js'
-import { redactSecretSubstringsForDisplay } from '../../utils/providerSecrets.js'
+import {
+  redactEncodedSecretSubstringsForDisplay,
+  redactSecretSubstringsForDisplay,
+} from '../../utils/providerSecrets.js'
 import { ImageResizeError } from '../../utils/imageResizer.js'
 import { RequestImageDimensionsError } from '../../utils/requestImageValidation.js'
 import { ImageSizeError } from '../../utils/imageValidation.js'
@@ -82,8 +85,7 @@ const MAX_PROVIDER_ERROR_TEXT_LENGTH = 400
  */
 export function formatProviderErrorText(rawMessage: string | undefined): string {
   if (!rawMessage) return ''
-  let text = rawMessage
-    .replace(/\s*\[openai_category=[^\]]*\]/, '')
+  let text = stripOpenAICompatibilityMetadata(rawMessage)
     // Our own hint for this category, see classifyOpenAIHttpFailure.
     .replace(/\s*Hint: Prompt context exceeded model\/server limits\..*$/s, '')
     .replace(/^(?:Context overflow \(\d+\): )?(?:\d{3} )?(?:OpenAI API error \d{3}: )?/, '')
@@ -98,7 +100,9 @@ export function formatProviderErrorText(rawMessage: string | undefined): string 
     // Not JSON: the body is the text.
   }
   // Again after decoding: a key with escaped characters in the JSON body was
-  // not recognized before.
+  // not recognized before. Percent-encoded keys first: masking a literal key
+  // must not leave part of an encoded one.
+  text = redactEncodedSecretSubstringsForDisplay(text, process.env) ?? ''
   text = (redactSecretSubstringsForDisplay(text, process.env) ?? '')
     .replace(/[\s\p{Cc}]+/gu, ' ')
     .trim()

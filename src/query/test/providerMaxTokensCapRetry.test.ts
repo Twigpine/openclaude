@@ -343,28 +343,79 @@ test('provider text in a context overflow is safe to print', () => {
   )
 })
 
-test.each([
-  ['plain text', (key: string) => `too many tokens for ${key}`],
-  [
-    'JSON body with escaped slashes',
-    (key: string) =>
-      JSON.stringify({
-        error: { message: `too many tokens for ${key}` },
-      }).replaceAll('/', '\\/'),
-  ],
-])('provider text never shows a configured key: %s', (_name, bodyFor) => {
-  const key = 'plain/gateway/key+without+prefix'
+const CONFIGURED_KEY = 'plain/gateway/key+without+prefix'
+
+async function withConfiguredKey(run: () => void | Promise<void>) {
   const previous = process.env.OPENAI_API_KEY
-  process.env.OPENAI_API_KEY = key
+  process.env.OPENAI_API_KEY = CONFIGURED_KEY
   try {
-    for (const status of [400, 500]) {
-      const text = textOf(overflowFrom(bodyFor(key), status))
-      expect(text).toContain('Provider message: too many tokens for pla...fix')
-      expect(text).not.toContain(key)
-    }
+    await run()
   } finally {
     if (previous === undefined) delete process.env.OPENAI_API_KEY
     else process.env.OPENAI_API_KEY = previous
+  }
+}
+
+function expectMaskedKey(text: string) {
+  expect(text).toContain('Provider message: too many tokens for pla...fix')
+  expect(text).not.toContain(CONFIGURED_KEY)
+  expect(text).not.toContain(encodeURIComponent(CONFIGURED_KEY))
+}
+
+test.each([
+  ['plain text', `too many tokens for ${CONFIGURED_KEY}`],
+  [
+    'JSON body with escaped slashes',
+    JSON.stringify({
+      error: { message: `too many tokens for ${CONFIGURED_KEY}` },
+    }).replaceAll('/', '\\/'),
+  ],
+  [
+    'percent-encoded',
+    `too many tokens for ${encodeURIComponent(CONFIGURED_KEY)}`,
+  ],
+  [
+    'percent-encoded in a JSON body',
+    JSON.stringify({
+      error: {
+        message: `too many tokens for ${encodeURIComponent(CONFIGURED_KEY)}`,
+      },
+    }),
+  ],
+])('provider text never shows a configured key: %s', async (_name, body) => {
+  await withConfiguredKey(() => {
+    for (const status of [400, 500]) {
+      expectMaskedKey(textOf(overflowFrom(body, status)))
+    }
+  })
+})
+
+test('the compaction failure text never shows a percent-encoded key', async () => {
+  await withConfiguredKey(async () => {
+    const messages = await collect(
+      makeParams(async function* () {
+        yield overflowFrom(
+          `too many tokens for ${encodeURIComponent(CONFIGURED_KEY)}`,
+        )
+      }),
+    )
+    const text = textOf(
+      messages.findLast(message => message?.type === 'assistant'),
+    )
+    expect(text).toContain('automatic compaction could not reduce')
+    expectMaskedKey(text)
+  })
+})
+
+test('provider text leaves out every category marker', () => {
+  for (const status of [400, 500]) {
+    const text = textOf(
+      overflowFrom(
+        'too many [openai_category=context_overflow] tokens [openai_category=unknown,host=localhost] here',
+        status,
+      ),
+    )
+    expect(text).toEndWith('Provider message: too many tokens here')
   }
 })
 
