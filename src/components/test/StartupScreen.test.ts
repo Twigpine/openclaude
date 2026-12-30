@@ -1,7 +1,8 @@
 import { snapshotEnv } from '../../test/envSnapshot.js'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, test } from 'bun:test'
 
-const actualSettings = await import('../../utils/settings/settings.js')
+// Copy the exports: mock.module rewrites the live namespace in place.
+const actualSettings = { ...(await import('../../utils/settings/settings.js')) }
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
@@ -18,6 +19,8 @@ beforeAll(async () => {
 afterAll(() => {
   try {
     mock.restore()
+    // mock.restore() does not undo mock.module registrations.
+    mock.module('../../utils/settings/settings.js', () => actualSettings)
   } finally {
     releaseSharedMutationLock()
   }

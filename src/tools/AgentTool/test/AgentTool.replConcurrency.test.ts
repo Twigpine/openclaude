@@ -27,13 +27,17 @@ type MockRunAgentCall = {
 
 // Warm up the heavy actual module graphs at file scope: importing them inside
 // the first test's beforeEach would blow the per-test timeout budget.
-const actualPromptsModule: PromptsModule = await import(
-  '../../../constants/prompts.js'
-)
-const actualRunAgentModule: RunAgentModule = await import('../runAgent.js')
-const actualSettingsModule: SettingsModule = await import(
-  '../../../utils/settings/settings.js'
-)
+// Copy the exports: mock.module rewrites the live namespace in place, so
+// restoring from the namespace itself would keep the mocks for later files.
+const actualPromptsModule: PromptsModule = {
+  ...(await import('../../../constants/prompts.js')),
+}
+const actualRunAgentModule: RunAgentModule = {
+  ...(await import('../runAgent.js')),
+}
+const actualSettingsModule: SettingsModule = {
+  ...(await import('../../../utils/settings/settings.js')),
+}
 let mockRunAgentCalls: MockRunAgentCall[] = []
 
 const originalAgentTeamsEnv = process.env.OPENCLAUDE_EXPERIMENTAL_AGENT_TEAMS
@@ -236,7 +240,7 @@ test('direct fanout inside a REPL script is bounded at 8 concurrent agents', asy
 })
 
 test('a saturated REPL agent budget rejects before requesting worktree isolation', async () => {
-  const worktree = await import('../../../utils/worktree.js')
+  const worktree = { ...(await import('../../../utils/worktree.js')) }
   const createAgentWorktree = mock(async () => { throw new Error('unexpected worktree setup') })
   mock.module('../../../utils/worktree.js', () => ({ ...worktree, createAgentWorktree }))
   try {
