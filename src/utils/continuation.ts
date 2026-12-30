@@ -147,6 +147,29 @@ export const UNFINISHED_SENTIMENT_SIGNALS = [
 ]
 
 /**
+ * Detect an unclosed Markdown backtick fence using per-line fence tracking.
+ * Raw backtick-run counts are unreliable: inline code such as `` ``` `` can
+ * contribute backticks while a later opening fence remains unclosed.
+ */
+function hasUnclosedMarkdownCodeFence(text: string): boolean {
+  let openFenceLength = 0
+  for (const line of text.split(/\r?\n/)) {
+    const match = line.match(/^ {0,3}(`{3,})/)
+    if (!match) continue
+    const fence = match[1]!
+    if (openFenceLength === 0) {
+      openFenceLength = fence.length
+    } else if (
+      fence.length >= openFenceLength &&
+      line.slice(match[0].length).trim() === ''
+    ) {
+      openFenceLength = 0
+    }
+  }
+  return openFenceLength > 0
+}
+
+/**
  * Analyzes assistant text to determine if a continuation nudge is required.
  */
 export function analyzeContinuationIntent(
@@ -161,8 +184,7 @@ export function analyzeContinuationIntent(
   // 1. High-Confidence Structural Truncation signals (Strongest - Ignore completion markers)
   
   // Check for unclosed markdown code blocks
-  const codeBlockCount = (lastText.match(/```/g) || []).length
-  const hasUnclosedCodeBlock = codeBlockCount % 2 !== 0
+  const hasUnclosedCodeBlock = hasUnclosedMarkdownCodeFence(lastText)
 
   // Check for unclosed structural elements (brackets, parens, braces)
   const unclosedPairs = [['(', ')'], ['[', ']'], ['{', '}']]
