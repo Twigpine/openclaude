@@ -245,6 +245,17 @@ describe('ultracode keyword opt-in (issue #2613)', () => {
     ).toEqual([])
   })
 
+  test('does not arm from the keyword when the session is ultracode but env pins a non-ultracode level', () => {
+    // env override wins over app state (resolveAppliedEffort), so a session at
+    // /effort ultracode with OPENCLAUDE_EFFORT_LEVEL=high runs at high — the
+    // keyword must not re-arm the ultracode reminder for that turn.
+    process.env.OPENCLAUDE_EFFORT_LEVEL = 'high'
+    process.env.OPENCLAUDE_ULTRACODE_KEYWORD = '1'
+    expect(
+      getUltracodePermissionAttachment(makeContext({}), 'ultracode go'),
+    ).toEqual([])
+  })
+
   test('queued keyword activation is still suppressed by providerOverride', () => {
     process.env.OPENCLAUDE_ULTRACODE_KEYWORD = '1'
     expect(
