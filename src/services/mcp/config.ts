@@ -51,6 +51,7 @@ import { expandEnvVarsInString } from './envExpansion.js'
 import {
   getGrpcPendingServerWarning,
   getHeadlessPendingServerWarning,
+  getHeadlessPendingTrustedSupplierWarning,
 } from './headlessErrors.js'
 import {
   type ConfigScope,
@@ -64,7 +65,10 @@ import {
   type McpWebSocketServerConfig,
   type ScopedMcpServerConfig,
 } from './types.js'
-import { getProjectMcpServerStatus } from './utils.js'
+import {
+  getProjectMcpServerStatus,
+  isSourceDirectoryTrusted,
+} from './utils.js'
 
 /**
  * Get the path to the managed MCP configuration file
@@ -1345,8 +1349,14 @@ export async function getClaudeCodeMcpConfigs(
       // This covers `-p`/SDK/CI (project === undefined); gRPC requests carry
       // `project` and need explicit per-request approval, so they get a
       // different message in the branch below.
+      // A trusted supplier can still be pending (review 6555203989): the
+      // headless auto-approve arm needs the projectSettings source enabled,
+      // so the message must not claim the workspace is untrusted.
+      const sourceDir = config.sourceDirectory ?? getCwd()
       process.stderr.write(
-        getHeadlessPendingServerWarning(name, config.sourceDirectory ?? getCwd()),
+        isSourceDirectoryTrusted(config.sourceDirectory)
+          ? getHeadlessPendingTrustedSupplierWarning(name, sourceDir)
+          : getHeadlessPendingServerWarning(name, sourceDir),
       )
     } else if (status === 'pending' && project !== undefined) {
       // gRPC requires explicit per-request approval (requireExplicitApproval),

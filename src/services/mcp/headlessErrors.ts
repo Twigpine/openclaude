@@ -43,6 +43,30 @@ export function getHeadlessPendingServerWarning(
 }
 
 /**
+ * Build the stderr line for a headless pending server whose supplier workspace
+ * IS trusted (review 6555203989). The gate can return `pending` for a trusted
+ * supplier when the headless auto-approve arm cannot run (e.g. the
+ * projectSettings source is disabled for the session) or when no operator
+ * allowlist entry matched. The message must not claim the workspace is
+ * untrusted — the actual blocker is headless auto-approval or the allowlist.
+ */
+export function getHeadlessPendingTrustedSupplierWarning(
+  serverName: string,
+  sourceDirectory: string,
+): string {
+  const safeName = sanitizeForTerminal(serverName)
+  const safeDir = sanitizeForTerminal(sourceDirectory)
+  return (
+    `[mcp] Server "${safeName}" from ${safeDir}/.mcp.json was not started: ` +
+    `its workspace is trusted, but the headless auto-approval gate is ` +
+    `blocked (projectSettings source disabled or an unmet approval ` +
+    `requirement) and the server is not allowlisted. Add the server to ` +
+    `enabledMcpjsonServers / enableAllProjectMcpServers in your user ` +
+    `settings, or pass it via --mcp-config.\n`
+  )
+}
+
+/**
  * Build the stderr line explaining why a project-scoped MCP server was not
  * started for a gRPC request (review 6520531862). gRPC requires explicit
  * per-request approval, so pending stays pending even for a trusted

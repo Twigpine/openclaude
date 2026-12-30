@@ -5,6 +5,7 @@ import {
   getGrpcPendingServerWarning,
   getHeadlessMcpConfigWarnings,
   getHeadlessPendingServerWarning,
+  getHeadlessPendingTrustedSupplierWarning,
 } from '../headlessErrors.js'
 
 const managedError: PluginError = {
@@ -67,4 +68,24 @@ test('pending warnings strip control characters from name and directory', () => 
   const grpc = getGrpcPendingServerWarning('evil\x1b[31m', '/dir\x07name')
   expect(grpc).not.toContain('\x1b')
   expect(grpc).not.toContain('\x07')
+})
+
+// Review 6555203989: a trusted supplier can still be pending when the headless
+// auto-approve arm cannot run (e.g. projectSettings source disabled) or no
+// operator allowlist entry matched. The message must not claim the workspace
+// is untrusted — that misdirects the operator.
+test('trusted-supplier pending warning does not claim the workspace is untrusted', () => {
+  const line = getHeadlessPendingTrustedSupplierWarning('sentry', '/repo/trusted')
+  expect(line).toContain('"sentry"')
+  expect(line).toContain('/repo/trusted/.mcp.json')
+  expect(line).not.toContain('not trusted')
+  expect(line).toContain('enabledMcpjsonServers')
+  expect(line).toContain('--mcp-config')
+})
+
+test('trusted-supplier pending warning strips control characters', () => {
+  const line = getHeadlessPendingTrustedSupplierWarning('evil\x1b[31m', '/dir\x07name')
+  expect(line).not.toContain('\x1b')
+  expect(line).not.toContain('\x07')
+  expect(line).toContain('evil[31m')
 })
