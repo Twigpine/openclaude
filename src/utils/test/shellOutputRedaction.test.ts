@@ -119,6 +119,17 @@ test.each([
   ['local database', 'postgres://postgres:postgres@localhost:5432/dev'],
   ['public certificate', `-----BEGIN CERTIFICATE-----\n${KEY_LINE}\n-----END CERTIFICATE-----`],
   ['code between key markers', `if (s.includes('${pem('BEGIN')}')) {\n${'  doSomethingUseful()\n'.repeat(8)}}\ns.includes('${pem('END')}')`],
+  ['source constants for key markers', `const BEGIN = "${pem('BEGIN')}"\nconst END = "${pem('END')}"`],
+  ['JSON markers without key text', `{"begin":"${pem('BEGIN')}","note":"not a key","end":"${pem('END')}"}`],
+  ['JSON array markers with prose', JSON.stringify([pem('BEGIN'), 'hello world not a key line', pem('END')])],
+  [
+    'Docker json-file marker without key text',
+    [
+      JSON.stringify({ log: `${pem('BEGIN')}\n`, stream: 'stdout', time: '2026-12-28T12:00:00Z' }),
+      JSON.stringify({ log: 'plain log message\n', stream: 'stdout', time: '2026-12-28T12:00:01Z' }),
+      JSON.stringify({ log: `${pem('END')}\n`, stream: 'stdout', time: '2026-12-28T12:00:02Z' }),
+    ].join('\n'),
+  ],
 ])('leaves %s unchanged', (_name, input) => {
   expect(redactShellSecrets(input)).toBe(input)
 })
@@ -209,8 +220,320 @@ test.each([
     ESCAPED_KEY.split('\n').slice(1).join('\\n').replaceAll('/', '\\/'),
     MARK,
   ],
+  [
+    'escaped equals sign',
+    `{"k":"${[pem('BEGIN'), ESCAPED_KEY_LINE, 'AAEC\\u003d\\u003d', pem('END')].join('\\n')}"}`,
+    `{"k":"${MARK}"}`,
+  ],
 ])('redacts a JSON key with %s', (_name, input, expected) => {
   expect(redactShellSecrets(input)).toBe(expected)
+})
+
+const ESCAPED_LINES = ESCAPED_KEY.split('\n')
+const dockerLog = (lines: string[]) =>
+  lines
+    .map((line, i) =>
+      JSON.stringify({
+        log: `${line}\n`,
+        stream: 'stdout',
+        time: `2026-12-28T12:00:0${i}.000Z`,
+      }),
+    )
+    .join('\n')
+
+test.each([
+  ['complete', ESCAPED_LINES],
+  ['without BEGIN', ESCAPED_LINES.slice(1)],
+  ['without END', ESCAPED_LINES.slice(0, -1)],
+] as const)('redacts %s Docker records without changing nested metadata', (_, lines) => {
+  const records = (redacted: boolean) => lines.map(line => JSON.stringify({
+    tags: ['web', { note: 'quoted "]}', log: 'unrelated' }],
+    log: redacted ? MARK : `${line}\n`,
+    stream: 'stdout',
+    attrs: { tag: 'web', meta: {} },
+  })).join('\n')
+  expect(redactShellSecrets(records(false))).toBe(records(true))
+})
+
+test.each([
+  ['numbered records', (log: string, i: number) => `${String(i + 1).padStart(6)}\t${JSON.stringify({ log })}`],
+  ['nested log field', (log: string) => JSON.stringify({ data: { log } })],
+] as const)('redacts %s in either direction', (_, record) => {
+  for (const lines of [ESCAPED_LINES.slice(1), ESCAPED_LINES.slice(0, -1)]) {
+    const input = lines.map(record).join('\r\n')
+    expect(redactShellSecrets(input)).toBe(lines.map((_, i) => record(MARK, i)).join('\r\n'))
+  }
+})
+
+test.each([
+  [
+    'one JSON string per line (jq -R .)',
+    ESCAPED_LINES.map(l => JSON.stringify(l)).join('\n'),
+    ESCAPED_LINES.map(() => JSON.stringify(MARK)).join('\n'),
+  ],
+  [
+    'one JSON string per line with escaped slashes',
+    ESCAPED_LINES.map(l => JSON.stringify(l).replaceAll('/', '\\/')).join('\n'),
+    ESCAPED_LINES.map(() => JSON.stringify(MARK)).join('\n'),
+  ],
+  [
+    'Docker json-file log records',
+    dockerLog(ESCAPED_LINES),
+    ESCAPED_LINES.map((_, i) =>
+      JSON.stringify({
+        log: MARK,
+        stream: 'stdout',
+        time: `2026-12-28T12:00:0${i}.000Z`,
+      }),
+    ).join('\n'),
+  ],
+  [
+    'compact JSON array of lines',
+    JSON.stringify(ESCAPED_LINES),
+    JSON.stringify(ESCAPED_LINES.map(() => MARK)),
+  ],
+  [
+    'pretty JSON array of lines',
+    JSON.stringify(ESCAPED_LINES, null, 2),
+    JSON.stringify(ESCAPED_LINES.map(() => MARK), null, 2),
+  ],
+  [
+    'key lines in separate JSON object fields',
+    JSON.stringify(Object.fromEntries(ESCAPED_LINES.map((l, i) => [`l${i}`, l]))),
+    JSON.stringify(Object.fromEntries(ESCAPED_LINES.map((_, i) => [`l${i}`, MARK]))),
+  ],
+  [
+    'truncated numbered fields ending in a short line',
+    JSON.stringify({ l0: pem('BEGIN'), l1: KEY_LINE, l2: KEY_LINE, l3: 'AAEC' }),
+    JSON.stringify({ l0: MARK, l1: MARK, l2: MARK, l3: MARK }),
+  ],
+  [
+    'truncated fields followed by unrelated metadata',
+    JSON.stringify({ l0: pem('BEGIN'), l1: KEY_LINE, host: 'prod' }),
+    JSON.stringify({ l0: MARK, l1: MARK, host: 'prod' }),
+  ],
+  [
+    'short numbered line before metadata',
+    JSON.stringify({
+      l0: pem('BEGIN'), l1: KEY_LINE, l2: 'AbCdEf12',
+      host: 'prod', BuildId: 'BuildPipelineRun123456789',
+    }),
+    JSON.stringify({
+      l0: MARK, l1: MARK, l2: MARK,
+      host: 'prod', BuildId: 'BuildPipelineRun123456789',
+    }),
+  ],
+  [
+    'consecutive short numbered lines without END',
+    JSON.stringify({ l0: pem('BEGIN'), l1: KEY_LINE, l2: 'AAEC', l3: 'XY' }),
+    JSON.stringify({ l0: MARK, l1: MARK, l2: MARK, l3: MARK }),
+  ],
+  [
+    'short final line in alphabetically ordered fields',
+    JSON.stringify({ a: pem('BEGIN'), b: KEY_LINE, c: KEY_LINE, d: 'AAEC' }),
+    JSON.stringify({ a: MARK, b: MARK, c: MARK, d: MARK }),
+  ],
+  [
+    'headless letters-only continuation in alphabetically ordered fields',
+    JSON.stringify({ a: 'AbCdEfGhIjKlMnOpQr12', b: 'AbCdEfGhIjKlMnOpQrSt', c: pem('END') }),
+    JSON.stringify({ a: MARK, b: MARK, c: MARK }),
+  ],
+  [
+    'headless sibling key beside a nested marker',
+    JSON.stringify({ outer: { log: pem('BEGIN') }, log: KEY_LINE, end: pem('END') }),
+    JSON.stringify({ outer: { log: pem('BEGIN') }, log: MARK, end: MARK }),
+  ],
+  [
+    'single-line Ed25519 key in separate JSON object fields without END',
+    JSON.stringify({
+      l0: pem('BEGIN'),
+      l1: 'MC4CAQAwBQYDK2VwBCIEIBw5M2x1bW15LWVkMjU1MTkta2V5',
+    }),
+    JSON.stringify({ l0: MARK, l1: MARK }),
+  ],
+  [
+    'encrypted RSA key with PEM headers and empty separator in separate JSON fields without END',
+    JSON.stringify({
+      l0: '-----BEGIN RSA PRIVATE KEY-----',
+      l1: 'Proc-Type: 4,ENCRYPTED',
+      l2: 'DEK-Info: AES-256-CBC,0123456789ABCDEF0123456789ABCDEF',
+      l3: '',
+      l4: 'ABCDEFGHIJKLMNOPQRSTUVWX',
+      l5: KEY_LINE,
+    }),
+    JSON.stringify({
+      l0: MARK,
+      l1: MARK,
+      l2: MARK,
+      l3: MARK,
+      l4: MARK,
+      l5: MARK,
+    }),
+  ],
+  [
+    'separate JSON fields with letters-only continuation line after DER key start',
+    JSON.stringify({
+      l0: pem('BEGIN'),
+      l1: 'MC4CAQAwBQYDK2VwBCIE',
+      l2: 'AbCdEfGhIjKlMnOpQrSt',
+      l3: pem('END'),
+    }),
+    JSON.stringify({ l0: MARK, l1: MARK, l2: MARK, l3: MARK }),
+  ],
+  [
+    'headless separate fields ending with a letters-only continuation',
+    JSON.stringify({
+      BuildId: 'BuildPipelineRun123456789',
+      l1: 'MC4CAQAwBQYDK2VwBCIE',
+      l2: 'AbCdEfGhIjKlMnOpQrSt',
+      l3: pem('END'),
+    }),
+    JSON.stringify({ BuildId: 'BuildPipelineRun123456789', l1: MARK, l2: MARK, l3: MARK }),
+  ],
+  [
+    'key lines with PEM headers in JSON array',
+    JSON.stringify([pem('BEGIN'), 'Proc-Type: 4,ENCRYPTED', 'DEK-Info: AES-256-CBC,AB12', '', KEY_LINE, 'AAEC', pem('END')]),
+    JSON.stringify([MARK, MARK, MARK, MARK, MARK, MARK, MARK]),
+  ],
+  [
+    'truncated JSON-lines key without END',
+    ESCAPED_LINES.slice(0, 3).map(l => JSON.stringify(l)).join('\n'),
+    ESCAPED_LINES.slice(0, 3).map(() => JSON.stringify(MARK)).join('\n'),
+  ],
+  [
+    'headless JSON-lines key without BEGIN',
+    ESCAPED_LINES.slice(1).map(l => JSON.stringify(l)).join('\n'),
+    ESCAPED_LINES.slice(1).map(() => JSON.stringify(MARK)).join('\n'),
+  ],
+  [
+    'headless Docker json-file key without BEGIN',
+    dockerLog(ESCAPED_LINES.slice(1)),
+    ESCAPED_LINES.slice(1)
+      .map((_, i) =>
+        JSON.stringify({
+          log: MARK,
+          stream: 'stdout',
+          time: `2026-12-28T12:00:0${i}.000Z`,
+        }),
+      )
+      .join('\n'),
+  ],
+  [
+    'one JSON string per line (jq -R .) with CRLF line endings',
+    ESCAPED_LINES.map(l => JSON.stringify(`${l}\r`)).join('\n'),
+    ESCAPED_LINES.map(() => JSON.stringify(MARK)).join('\n'),
+  ],
+  [
+    'Docker json-file log records with hex traceId and container metadata',
+    ESCAPED_LINES.map((line, i) =>
+      JSON.stringify({
+        log: `${line}\n`,
+        stream: 'stdout',
+        traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+        container: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+        time: `2026-12-28T12:00:0${i}.000Z`,
+      }),
+    ).join('\n'),
+    ESCAPED_LINES.map((_, i) =>
+      JSON.stringify({
+        log: MARK,
+        stream: 'stdout',
+        traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+        container: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+        time: `2026-12-28T12:00:0${i}.000Z`,
+      }),
+    ).join('\n'),
+  ],
+  [
+    'headless Docker json-file key with hex traceId and container metadata',
+    ESCAPED_LINES.slice(1)
+      .map((line, i) =>
+        JSON.stringify({
+          log: `${line}\n`,
+          stream: 'stdout',
+          traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+          container: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+          time: `2026-12-28T12:00:0${i}.000Z`,
+        }),
+      )
+      .join('\n'),
+    ESCAPED_LINES.slice(1)
+      .map((_, i) =>
+        JSON.stringify({
+          log: MARK,
+          stream: 'stdout',
+          traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+          container: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+          time: `2026-12-28T12:00:0${i}.000Z`,
+        }),
+      )
+      .join('\n'),
+  ],
+])('redacts multi-string JSON key: %s', (_name, input, expected) => {
+  expect(redactShellSecrets(input)).toBe(expected)
+  expect(redactShellSecrets(expected)).toBe(expected)
+})
+
+test.each([
+  [
+    'header-like metadata after a build ID',
+    JSON.stringify({ Match: pem('BEGIN'), BuildId: 'BuildPipelineRun123456789', note: 'Proc-Type: 4,ENCRYPTED' }),
+  ],
+  [
+    'different parent fields across records',
+    [{ data: { log: pem('BEGIN') } }, { other: { log: KEY_LINE } }, { data: { log: pem('END') } }]
+      .map(value => JSON.stringify(value)).join('\n'),
+  ],
+  [
+    'mixed build ID and letters-only author beside a marker',
+    JSON.stringify({ Match: pem('BEGIN'), BuildId: 'BuildPipelineRun123456789', Author: 'JohnMichaelFitzgerald' }),
+  ],
+  [
+    'mixed build ID and letters-only author before END',
+    JSON.stringify({ BuildId: 'BuildPipelineRun123456789', Author: 'JohnMichaelFitzgerald', Match: pem('END') }),
+  ],
+  [
+    'two build identifiers beside a marker',
+    JSON.stringify({ Match: pem('BEGIN'), BuildId: 'BuildPipelineRun123456789', JobId: 'ProductionBuildRun123456789' }),
+  ],
+  [
+    'rule name starting with MC',
+    JSON.stringify({ Match: pem('BEGIN'), Rule: 'MCPServerPrivateKeyRule' }),
+  ],
+  [
+    'component name starting with MI before END',
+    JSON.stringify({ Component: 'MICROSERVICECONFIGURATION', Match: pem('END') }),
+  ],
+  [
+    'same field outside a nested BEGIN',
+    JSON.stringify({ outer: { log: pem('BEGIN') }, log: KEY_LINE }),
+  ],
+  [
+    'same field outside a nested END',
+    JSON.stringify({ log: KEY_LINE, outer: { log: pem('END') } }),
+  ],
+  [
+    'strings in separate nested arrays',
+    JSON.stringify([[pem('BEGIN')], [KEY_LINE], [pem('END')]]),
+  ],
+  [
+    'adjacent source literals without JSON separators',
+    `["${pem('BEGIN')}" "${KEY_LINE}" "${pem('END')}"]`,
+  ],
+  [
+    'secret scanner report with commit SHA and author',
+    `{"Match":"${pem('BEGIN')}","Secret":"REDACTED","File":"k.pem","Commit":"da39a3ee5e6b4b0d3255bfef95601890afd80709","Author":"dev"}`,
+  ],
+  [
+    'object with lone marker directly followed by a commit SHA',
+    `{"Match":"${pem('BEGIN')}","Commit":"da39a3ee5e6b4b0d3255bfef95601890afd80709","Author":"dev"}`,
+  ],
+  [
+    'object with hex commit SHA before a lone END marker',
+    `{"Commit":"da39a3ee5e6b4b0d3255bfef95601890afd80709","Match":"${pem('END')}"}`,
+  ],
+])('leaves non-key JSON unchanged: %s', (_name, input) => {
+  expect(redactShellSecrets(input)).toBe(input)
 })
 
 test('counts an escape as one character of key text', () => {
@@ -240,8 +563,14 @@ test.each([
   ['spaces', ' '],
   ['name characters', 'A_'],
   ['key headers', `${pem('BEGIN')}\n`],
+  ['JSON key headers', `"${pem('BEGIN')}"\n`],
+  ['JSON key header property names', `"${pem('BEGIN')}":1,`],
+  ['JSON key header value followed by property-name markers', `{"a":"${pem('BEGIN')}","${pem('BEGIN')}":1}`],
+  ['Docker JSON key headers', `{"log":"${pem('BEGIN')}\\n","stream":"stdout"}\n`],
   ['URL prefixes', 'https://a:'],
   ['key ends', `${pem('END')}\n`],
+  ['JSON key ends', `"${pem('END')}"\n`],
+  ['JSON key end property names', `"${pem('END')}":1,`],
   ['key ends on one line', pem('END')],
   ['key lines', `${KEY_LINE}\n`],
   ['file prefixes', 'a-'],
