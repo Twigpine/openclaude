@@ -256,6 +256,16 @@ describe('ultracode keyword opt-in (issue #2613)', () => {
     ).toEqual([])
   })
 
+  test('keyword opt-in still arms when env pins a non-ultracode level and session effort is explicit non-ultracode', () => {
+    // The pin only suppresses ultracode intent; with session effort 'high' the
+    // keyword opt-in must be untouched (env set must not change this).
+    process.env.OPENCLAUDE_EFFORT_LEVEL = 'high'
+    process.env.OPENCLAUDE_ULTRACODE_KEYWORD = '1'
+    expect(
+      getUltracodePermissionAttachment(makeContext({ effortValue: 'high' }), 'ultracode go'),
+    ).toEqual([{ type: 'ultracode_mode' }])
+  })
+
   test('queued keyword activation is still suppressed by providerOverride', () => {
     process.env.OPENCLAUDE_ULTRACODE_KEYWORD = '1'
     expect(

@@ -1620,21 +1620,22 @@ export function getUltracodePermissionAttachment(
     // queued user prompts) — never in expanded skill bodies or generated
     // content, so skill content is not treated as user authorization.
     //
-    // A set OPENCLAUDE_EFFORT_LEVEL pins a non-ultracode level for the whole
-    // session (resolveAppliedEffort: env wins over app state), so the keyword
-    // cannot re-arm ultracode in that state — the API runs at the pinned
-    // level regardless. With no session ultracode intent (effortValue unset
-    // or explicitly non-ultracode) the keyword opt-in still applies.
-    const sessionEffortPinned =
+    // When the session is ultracode but a set OPENCLAUDE_EFFORT_LEVEL pins a
+    // non-ultracode level (resolveAppliedEffort: env wins over app state), the
+    // API runs at the pinned level regardless of the keyword — the opt-in must
+    // not re-arm ultracode in that state. Any other state (session effort
+    // unset, or explicitly non-ultracode with or without a pin) keeps the
+    // keyword opt-in as-is.
+    const envPinSuppressesUltracodeIntent =
+      effortValue === 'ultracode' &&
       envOverride !== undefined &&
-      envOverride !== null &&
-      effortValue !== undefined
+      envOverride !== null
     if (
       keywordInputArmsUltracode(input, queuedCommands) &&
       isEnvTruthy(process.env.OPENCLAUDE_ULTRACODE_KEYWORD) &&
       !isEnvTruthy(process.env.OPENCLAUDE_DISABLE_ULTRACODE_KEYWORD) &&
       !Boolean(toolUseContext.options.providerOverride) &&
-      !sessionEffortPinned
+      !envPinSuppressesUltracodeIntent
     ) {
       return [{ type: 'ultracode_mode' }]
     }
