@@ -370,14 +370,15 @@ function createPluginCommand(
               : rawSkillDir
           finalContent = finalContent.replace(
             /\$\{CLAUDE_SKILL_DIR\}/g,
-            skillDir,
+            () => skillDir,
           )
         }
 
         // Replace ${CLAUDE_SESSION_ID} with the current session ID
+        const sessionId = getSessionId()
         finalContent = finalContent.replace(
           /\$\{CLAUDE_SESSION_ID\}/g,
-          getSessionId(),
+          () => sessionId,
         )
 
         finalContent = await executeShellCommandsInPrompt(

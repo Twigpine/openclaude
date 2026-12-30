@@ -1,3 +1,4 @@
+import { CLOSE_TAG_RE, createThinkTagFilter } from '../thinkTagSanitizer.js'
 import { extractBalancedJson } from './rawToolCallParsing.js'
 
 const HY3_PARAMETER_RE = /<parameter\s+name=["']([^"'>\s]+)["']\s*>([\s\S]*?)<\/parameter>/g
@@ -61,6 +62,8 @@ const HY3_TOOL_CALL_BLOCK_RE = /<tool_call:[^>\s]+>([\s\S]*?)(?:<\/tool_call(?::
 const XML_FUNCTION_NAME_RE = /<function=([^>\s]+)\s*>/
 const XML_PARAMETER_RE = /<parameter=([^>\s]+)\s*>([\s\S]*?)<\/parameter>/g
 const XML_ARG_PAIR_RE = /<arg_key>([\s\S]*?)<\/arg_key>\s*<arg_value>([\s\S]*?)<\/arg_value>/g
+const XML_TOOL_CALL_TAG_RE = /<\/?tool_call>/
+
 export function isHy3Model(model: string): boolean {
   return model.split('?', 1)[0]?.toLowerCase() === 'tencent/hy3'
 }
@@ -127,35 +130,122 @@ function findJsonEnvelopeBody(
     : { json: [jsonStart, jsonEnd], bodyEnd: closeIndex, end: closeIndex + XML_TOOL_CALL_CLOSE.length }
 }
 
-/**
- * The part of a single tool-call block that can hold markup. For a standard
- * `<tool_call>` block with a JSON envelope this is the block without its JSON
- * object, since tag-like text inside the object lies in JSON strings; for any
- * other block it is the whole block.
- */
-export function xmlToolCallBlockMarkup(block: string): string {
+// A placeholder such as {"name": ...} can be balanced without being JSON.
+// Mask quoted strings only within the object, preserving all tag offsets.
+function unparsedJsonBody(body: string) {
+  const start = body.indexOf('{')
+  if (start === -1) return
+  const lead = body.slice(0, start)
+  if (
+    XML_TOOL_CALL_TAG_RE.test(lead) ||
+    XML_FUNCTION_NAME_RE.test(lead) ||
+    lead.includes(XML_ARG_KEY_OPEN)
+  ) return
+  const object = extractBalancedJson(body, start)
+  const end = object ? start + object.length : undefined
+  const quoted = /"(?:\\[\s\S]|[^"\\])*(?:"|\\?$)/g
+  const masked = body.slice(start, end).replace(quoted, s => ' '.repeat(s.length))
+  return { markup: lead + masked + body.slice(end ?? body.length), end }
+}
+
+/** Exclude JSON data when checking a tool block for reasoning markup. */
+export function xmlToolCallBlockMarkup(block: string, isMention = false): string {
   if (!block.startsWith(XML_TOOL_CALL_OPEN)) return block
   const envelope = findJsonEnvelopeBody(block, XML_TOOL_CALL_OPEN.length)
+  if (!envelope && isMention && !block.endsWith(XML_TOOL_CALL_CLOSE)) {
+    const body = unparsedJsonBody(block.slice(XML_TOOL_CALL_OPEN.length))
+    if (body) return XML_TOOL_CALL_OPEN + body.markup
+  }
   if (envelope?.end !== block.length) return block
   return block.slice(0, envelope.json[0]) + block.slice(envelope.json[1])
+}
+
+// A stream holds everything after the first possible opener. A bare mention
+// must not claim the rest of the stream or the closing tag of a later call.
+function isLiteralOpener(rest: string): boolean {
+  const next = XML_TOOL_CALL_TAG_RE.exec(rest)
+  if (next?.[0] === XML_TOOL_CALL_CLOSE) return false
+
+  // Only consider the text before the next opener or reasoning close.
+  const prefix = rest.slice(0, next?.index)
+  const body = prefix.slice(0, CLOSE_TAG_RE.exec(prefix)?.index)
+  // Once a body starts, later tags may be argument data. Keep truncated
+  // objects and JSON after a label or Markdown fence opaque too.
+  const hasObject = /^\s*\{|\{\s*["}]/.test(body)
+  return !hasObject && !XML_FUNCTION_NAME_RE.test(body) && !body.includes(XML_ARG_KEY_OPEN)
+}
+
+// A JSON example without its own closing tag must not absorb the reasoning
+// close or borrow the closing tag of a later call. Keep the example opaque,
+// including tag-like text in a complete or truncated JSON string.
+function heldJsonMentionEnd(
+  text: string,
+  bodyStart: number,
+  envelope: ReturnType<typeof findJsonEnvelopeBody>,
+  insideReasoning: boolean,
+): number | undefined {
+  const from = envelope?.json[1] ?? bodyStart
+  const rest = text.slice(from)
+  const unparsed = envelope ? undefined : unparsedJsonBody(rest)
+  const markup = envelope ? rest : unparsed?.markup
+  if (markup === undefined) return
+  const next = XML_TOOL_CALL_TAG_RE.exec(markup)
+  if (next?.[0] === XML_TOOL_CALL_CLOSE) return
+  const close = insideReasoning && CLOSE_TAG_RE.exec(markup)
+  if (close) {
+    // A second opener may precede the reasoning close. Leave both delimiters
+    // for the scanner instead of absorbing the rest of the reply.
+    return from + Math.min(close.index, next?.index ?? close.index)
+  }
+
+  // A visible, balanced example cannot borrow a later call's closer.
+  // End at the object so any intervening reasoning is filtered as prose.
+  if (!next) return
+  if (envelope) {
+    const object = JSON.parse(text.slice(...envelope.json)) as { name?: unknown }
+    return typeof object.name === 'string' ? undefined : from
+  }
+  if (unparsed?.end !== undefined && unparsed.end <= next.index) return from + unparsed.end
+}
+
+export type HeldXmlContext = {
+  insideReasoning: boolean
+  hiddenBlocks?: Array<[number, number]>
 }
 
 /**
  * Finds standard `<tool_call>` blocks. A JSON-envelope body (dialect C) is
  * bounded by its balanced JSON object, so a `</tool_call>` inside a JSON string
  * is data and cannot end the block early. Other bodies end at the first closing
- * tag; a missing closing tag runs to the end of the text (stream cut off).
+ * tag. Missing closing tags run to the end of the text, except for unpaired
+ * mentions before a reasoning close or another opener in a held stream.
  */
 function findStandardXmlToolCallBlocks(
   text: string,
+  held?: HeldXmlContext,
 ): Array<{ range: [number, number]; inner: string; json?: string }> {
   const blocks: Array<{ range: [number, number]; inner: string; json?: string }> = []
+  const reasoning = held && createThinkTagFilter(held.insideReasoning)
+  let position = 0
   let start = text.indexOf(XML_TOOL_CALL_OPEN)
   while (start !== -1) {
     const bodyStart = start + XML_TOOL_CALL_OPEN.length
+    if (held && isLiteralOpener(text.slice(bodyStart))) {
+      start = text.indexOf(XML_TOOL_CALL_OPEN, bodyStart)
+      continue
+    }
     const envelope = findJsonEnvelopeBody(text, bodyStart)
+    // Only a mention inside reasoning can end at a reasoning close. Scan
+    // the intervening prose, skipping earlier blocks and their quoted tags.
+    reasoning?.feed(text.slice(position, bodyStart))
+    const mentionEnd = reasoning
+      ? heldJsonMentionEnd(text, bodyStart, envelope, reasoning.isInsideBlock())
+      : undefined
     let end: number
-    if (envelope) {
+    if (mentionEnd !== undefined) {
+      end = mentionEnd
+      blocks.push({ range: [start, end], inner: '' })
+    } else if (envelope) {
       end = envelope.end
       blocks.push({
         range: [start, end],
@@ -168,6 +258,7 @@ function findStandardXmlToolCallBlocks(
       end = closeIndex === -1 ? text.length : closeIndex + XML_TOOL_CALL_CLOSE.length
       blocks.push({ range: [start, end], inner: text.slice(bodyStart, bodyEnd) })
     }
+    position = end
     start = text.indexOf(XML_TOOL_CALL_OPEN, end)
   }
   return blocks
@@ -180,8 +271,9 @@ function findStandardXmlToolCallBlocks(
 export function findXmlToolCallBlockRanges(
   text: string,
   allowHy3 = false,
+  held?: HeldXmlContext,
 ): Array<[number, number]> {
-  const ranges = findStandardXmlToolCallBlocks(text).map(block => block.range)
+  const ranges = findStandardXmlToolCallBlocks(text, held).map(block => block.range)
   if (allowHy3) {
     for (const blockRe of [HY3_TOOL_CALLS_BLOCK_RE, HY3_TOOL_CALL_BLOCK_RE]) {
       for (const block of text.matchAll(blockRe)) {
@@ -250,6 +342,7 @@ export function parseXmlToolCalls(
   text: string,
   allowHy3: boolean,
   nextSequence: () => number,
+  held?: HeldXmlContext,
 ): {
   calls: ParsedXmlToolCall[]
   toolCallRanges: Array<[number, number]>
@@ -311,7 +404,7 @@ export function parseXmlToolCalls(
     })
   }
 
-  for (const { range, inner, json } of findStandardXmlToolCallBlocks(text)) {
+  for (const { range, inner, json } of findStandardXmlToolCallBlocks(text, held)) {
     const { name, args } = parseStandardXmlToolCallInner(inner, json)
     if (!name) continue
     candidates.push({
@@ -327,7 +420,12 @@ export function parseXmlToolCalls(
   candidates.sort((left, right) => left.range[0] - right.range[0])
 
   for (const candidate of candidates) {
-    addCall(candidate.name, candidate.args)
+    // Exclude hidden occurrences before deduplication and ID assignment.
+    // Keep their ranges for prose filtering, including nested HY3 calls.
+    const hidden = held?.hiddenBlocks?.some(
+      ([start, end]) => start <= candidate.range[0] && candidate.range[1] <= end,
+    )
+    if (!hidden) addCall(candidate.name, candidate.args)
     if (!candidate.coveredByWrapper) {
       ranges.push(candidate.range)
     }

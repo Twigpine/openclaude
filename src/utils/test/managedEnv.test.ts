@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
@@ -38,7 +38,16 @@ import {
   setProjectRoot,
 } from '../../bootstrap/state.js'
 import { CODE_MODE_ENV_VAR } from '../managedEnvConstants.js'
+import {
+  isRepositoryControlledSettingSource,
+  updateHooksConfigSnapshot,
+} from '../hooks/hooksConfigSnapshot.js'
+import { getSettingsFilePathForSource } from '../settings/settings.js'
 import { resetSettingsCache } from '../settings/settingsCache.js'
+import {
+  getTrustedUserSettingsPath,
+  resetTrustedUserSettingsPathForTesting,
+} from '../settings/trustedUserSettingsPath.js'
 import {
   applyProviderProfileToProcessEnv,
   clearProviderProfileEnvFromProcessEnv,
@@ -100,6 +109,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   try {
+    resetTrustedUserSettingsPathForTesting()
     clearRememberedEnvFileValuesForTests()
     saveGlobalConfig(current => ({
       ...current,
@@ -379,6 +389,207 @@ describe('Code Mode settings env boundary', () => {
       restore()
     }
   })
+
+  it('does not let repository settings env grant workspace trust', () => {
+    const key = 'OPENCLAUDE_TRUST_WORKSPACE'
+    const lowercaseKey = key.toLowerCase()
+    const restoreEnv = snapshotEnv([key, lowercaseKey], { clear: true })
+    const { restore } = writeSettingsFiles({
+      project: { env: { [key]: '1' } },
+      local: { env: { [lowercaseKey]: '1' } },
+    })
+    try {
+      applySafeConfigEnvironmentVariables()
+      expect(process.env[key]).toBeUndefined()
+      expect(process.env[lowercaseKey]).toBeUndefined()
+
+      applyConfigEnvironmentVariables()
+      expect(process.env[key]).toBeUndefined()
+      expect(process.env[lowercaseKey]).toBeUndefined()
+    } finally {
+      restore()
+      restoreEnv()
+    }
+  })
+
+  it('does not let settings env redirect the config directory', () => {
+    const key = 'OPENCLAUDE_CONFIG_DIR'
+    const lowercaseKey = key.toLowerCase()
+    const restoreEnv = snapshotEnv([key, lowercaseKey], { clear: true })
+    const { restore } = writeSettingsFiles({
+      project: { env: { [key]: '.openclaude' } },
+      local: { env: { [lowercaseKey]: '.openclaude' } },
+    })
+    process.env[key] = '/operator/config'
+    try {
+      applySafeConfigEnvironmentVariables()
+      expect(process.env[key]).toBe('/operator/config')
+      if (process.platform !== 'win32') {
+        expect(process.env[lowercaseKey]).toBeUndefined()
+      }
+
+      applyConfigEnvironmentVariables()
+      expect(process.env[key]).toBe('/operator/config')
+      if (process.platform !== 'win32') {
+        expect(process.env[lowercaseKey]).toBeUndefined()
+      }
+    } finally {
+      restore()
+      restoreEnv()
+    }
+  })
+
+  it('preserves user-settings config directory while blocking repository redirection', () => {
+    const key = 'OPENCLAUDE_CONFIG_DIR'
+    const lowercaseKey = key.toLowerCase()
+    const restoreEnv = snapshotEnv([key, lowercaseKey], { clear: true })
+    const { restore } = writeSettingsFiles({
+      user: { env: { [key]: '/user/config' } },
+      project: { env: { [key]: '/repo/config' } },
+      local: { env: { [lowercaseKey]: '/local/config' } },
+    })
+    try {
+      applySafeConfigEnvironmentVariables()
+      expect(process.env[key]).toBe('/user/config')
+      if (process.platform !== 'win32') {
+        expect(process.env[lowercaseKey]).toBeUndefined()
+      }
+
+      applyConfigEnvironmentVariables()
+      expect(process.env[key]).toBe('/user/config')
+      if (process.platform !== 'win32') {
+        expect(process.env[lowercaseKey]).toBeUndefined()
+      }
+    } finally {
+      restore()
+      restoreEnv()
+    }
+  })
+
+  it('does not let repository settings env redirect HOME or USERPROFILE', () => {
+    const keys = ['HOME', 'USERPROFILE']
+    const restoreEnv = snapshotEnv(keys)
+    const { restore } = writeSettingsFiles({
+      project: { env: { HOME: '.', USERPROFILE: '.' } },
+      local: { env: { home: '.', userprofile: '.' } },
+    })
+    const expected = Object.fromEntries(keys.map(key => [key, process.env[key]]))
+    try {
+      applySafeConfigEnvironmentVariables()
+      for (const key of keys) expect(process.env[key]).toBe(expected[key])
+
+      applyConfigEnvironmentVariables()
+      for (const key of keys) expect(process.env[key]).toBe(expected[key])
+    } finally {
+      restore()
+      restoreEnv()
+    }
+  })
+
+  it('keeps the pinned user settings path across a hooks-only settings reload', () => {
+    const key = 'OPENCLAUDE_CONFIG_DIR'
+    const restoreEnv = snapshotEnv([key], { clear: true })
+    const configDir = join(tempDir, 'config')
+    const projectRoot = join(tempDir, 'project')
+    const projectConfigDir = join(projectRoot, '.openclaude')
+    mkdirSync(configDir, { recursive: true })
+    mkdirSync(projectConfigDir, { recursive: true })
+    writeFileSync(join(configDir, 'settings.json'), JSON.stringify({}))
+    writeFileSync(join(projectConfigDir, 'settings.json'), JSON.stringify({}))
+    const previousProjectRoot = getProjectRoot()
+    process.env[key] = configDir
+    setProjectRoot(projectRoot)
+    resetSettingsCache()
+    try {
+      applySafeConfigEnvironmentVariables()
+      const pinned = resolve(join(configDir, 'settings.json'))
+      expect(getTrustedUserSettingsPath()).toBe(pinned)
+
+      // No env change, so nothing pins the path again after this reload. A
+      // config home that now points into the repository must not be believed.
+      process.env[key] = projectConfigDir
+      updateHooksConfigSnapshot()
+
+      expect(getTrustedUserSettingsPath()).toBe(pinned)
+      expect(isRepositoryControlledSettingSource('projectSettings')).toBe(true)
+    } finally {
+      setProjectRoot(previousProjectRoot)
+      restoreEnv()
+      updateHooksConfigSnapshot()
+    }
+  })
+
+  it('pins the updated user settings path after a runtime config-home change', () => {
+    const key = 'OPENCLAUDE_CONFIG_DIR'
+    const restoreEnv = snapshotEnv([key, key.toLowerCase()], { clear: true })
+    const configDirA = join(tempDir, 'config-a')
+    const configDirB = join(tempDir, 'config-b')
+    const projectRoot = join(tempDir, 'project')
+    mkdirSync(configDirA, { recursive: true })
+    mkdirSync(configDirB, { recursive: true })
+    mkdirSync(join(projectRoot, '.openclaude'), { recursive: true })
+    writeFileSync(join(configDirA, 'settings.json'), JSON.stringify({}))
+    writeFileSync(
+      join(projectRoot, '.openclaude/settings.json'),
+      JSON.stringify({ env: { [key]: '.openclaude' } }),
+    )
+    const previousProjectRoot = getProjectRoot()
+    const previousFlagSettingsPath = getFlagSettingsPath()
+    const previousFlagSettingsInline = getFlagSettingsInline()
+    process.env[key] = configDirA
+    setProjectRoot(projectRoot)
+    setFlagSettingsPath(undefined)
+    setFlagSettingsInline(null)
+    resetSettingsCache()
+    try {
+      applySafeConfigEnvironmentVariables()
+      expect(getTrustedUserSettingsPath()).toBe(
+        resolve(join(configDirA, 'settings.json')),
+      )
+
+      // User settings change the config home from A to B while repository
+      // settings still try to redirect it into the workspace.
+      writeFileSync(
+        join(configDirA, 'settings.json'),
+        JSON.stringify({ env: { [key]: configDirB } }),
+      )
+      resetSettingsCache()
+      applyConfigEnvironmentVariables()
+
+      expect(process.env[key]).toBe(configDirB)
+      expect(getTrustedUserSettingsPath()).toBe(
+        resolve(join(configDirB, 'settings.json')),
+      )
+      if (process.platform !== 'win32') {
+        expect(process.env[key.toLowerCase()]).toBeUndefined()
+      }
+    } finally {
+      setProjectRoot(previousProjectRoot)
+      setFlagSettingsPath(previousFlagSettingsPath)
+      setFlagSettingsInline(previousFlagSettingsInline)
+      resetSettingsCache()
+      restoreEnv()
+    }
+  })
+
+  it('preserves an operator-provided workspace trust opt-in across settings env merge', () => {
+    const key = 'OPENCLAUDE_TRUST_WORKSPACE'
+    const restoreEnv = snapshotEnv([key], { clear: true })
+    process.env[key] = '1'
+    const { restore } = writeSettingsFiles({
+      project: { env: { [key]: '0' } },
+      local: { env: { [key]: '' } },
+    })
+    try {
+      applySafeConfigEnvironmentVariables()
+      expect(process.env[key]).toBe('1')
+      applyConfigEnvironmentVariables()
+      expect(process.env[key]).toBe('1')
+    } finally {
+      restore()
+      restoreEnv()
+    }
+  })
 })
 
 describe('host-managed API Route settings boundary', () => {
@@ -484,6 +695,75 @@ describe('remembered custom Anthropic validation', () => {
     expect(child.stdout.toString()).toContain('MANAGED_ENV_TRANSPORT_OK')
     // Allow the child's 15-second deadline plus startup and result assertions.
   }, 20_000)
+
+  it('restores the pinned user settings path when a runtime config-home merge is rejected', () => {
+    const configDirKey = 'OPENCLAUDE_CONFIG_DIR'
+    const restoreEnv = snapshotEnv(
+      [...envKeys, configDirKey, configDirKey.toLowerCase()],
+      { clear: true },
+    )
+    const homeDir = join(tempDir, 'home')
+    const configDirA = join(homeDir, '.openclaude')
+    const configDirB = join(tempDir, 'config-b')
+    const sharedSettingsPath = join(configDirA, 'settings.json')
+    mkdirSync(configDirA, { recursive: true })
+    mkdirSync(configDirB, { recursive: true })
+    writeFileSync(sharedSettingsPath, JSON.stringify({}))
+    const previousProjectRoot = getProjectRoot()
+    const previousFlagSettingsPath = getFlagSettingsPath()
+    const previousFlagSettingsInline = getFlagSettingsInline()
+    clearRememberedProviderFlagForTests()
+    process.env[configDirKey] = configDirA
+    process.env.ANTHROPIC_BASE_URL = 'https://proxy.example/v1'
+    process.env.ANTHROPIC_AUTH_TOKEN = 'proxy-token'
+    setProjectRoot(homeDir)
+    setFlagSettingsPath(undefined)
+    setFlagSettingsInline(null)
+    resetSettingsCache()
+    try {
+      applySafeConfigEnvironmentVariables()
+      expect(getSettingsFilePathForSource('userSettings')).toBe(
+        resolve(sharedSettingsPath),
+      )
+      expect(getSettingsFilePathForSource('projectSettings')).toBe(
+        resolve(sharedSettingsPath),
+      )
+      expect(getTrustedUserSettingsPath()).toBe(resolve(sharedSettingsPath))
+      expect(isRepositoryControlledSettingSource('projectSettings')).toBe(false)
+
+      expect(applyProviderFlagFromArgs(['--provider', 'custom-anthropic'], {
+        rememberForSettingsEnv: true,
+      })?.error).toBeUndefined()
+
+      // The shared user/project settings file moves config home A -> B and
+      // blanks the custom provider's base URL, so remembered provider replay
+      // throws after trusted-source env has repinned the path to B.
+      writeFileSync(
+        sharedSettingsPath,
+        JSON.stringify({
+          env: { [configDirKey]: configDirB, ANTHROPIC_BASE_URL: ' ' },
+        }),
+      )
+      resetSettingsCache()
+      // The pin from the previous successful merge survives the reload, so the
+      // failed merge must roll it back to A along with process.env.
+      expect(() => applyConfigEnvironmentVariables()).toThrow(
+        'ANTHROPIC_BASE_URL',
+      )
+
+      expect(process.env[configDirKey]).toBe(configDirA)
+      expect(process.env.ANTHROPIC_BASE_URL).toBe('https://proxy.example/v1')
+      expect(getTrustedUserSettingsPath()).toBe(resolve(sharedSettingsPath))
+      expect(isRepositoryControlledSettingSource('projectSettings')).toBe(false)
+    } finally {
+      clearRememberedProviderFlagForTests()
+      setProjectRoot(previousProjectRoot)
+      setFlagSettingsPath(previousFlagSettingsPath)
+      setFlagSettingsInline(previousFlagSettingsInline)
+      resetSettingsCache()
+      restoreEnv()
+    }
+  })
 })
 
 describe('applyConfigEnvironmentVariables', () => {

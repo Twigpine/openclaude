@@ -735,6 +735,7 @@ export async function* runAgent({
       agentDefinition.hooks,
       `agent '${agentDefinition.agentType}'`,
       true, // isAgent - converts Stop to SubagentStop
+      agentDefinition.source,
     )
   }
 

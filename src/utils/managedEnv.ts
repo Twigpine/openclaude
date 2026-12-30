@@ -19,8 +19,13 @@ import {
 import { isSettingSourceEnabled } from './settings/constants.js'
 import {
   getSettings_DEPRECATED,
+  getSettingsFilePathForSource,
   getSettingsForSource,
 } from './settings/settings.js'
+import {
+  getTrustedUserSettingsPath,
+  pinTrustedUserSettingsPath,
+} from './settings/trustedUserSettingsPath.js'
 
 /**
  * `claude ssh` remote: ANTHROPIC_UNIX_SOCKET routes auth through a -R forwarded
@@ -88,14 +93,105 @@ function withoutCcdSpawnEnvKeys(
 }
 
 /**
+ * Settings files live inside the workspace (project/local) or may be synced
+ * from a repository-controlled source. They must never be able to grant
+ * themselves workspace trust by injecting this operator-controlled variable
+ * into process.env; only the operator-launched process environment may set it.
+ */
+const SETTINGS_ENV_DENYLIST = new Set(['OPENCLAUDE_TRUST_WORKSPACE'])
+
+/**
+ * Config-home inputs that repository-controlled settings must never redirect.
+ * Redirecting HOME/USERPROFILE moves the default user config home, and
+ * OPENCLAUDE_CONFIG_DIR sets it directly; either can make the repository's own
+ * settings file look like the trusted user settings file in the shared-file
+ * exception used by auth.ts and the hooks trust gate.
+ */
+const CONFIG_HOME_REDIRECTION_KEYS = new Set([
+  'OPENCLAUDE_CONFIG_DIR',
+  'HOME',
+  'USERPROFILE',
+])
+
+type TrustedConfigHomeEntry = { key: string; value: string }
+
+/**
+ * Snapshot config-home inputs from operator/trusted sources (global config and
+ * user, flag, and policy settings) before applying repository-controlled env.
+ * Preserves the exact key casing used by the winning trusted source.
+ */
+function captureTrustedConfigHomeEnv(): Map<
+  string,
+  TrustedConfigHomeEntry
+> {
+  const trusted = new Map<string, TrustedConfigHomeEntry>()
+  const collect = (env: Record<string, string> | undefined) => {
+    for (const [key, value] of Object.entries(canonicalizeEnvKeys(env))) {
+      const upper = key.toUpperCase()
+      if (CONFIG_HOME_REDIRECTION_KEYS.has(upper)) {
+        trusted.set(upper, { key, value })
+      }
+    }
+  }
+  collect(getGlobalConfig().env)
+  for (const source of TRUSTED_SETTING_SOURCES) {
+    if (!isSettingSourceEnabled(source)) continue
+    collect(getSettingsForSource(source)?.env)
+  }
+  return trusted
+}
+
+/**
+ * Source-aware filter for merged settings env: keep trusted-source config-home
+ * values while dropping redirections supplied by project/local settings.
+ * Applied to getSettings_DEPRECATED() as well as per-source reads so the merged
+ * path cannot reintroduce the bypass. Legacy env alias keys are canonicalized
+ * before the denylist check so alternate spellings are also stripped.
+ */
+function withoutRepositoryConfigHomeRedirection(
+  env: Record<string, string> | undefined,
+  trusted: Map<string, TrustedConfigHomeEntry>,
+): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [key, value] of Object.entries(canonicalizeEnvKeys(env))) {
+    if (CONFIG_HOME_REDIRECTION_KEYS.has(key.toUpperCase())) continue
+    out[key] = value
+  }
+  for (const entry of trusted.values()) {
+    out[entry.key] = entry.value
+  }
+  return out
+}
+
+function withoutOperatorOnlyEnv(
+  env: Record<string, string>,
+): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [key, value] of Object.entries(env)) {
+    if (SETTINGS_ENV_DENYLIST.has(key.toUpperCase())) continue
+    out[key] = value
+  }
+  return out
+}
+
+/**
  * Compose the strip filters applied to every settings-sourced env object.
+ * `trustedConfigHome` is provided for merged settings that include
+ * repository-controlled sources; trusted sources pass none.
  */
 function filterSettingsEnv(
   env: Record<string, string> | undefined,
+  trustedConfigHome?: Map<string, TrustedConfigHomeEntry>,
 ): Record<string, string> {
-  const canonical = canonicalizeEnvKeys(env)
+  const canonical = canonicalizeEnvKeys(
+    trustedConfigHome
+      ? withoutRepositoryConfigHomeRedirection(env, trustedConfigHome)
+      : env,
+  )
   return withoutCcdSpawnEnvKeys(
-    withoutHostManagedProviderVars(withoutSSHTunnelVars(canonical)),
+    withoutOperatorOnlyEnv(
+      withoutHostManagedProviderVars(withoutSSHTunnelVars(canonical)),
+    ),
   )
 }
 
@@ -156,27 +252,13 @@ const TRUSTED_SETTING_SOURCES = [
 ] as const
 
 /**
- * Apply environment variables from trusted sources to process.env.
- * Called before the trust dialog so that user/enterprise env vars like
- * ANTHROPIC_BASE_URL take effect during first-run/onboarding.
- *
- * For trusted sources (user settings, managed settings, CLI flags), ALL env vars
- * are applied — including ones like ANTHROPIC_BASE_URL that would be dangerous
- * from project-scoped settings.
- *
- * For project-scoped sources (projectSettings, localSettings), only safe env vars
- * from the SAFE_ENV_VARS allowlist are applied. These are applied after trust is
- * fully established via applyConfigEnvironmentVariables().
+ * Apply env from global config and trusted setting sources in startup
+ * precedence order. Called before pinning the trusted user-settings identity
+ * so a trusted config-home change (e.g. userSettings.env.OPENCLAUDE_CONFIG_DIR
+ * changing from A to B during a runtime reload) is reflected in the pin.
+ * Repository-controlled env is applied later with source-aware filtering.
  */
-export function applySafeConfigEnvironmentVariables(): void {
-  // Capture CCD spawn-env keys before any settings.env is applied (once).
-  if (ccdSpawnEnvKeys === undefined) {
-    ccdSpawnEnvKeys =
-      process.env.OPENCLAUDE_ENTRYPOINT === 'claude-desktop'
-        ? new Set(Object.keys(process.env))
-        : null
-  }
-
+function applyTrustedSourceEnv(): void {
   // Global config (~/.openclaude.json) is user-controlled. In CCD mode,
   // filterSettingsEnv strips keys that were in the spawn env snapshot so
   // the desktop host's operational vars (OTEL, etc.) are not overridden.
@@ -207,6 +289,36 @@ export function applySafeConfigEnvironmentVariables(): void {
     process.env,
     filterSettingsEnv(getSettingsForSource('policySettings')?.env),
   )
+}
+
+/**
+ * Apply environment variables from trusted sources to process.env.
+ * Called before the trust dialog so that user/enterprise env vars like
+ * ANTHROPIC_BASE_URL take effect during first-run/onboarding.
+ *
+ * For trusted sources (user settings, managed settings, CLI flags), ALL env vars
+ * are applied — including ones like ANTHROPIC_BASE_URL that would be dangerous
+ * from project-scoped settings.
+ *
+ * For project-scoped sources (projectSettings, localSettings), only safe env vars
+ * from the SAFE_ENV_VARS allowlist are applied. These are applied after trust is
+ * fully established via applyConfigEnvironmentVariables().
+ */
+export function applySafeConfigEnvironmentVariables(): void {
+  // Capture CCD spawn-env keys before any settings.env is applied (once).
+  if (ccdSpawnEnvKeys === undefined) {
+    ccdSpawnEnvKeys =
+      process.env.OPENCLAUDE_ENTRYPOINT === 'claude-desktop'
+        ? new Set(Object.keys(process.env))
+        : null
+  }
+
+  applyTrustedSourceEnv()
+
+  // Pin the trusted user-settings identity and trusted config-home inputs
+  // before any repository-controlled env is applied.
+  const trustedConfigHome = captureTrustedConfigHomeEnv()
+  pinTrustedUserSettingsPath(getSettingsFilePathForSource('userSettings'))
 
   // Apply only safe env vars from the fully-merged settings (which includes
   // project-scoped sources). For safe vars that also exist in trusted sources,
@@ -218,6 +330,7 @@ export function applySafeConfigEnvironmentVariables(): void {
   // when OPENCLAUDE_PROVIDER_MANAGED_BY_HOST is set.
   const settingsEnv = filterSettingsEnv(
     withoutProjectScopedCodeModeEnv(getSettings_DEPRECATED()?.env),
+    trustedConfigHome,
   )
   for (const [key, value] of Object.entries(settingsEnv)) {
     if (SAFE_ENV_VARS.has(key.toUpperCase())) {
@@ -249,13 +362,22 @@ export function applySafeConfigEnvironmentVariables(): void {
  */
 export function applyConfigEnvironmentVariables(): void {
   const previousEnv = { ...process.env }
+  const previousPinnedUserSettingsPath = getTrustedUserSettingsPath()
   try {
-    Object.assign(process.env, filterSettingsEnv(getGlobalConfig().env))
+    // Apply trusted-source env before pinning so a runtime config-home change
+    // is reflected in the pinned user-settings path, matching startup ordering.
+    applyTrustedSourceEnv()
+
+    // Pin the trusted user-settings identity and trusted config-home inputs
+    // before applying the merged settings env (which includes repository env).
+    const trustedConfigHome = captureTrustedConfigHomeEnv()
+    pinTrustedUserSettingsPath(getSettingsFilePathForSource('userSettings'))
 
     Object.assign(
       process.env,
       filterSettingsEnv(
         withoutProjectScopedCodeModeEnv(getSettings_DEPRECATED()?.env),
+        trustedConfigHome,
       ),
     )
 
@@ -269,6 +391,10 @@ export function applyConfigEnvironmentVariables(): void {
     // The runtime settings handler logs errors and continues. Roll back this
     // synchronous merge, including profile/env-file replay, so the previous
     // route and installed transport agents still match the effective env.
+    // The trusted-source env applied above may have already repinned the user
+    // settings path to a new config home; restore the old pin as well so the
+    // shared-user-settings exception still matches the effective config home.
+    pinTrustedUserSettingsPath(previousPinnedUserSettingsPath)
     for (const key of new Set([...Object.keys(previousEnv), ...Object.keys(process.env)])) {
       const value = previousEnv[key]
       if (process.env[key] === value) continue

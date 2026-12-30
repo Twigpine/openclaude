@@ -2,7 +2,10 @@ import { HOOK_EVENTS, type HookEvent } from 'src/entrypoints/agentSdkTypes.js'
 import type { AppState } from 'src/state/AppState.js'
 import { logForDebugging } from '../debug.js'
 import type { HooksSettings } from '../settings/types.js'
-import { addSessionHook } from './sessionHooks.js'
+import {
+  addSessionHook,
+  type HookRegistrationSource,
+} from './sessionHooks.js'
 
 /**
  * Register hooks from frontmatter (agent or skill) into session-scoped hooks.
@@ -21,6 +24,7 @@ export function registerFrontmatterHooks(
   hooks: HooksSettings,
   sourceName: string,
   isAgent: boolean = false,
+  source?: HookRegistrationSource,
 ): void {
   if (!hooks || Object.keys(hooks).length === 0) {
     return
@@ -53,7 +57,16 @@ export function registerFrontmatterHooks(
       }
 
       for (const hook of hooksArray) {
-        addSessionHook(setAppState, sessionId, targetEvent, matcher, hook)
+        addSessionHook(
+          setAppState,
+          sessionId,
+          targetEvent,
+          matcher,
+          hook,
+          undefined,
+          undefined,
+          source,
+        )
         hookCount++
       }
     }

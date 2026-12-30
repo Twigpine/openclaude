@@ -3,8 +3,29 @@ import type { AppState } from 'src/state/AppState.js'
 import type { Message } from 'src/types/message.js'
 import { logForDebugging } from '../debug.js'
 import type { AggregatedHookResult } from '../hooks.js'
+import type { SettingSource } from '../settings/constants.js'
 import type { HookCommand } from '../settings/types.js'
 import { isHookEqual } from './hooksSettings.js'
+
+/**
+ * Provenance for session hooks registered from agents/skills. Repository
+ * sources (project/local) must be workspace-trust gated; user/managed/plugin/
+ * SDK/built-in sources stay allowed.
+ */
+export type HookRegistrationSource =
+  | SettingSource
+  | 'builtin'
+  | 'built-in'
+  | 'sdk'
+  | 'plugin'
+  | 'mcp'
+  | 'bundled'
+
+export function isRepositoryControlledHookSource(
+  source: HookRegistrationSource | undefined,
+): boolean {
+  return source === 'projectSettings' || source === 'localSettings'
+}
 
 type OnHookSuccess = (
   hook: HookCommand | FunctionHook,
@@ -33,6 +54,7 @@ export type FunctionHook = {
 type SessionHookMatcher = {
   matcher: string
   skillRoot?: string
+  source?: HookRegistrationSource
   hooks: Array<{
     hook: HookCommand | FunctionHook
     onHookSuccess?: OnHookSuccess
@@ -73,6 +95,7 @@ export function addSessionHook(
   hook: HookCommand,
   onHookSuccess?: OnHookSuccess,
   skillRoot?: string,
+  source?: HookRegistrationSource,
 ): void {
   addHookToSession(
     setAppState,
@@ -82,6 +105,7 @@ export function addSessionHook(
     hook,
     onHookSuccess,
     skillRoot,
+    source,
   )
 }
 
@@ -172,14 +196,19 @@ function addHookToSession(
   hook: HookCommand | FunctionHook,
   onHookSuccess?: OnHookSuccess,
   skillRoot?: string,
+  source?: HookRegistrationSource,
 ): void {
   setAppState(prev => {
     const store = prev.sessionHooks.get(sessionId) ?? { hooks: {} }
     const eventMatchers = store.hooks[event] || []
 
-    // Find existing matcher or create new one
+    // Find existing matcher or create new one. Keep provenance separate so
+    // repository hooks never inherit a user/managed registration's source.
     const existingMatcherIndex = eventMatchers.findIndex(
-      m => m.matcher === matcher && m.skillRoot === skillRoot,
+      m =>
+        m.matcher === matcher &&
+        m.skillRoot === skillRoot &&
+        m.source === source,
     )
 
     let updatedMatchers: SessionHookMatcher[]
@@ -190,6 +219,7 @@ function addHookToSession(
       updatedMatchers[existingMatcherIndex] = {
         matcher: existingMatcher.matcher,
         skillRoot: existingMatcher.skillRoot,
+        source: existingMatcher.source,
         hooks: [...existingMatcher.hooks, { hook, onHookSuccess }],
       }
     } else {
@@ -199,6 +229,7 @@ function addHookToSession(
         {
           matcher,
           skillRoot,
+          source,
           hooks: [{ hook, onHookSuccess }],
         },
       ]
@@ -267,11 +298,12 @@ export function removeSessionHook(
   )
 }
 
-// Extended hook matcher that includes optional skillRoot for skill-scoped hooks
+// Extended hook matcher that includes optional skillRoot/source for skill-scoped hooks
 export type SessionDerivedHookMatcher = {
   matcher: string
   hooks: HookCommand[]
   skillRoot?: string
+  source?: HookRegistrationSource
 }
 
 /**
@@ -285,6 +317,7 @@ function convertToHookMatchers(
   return sessionMatchers.map(sm => ({
     matcher: sm.matcher,
     skillRoot: sm.skillRoot,
+    source: sm.source,
     // Filter out function hooks - they can't be persisted to HookMatcher format
     hooks: sm.hooks
       .map(h => h.hook)

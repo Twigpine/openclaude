@@ -1,3 +1,4 @@
+import { realpathSync } from 'fs'
 import { homedir } from 'os'
 import {
   dirname,
@@ -209,6 +210,20 @@ export function normalizePathForConfigKey(path: string): string {
   // Then convert all backslashes to forward slashes for consistent JSON keys
   // This is safe because forward slashes work in Windows paths for most operations
   return normalized.replace(/\\/g, '/')
+}
+
+/**
+ * Whether two paths name the same existing file or directory. Compares real
+ * paths when the strings differ, so a symlinked or differently-cased home
+ * directory still matches. The native realpath is needed for the letter case.
+ */
+export function isSameRealPath(first: string, second: string): boolean {
+  if (resolve(first) === resolve(second)) return true
+  try {
+    return realpathSync.native(first) === realpathSync.native(second)
+  } catch {
+    return false
+  }
 }
 
 /**
