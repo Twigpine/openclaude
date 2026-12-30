@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { access, chmod, constants, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { getProjectRoot, setProjectRoot } from '../../bootstrap/state.js'
@@ -86,6 +86,61 @@ test('a missing file means no tasks', async () => {
   expect(await readdir(root)).toEqual([])
   await add()
   expect(await stored()).toMatchObject([{ prompt: 'new' }])
+  if (process.platform !== 'win32') expect((await stat(file)).mode & 0o777).toBe(0o600)
+})
+
+const operations = [
+  ['add', add],
+  ['mark fired', () => markCronTasksFired(['a'], 2000)],
+  ['remove', () => removeCronTasks(['a'])],
+] as const
+
+/** Root may write to every file, so chmod alone does not prove anything. */
+async function canWrite(path: string): Promise<boolean> {
+  return access(path, constants.W_OK).then(() => true, () => false)
+}
+
+test.each(operations)('a read-only schedule is refused and left alone: %s', async (_name, change) => {
+  await writeFile(file, good)
+  await chmod(file, 0o444)
+  try {
+    if (await canWrite(file)) {
+      // Only root gets here. Anyone else would be testing nothing.
+      expect(process.getuid?.()).toBe(0)
+      return
+    }
+    await expect(change()).rejects.toMatchObject({
+      code: expect.stringMatching(/^(EACCES|EPERM)$/),
+    })
+    expect(await readFile(file)).toEqual(Buffer.from(good))
+    expect(await readdir(dirname(file))).toEqual(['scheduled_tasks.json'])
+  } finally {
+    // Windows cannot delete a read-only file.
+    await chmod(file, 0o644)
+  }
+})
+
+test.each(operations)('a writable schedule is changed: %s', async (name, change) => {
+  await writeFile(file, good)
+  await chmod(file, 0o640)
+  await change()
+  const tasks = await stored()
+  if (name === 'add') expect(tasks).toMatchObject([task('a'), task('b'), { prompt: 'new' }])
+  if (name === 'mark fired') expect(tasks).toEqual([task('a', { lastFiredAt: 2000 }), task('b')])
+  if (name === 'remove') expect(tasks).toEqual([task('b')])
+  if (process.platform !== 'win32') expect((await stat(file)).mode & 0o777).toBe(0o640)
+})
+
+test('no permission is needed when nothing changes', async () => {
+  await writeFile(file, good)
+  await chmod(file, 0o444)
+  try {
+    await markCronTasksFired(['unknown'], 2000)
+    await removeCronTasks(['unknown'])
+    expect(await readFile(file, 'utf8')).toBe(good)
+  } finally {
+    await chmod(file, 0o644)
+  }
 })
 
 test('entries that cannot be scheduled survive add, fire and remove', async () => {

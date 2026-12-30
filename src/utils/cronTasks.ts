@@ -10,8 +10,8 @@
 //   { "tasks": [{ id, cron, prompt, createdAt, recurring?, permanent? }] }
 
 import { randomUUID } from 'crypto'
-import { readFileSync } from 'fs'
-import { mkdir } from 'fs/promises'
+import { constants, readFileSync } from 'fs'
+import { mkdir, open } from 'fs/promises'
 import { dirname, join } from 'path'
 import {
   addSessionCronTask,
@@ -198,6 +198,8 @@ export function hasCronTasksSync(dir?: string): boolean {
  * readers see the old or the new file, never part of one. Creates .openclaude/ if
  * missing. Empty task list writes an empty file (rather than deleting) so
  * the file watcher sees a change event on last-task-removed.
+ *
+ * @throws if the file exists but this process may not write to it.
  */
 export async function writeCronTasks(
   tasks: unknown[],
@@ -206,6 +208,13 @@ export async function writeCronTasks(
 ): Promise<void> {
   const path = getCronFilePath(dir)
   await mkdir(dirname(path), { recursive: true })
+  // The rename below needs access to the folder only. Open the file first, so
+  // that a read-only schedule is refused and not replaced.
+  const handle = await open(path, constants.O_WRONLY).catch((e: unknown) => {
+    if (getErrnoCode(e) === 'ENOENT') return undefined
+    throw e
+  })
+  await handle?.close()
   await replaceFileAtomic(path, jsonStringify({ tasks }, null, 2) + '\n', {
     signal,
   })
