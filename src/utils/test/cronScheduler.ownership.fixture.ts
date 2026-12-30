@@ -11,7 +11,9 @@ import { createCronScheduler } from '../cronScheduler.js'
 jest.useFakeTimers()
 jest.setSystemTime(new Date('2026-01-01T00:00:00Z'))
 const mode = process.argv[2]
-const dueAfterStart = mode === 'due-during-takeover'
+const editedLater = mode === 'edited-after-failed-removal'
+const failedRemoval = mode === 'failed-removal' || editedLater
+const dueAfterStart = mode === 'due-during-takeover' || failedRemoval
 const overlapping = mode === 'overlapping-takeover'
 const failedTakeover = mode === 'failed-takeover' || mode === 'stopped-retry'
 const failedStartup = mode === 'failed-startup'
@@ -72,6 +74,7 @@ const spies = [
   }),
   spyOn(cronTasks, 'removeCronTasks').mockImplementation(async ids => {
     removed.push(...ids)
+    if (failedRemoval) throw new Error('read-only')
     tasks = tasks.filter(task => !ids.includes(task.id))
     if (dueAfterStart) watcher.emit('change')
   }),
@@ -116,6 +119,17 @@ try {
     await flushContinuations()
     assert.deepEqual(fired, ['near prompt'])
     assert.deepEqual(removed, ['near-task'])
+  }
+
+  if (editedLater) {
+    jest.advanceTimersByTime(2000)
+    await flushContinuations()
+    assert.deepEqual(fired, ['near prompt'], 'the unchanged task stays blocked')
+    tasks = [{ ...nearTask, prompt: 'edited prompt' }]
+    watcher.emit('change')
+    await flushContinuations()
+    jest.advanceTimersByTime(1000)
+    await flushContinuations()
   }
 
   if (takeover) {
@@ -192,7 +206,8 @@ try {
 
   jest.advanceTimersByTime(2000)
   await flushContinuations()
-  assert.deepEqual(fired, dueAfterStart ? ['near prompt'] : [], 'only tasks due during the session execute as ordinary prompts')
+  const expectedFired = editedLater ? ['near prompt', 'edited prompt'] : dueAfterStart ? ['near prompt'] : []
+  assert.deepEqual(fired, expectedFired, 'only tasks due during the session execute as ordinary prompts')
   if (mode === 'passive' || mode === 'filtered') {
     assert.deepEqual(missed, [])
     assert.deepEqual(removed, [])

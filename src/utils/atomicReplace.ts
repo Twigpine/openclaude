@@ -77,7 +77,8 @@ async function injectFault(
   await faultInjector?.(stage, context)
 }
 
-async function resolveWriteTarget(requestedPath: string): Promise<string> {
+/** The file that a write to this path ends up in. It does not have to exist. */
+export async function resolveWriteTarget(requestedPath: string): Promise<string> {
   let currentPath = resolve(requestedPath)
   const visited = new Set<string>()
 

@@ -104,7 +104,9 @@ export function useScheduledTasks({
           logForDebugging(
             `[ScheduledTasks] teammate ${task.agentId} gone, removing orphaned cron ${task.id}`,
           )
-          void removeCronTasks([task.id])
+          void removeCronTasks([task.id]).catch(e =>
+            logForDebugging(`[ScheduledTasks] failed to remove ${task.id}: ${e}`),
+          )
           return
         }
         const msg = createScheduledTaskFireMessage(
