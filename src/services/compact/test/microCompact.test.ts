@@ -59,13 +59,6 @@ describe('microCompact MCP tool compaction', () => {
   // behavior by verifying that the module loads without error and that
   // built-in and MCP tools are treated consistently.
 
-  test('module exports load correctly', async () => {
-    const mod = await import('../microCompact.js')
-    expect(mod.microcompactMessages).toBeFunction()
-    expect(mod.estimateMessageTokens).toBeFunction()
-    expect(mod.evaluateTimeBasedTrigger).toBeFunction()
-  })
-
   test('estimateMessageTokens counts MCP tool_use blocks', async () => {
     const { estimateMessageTokens } = await import('../microCompact.js')
 

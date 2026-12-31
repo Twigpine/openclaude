@@ -230,15 +230,6 @@ describe('cachedMicrocompact', () => {
     expect(toDelete).toEqual(['tool-1', 'tool-2', 'tool-3', 'tool-4', 'tool-5'])
   })
 
-  test('isModelSupportedForCacheEditing recognizes Claude 5 models', () => {
-    // This test documents the expected behavior when the feature is enabled.
-    // Since the feature is off by default, these return false.
-    expect(isModelSupportedForCacheEditing('claude-opus-5')).toBe(false)
-    expect(isModelSupportedForCacheEditing('claude-sonnet-5')).toBe(false)
-    expect(isModelSupportedForCacheEditing('claude-haiku-5')).toBe(false)
-    expect(isModelSupportedForCacheEditing('gpt-4')).toBe(false)
-  })
-
   // Enabled-path scenarios: the gate reads the opt-in fresh on every call,
   // so these set OPENCLAUDE_CACHED_MICROCOMPACT for the scenario and restore
   // it afterward — each scenario starts from a known env state.

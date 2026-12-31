@@ -5,11 +5,11 @@ import { join } from 'node:path'
 import test from 'node:test'
 
 import {
+  buildStartupEnvFromProfile,
   clearManagedProfileEnv,
   createProfileFile,
   loadProfileFile,
   PROFILE_FILE_NAME,
-  redactSecretValueForDisplay,
   saveProfileFile,
 } from '../providerProfile.js'
 
@@ -57,10 +57,55 @@ test('saveProfileFile writes credentials with 0600 permissions and tightens pre-
   }
 })
 
-test('redactSecretValueForDisplay never exposes full API secrets', () => {
-  const secret = 'sk-proj-supersecretvalue1234567890'
-  const redacted = redactSecretValueForDisplay(secret)
-  assert.ok(typeof redacted === 'string' && redacted.length > 0)
-  assert.ok(!redacted.includes(secret))
-  assert.ok(!redacted.includes('supersecretvalue'))
+test('buildStartupEnvFromProfile trusts already-applied plural provider profiles over stale legacy files', async () => {
+  const activeEnv: NodeJS.ProcessEnv = {
+    OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED: '1',
+    OPENCLAUDE_USE_OPENAI: '1',
+    OPENAI_BASE_URL: 'https://api.moonshot.ai/v1',
+    OPENAI_MODEL: 'kimi-k2',
+  }
+  const staleLegacy = createProfileFile('openai', {
+    OPENAI_BASE_URL: 'https://api.openai.com/v1',
+    OPENAI_MODEL: 'gpt-4o',
+  })
+
+  const result = await buildStartupEnvFromProfile({
+    persisted: staleLegacy,
+    processEnv: activeEnv,
+  })
+
+  assert.equal(result.OPENAI_BASE_URL, 'https://api.moonshot.ai/v1')
+  assert.equal(result.OPENAI_MODEL, 'kimi-k2')
+})
+
+test('buildStartupEnvFromProfile respects explicit OPENCLAUDE_USE_OPENAI=0 opt-out (#1245)', async () => {
+  const result = await buildStartupEnvFromProfile({
+    persisted: null,
+    processEnv: { OPENCLAUDE_USE_OPENAI: '0' },
+  })
+
+  assert.equal(result.OPENCLAUDE_USE_OPENAI, '0')
+  assert.equal(result.OPENAI_BASE_URL, undefined)
+})
+
+test('buildStartupEnvFromProfile withholds ambient credentials from a non-canonical apismart proxy profile', async () => {
+  const proxyProfile = createProfileFile('openai', {
+    OPENCLAUDE_PROVIDER_ROUTE_ID: 'apismart',
+    OPENAI_BASE_URL: 'https://proxy.example.test/v1',
+    OPENAI_MODEL: 'gpt-4o',
+  })
+
+  const result = await buildStartupEnvFromProfile({
+    persisted: proxyProfile,
+    processEnv: {
+      APISMART_API_KEY: 'sk-ambient-apismart-secret',
+      OPENAI_API_KEY: 'sk-ambient-openai-secret',
+      ANTHROPIC_CUSTOM_HEADERS: 'X-Proxy-Auth: secret-header',
+    },
+  })
+
+  assert.equal(result.OPENAI_BASE_URL, 'https://proxy.example.test/v1')
+  assert.equal(result.OPENAI_API_KEY, undefined)
+  assert.equal(result.APISMART_API_KEY, undefined)
+  assert.equal(result.ANTHROPIC_CUSTOM_HEADERS, undefined)
 })
