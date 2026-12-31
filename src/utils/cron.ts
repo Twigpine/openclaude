@@ -137,6 +137,14 @@ export function computeNextCronRun(
 
   const maxIter = 366 * 24 * 60
   for (let i = 0; i < maxIter; i++) {
+    // Local Date setters choose the earlier offset for ambiguous times.
+    // Starting in the second occurrence can therefore round backwards.
+    // Skip already elapsed wall-clock minutes, including non-hour folds.
+    if (t.getTime() <= from.getTime()) {
+      t.setMinutes(t.getMinutes() + 1)
+      continue
+    }
+
     const month = t.getMonth() + 1
     if (!monthSet.has(month)) {
       // Jump to start of next month
