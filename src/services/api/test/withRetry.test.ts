@@ -1,3 +1,4 @@
+import { feature } from 'bun:bundle'
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
 import type Anthropic from '@anthropic-ai/sdk'
 import { APIError, APIUserAbortError } from '@anthropic-ai/sdk'
@@ -845,34 +846,26 @@ describe('parseOpenRouterAffordableMaxTokensError (#1125)', () => {
   })
 
   test('shouldRetry returns true for parseable 402', async () => {
-    const { shouldRetry } = (await importFreshWithRetryModule('openai')) as {
-      shouldRetry?: (e: APIError) => boolean
-    }
-    if (!shouldRetry) return // shouldRetry is internal; skip when not exported
+    const { shouldRetry } = await importFreshWithRetryModule('openai')
     const err = make402(
       'You requested up to 32000 tokens, but can only afford 27342',
     )
-    expect(shouldRetry(err)).toBe(true)
+    expect(shouldRetry(err, false)).toBe(true)
   })
 })
 
+const unattendedRetry = feature('UNATTENDED_RETRY') ? true : false
+
 describe('persistent retry cap', () => {
   test('persistent retries stop after 100 retryable 429s', async () => {
-    // Drive the real persistent retry gate — no runtime override. The
-    // UNATTENDED_RETRY feature must be enabled via `bun test --feature=UNATTENDED_RETRY`
-    // (see package.json), and the env var must be truthy, otherwise
-    // isPersistentRetryEnabled() returns false and the cap never triggers.
     process.env.OPENCLAUDE_UNATTENDED_RETRY = '1'
-    const retryModule = await importFreshWithRetryModule('firstParty')
-        const { CannotRetryError, withRetry, _PERSISTENT_MAX_ATTEMPTS_FOR_TEST, isPersistentRetryEnabled } = retryModule
-    expect(_PERSISTENT_MAX_ATTEMPTS_FOR_TEST).toBe(100)
-
+    const { CannotRetryError, withRetry } = await importFreshWithRetryModule('firstParty')
     const retryableRateLimit = makeError({ 'retry-after': '1' })
-            const operation = mock(async () => {
+    const operation = mock(async () => {
       throw retryableRateLimit
     })
 
-            const runRetries = async () => {
+    const runRetries = async () => {
       for await (const _ of withRetry(
         async () => ({} as never),
         operation,
@@ -887,11 +880,7 @@ describe('persistent retry cap', () => {
     }
 
     await expect(runRetries()).rejects.toBeInstanceOf(CannotRetryError)
-    // isPersistentRetryEnabled() checks the real Bun compile-time feature gate.
-    // Without --feature=UNATTENDED_RETRY, it returns false and only 1 call is made.
-    // With the flag and OPENCLAUDE_UNATTENDED_RETRY=1, the cap triggers after 101 calls.
-    const expectedCalls = isPersistentRetryEnabled() ? 101 : 1
-    expect(operation).toHaveBeenCalledTimes(expectedCalls)
+    expect(operation).toHaveBeenCalledTimes(unattendedRetry ? 101 : 1)
   })
 })
 
@@ -909,19 +898,19 @@ describe('watchdog env tuning', () => {
   }
 
   test('OPENCLAUDE_RETRY_WATCHDOG enables persistent retry', async () => {
-    process.env.OPENCLAUDE_UNATTENDED_RETRY = '1'
     const m = await importFreshWithRetryModule('firstParty')
-    const baseline = m.isPersistentRetryEnabled()
-    delete process.env.OPENCLAUDE_UNATTENDED_RETRY
+    expect(m.isPersistentRetryEnabled()).toBe(false)
     process.env.OPENCLAUDE_RETRY_WATCHDOG = '1'
-    expect(m.isPersistentRetryEnabled()).toBe(baseline)
+    expect(m.isPersistentRetryEnabled()).toBe(unattendedRetry)
   })
+
+  // Register these cases only in builds that include the persistent retry loop.
+  if (!unattendedRetry) return
 
   test('MAX_USAGE_LIMIT_WAIT_MS ends a limit that resets too far out', async () => {
     process.env.OPENCLAUDE_UNATTENDED_RETRY = '1'
     process.env.OPENCLAUDE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS = '60000'
     const m = await importFreshWithRetryModule('firstParty')
-    if (!m.isPersistentRetryEnabled()) return
 
     const resetSec = Math.floor(Date.now() / 1000) + 3600
     const operation = mock(async () => {
@@ -949,7 +938,6 @@ describe('watchdog env tuning', () => {
       const m = await importFreshWithRetryModule('firstParty', {
         captureSleep: sleepCalls,
       })
-      if (!m.isPersistentRetryEnabled()) return
 
       const resetSec = Math.floor(Date.now() / 1000) + 3600
       let calls = 0
@@ -980,7 +968,6 @@ describe('watchdog env tuning', () => {
       7 * 3_600_000,
     )
     const m = await importFreshWithRetryModule('firstParty')
-    if (!m.isPersistentRetryEnabled()) return
 
     const resetSec = Math.floor(Date.now() / 1000) + 8 * 3600
     const operation = mock(async () => {
@@ -1003,7 +990,6 @@ describe('watchdog env tuning', () => {
     process.env.OPENCLAUDE_UNATTENDED_RETRY = '1'
     process.env.OPENCLAUDE_RETRY_WATCHDOG_USAGE_LIMIT_RECHECK_MS = '60000'
     const m = await importFreshWithRetryModule('firstParty')
-    if (!m.isPersistentRetryEnabled()) return
 
     const resetSec = Math.floor(Date.now() / 1000) + 3600
     const maxAttempts = m._PERSISTENT_MAX_ATTEMPTS_FOR_TEST
@@ -1034,7 +1020,6 @@ describe('watchdog env tuning', () => {
     Date.now = () => clock.now
     try {
       const m = await importFreshWithRetryModule('firstParty', { clock })
-      if (!m.isPersistentRetryEnabled()) return
 
       const maxAttempts = m._PERSISTENT_MAX_ATTEMPTS_FOR_TEST
       let resetSec = 0

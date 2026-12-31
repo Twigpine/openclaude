@@ -23,7 +23,7 @@ const KEY = 'OPENCLAUDE_TEST_SESSION_ENV'
 let restoreEnv: (() => void) | undefined
 
 beforeEach(() => {
-  restoreEnv = snapshotEnv([KEY])
+  restoreEnv = snapshotEnv([KEY], { clear: true })
 })
 
 afterEach(() => {
@@ -120,7 +120,7 @@ describe('SDKSessionOptions.env', () => {
       return snapshot
     })
 
-    await new Promise(resolve => setTimeout(resolve, 20))
+    await new Promise<void>(resolve => setImmediate(resolve))
     expect(secondEntered).toBe(false)
     expect(process.env[KEY]).toBe('first')
 

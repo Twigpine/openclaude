@@ -168,16 +168,23 @@ test('a write that fails half-way keeps the old file', async () => {
 test('a session that lost the lock does not overwrite the newer file', async () => {
   await writeFile(file, good)
   const newer = JSON.stringify({ tasks: [task('a'), task('b'), task('c')] })
+  const compromised = Promise.withResolvers<void>()
   const { lock } = lockfile
   // The lock notices a takeover at its next update. Make that one second, not five.
   const spy = spyOn(lockfile, 'lock').mockImplementation((path, options) =>
-    lock(path, { ...options, stale: 2000, update: 1000 }),
+    lock(path, {
+      ...options, stale: 2000, update: 1000,
+      onCompromised(error) {
+        options?.onCompromised?.(error)
+        compromised.resolve()
+      },
+    }),
   )
   setAtomicReplaceFaultInjectorForTesting(async stage => {
     if (stage !== 'data-flush') return
     await rm(`${file}.lock`, { recursive: true })
     await writeFile(file, newer)
-    await Bun.sleep(1500)
+    await compromised.promise
   })
   try {
     await expect(add()).rejects.toThrow('Lost the lock')

@@ -374,14 +374,17 @@ describe('tokens', () => {
 })
 
 describe('IncrementalTokenCounter', () => {
-  it('uses cached count for same message length', () => {
+  it('reuses unchanged messages but invalidates a same-length edit', () => {
     const counter = new IncrementalTokenCounter()
-    
-    counter.getCount([
-      createUserMessage({ content: 'hello' }),
-    ])
-    
-    expect(counter.cachedCount).toBeGreaterThan(0)
+    const original = [createUserMessage({ content: 'hello' })]
+    const edited = [createUserMessage({ content: 'longer prompt '.repeat(100) })]
+
+    const count = counter.getCount(original)
+    expect(count).toBeGreaterThan(0)
+    expect(counter.getCount(original)).toBe(count)
+    expect(counter.getStats().hits).toBe(1)
+    expect(counter.getCount(edited)).toBe(roughTokenCountEstimationForMessages(edited))
+    expect(counter.cachedCount).toBeGreaterThan(count)
   })
 
   it('increments for new messages', () => {

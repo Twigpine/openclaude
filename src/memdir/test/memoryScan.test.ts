@@ -54,32 +54,6 @@ function symlink(name: string): TestDirent {
   }
 }
 
-function deferred(): {
-  promise: Promise<void>
-  resolve: () => void
-  reject: (error: unknown) => void
-} {
-  let resolve!: () => void
-  let reject!: (error: unknown) => void
-  const promise = new Promise<void>((res, rej) => {
-    resolve = res
-    reject = rej
-  })
-  return { promise, resolve, reject }
-}
-
-async function waitFor(
-  condition: () => boolean,
-  message: string,
-): Promise<void> {
-  const deadline = Date.now() + 250
-  while (Date.now() < deadline) {
-    if (condition()) return
-    await new Promise(resolve => setTimeout(resolve, 1))
-  }
-  throw new Error(message)
-}
-
 function createFakeDeps({
   tree,
   files = {},
@@ -310,72 +284,36 @@ test('scanMemoryFiles returns the newest 200 markdown files', async () => {
   expect(result.some(r => r.filename === 'file-4.md')).toBe(false)
 })
 
-test('scanMemoryFiles never exceeds header read concurrency', async () => {
-  const root = '/memory'
-  const gate = deferred()
-  let activeReads = 0
-  let maxActiveReads = 0
-  const { deps } = createFakeDeps({
-    tree: {
-      [root]: Array.from(
-        { length: __test.HEADER_READ_CONCURRENCY * 3 },
-        (_, i) => file(`file-${i}.md`),
-      ),
-    },
-    onRead: async () => {
-      activeReads++
-      maxActiveReads = Math.max(maxActiveReads, activeReads)
-      await gate.promise
-      activeReads--
-    },
-  })
+test.each([__test.HEADER_READ_CONCURRENCY * 3, 500])(
+  'scanMemoryFiles bounds concurrent header reads across %i files',
+  async count => {
+    const root = '/memory'
+    const gate = Promise.withResolvers<void>()
+    const started = Promise.withResolvers<void>()
+    let active = 0
+    let peak = 0
+    const { deps, readPaths } = createFakeDeps({
+      tree: { [root]: Array.from({ length: count }, (_, i) => file(`file-${i}.md`)) },
+      onRead: async () => {
+        peak = Math.max(peak, ++active)
+        if (active === __test.HEADER_READ_CONCURRENCY) started.resolve()
+        await gate.promise
+        active--
+      },
+    })
 
-  const promise = __test.scanMemoryFilesWithDependencies(
-    root,
-    new AbortController().signal,
-    deps,
-  )
-
-  await waitFor(
-    () => activeReads === __test.HEADER_READ_CONCURRENCY,
-    'expected the first read batch to start',
-  )
-  expect(maxActiveReads).toBe(__test.HEADER_READ_CONCURRENCY)
-
-  gate.resolve()
-  await promise
-  expect(maxActiveReads).toBeLessThanOrEqual(__test.HEADER_READ_CONCURRENCY)
-})
-
-test('scanMemoryFiles does not schedule every file in a broad directory at once', async () => {
-  const root = '/memory'
-  const gate = deferred()
-  let readsStarted = 0
-  const { deps } = createFakeDeps({
-    tree: {
-      [root]: Array.from({ length: 500 }, (_, i) => file(`file-${i}.md`)),
-    },
-    onRead: async () => {
-      readsStarted++
-      await gate.promise
-    },
-  })
-
-  const promise = __test.scanMemoryFilesWithDependencies(
-    root,
-    new AbortController().signal,
-    deps,
-  )
-
-  await waitFor(
-    () => readsStarted >= __test.HEADER_READ_CONCURRENCY,
-    'expected bounded reads to start',
-  )
-  expect(readsStarted).toBe(__test.HEADER_READ_CONCURRENCY)
-
-  gate.resolve()
-  await promise
-})
+    const scan = __test.scanMemoryFilesWithDependencies(root, new AbortController().signal, deps)
+    try {
+      await started.promise
+      expect(readPaths).toHaveLength(__test.HEADER_READ_CONCURRENCY)
+    } finally {
+      gate.resolve()
+    }
+    await scan
+    expect(peak).toBe(__test.HEADER_READ_CONCURRENCY)
+    expect(readPaths).toHaveLength(count)
+  },
+)
 
 test('scanMemoryFiles bounds header reads by lines and bytes', async () => {
   const root = '/memory'

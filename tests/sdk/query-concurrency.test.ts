@@ -1,92 +1,73 @@
-import { describe, test, expect, beforeEach, afterEach } from 'bun:test'
+import { describe, test, expect } from 'bun:test'
 import { query, queryAsync } from '../../src/entrypoints/sdk/index.js'
 import { getSessionId, runWithSdkContext } from '../../src/bootstrap/state.js'
 import { init } from '../../src/entrypoints/init.js'
-import {
-  acquireSharedMutationLock,
-  releaseSharedMutationLock,
-} from '../../src/test/sharedMutationLock.js'
+import { snapshotEnv } from '../../src/test/envSnapshot.js'
 import type { SessionId } from '../../src/types/ids.js'
-import { drainQuery } from './helpers/query-test-doubles.js'
+import { collectMessages, drainQuery, queryInternals } from './helpers/query-test-doubles.js'
 import { MockQueryEngine } from './helpers/mock-engine.js'
 
-// Drain tests trigger init(), which checks auth. Stub it for CI.
-const AUTH_KEY = 'ANTHROPIC_API_KEY'
-let savedApiKey: string | undefined
+// Query iteration takes the SDK env mutex itself. Do not hold it around these tests.
+describe.serial('SEC-1: env override isolation', () => {
+  const inherited = 'SDK_TEST_SEC1_RESTORE'
+  const absent = 'SDK_TEST_SEC1_CONCURRENT'
 
-async function drainInterruptedQuery(q: ReturnType<typeof query>): Promise<void> {
-  await drainQuery(q)
-}
-
-beforeEach(async () => {
-  await acquireSharedMutationLock('sdk-query-concurrency')
-  savedApiKey = process.env[AUTH_KEY]
-  if (!savedApiKey) process.env[AUTH_KEY] = 'sk-test-concurrency-stub'
-})
-
-afterEach(() => {
-  try {
-    if (savedApiKey === undefined) delete process.env[AUTH_KEY]
-    else process.env[AUTH_KEY] = savedApiKey
-  } finally {
-    releaseSharedMutationLock()
-  }
-})
-
-describe('SEC-1: env override isolation', () => {
-  test('env overrides are restored after query completes', async () => {
-    const key = 'SDK_TEST_SEC1_RESTORE'
-    const originalVal = process.env[key]
-    process.env[key] = 'original'
-
+  test('interrupt before iteration leaves existing and absent variables alone', async () => {
+    const restore = snapshotEnv([inherited, absent], { clear: true })
+    process.env[inherited] = 'original'
+    const q = query({
+      prompt: 'never submit',
+      options: { cwd: process.cwd(), env: { [inherited]: 'override', [absent]: 'new' } },
+    })
     try {
-      const q = query({
-        prompt: 'env restore test',
-        options: {
-          cwd: process.cwd(),
-          env: { [key]: 'overridden' },
-        },
-      })
       q.interrupt()
-      await drainInterruptedQuery(q)
-
-      expect(process.env[key]).toBe('original')
+      // Interrupt the real engine. A missed abort must fail without contacting a provider.
+      queryInternals(q).setEngine(new MockQueryEngine())
+      expect(await collectMessages(q)).toEqual([])
+      expect(process.env[inherited]).toBe('original')
+      expect(absent in process.env).toBe(false)
     } finally {
-      if (originalVal === undefined) {
-        delete process.env[key]
-      } else {
-        process.env[key] = originalVal
-      }
+      q.close()
+      restore()
     }
   })
 
-  test('concurrent queries with different env overrides do not interfere', async () => {
-    const key = 'SDK_TEST_SEC1_CONCURRENT'
-    const originalVal = process.env[key]
-
-    try {
-      const q1 = query({
-        prompt: 'env test 1',
-        options: { cwd: process.cwd(), env: { [key]: 'query-1' } },
-      })
-      const q2 = query({
-        prompt: 'env test 2',
-        options: { cwd: process.cwd(), env: { [key]: 'query-2' } },
-      })
-
-      q1.interrupt()
-      q2.interrupt()
-
-      await drainInterruptedQuery(q1)
-      await drainInterruptedQuery(q2)
-
-      expect(process.env[key]).toBe(originalVal)
-    } finally {
-      if (originalVal === undefined) {
-        delete process.env[key]
-      } else {
-        process.env[key] = originalVal
+  test('overlapping queries see only their own overrides and restore the host', async () => {
+    const restore = snapshotEnv([inherited, absent], { clear: true })
+    process.env[inherited] = 'original'
+    const seen: string[] = []
+    class EnvEngine extends MockQueryEngine {
+      override async *submitMessage(prompt: string) {
+        for await (const message of super.submitMessage(prompt)) {
+          expect(process.env[inherited]).toBe(prompt)
+          expect(process.env[absent]).toBe(prompt)
+          seen.push(prompt)
+          yield message
+          await new Promise<void>(resolve => setImmediate(resolve))
+        }
       }
+    }
+
+    const run = async (value: string) => {
+      const q = query({
+        prompt: value,
+        options: { cwd: process.cwd(), env: { [inherited]: value, [absent]: value } },
+      })
+      queryInternals(q).setEngine(new EnvEngine())
+      try {
+        await collectMessages(q)
+      } finally {
+        q.close()
+      }
+    }
+    try {
+      await Promise.all([run('one'), run('two')])
+      const [a, b] = seen[0] === 'one' ? ['one', 'two'] : ['two', 'one']
+      expect(seen).toEqual([a, a, b, b])
+      expect(process.env[inherited]).toBe('original')
+      expect(absent in process.env).toBe(false)
+    } finally {
+      restore()
     }
   })
 })
@@ -163,8 +144,8 @@ describe('CON-1: CWD and session isolation between concurrent queries', () => {
     const q2 = query({ prompt: 'context-b', options: { cwd: process.cwd() } })
     const engine1 = new ContextCapturingEngine()
     const engine2 = new ContextCapturingEngine()
-    ;(q1 as unknown as { setEngine(engine: MockQueryEngine): void }).setEngine(engine1)
-    ;(q2 as unknown as { setEngine(engine: MockQueryEngine): void }).setEngine(engine2)
+    queryInternals(q1).setEngine(engine1)
+    queryInternals(q2).setEngine(engine2)
 
     await Promise.all([drainQuery(q1), drainQuery(q2)])
 

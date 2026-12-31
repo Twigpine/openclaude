@@ -2,33 +2,9 @@ import { createToolFixture } from '../../src/test/toolFixtures.js'
 import { z } from 'zod/v4'
 import { getDefaultAppState } from '../../src/state/AppStateStore.js'
 import { createFileStateCacheWithSizeLimit } from '../../src/utils/fileStateCache.js'
-import { describe, test, expect, afterEach, beforeAll, afterAll } from 'bun:test'
-import {
-  unstable_v2_createSession,
-} from '../../src/entrypoints/sdk/index.js'
-import {
-  acquireSharedMutationLock,
-  releaseSharedMutationLock,
-} from '../../src/test/sharedMutationLock.js'
-
-// sendMessage drains trigger init(), which checks auth. Stub it for CI.
-const AUTH_KEY = 'ANTHROPIC_API_KEY'
-let savedApiKey: string | undefined
-
-beforeAll(async () => {
-  await acquireSharedMutationLock('tests/sdk/engine-mutators.test.ts')
-  savedApiKey = process.env[AUTH_KEY]
-  if (!savedApiKey) process.env[AUTH_KEY] = 'sk-test-engine-mutators-stub'
-})
-
-afterAll(() => {
-  try {
-    if (savedApiKey === undefined) delete process.env[AUTH_KEY]
-    else process.env[AUTH_KEY] = savedApiKey
-  } finally {
-    releaseSharedMutationLock()
-  }
-})
+import { describe, test, expect, afterEach } from 'bun:test'
+import { unstable_v2_createSession } from '../../src/entrypoints/sdk/index.js'
+import { sessionInternals } from './helpers/query-test-doubles.js'
 import { QueryEngine } from '../../src/QueryEngine.js'
 import type { QueryEngineConfig } from '../../src/QueryEngine.js'
 import type { Tools } from '../../src/Tool.js'
@@ -57,51 +33,20 @@ function makeConfig(overrides: Partial<QueryEngineConfig> = {}): QueryEngineConf
   }
 }
 
-// ---------------------------------------------------------------------------
-// TEST 1 — COR-1 Regression
-// ---------------------------------------------------------------------------
-
-describe('COR-1 regression: typed nullable appStateStore', () => {
-  test('SDKSessionImpl late-binds appStateStore — getMessages works', () => {
-    const session = unstable_v2_createSession({
-      cwd: process.cwd(),
-    })
-    // Session created with null appStateStore, then late-bound internally.
-    // getMessages() should work (triggers getter guard).
-    expect(Array.isArray(session.getMessages())).toBe(true)
+test('a fresh session binds its real engine to the store and accepts pre-turn interruption', () => {
+  const abortController = new AbortController()
+  const session = unstable_v2_createSession({ cwd: process.cwd(), abortController, permissionMode: 'plan' })
+  try {
+    expect(session.getMessages()).toEqual([])
+    // COR-1: read through the real engine before any provider request.
+    const state = sessionInternals(session)._engine!.config.getAppState()
+    expect(state.toolPermissionContext.mode).toBe('plan')
     session.interrupt()
-  })
-
-  test('SDKSessionImpl sendMessage returns async iterator after proper init', async () => {
-    const session = unstable_v2_createSession({
-      cwd: process.cwd(),
-    })
-    // sendMessage() must return an async iterable without throwing —
-    // this proves the appStateStore getter guard does not fire spuriously
-    // after late-binding in createSession.
-    const iter = session.sendMessage('test')
-    expect(typeof iter[Symbol.asyncIterator]).toBe('function')
-
-    // Drain the iterator. In CI (no API key, MACRO undefined) we expect a
-    // ReferenceError or AbortError — but NOT the appStateStore guard error.
-    try {
-      for await (const _ of iter) {
-        break
-      }
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : String(e)
-      // The appStateStore guard would throw:
-      //   "SDKSessionImpl: appStateStore not initialized. Call setAppStateStore() first."
-      // That must NEVER happen here — late-binding in createSession wires it.
-      expect(msg).not.toContain('appStateStore not initialized')
-    }
-    session.interrupt()
-  }, 10_000)
+    expect(abortController.signal.aborted).toBe(true)
+  } finally {
+    session.close()
+  }
 })
-
-// ---------------------------------------------------------------------------
-// TEST 2 — updateTools Transaction Safety
-// ---------------------------------------------------------------------------
 
 describe('updateTools transactional safety', () => {
   test('updateTools rolls back on agent validation failure', () => {

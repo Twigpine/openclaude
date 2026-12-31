@@ -117,6 +117,7 @@ describe.serial('startXaiOAuthCallback (CORS-aware loopback for xAI auth)', () =
     const { handle, port } = await startTestServer()
     cleanup = () => handle.close()
 
+    const callback = handle.waitForCallback()
     const res = await requestLoopback(port, '/callback', {
       method: 'OPTIONS',
       headers: {
@@ -130,19 +131,8 @@ describe.serial('startXaiOAuthCallback (CORS-aware loopback for xAI auth)', () =
     )
     const allowMethods = res.headers['access-control-allow-methods'] ?? ''
     expect(allowMethods).toContain('GET')
-    // Don't leak the callback resolution to OPTIONS — the wait promise
-    // shouldn't have settled.
-    let settled = false
-    void handle.waitForCallback().then(
-      () => {
-        settled = true
-      },
-      () => {
-        settled = true
-      },
-    )
-    await Bun.sleep(20)
-    expect(settled).toBe(false)
+    await requestLoopback(port, '/callback?code=legitimate&state=xyz')
+    await expect(callback).resolves.toEqual({ code: 'legitimate', state: 'xyz' })
   })
 
   // Without this header, Chrome/Edge block xAI's HTTPS-origin fetch to
@@ -366,20 +356,12 @@ describe.serial('startXaiOAuthCallback (CORS-aware loopback for xAI auth)', () =
     const { handle, port } = await startTestServer()
     cleanup = () => handle.close()
 
+    const callback = handle.waitForCallback()
     const res = await requestLoopback(port, '/something-else')
     expect(res.status).toBe(404)
 
-    let settled = false
-    void handle.waitForCallback().then(
-      () => {
-        settled = true
-      },
-      () => {
-        settled = true
-      },
-    )
-    await Bun.sleep(20)
-    expect(settled).toBe(false)
+    await requestLoopback(port, '/callback?code=legitimate&state=xyz')
+    await expect(callback).resolves.toEqual({ code: 'legitimate', state: 'xyz' })
   })
 
   test('POST to /callback returns 405 with Allow header', async () => {

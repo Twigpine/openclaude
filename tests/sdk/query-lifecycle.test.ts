@@ -1,9 +1,8 @@
 import type { AppState } from '../../src/state/AppStateStore.js'
 import type { AssistantMessage, ProgressMessage } from '../../src/types/message.js'
-import { describe, test, expect, afterEach, beforeAll, afterAll } from 'bun:test'
+import { describe, test, expect, beforeAll, afterAll } from 'bun:test'
 import { query } from '../../src/entrypoints/sdk/index.js'
 import { randomUUID } from 'crypto'
-import { rmSync } from 'fs'
 import {
   drainQuery,
   withTempDir,
@@ -250,18 +249,8 @@ describe('Query interrupt lifecycle', () => {
 })
 
 describe('Query resume lifecycle', () => {
-  const tempDirs: string[] = []
-
-  afterEach(() => {
-    for (const dir of tempDirs) {
-      try { rmSync(dir, { recursive: true, force: true }) } catch {}
-    }
-    tempDirs.length = 0
-  })
-
   test('query() with fork:true — creates new sessionId', async () => {
     await withTempDir(async (dir) => {
-      tempDirs.push(dir)
       const sid = randomUUID()
       const entries = createMinimalConversation(sid)
       createSessionJsonl(dir, sid, entries)
@@ -287,7 +276,6 @@ describe('Query resume lifecycle', () => {
 
   test('query() with resumeSessionAt pointing to invalid UUID — throws', async () => {
     await withTempDir(async (dir) => {
-      tempDirs.push(dir)
       const sid = randomUUID()
       const entries = createMinimalConversation(sid)
       createSessionJsonl(dir, sid, entries)

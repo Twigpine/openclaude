@@ -24,7 +24,7 @@ import {
   setClaudeConfigHomeDirForTesting,
 } from '../../envUtils.js'
 import { resetSettingsCache } from '../../settings/settingsCache.js'
-import { buildDeepLink, parseDeepLink } from '../parseDeepLink.js'
+import { parseDeepLink } from '../parseDeepLink.js'
 import { ensureDeepLinkProtocolRegistered } from '../registerProtocol.js'
 
 describe('parseDeepLink', () => {
@@ -40,8 +40,8 @@ describe('parseDeepLink', () => {
     })
   })
 
-  test('round-trips through buildDeepLink', () => {
-    const uri = buildDeepLink({ cwd: '/tmp/work', query: 'hello' })
+  test('keeps the query when only a working directory is supplied', () => {
+    const uri = 'claude-cli://open?q=hello&cwd=%2Ftmp%2Fwork'
 
     expect(parseDeepLink(uri)).toEqual({ cwd: '/tmp/work', query: 'hello' })
   })

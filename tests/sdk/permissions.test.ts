@@ -177,16 +177,7 @@ describe('createDefaultCanUseTool', () => {
     expect(result).toBe(forced)
   })
 
-  test('warning not emitted at construction time', () => {
-    const ctx = getEmptyToolPermissionContext()
-    const logger = { warn: vi.fn() }
-    // Creating the default canUseTool should NOT emit a warning at construction time.
-    // The warning is deferred to execution time (when a tool is actually denied).
-    createDefaultCanUseTool(ctx, logger)
-    expect(logger.warn).not.toHaveBeenCalled()
-  })
-
-  test('no warning when forceDecision is provided', async () => {
+  test('no warning at construction or when forceDecision is provided', async () => {
     const ctx = getEmptyToolPermissionContext()
     const logger = { warn: vi.fn() }
     const canUseTool = createDefaultCanUseTool(ctx, logger)

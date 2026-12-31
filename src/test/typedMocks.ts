@@ -14,16 +14,3 @@ type MockFetch = (
 export function asMockFetch<T extends MockFetch>(mockFn: Mock<T>): typeof fetch {
   return mockFn as unknown as typeof fetch
 }
-
-/**
- * Read a recorded call's arguments without TS2493 tuple errors: bun types
- * `mock.calls` entries as fixed tuples inferred from the mock's signature,
- * which collapses to `[]` for argless signatures even when the code under
- * test passes arguments.
- */
-export function callArgs<T extends (...args: never[]) => unknown>(
-  mockFn: Mock<T>,
-  callIndex = 0,
-): unknown[] {
-  return (mockFn.mock.calls as unknown[][])[callIndex] ?? []
-}

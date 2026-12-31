@@ -2,8 +2,8 @@ import { sessionInternals } from './helpers/query-test-doubles.js'
 import type { SDKMessage } from '../../src/entrypoints/sdk/shared.js'
 import { describe, test, expect, beforeEach, afterEach, beforeAll, afterAll } from 'bun:test'
 import { randomUUID } from 'crypto'
-import { mkdirSync, rmSync, writeFileSync } from 'fs'
-import { join } from 'path'
+import { mkdirSync, writeFileSync } from 'fs'
+import { dirname, join } from 'path'
 import {
   createSdkMcpServer,
   tool,
@@ -46,9 +46,6 @@ let originalSessionId: SessionId
 let originalSessionProjectDir: string | null
 let originalCwd: string
 let originalOriginalCwd: string
-
-// Collect temp dirs for cleanup
-const tempDirs: string[] = []
 
 function attachMockEngine(session: Parameters<typeof sessionInternals>[0], mockEngine: MockQueryEngine): void {
   ;sessionInternals(session).setEngine(mockEngine)
@@ -97,10 +94,6 @@ afterEach(() => {
   switchSession(originalSessionId, originalSessionProjectDir)
   setCwdState(originalCwd)
   setOriginalCwd(originalOriginalCwd)
-  for (const dir of tempDirs) {
-    try { rmSync(dir, { recursive: true, force: true }) } catch {}
-  }
-  tempDirs.length = 0
 })
 
 beforeEach(() => {
@@ -202,21 +195,6 @@ describe('V2: session interrupt', () => {
 })
 
 describe('V2: session resume', () => {
-  test('resumeSession() loads prior messages from JSONL', async () => {
-    await withTempDir(async (dir) => {
-      tempDirs.push(dir)
-      const sid = randomUUID()
-      const entries = createMinimalConversation(sid)
-      createSessionJsonl(dir, sid, entries)
-
-      const session = await unstable_v2_resumeSession(sid, { cwd: dir })
-      expect(session.sessionId).toBe(sid)
-
-      const messages = session.getMessages()
-      expect(messages.length).toBeGreaterThanOrEqual(2)
-    })
-  })
-
   test('resumeSession() with invalid sessionId throws', async () => {
     await expect(
       unstable_v2_resumeSession('not-a-uuid', { cwd: process.cwd() })
@@ -233,15 +211,17 @@ describe('V2: session resume', () => {
 
   test('resumeSession() preserves multi-turn conversation order', async () => {
     await withTempDir(async (dir) => {
-      tempDirs.push(dir)
       const sid = randomUUID()
       const entries = createMultiTurnConversation(sid, 3)
       createSessionJsonl(dir, sid, entries)
 
       const session = await unstable_v2_resumeSession(sid, { cwd: dir })
-      const messages = session.getMessages()
-
-      expect(messages.length).toBeGreaterThanOrEqual(6)
+      try {
+        expect(session.getMessages().map(m => 'uuid' in m ? m.uuid : undefined))
+          .toEqual(entries.map(entry => entry.uuid))
+      } finally {
+        session.close()
+      }
     })
   })
 })
@@ -249,7 +229,6 @@ describe('V2: session resume', () => {
 describe('V2: SDK agents', () => {
   test('createSession() injects SDK agents with maxSteps on first message', async () => {
     await withTempDir(async (dir) => {
-      tempDirs.push(dir)
       const mockEngine = new MockQueryEngine()
       const session = unstable_v2_createSession({
         cwd: dir,
@@ -300,7 +279,6 @@ describe('V2: SDK agents', () => {
 
   test('createSession() filters denied SDK MCP tools on every turn', async () => {
     await withTempDir(async (dir) => {
-      tempDirs.push(dir)
       const mockEngine = new MockQueryEngine()
       const deniedBash = tool(
         'Bash',
@@ -367,7 +345,6 @@ describe('V2: SDK agents', () => {
 
   test('createSession() merges filesystem and SDK agents before injection', async () => {
     await withTempDir(async (dir) => {
-      tempDirs.push(dir)
       const agentsDir = join(dir, '.openclaude', 'agents')
       mkdirSync(agentsDir, { recursive: true })
       writeFileSync(
@@ -428,7 +405,6 @@ describe('V2: SDK agents', () => {
 
   test('createSession() lets SDK agents override filesystem agents with the same name', async () => {
     await withTempDir(async (dir) => {
-      tempDirs.push(dir)
       const agentsDir = join(dir, '.openclaude', 'agents')
       mkdirSync(agentsDir, { recursive: true })
       writeFileSync(
@@ -492,7 +468,6 @@ describe('V2: SDK agents', () => {
 
   test('createSession() emits invalid SDK agent failures before engine output', async () => {
     await withTempDir(async (dir) => {
-      tempDirs.push(dir)
       const mockEngine = new MockQueryEngine()
       const session = unstable_v2_createSession({
         cwd: dir,
@@ -565,7 +540,6 @@ describe('V2: SDK agents', () => {
 
   test('createSession() emits filesystem agent parse failures before engine output', async () => {
     await withTempDir(async (dir) => {
-      tempDirs.push(dir)
       const agentsDir = join(dir, '.openclaude', 'agents')
       mkdirSync(agentsDir, { recursive: true })
       writeFileSync(
@@ -638,7 +612,6 @@ describe('V2: unstable_v2_prompt', () => {
 describe('E2E: transcript placement — resume sets project dir and resolve still finds file', () => {
   test('resumeSession sets projectDir so resolveSessionFilePath finds the file', async () => {
     await withTempDir(async (dir) => {
-      tempDirs.push(dir)
       const sid = randomUUID()
       createSessionJsonl(dir, sid, createMinimalConversation(sid))
 
@@ -658,12 +631,13 @@ describe('E2E: transcript placement — resume sets project dir and resolve stil
 
       // Verify project dir was set by switchSession
       const projectDir = getSessionProjectDir()
-      expect(projectDir).not.toBeNull()
+      expect(projectDir).toBe(dirname(before!.filePath))
 
       // Verify resolveSessionFilePath still finds the file at the same path
       const after = await resolveSessionFilePath(sid, dir)
       expect(after).toBeDefined()
       expect(after!.filePath).toBe(before!.filePath)
+      session.close()
     })
   })
 })

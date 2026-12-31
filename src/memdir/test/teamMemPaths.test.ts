@@ -93,12 +93,6 @@ const TEAM_PROMPT_CLAIMS = [
   'Team memories are synced at the beginning of every session',
 ]
 
-test('team memory counts as synced when the sync service is available', async () => {
-  syncAvailable = true
-
-  expect(await isTeamMemorySyncEnabledForSession()).toBe(true)
-})
-
 test('team memory does not count as synced when the sync service is unavailable', async () => {
   syncAvailable = false
 

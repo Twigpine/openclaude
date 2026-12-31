@@ -248,7 +248,7 @@ describe('executeQuickJSScript', () => {
       hostFunctions: {
         hostFast: async () => 'fast-result',
         hostSlow: async () => {
-          await new Promise(resolve => setTimeout(resolve, 25))
+          await new Promise<void>(resolve => setImmediate(resolve))
           return 'slow-result'
         },
       },
@@ -283,7 +283,7 @@ describe('executeQuickJSScript', () => {
         hostFunctions: {
           hostFast: async () => 'fast-result',
           hostSlow: async () => {
-            await new Promise(resolve => setTimeout(resolve, 25))
+            await new Promise<void>(resolve => setImmediate(resolve))
             return 'slow-result'
           },
         },
@@ -313,7 +313,7 @@ describe('executeQuickJSScript', () => {
       hostFunctions: {
         hostFast: async () => 'fast-result',
         hostSlow: async () => {
-          await new Promise(resolve => setTimeout(resolve, 25))
+          await new Promise<void>(resolve => setImmediate(resolve))
           return 'slow-result'
         },
       },
@@ -332,7 +332,7 @@ describe('executeQuickJSScript', () => {
       hostFunctions: {
         hostFast: async () => { throw new Error('fast failure') },
         hostSlow: async () => {
-          await new Promise(resolve => setTimeout(resolve, 25))
+          await new Promise<void>(resolve => setImmediate(resolve))
           return 'slow-result'
         },
       },
@@ -347,7 +347,7 @@ describe('executeQuickJSScript', () => {
       hostFunctions: {
         hostFast: async () => 'fast-result',
         hostSlow: async () => {
-          await new Promise(resolve => setTimeout(resolve, 25))
+          await new Promise<void>(resolve => setImmediate(resolve))
           return 'slow-result'
         },
       },

@@ -12,7 +12,7 @@
  * configures proxies, mTLS and remote settings process-wide.
  */
 
-import { afterAll, afterEach, beforeAll, describe, expect, mock, spyOn, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -58,8 +58,6 @@ function engineSeeingEnv(messages = 2) {
       for (let i = 0; i < messages; i++) {
         seen.push(process.env[KEY])
         yield { type: 'assistant', message: { content: [] }, session_id: 's' } as unknown as SDKMessage
-        // Hand control back, so a second turn could interleave if it were let in.
-        await new Promise(resolve => setTimeout(resolve, 0))
       }
     },
   }
@@ -82,9 +80,13 @@ afterAll(() => {
   mock.module('../../init.js', () => realInit)
 })
 
+let restoreEnv: () => void
+beforeEach(() => {
+  restoreEnv = snapshotEnv([KEY, 'CLAUDE_CODE_TEST_SESSION_ENV_TURN'], { clear: true })
+})
+
 afterEach(() => {
-  delete process.env[KEY]
-  delete process.env.CLAUDE_CODE_TEST_SESSION_ENV_TURN
+  restoreEnv()
   seen = []
   resetEnvMutexForTesting()
 })
@@ -258,13 +260,20 @@ describe('SDKSessionOptions.env through a turn', () => {
 
   test('closing a turn queued for the mutex never submits its engine', async () => {
     const first = session({ [KEY]: 'first' })
-    const second = session({ [KEY]: 'second' })
+    const queued = Promise.withResolvers<void>()
+    // applySessionEnv enumerates overrides immediately before queuing for the mutex.
+    const second = session({
+      get [KEY]() {
+        queued.resolve()
+        return 'second'
+      },
+    })
     const firstIterator = first.sendMessage('hi')[Symbol.asyncIterator]()
     const secondIterator = second.sendMessage('hi')[Symbol.asyncIterator]()
     try {
       await firstIterator.next()
       const pending = secondIterator.next()
-      await new Promise(resolve => setTimeout(resolve, 10))
+      await queued.promise
       second.close()
       expect(() => second.getMessages()).toThrow('engine not initialized')
       first.close()
@@ -608,21 +617,19 @@ describe('SDKSessionOptions.env through a turn', () => {
 
     const drain = async (one: ReturnType<typeof session>) => {
       for await (const _ of one.sendMessage('hi')) {
-        // Drain, slowly enough that an unguarded second turn would slip in.
-        await new Promise(resolve => setTimeout(resolve, 5))
+        // Let another runnable turn proceed between messages.
+        await new Promise<void>(resolve => setImmediate(resolve))
       }
     }
 
-    await Promise.all([drain(first), drain(second)])
-
-    expect(seen.length).toBe(6)
-    const halves = [seen.slice(0, 3), seen.slice(3)].map(half => new Set(half))
-    expect(halves[0]!.size).toBe(1)
-    expect(halves[1]!.size).toBe(1)
-    expect([...halves[0]!][0]).not.toBe([...halves[1]!][0])
-    expect(KEY in process.env).toBe(false)
-
-    first.close()
-    second.close()
+    try {
+      await Promise.all([drain(first), drain(second)])
+      const [a, b] = seen[0] === 'first' ? ['first', 'second'] : ['second', 'first']
+      expect(seen).toEqual([a, a, a, b, b, b])
+      expect(KEY in process.env).toBe(false)
+    } finally {
+      first.close()
+      second.close()
+    }
   })
 })
