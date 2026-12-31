@@ -18,6 +18,7 @@
   "ignore": [
     "src/integrations/generated/**",
     "src/components/LogoV2/WordmarkRow.tsx",
+    "src/entrypoints/sdk/casing.ts",
     "src/services/internalLogging.ts",
     "src/types/generated/**",
     "src/test/fixtures/**",
