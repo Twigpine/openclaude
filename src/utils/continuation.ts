@@ -4,6 +4,32 @@
  * but stopped (potentially due to truncation or missed tool calls).
  */
 
+export type ContinuationNudgeMode = 'off' | 'structural' | 'full'
+
+export const DEFAULT_CONTINUATION_NUDGE_MODE: ContinuationNudgeMode = 'full'
+
+const CONTINUATION_NUDGE_MODES: ReadonlySet<string> = new Set([
+  'off',
+  'structural',
+  'full',
+])
+
+/**
+ * Resolve the continuation nudge sensitivity from OPENCLAUDE_CONTINUATION_NUDGE.
+ * - full (default): truncation signals plus prose intent ("Let me...", "next step", trailing colon)
+ * - structural: only high-confidence truncation signals
+ * - off: disable the automatic nudge completely
+ */
+export function getContinuationNudgeMode(
+  env: NodeJS.ProcessEnv = process.env,
+): ContinuationNudgeMode {
+  const raw = env.OPENCLAUDE_CONTINUATION_NUDGE?.trim().toLowerCase()
+  if (raw && CONTINUATION_NUDGE_MODES.has(raw)) {
+    return raw as ContinuationNudgeMode
+  }
+  return DEFAULT_CONTINUATION_NUDGE_MODE
+}
+
 // Shared verb list used across all continuation patterns.
 // Build regexes from this array so maintenance stays in one place.
 const ACTION_VERBS = [
@@ -106,6 +132,10 @@ export type ContinuationResult = {
   reason?: 'possible_truncation' | 'continuation_signal'
 }
 
+// NOTE: an unclosed Markdown fence is detected via per-line fence tracking
+// in hasUnclosedMarkdownCodeFence. Do not add a trailing-fence regex here: a
+// properly closed final code block also ends with ``` and would be
+// misclassified as truncated.
 export const UNFINISHED_SENTIMENT_SIGNALS = [
   // English trailing connectors
   /\b(and|with|the|to|of|for|at|by|in|on|a|an|is|are|was|were|my|your|his|her|its|our|their|if|as|but|or|so|which|that)\s*$/i,
@@ -113,26 +143,57 @@ export const UNFINISHED_SENTIMENT_SIGNALS = [
   /\b(et|avec|le|la|les|un|une|de|du|des|pour|au|aux|dans|sur|par|à|en|si|car|mais|ou|donc|ni|que|ce|ma|ta|sa|mes|tes|ses|notre|votre|leur|nos|vos|leurs)\s*$/i,
   // Trailing non-terminal punctuation
   /[,;]\s*$/,
-  // Unclosed code block starter
-  /```[a-z]*\s*$/i,
 ]
+
+/**
+ * Detect an unclosed Markdown backtick fence using per-line fence tracking.
+ * Raw backtick-run counts are unreliable: inline code such as `` ``` `` can
+ * contribute backticks while a later opening fence remains unclosed.
+ */
+function hasUnclosedMarkdownCodeFence(text: string): boolean {
+  let openFence: { length: number; quoteDepth: number } | undefined
+  for (const line of text.split(/\r?\n/)) {
+    const match = line.match(
+      /^((?:[ \t>]|[-*+][ \t]|\d+[.)][ \t])*)(`{3,})([^`]*)$/,
+    )
+    if (!match) continue
+    const prefix = match[1]!
+    const length = match[2]!.length
+    const quoteDepth = prefix.match(/>/g)?.length ?? 0
+    if (!openFence) {
+      openFence = { length, quoteDepth }
+      continue
+    }
+    // List items continue with indentation. A new list marker or an extra
+    // quote marker inside the fence is literal code, not a closing delimiter.
+    if (
+      quoteDepth === openFence.quoteDepth &&
+      /^[ \t>]*$/.test(prefix) &&
+      length >= openFence.length &&
+      match[3]!.trim() === ''
+    ) {
+      openFence = undefined
+    }
+  }
+  return openFence !== undefined
+}
 
 /**
  * Analyzes assistant text to determine if a continuation nudge is required.
  */
 export function analyzeContinuationIntent(
   text: string,
+  mode: ContinuationNudgeMode = DEFAULT_CONTINUATION_NUDGE_MODE,
 ): ContinuationResult {
   const lastText = text.trim()
-  if (lastText.length === 0) return { shouldNudge: false }
+  if (lastText.length === 0 || mode === 'off') return { shouldNudge: false }
   
   const lowerText = lastText.toLowerCase()
 
   // 1. High-Confidence Structural Truncation signals (Strongest - Ignore completion markers)
   
   // Check for unclosed markdown code blocks
-  const codeBlockCount = (lastText.match(/```/g) || []).length
-  const hasUnclosedCodeBlock = codeBlockCount % 2 !== 0
+  const hasUnclosedCodeBlock = hasUnclosedMarkdownCodeFence(lastText)
 
   // Check for unclosed structural elements (brackets, parens, braces)
   const unclosedPairs = [['(', ')'], ['[', ']'], ['{', '}']]
@@ -149,6 +210,11 @@ export function analyzeContinuationIntent(
     // Structural cut-offs always trigger a nudge, even if "done" was said earlier.
     return { shouldNudge: true, reason: 'possible_truncation' }
   }
+
+  // "structural" only nudges on high-confidence truncation.
+  // Prose-intent heuristics are enabled by default; opt out with
+  // OPENCLAUDE_CONTINUATION_NUDGE=structural.
+  if (mode === 'structural') return { shouldNudge: false }
 
   // 2. Late Intent-based signals (Overriding earlier completion markers)
 

@@ -76,7 +76,10 @@ import {
   createToolUseSummaryMessage,
   createMicrocompactBoundaryMessage,
 } from './utils/messages.js'
-import { analyzeContinuationIntent } from './utils/continuation.js'
+import {
+  analyzeContinuationIntent,
+  getContinuationNudgeMode,
+} from './utils/continuation.js'
 import { generateToolUseSummary } from './services/toolUseSummary/toolUseSummaryGenerator.js'
 import { prependUserContext, appendSystemContext } from './utils/api.js'
 import {
@@ -2799,9 +2802,10 @@ async function* queryLoop(
         }
       }
 
-      // Continuation nudge: detect when the model signals intent to continue
-      // (e.g., "so now I have to do it", "let me now...", "I'll need to...")
-      // but returned no tool calls. This prevents premature task completion.
+      // Continuation nudge: recover from high-confidence truncation and, in the
+      // default `full` mode, prose intent to continue, when the model stopped
+      // without tool calls (`structural` limits it to truncation; `off`
+      // disables the nudge).
       //
       // Guard: capped at MAX_CONTINUATION_NUDGES to prevent infinite loops
       // when the model keeps matching signals without ever calling tools.
@@ -2822,13 +2826,15 @@ async function* queryLoop(
             .join(' ')
             .toLowerCase()
 
+          const nudgeMode = getContinuationNudgeMode()
           const { shouldNudge, reason: nudgeReason } = analyzeContinuationIntent(
             lastText,
+            nudgeMode,
           )
 
           if (shouldNudge) {
             logForDebugging(
-              `Continuation nudge triggered (${state.continuationNudgeCount + 1}/${MAX_CONTINUATION_NUDGES}): ${nudgeReason} detected in "${lastText.slice(-120)}" without tool calls`,
+              `Continuation nudge triggered (${state.continuationNudgeCount + 1}/${MAX_CONTINUATION_NUDGES}, mode=${nudgeMode}): ${nudgeReason} detected in "${lastText.slice(-120)}" without tool calls`,
             )
             const nudge = createUserMessage({
               content:
