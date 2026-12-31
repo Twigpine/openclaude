@@ -1053,6 +1053,7 @@ describe('resolveOpenAIShimRuntimeContext - Venice catalog metadata', () => {
       wireFormat: 'reasoning_effort',
     })
     expect(result.openaiShimConfig.preserveReasoningContent).toBe(true)
+    expect(result.openaiShimConfig.reasoningContentFallback).toBe('')
   })
 
   it('does not apply the entry to other Venice models or other hosts', () => {

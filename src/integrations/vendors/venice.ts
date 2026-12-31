@@ -68,7 +68,10 @@ export default defineVendor({
         // The `obliteratus-` prefix bypasses the Kimi name inference that
         // replays reasoning between tool calls, so opt in explicitly.
         transportOverrides: {
-          openaiShim: { preserveReasoningContent: true },
+          openaiShim: {
+            preserveReasoningContent: true,
+            reasoningContentFallback: '',
+          },
         },
       },
     ],

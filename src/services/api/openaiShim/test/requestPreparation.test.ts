@@ -116,6 +116,17 @@ test.each([
             role: 'user',
             content: [{ type: 'tool_result', tool_use_id: 'call_1', content: 'marmalade' }],
           },
+          {
+            role: 'assistant',
+            content: [
+              { type: 'redacted_thinking', data: '' },
+              { type: 'tool_use', id: 'call_2', name: 'Read', input: { path: 'b.txt' } },
+            ],
+          },
+          {
+            role: 'user',
+            content: [{ type: 'tool_result', tool_use_id: 'call_2', content: 'jam' }],
+          },
         ],
         max_tokens: 64,
       },
@@ -129,6 +140,13 @@ test.each([
       expect.objectContaining({
         role: 'assistant',
         reasoning_content: 'I should read the file.',
+      }),
+    )
+    expect(prepared.body.messages).toContainEqual(
+      expect.objectContaining({
+        role: 'assistant',
+        tool_calls: [expect.objectContaining({ id: 'call_2' })],
+        reasoning_content: '',
       }),
     )
   },
