@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { ensureIntegrationsLoaded } from '../../../../integrations/index.js'
 import { resolveProviderRequest } from '../../providerConfig.js'
+import { convertMessages } from '../messageConversion.js'
 import { prepareOpenAIRequest } from '../requestPreparation.js'
 
 const convertedTools = [{
@@ -81,6 +82,75 @@ test.each([
   expect(prepared.body.reasoning_effort).toBe('high')
   expect(prepared.body).not.toHaveProperty('reasoning')
 })
+
+test.each([
+  ['low', 'low'],
+  ['medium', 'high'],
+  ['high', 'high'],
+  ['xhigh', 'max'],
+  ['max', 'max'],
+] as const)(
+  'maps effort %s to %s and replays reasoning for Obliteratus Kimi on Venice',
+  async (effort, expectedEffort) => {
+    await ensureIntegrationsLoaded()
+    const model = `obliteratus-kimi-k3-1-pro?reasoning=${effort}`
+    const processEnv = {
+      OPENAI_BASE_URL: 'https://api.venice.ai/api/v1',
+      OPENAI_API_KEY: 'test-key',
+    }
+    const prepared = prepareOpenAIRequest({
+      request: resolveProviderRequest({ model, processEnv }),
+      requestProcessEnv: processEnv,
+      params: {
+        model,
+        messages: [
+          { role: 'user', content: 'read a.txt' },
+          {
+            role: 'assistant',
+            content: [
+              { type: 'thinking', thinking: 'I should read the file.' },
+              { type: 'tool_use', id: 'call_1', name: 'Read', input: { path: 'a.txt' } },
+            ],
+          },
+          {
+            role: 'user',
+            content: [{ type: 'tool_result', tool_use_id: 'call_1', content: 'marmalade' }],
+          },
+          {
+            role: 'assistant',
+            content: [
+              { type: 'redacted_thinking', data: '' },
+              { type: 'tool_use', id: 'call_2', name: 'Read', input: { path: 'b.txt' } },
+            ],
+          },
+          {
+            role: 'user',
+            content: [{ type: 'tool_result', tool_use_id: 'call_2', content: 'jam' }],
+          },
+        ],
+        max_tokens: 64,
+      },
+      dependencies: { ...dependencies, convertMessages },
+    })
+
+    expect(prepared.body.model).toBe('obliteratus-kimi-k3-1-pro')
+    expect(prepared.body.reasoning_effort).toBe(expectedEffort)
+    expect(prepared.body).not.toHaveProperty('thinking')
+    expect(prepared.body.messages).toContainEqual(
+      expect.objectContaining({
+        role: 'assistant',
+        reasoning_content: 'I should read the file.',
+      }),
+    )
+    expect(prepared.body.messages).toContainEqual(
+      expect.objectContaining({
+        role: 'assistant',
+        tool_calls: [expect.objectContaining({ id: 'call_2' })],
+        reasoning_content: '',
+      }),
+    )
+  },
+)
 
 test('keeps store: false by default and removes it only for configured routes', async () => {
   await ensureIntegrationsLoaded()

@@ -43,6 +43,37 @@ export default defineVendor({
         apiName: 'venice-uncensored',
         label: 'Venice Uncensored',
       },
+      {
+        id: 'obliteratus-kimi-k3-1-pro',
+        apiName: 'obliteratus-kimi-k3-1-pro',
+        label: 'Obliteratus Kimi K3.1 Pro',
+        // K3.1 Pro is post-trained from K3 and shares its low/high/max effort
+        // mapping. Limits and capabilities below are Venice's own.
+        modelDescriptorId: 'k3',
+        contextWindow: 1_000_000,
+        maxOutputTokens: 131_072,
+        capabilities: {
+          supportsVision: true,
+          supportsStreaming: true,
+          supportsFunctionCalling: true,
+          supportsJsonMode: true,
+          supportsReasoning: true,
+        },
+        reasoning: {
+          mode: 'levels',
+          levels: ['low', 'high', 'max'],
+          defaultLevel: 'high',
+          wireFormat: 'reasoning_effort',
+        },
+        // The `obliteratus-` prefix bypasses the Kimi name inference that
+        // replays reasoning between tool calls, so opt in explicitly.
+        transportOverrides: {
+          openaiShim: {
+            preserveReasoningContent: true,
+            reasoningContentFallback: '',
+          },
+        },
+      },
     ],
   },
   usage: { supported: true },
