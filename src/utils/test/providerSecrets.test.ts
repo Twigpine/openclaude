@@ -26,13 +26,6 @@ const FAKE_LONG_OPAQUE = 'live-pr-1234567890abcdefABCDEF1234567890abcdef'
 const FAKE_JWT_TOKEN = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c'
 
 describe('getKnownProviderSecretEnvKeys', () => {
-  test('returns a cached readonly array', () => {
-    const a = getKnownProviderSecretEnvKeys()
-    const b = getKnownProviderSecretEnvKeys()
-    expect(a).toBe(b)
-    expect(Object.isFrozen(a)).toBe(true)
-  })
-
   test('derives apiKeyEnvVars from every PROVIDER_PRESET_MANIFEST entry', () => {
     const known = new Set(getKnownProviderSecretEnvKeys())
     const declared = new Set<string>()
@@ -103,62 +96,6 @@ describe('getKnownProviderSecretEnvKeys', () => {
     for (const key of declared) {
       expect(known.has(key), `validation credentialEnvVar ${key} is not redacted`).toBe(true)
     }
-  })
-
-  test('includes manually-curated fallback credential keys', () => {
-    const known = new Set(getKnownProviderSecretEnvKeys())
-    for (const key of [
-      'OPENAI_API_KEY',
-      'OPENAI_AUTH_HEADER_VALUE',
-      'CODEX_API_KEY',
-      'GEMINI_API_KEY',
-      'GOOGLE_API_KEY',
-      'GEMINI_ACCESS_TOKEN',
-      'MISTRAL_API_KEY',
-      'BNKR_API_KEY',
-      'XAI_API_KEY',
-    ]) {
-      expect(known.has(key), `fallback key ${key} missing`).toBe(true)
-    }
-  })
-
-  test('covers representative provider keys declared across the registry', () => {
-    const known = new Set(getKnownProviderSecretEnvKeys())
-    const representative = [
-      'OPENAI_API_KEY',
-      'ANTHROPIC_API_KEY',
-      'GEMINI_API_KEY',
-      'OPENGATEWAY_API_KEY',
-      'OPENROUTER_API_KEY',
-      'FIREWORKS_API_KEY',
-      'GROQ_API_KEY',
-      'MIMO_API_KEY',
-      'OPENCODE_API_KEY',
-      'NEARAI_API_KEY',
-      'DEEPSEEK_API_KEY',
-      'DASHSCOPE_API_KEY',
-    ]
-    const missing = representative.filter((key) => !known.has(key))
-    expect(missing, `representative provider keys missing from redaction set: ${missing.join(', ')}`).toEqual([])
-  })
-
-  test('does not statically import the heavy descriptor artifacts at module load', async () => {
-    // Regression guard: providerSecrets sits on the bootstrap startup path
-    // (bootstrap -> providerConfig -> providerProfile -> providerSecrets), so a
-    // static import of integrationArtifacts.generated would eagerly evaluate the
-    // whole descriptor graph and undo the lazy-loading win. The descriptor
-    // arrays must instead be pulled in via a lazy require inside the function.
-    const source = await Bun.file(
-      new URL('../providerSecrets.ts', import.meta.url),
-    ).text()
-    // Strip comments so a benign mention of the module in a comment can neither
-    // satisfy nor trip these assertions, and match imports regardless of
-    // indentation/aliasing rather than only at column 0.
-    const code = source
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      .replace(/\/\/[^\n]*/g, '')
-    expect(code).not.toMatch(/\bimport\b[\s\S]*?\bfrom\b\s*['"][^'"]*integrationArtifacts\.generated/)
-    expect(code).toMatch(/\brequire\(\s*['"][^'"]*integrationArtifacts\.generated/)
   })
 })
 

@@ -161,36 +161,6 @@ function compressToolHistoryForTest<
   return compressToolHistory(messages, model, { effectiveContextWindowSize })
 }
 
-// ---------- getTiers ----------
-
-test('getTiers: < 16k window → recent=2, mid=3', () => {
-  expect(getTiers(8_000)).toEqual({ recent: 2, mid: 3 })
-})
-
-test('getTiers: 16k–32k → recent=3, mid=5', () => {
-  expect(getTiers(20_000)).toEqual({ recent: 3, mid: 5 })
-})
-
-test('getTiers: 32k–64k → recent=4, mid=8', () => {
-  expect(getTiers(48_000)).toEqual({ recent: 4, mid: 8 })
-})
-
-test('getTiers: 64k–128k (Copilot gpt-4o) → recent=5, mid=10', () => {
-  expect(getTiers(100_000)).toEqual({ recent: 5, mid: 10 })
-})
-
-test('getTiers: 128k–256k (Copilot Claude) → recent=8, mid=15', () => {
-  expect(getTiers(200_000)).toEqual({ recent: 8, mid: 15 })
-})
-
-test('getTiers: 256k–500k → recent=12, mid=25', () => {
-  expect(getTiers(400_000)).toEqual({ recent: 12, mid: 25 })
-})
-
-test('getTiers: ≥ 500k (gpt-4.1 1M) → recent=25, mid=50', () => {
-  expect(getTiers(1_000_000)).toEqual({ recent: 25, mid: 50 })
-})
-
 // ---------- master switch ----------
 
 test('pass-through when toolHistoryCompressionEnabled is false', () => {

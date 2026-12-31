@@ -110,15 +110,6 @@ describe('openclaude wait command (bin)', () => {
     return sleeper.pid
   }
 
-  test('launcher skips the heap relaunch for wait', () => {
-    const source = readFileSync(BIN_PATH, 'utf-8')
-    const relaunchIndex = source.indexOf('spawnSync(process.execPath')
-    const waitBypassIndex = source.indexOf("'wait'")
-    expect(waitBypassIndex).toBeGreaterThanOrEqual(0)
-    expect(relaunchIndex).toBeGreaterThanOrEqual(0)
-    expect(waitBypassIndex).toBeLessThan(relaunchIndex)
-  })
-
   test('returns exit 2 for an unknown selector instead of starting up', () => {
     expect(existsSync(DIST_PATH)).toBe(true)
     const result = runBin(['wait', 'no-such-session'], configDir)

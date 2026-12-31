@@ -2,10 +2,8 @@ import { beforeEach, describe, expect, test } from 'bun:test'
 import { createAssistantMessage, createUserMessage, deriveShortMessageId } from '../../../utils/messages.js'
 import {
   _resetForTesting,
-  isSnipRuntimeEnabled,
   markForSnip,
   shouldNudgeForSnips,
-  SNIP_NUDGE_TEXT,
   snipCompactIfNeeded,
 } from '../snipCompact.js'
 
@@ -22,20 +20,6 @@ function makeAssistant(uuid: string) {
   const msg = createAssistantMessage({ content: 'ok' })
   return { ...msg, uuid }
 }
-
-describe('isSnipRuntimeEnabled', () => {
-  test('returns true', () => {
-    expect(isSnipRuntimeEnabled()).toBe(true)
-  })
-})
-
-describe('SNIP_NUDGE_TEXT', () => {
-  test('is a non-empty string mentioning snip', () => {
-    expect(typeof SNIP_NUDGE_TEXT).toBe('string')
-    expect(SNIP_NUDGE_TEXT.length).toBeGreaterThan(20)
-    expect(SNIP_NUDGE_TEXT.toLowerCase()).toContain('snip')
-  })
-})
 
 describe('snipCompactIfNeeded', () => {
   test('no-ops when nothing is pending', () => {

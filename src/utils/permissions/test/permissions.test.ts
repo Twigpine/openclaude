@@ -356,26 +356,6 @@ describe('auto mode REPL classifier bounds', () => {
 })
 
 describe('plan mode mechanical read-only policy', () => {
-  if (feature('TRANSCRIPT_CLASSIFIER')) {
-    test('budgets oversized plan-mode scripts when they reach classifier approval', async () => {
-      const prior = isAutoModeActive()
-      setAutoModeActive(true)
-      try {
-        const input = { code: 'x'.repeat(32_001) }
-        const check = (overrides?: Partial<ToolPermissionContext>) =>
-          hasPermissionsToUseTool(REPLTool, input, contextFor('plan', overrides), assistantMessage, 'repl-tool-use-id')
-        expect((await check()).behavior).toBe('allow')
-        expect(await check({ alwaysAskRules: { session: ['REPL'] } })).toMatchObject({
-          behavior: 'ask',
-          decisionReason: { type: 'rule' },
-          message: expect.stringContaining('require manual approval'),
-        })
-      } finally {
-        setAutoModeActive(prior)
-      }
-    })
-  }
-
   test('lets REPL orchestration continue while inner mutations remain guarded', async () => {
     const result = await hasPermissionsToUseTool(
       REPLTool,

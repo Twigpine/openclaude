@@ -4,8 +4,14 @@ import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
 } from '../../../test/sharedMutationLock.js'
+import { snapshotEnv } from '../../../test/envSnapshot.js'
 
-const originalEnv = { ...process.env }
+const envKeys = [
+  'OPENCLAUDE_USE_OPENAI',
+  'OPENCLAUDE_USE_GEMINI',
+  'OPENCLAUDE_USE_GITHUB',
+] as const
+let restoreEnv: (() => void) | undefined
 const originalAxiosGet = axios.get
 const _realProvidersModule = await import(
   `../../../utils/model/providers.js?real=${Date.now()}-${Math.random()}`,
@@ -25,12 +31,13 @@ async function importFreshModule(isFirstPartyAnthropicProvider?: boolean) {
 
 beforeEach(async () => {
   await acquireSharedMutationLock('tools/WebFetchTool/domainCheck.test.ts')
-  process.env = { ...originalEnv }
+  restoreEnv = snapshotEnv(envKeys)
 })
 
 afterEach(() => {
   try {
-    process.env = { ...originalEnv }
+    restoreEnv?.()
+    restoreEnv = undefined
     axios.get = originalAxiosGet
     mock.restore()
     mock.module('../../../utils/model/providers.js', () => realProviders)

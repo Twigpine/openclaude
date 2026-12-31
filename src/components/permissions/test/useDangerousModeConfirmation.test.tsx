@@ -1,9 +1,19 @@
 import { PassThrough } from 'node:stream'
 
-import { afterEach, expect, mock, test } from 'bun:test'
+import { afterAll, afterEach, expect, mock, test } from 'bun:test'
 import React from 'react'
 
 import { createRoot, type Root } from '../../../ink.js'
+
+const nonce = `${Date.now()}-${Math.random()}`
+const realDangerousModePromptRuntime = {
+  ...(await import(
+    `../../../utils/permissions/dangerousModePromptRuntime.js?real=${nonce}`
+  )),
+}
+const realBypassPermissionsModeDialog = {
+  ...(await import(`../../BypassPermissionsModeDialog.js?real=${nonce}`)),
+}
 
 let shouldShowPrompt = true
 const persistedModes: Array<'bypassPermissions' | 'fullAccess'> = []
@@ -127,6 +137,17 @@ afterEach(() => {
   continuationCount = 0
   resolvePersisted = null
   resolveContinued = null
+})
+
+afterAll(() => {
+  mock.module(
+    '../../../utils/permissions/dangerousModePromptRuntime.js',
+    () => realDangerousModePromptRuntime,
+  )
+  mock.module(
+    '../../BypassPermissionsModeDialog.js',
+    () => realBypassPermissionsModeDialog,
+  )
 })
 
 test('persists acceptance before continuing after a dangerous-mode confirmation', async () => {

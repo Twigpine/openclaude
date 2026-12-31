@@ -268,6 +268,7 @@ describe('permissions.blockWritesOutsideWorkingDirectories', () => {
         '../../../services/analytics/growthbook.js',
         () => realGrowthbook,
       )
+      mock.module('../permissions.js', () => realPermissions)
       await rm(projectDir, { recursive: true, force: true })
       await rm(outsideDir, { recursive: true, force: true })
       await rm(addedDir, { recursive: true, force: true })

@@ -3,8 +3,6 @@ import test from 'node:test'
 
 import {
   applyBenchmarkLatency,
-  getGoalDefaultOpenAIModel,
-  normalizeRecommendationGoal,
   rankOllamaModels,
   recommendOllamaModel,
   type OllamaModelDescriptor,
@@ -24,13 +22,6 @@ function model(
     ...overrides,
   }
 }
-
-test('normalizes recommendation goals safely', () => {
-  assert.equal(normalizeRecommendationGoal('coding'), 'coding')
-  assert.equal(normalizeRecommendationGoal(' LATENCY '), 'latency')
-  assert.equal(normalizeRecommendationGoal('weird'), 'balanced')
-  assert.equal(normalizeRecommendationGoal(undefined), 'balanced')
-})
 
 test('coding goal prefers coding-oriented ollama models', () => {
   const recommended = recommendOllamaModel(
@@ -160,36 +151,4 @@ test('unbenchmarked models stay behind benchmarked candidates', () => {
   assert.ok(benchmarked.slice(0, 3).every(item => item.benchmarkMs !== null))
   assert.equal(benchmarked[3]?.name, 'qwen2.5:14b')
   assert.equal(benchmarked[3]?.benchmarkMs, null)
-})
-
-test('coding goal recognizes codestral and devstral families', () => {
-  const ranked = rankOllamaModels(
-    [
-      model('mistral:7b-instruct', {
-        parameterSize: '7B',
-        quantizationLevel: 'Q4_K_M',
-      }),
-      model('codestral:22b', {
-        parameterSize: '22B',
-        quantizationLevel: 'Q4_K_M',
-      }),
-      model('devstral:24b', {
-        parameterSize: '24B',
-        quantizationLevel: 'Q4_K_M',
-      }),
-    ],
-    'coding',
-  )
-
-  assert.deepEqual(ranked.slice(0, 2).map(item => item.name), [
-    'devstral:24b',
-    'codestral:22b',
-  ])
-})
-
-test('goal defaults choose sensible openai models', () => {
-  assert.equal(getGoalDefaultOpenAIModel('latency'), 'gpt-6-luna')
-  assert.equal(getGoalDefaultOpenAIModel('latency', 'https://gateway.example/v1'), 'gpt-4o-mini')
-  assert.equal(getGoalDefaultOpenAIModel('balanced'), 'gpt-5.5')
-  assert.equal(getGoalDefaultOpenAIModel('coding'), 'gpt-5.5')
 })

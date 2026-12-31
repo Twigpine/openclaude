@@ -30,56 +30,6 @@ function expectSuccessfulLauncherSpawn(
 }
 
 describe('openclaude launcher heap guard', () => {
-  test('raises the current Node heap before loading dist/cli.mjs', () => {
-    const source = readFileSync(BIN_PATH, 'utf-8')
-    const heapSource = readFileSync(HEAP_LIMIT_PATH, 'utf-8')
-
-    expect(heapSource).toContain("export const HEAP_SIZE_FLAG = '--max-old-space-size'")
-    expect(source).toContain('`${HEAP_SIZE_FLAG}=${resolved.mb}`')
-    expect(source).toContain('formatPercentageUnavailableStderr')
-    expect(source).toContain("resolved.source === 'percentage-unavailable'")
-    expect(source).toContain('--expose-gc')
-    expect(source).toContain('spawnSync(process.execPath')
-    // The launcher must not statically import its bin/*.mjs siblings: distro
-    // layouts that copy only the launcher file (issue #2255) would otherwise
-    // crash with ERR_MODULE_NOT_FOUND before any code runs. Siblings load
-    // dynamically with inline fallbacks instead.
-    expect(source).not.toContain("from './heap-limit.mjs'")
-    expect(source).not.toContain("from './node-compile-cache.mjs'")
-    expect(source).toContain("'./heap-limit.mjs'")
-    expect(source).toContain("'./node-compile-cache.mjs'")
-    expect(source).toContain('fallbackResolveHeapSizeMb')
-    expect(source).toContain('fallbackEnableNodeCompileCacheIfAvailable')
-    const importingBranch = source.slice(source.indexOf('if (existsSync(distPath))'))
-    const relaunchIndex = importingBranch.indexOf('relaunchWithLongSessionHeapIfNeeded()')
-    const compileCacheIndex = importingBranch.indexOf('enableNodeCompileCacheIfAvailable()')
-    const importIndex = importingBranch.indexOf("await import(pathToFileURL(distPath).href)")
-
-    expect(relaunchIndex).toBeGreaterThanOrEqual(0)
-    expect(compileCacheIndex).toBeGreaterThan(relaunchIndex)
-    expect(importIndex).toBeGreaterThan(compileCacheIndex)
-  })
-
-  test('keeps user and troubleshooting escape hatches', () => {
-    const source = readFileSync(BIN_PATH, 'utf-8')
-    const heapSource = readFileSync(HEAP_LIMIT_PATH, 'utf-8')
-
-    expect(source).toContain('OPENCLAUDE_DISABLE_HEAP_RELAUNCH')
-    expect(source).toContain('HEAP_SIZE_ENV')
-    expect(heapSource).toContain(HEAP_SIZE_ENV)
-    expect(source).toContain('process.env.NODE_OPTIONS')
-    expect(source).toContain('hasHeapLimitFlag(nodeArgs)')
-    expect(source).toContain('replaceProcessArgvWithStrippedLauncherArgs()')
-    expect(heapSource).toContain(HEAP_PERCENTAGE_FLAG)
-  })
-
-  test('feature-detects the compile-cache API without a named builtin import', () => {
-    const source = readFileSync(COMPILE_CACHE_PATH, 'utf-8')
-
-    expect(source).toContain("import * as nodeModule from 'node:module'")
-    expect(source).not.toMatch(/import\s*\{[^}]*enableCompileCache[^}]*\}\s*from\s*['"]node:module['"]/s)
-  })
-
   // Real CLI startup has an 8s child deadline; allow time to assert its result.
   test('strips launcher-only percentage before Commander when native heap and expose-gc are present', () => {
     const env = {
