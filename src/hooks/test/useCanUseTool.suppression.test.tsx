@@ -149,9 +149,12 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
-  restoreSpies?.()
-  restoreSpies = undefined
-  releaseSharedMutationLock()
+  try {
+    restoreSpies?.()
+    restoreSpies = undefined
+  } finally {
+    releaseSharedMutationLock()
+  }
 })
 
 test('a suppression denial lets a PermissionRequest hook answer on the interactive path', async () => {

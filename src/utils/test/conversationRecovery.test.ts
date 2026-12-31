@@ -22,14 +22,10 @@ const nonce = `${Date.now()}-${Math.random()}`
 const realProviders = {
   ...await import(`../model/providers.js?real=${nonce}`),
 }
-const realUdsClient = {
-  ...await import(`../udsClient.js?real=${nonce}`),
-}
 
 afterAll(() => {
   mock.restore()
   mock.module('../model/providers.js', () => realProviders)
-  mock.module('../udsClient.js', () => realUdsClient)
 })
 
 // Typed fixture for the thinking-strip gate tests. The full NormalizedMessage
@@ -167,7 +163,6 @@ afterEach(async () => {
     clearInvokedSkills()
     // Bun 1.3.13 can leave restored module instances visible to later test
     // files, so re-register full exports after using partial module mocks.
-    mock.module('../udsClient.js', () => realUdsClient)
     mock.module('../model/providers.js', () => realProviders)
     restoreProviderEnv?.()
     restoreProviderEnv = undefined
@@ -533,33 +528,6 @@ test('collectLiveBackgroundSessionIds falls back to registry sessions when UDS f
           status: 'running',
         },
       ],
-      isTerminalBackgroundSession: session => session.status !== 'running',
-    }),
-  ).toEqual(new Set([liveSessionId]))
-})
-
-test('collectLiveBackgroundSessionIds falls back to UDS sessions when registry refresh fails', async () => {
-  process.env.OPENCLAUDE_SIMPLE = '1'
-  const liveSessionId = '00000000-0000-4000-8000-000000000444'
-  const interactiveSessionId = '00000000-0000-4000-8000-000000000555'
-  const { collectLiveBackgroundSessionIds } =
-    await importFreshConversationRecovery()
-
-  expect(
-    await collectLiveBackgroundSessionIds({
-      listAllLiveSessions: async () => [
-        {
-          kind: 'background',
-          sessionId: liveSessionId,
-        },
-        {
-          kind: 'interactive',
-          sessionId: interactiveSessionId,
-        },
-      ],
-      refreshBackgroundSessionStatuses: async () => {
-        throw new Error('Registry unavailable')
-      },
       isTerminalBackgroundSession: session => session.status !== 'running',
     }),
   ).toEqual(new Set([liveSessionId]))

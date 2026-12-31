@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test'
+import { snapshotEnv } from '../../../test/envSnapshot.js'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
@@ -18,18 +19,19 @@ import {
   requestAbort,
 } from '../../../utils/interruptionTrace.js'
 
-const originalTrace = process.env.OPENCLAUDE_INTERRUPT_TRACE
+let restoreTraceEnv: (() => void) | undefined
 
 beforeEach(async () => {
   await acquireSharedMutationLock('codexShim.interruption.test.ts')
+  restoreTraceEnv = snapshotEnv(['OPENCLAUDE_INTERRUPT_TRACE'])
 })
 
 afterEach(async () => {
   try {
     await __waitForInterruptionTraceFlushForTests()
     __resetInterruptionTraceForTests()
-    if (originalTrace === undefined) delete process.env.OPENCLAUDE_INTERRUPT_TRACE
-    else process.env.OPENCLAUDE_INTERRUPT_TRACE = originalTrace
+    restoreTraceEnv?.()
+    restoreTraceEnv = undefined
   } finally {
     releaseSharedMutationLock()
   }

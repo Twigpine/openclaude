@@ -10,7 +10,6 @@
     "bin/openclaude",
     "src/**/*.test.{ts,tsx}",
     "src/**/*.fixture.ts",
-    "src/**/__snapshots__/**/*.snap",
     "tests/**/*.test.ts",
     "scripts/test/**/*.ts"
   ],

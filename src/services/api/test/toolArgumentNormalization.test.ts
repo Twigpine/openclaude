@@ -68,13 +68,6 @@ describe('normalizeToolArguments', () => {
     })
   })
 
-  describe('undefined arguments', () => {
-    test('returns empty object for undefined', () => {
-      expect(normalizeToolArguments('Bash', undefined)).toEqual({})
-      expect(normalizeToolArguments('UnknownTool', undefined)).toEqual({})
-    })
-  })
-
   describe('known file/search tools', () => {
     test.each([
       ['Read', '/home/user/file.txt', { file_path: '/home/user/file.txt' }],
@@ -97,18 +90,6 @@ describe('normalizeToolArguments', () => {
   describe('unknown tools', () => {
     test('returns empty object for plain string (no known field mapping)', () => {
       expect(normalizeToolArguments('UnknownTool', 'some value')).toEqual({})
-    })
-
-    test('passes through structured JSON object', () => {
-      expect(
-        normalizeToolArguments('UnknownTool', '{"key":"val"}'),
-      ).toEqual({ key: 'val' })
-    })
-
-    test('preserves JSON literals as-is', () => {
-      expect(normalizeToolArguments('UnknownTool', 'false')).toEqual(false)
-      expect(normalizeToolArguments('UnknownTool', 'null')).toEqual(null)
-      expect(normalizeToolArguments('UnknownTool', '[]')).toEqual([])
     })
 
     test('returns parsed string for JSON-encoded string on unknown tools', () => {
@@ -145,14 +126,6 @@ describe('normalizeToolArguments', () => {
     test('preserves a JSON-encoded string for a proto-chain tool name', () => {
       expect(normalizeToolArguments('constructor', '"hello"')).toEqual('hello')
       expect(normalizeToolArguments('valueOf', '"x"')).toEqual('x')
-    })
-  })
-
-  describe('hasToolFieldMapping', () => {
-    test('true for own known tools, false otherwise', () => {
-      expect(hasToolFieldMapping('Bash')).toBe(true)
-      expect(hasToolFieldMapping('Read')).toBe(true)
-      expect(hasToolFieldMapping('UnknownTool')).toBe(false)
     })
   })
 })

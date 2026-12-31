@@ -14,6 +14,7 @@ import {
   setSessionPersistenceDisabled,
 } from '../../../bootstrap/state.js'
 import { resetSettingsCache } from '../../../utils/settings/settingsCache.js'
+import { snapshotEnv } from '../../../test/envSnapshot.js'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
@@ -105,20 +106,18 @@ function at(dateKey: string, hour = 12): number {
   return date.getTime()
 }
 
-const savedPersistenceEnv = process.env.TEST_ENABLE_SESSION_PERSISTENCE
+let restorePersistenceEnv: (() => void) | undefined
 
 beforeEach(() => {
+  restorePersistenceEnv = snapshotEnv(['TEST_ENABLE_SESSION_PERSISTENCE'])
   usageDir = mkdtempSync(join(tmpdir(), 'usage-rollups-'))
   // Rollups are only saved while session persistence is allowed.
   process.env.TEST_ENABLE_SESSION_PERSISTENCE = '1'
 })
 
 afterEach(() => {
-  if (savedPersistenceEnv === undefined) {
-    delete process.env.TEST_ENABLE_SESSION_PERSISTENCE
-  } else {
-    process.env.TEST_ENABLE_SESSION_PERSISTENCE = savedPersistenceEnv
-  }
+  restorePersistenceEnv?.()
+  restorePersistenceEnv = undefined
   rmSync(usageDir, { recursive: true, force: true })
 })
 
@@ -928,15 +927,16 @@ describe('session persistence opt-outs', () => {
       return () => setSessionPersistenceDisabled(false)
     }],
     ['OPENCLAUDE_SKIP_PROMPT_HISTORY', () => {
+      const restore = snapshotEnv(['OPENCLAUDE_SKIP_PROMPT_HISTORY'])
       process.env.OPENCLAUDE_SKIP_PROMPT_HISTORY = '1'
-      return () => delete process.env.OPENCLAUDE_SKIP_PROMPT_HISTORY
+      return restore
     }],
   ]
 
   for (const [name, apply] of optOuts) {
     test(`${name}: rollups are computed but nothing is written or deleted`, async () => {
       await writeDay(yesterday, [makeUsageEvent({ ts: at(yesterday) })])
-      const savedNodeEnv = process.env.NODE_ENV
+      const restoreEnv = snapshotEnv(['NODE_ENV', 'TEST_ENABLE_SESSION_PERSISTENCE'])
       delete process.env.TEST_ENABLE_SESSION_PERSISTENCE
       // Outside the test environment, so only the opt-out under test applies.
       process.env.NODE_ENV = 'production'
@@ -954,7 +954,7 @@ describe('session persistence opt-outs', () => {
       } finally {
         undo()
         settingsSpy.mockRestore()
-        process.env.NODE_ENV = savedNodeEnv
+        restoreEnv()
       }
       expect(existsSync(getUsageRollupsDir(usageDir))).toBe(false)
       expect(existsSync(getUsageEventsFile(yesterday, usageDir))).toBe(true)

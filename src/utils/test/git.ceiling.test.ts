@@ -21,7 +21,7 @@ test.each([false, true])('filesystem discovery matches Git ceilings, including c
     if (inheritedRepository) Object.assign(process.env, inheritedEnv)
     const gitEnv = gitFixtureEnv()
     mkdirSync(cwd, { recursive: true })
-    execFileSync('git', ['init', '-b', 'main', root], { env: gitEnv })
+    execFileSync('git', ['init', '-b', 'main', root], { env: gitEnv, timeout: 5_000 })
     symlinkSync(root, alias, process.platform === 'win32' ? 'junction' : 'dir')
     const settings = [
       null,

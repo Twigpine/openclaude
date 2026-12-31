@@ -202,7 +202,7 @@ test('cwd search skips a gitignored-only match and path targeting still finds it
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
-})
+}, 10_000) // Allow 5-second git init deadline plus ripgrep execution.
 
 test('an offset past the last match does not claim ignored files were skipped', async () => {
   const dir = await realpath(await mkdtemp(join(tmpdir(), 'openclaude-grep-offset-')))
@@ -244,4 +244,4 @@ test('an offset past the last match does not claim ignored files were skipped', 
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
-})
+}, 10_000) // Allow 5-second git init deadline plus ripgrep execution.

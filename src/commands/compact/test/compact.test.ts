@@ -1,5 +1,9 @@
-import { afterEach, expect, mock, test } from 'bun:test'
+import { afterEach, beforeEach, expect, mock, test } from 'bun:test'
 
+import {
+  acquireSharedMutationLock,
+  releaseSharedMutationLock,
+} from '../../../test/sharedMutationLock.js'
 import type { Message } from '../../../types/message.js'
 import { createCompactBoundaryMessage } from '../../../utils/messages/systemFactories.js'
 
@@ -7,11 +11,19 @@ const realSessionMemoryCompact = await import(
   `../../../services/compact/sessionMemoryCompact.js?real=${Date.now()}-${Math.random()}`
 )
 
+beforeEach(async () => {
+  await acquireSharedMutationLock('commands/compact/compact.test.ts')
+})
+
 afterEach(() => {
-  mock.restore()
-  mock.module('../../../services/compact/sessionMemoryCompact.js', () => ({
-    ...realSessionMemoryCompact,
-  }))
+  try {
+    mock.restore()
+    mock.module('../../../services/compact/sessionMemoryCompact.js', () => ({
+      ...realSessionMemoryCompact,
+    }))
+  } finally {
+    releaseSharedMutationLock()
+  }
 })
 
 test('session-memory /compact records a manual compact boundary', async () => {

@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, jest, test } from 'bun:test'
 import { executeQuickJSScript, PromptWaitTracker } from '../quickjsRuntime.js'
 
 const TEST_TIMEOUT = 10_000
@@ -207,13 +207,18 @@ describe('executeQuickJSScript', () => {
   test('overlaps deferred host promises through Promise.all and drains pending jobs', async () => {
     let active = 0
     let maxActive = 0
+    let releaseBoth!: () => void
+    const bothArrived = new Promise<void>(resolve => {
+      releaseBoth = resolve
+    })
     const result = await executeQuickJSScript({
       code: "const a = hostDelay('a'); const b = hostDelay('b'); return await Promise.all([a, b])",
       hostFunctions: {
         hostDelay: async args => {
           active += 1
           maxActive = Math.max(maxActive, active)
-          await new Promise(resolve => setTimeout(resolve, 25))
+          if (active === 2) releaseBoth()
+          await bothArrived
           active -= 1
           return args[0]
         },
@@ -697,14 +702,19 @@ describe('executeQuickJSScript', () => {
 })
 
 describe('PromptWaitTracker', () => {
-  test('excludes active and completed wait intervals', async () => {
-    const tracker = new PromptWaitTracker()
-    tracker.begin()
-    await new Promise(resolve => setTimeout(resolve, 10))
-    const activeExcluded = tracker.currentExcludedMs()
-    tracker.end()
-    const completedExcluded = tracker.currentExcludedMs()
-    expect(activeExcluded).toBeGreaterThan(0)
-    expect(completedExcluded).toBeGreaterThanOrEqual(activeExcluded)
+  test('excludes active and completed wait intervals', () => {
+    jest.useFakeTimers()
+    try {
+      const tracker = new PromptWaitTracker()
+      tracker.begin()
+      jest.advanceTimersByTime(10)
+      const activeExcluded = tracker.currentExcludedMs()
+      tracker.end()
+      const completedExcluded = tracker.currentExcludedMs()
+      expect(activeExcluded).toBeGreaterThan(0)
+      expect(completedExcluded).toBeGreaterThanOrEqual(activeExcluded)
+    } finally {
+      jest.useRealTimers()
+    }
   })
 })

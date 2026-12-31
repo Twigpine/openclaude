@@ -50,7 +50,7 @@ import {
 // Git fixture commands must not inherit the invoking shell's repo env
 // (GIT_DIR, GIT_WORK_TREE, ...) or they may operate on the wrong repository.
 const git = (args: string[]) =>
-  execFileSync('git', args, { env: gitFixtureEnv() })
+  execFileSync('git', args, { env: gitFixtureEnv(), timeout: 5_000 })
 
 // Compare settings paths against independent expected roots without assuming
 // whether the shared process uses ordinary or cowork settings.

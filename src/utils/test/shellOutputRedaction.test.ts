@@ -11,6 +11,10 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
+  acquireSharedMutationLock,
+  releaseSharedMutationLock,
+} from '../../test/sharedMutationLock.js'
+import {
   redactedShellTail,
   redactShellOutput,
   redactShellOutputFile,
@@ -22,14 +26,19 @@ import {
 const realSettings = (await import(
   `../settings/settings.js?redactionReal=${Date.now()}-${Math.random()}`
 )) as typeof import('../settings/settings.js')
-beforeEach(() => {
+beforeEach(async () => {
+  await acquireSharedMutationLock('utils/shellOutputRedaction.test.ts')
   mock.module('../settings/settings.js', () => ({
     ...realSettings,
     getSettingsForSource: () => null,
   }))
 })
 afterEach(() => {
-  mock.module('../settings/settings.js', () => realSettings)
+  try {
+    mock.module('../settings/settings.js', () => realSettings)
+  } finally {
+    releaseSharedMutationLock()
+  }
 })
 
 // Assembled at runtime so secret scanners do not flag this file.

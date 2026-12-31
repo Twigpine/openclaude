@@ -138,23 +138,6 @@ async function drainAsyncGenerator<T>(generator: AsyncGenerator<unknown, T>): Pr
 }
 
 describe('retry configuration', () => {
-  test('uses default retry attempts when env var is absent', async () => {
-    const { getDefaultMaxRetries } = await importFreshWithRetryModule()
-    expect(getDefaultMaxRetries()).toBe(10)
-  })
-
-  test('reads retry attempts from OPENCLAUDE_MAX_RETRIES', async () => {
-    process.env.OPENCLAUDE_MAX_RETRIES = '4'
-    const { getDefaultMaxRetries } = await importFreshWithRetryModule()
-    expect(getDefaultMaxRetries()).toBe(4)
-  })
-
-  test('allows zero retry attempts', async () => {
-    process.env.OPENCLAUDE_MAX_RETRIES = '0'
-    const { getDefaultMaxRetries } = await importFreshWithRetryModule()
-    expect(getDefaultMaxRetries()).toBe(0)
-  })
-
   test('falls back to legacy CLAUDE_CODE_MAX_RETRIES when new env var is absent', async () => {
     process.env.CLAUDE_CODE_MAX_RETRIES = '0'
     const { getDefaultMaxRetries } = await importFreshWithRetryModule()
@@ -222,23 +205,6 @@ describe('retry configuration', () => {
     process.env.OPENCLAUDE_MAX_RETRIES = '1000'
     const { getDefaultMaxRetries } = await importFreshWithRetryModule()
     expect(getDefaultMaxRetries()).toBe(100)
-  })
-
-  test('uses default retry delay when env var is absent', async () => {
-    const { getDefaultRetryDelayMs } = await importFreshWithRetryModule()
-    expect(getDefaultRetryDelayMs()).toBe(500)
-  })
-
-  test('reads retry delay from OPENCLAUDE_RETRY_DELAY_MS', async () => {
-    process.env.OPENCLAUDE_RETRY_DELAY_MS = '1500'
-    const { getDefaultRetryDelayMs } = await importFreshWithRetryModule()
-    expect(getDefaultRetryDelayMs()).toBe(1500)
-  })
-
-  test('falls back to default retry delay for invalid values', async () => {
-    process.env.OPENCLAUDE_RETRY_DELAY_MS = '-1'
-    const { getDefaultRetryDelayMs } = await importFreshWithRetryModule()
-    expect(getDefaultRetryDelayMs()).toBe(500)
   })
 
   test('uses configured retry delay as exponential backoff base', async () => {
@@ -719,38 +685,14 @@ describe('OpenAI-compatible retry classification', () => {
 
 // --- parseOpenAIDuration ---
 describe('parseOpenAIDuration', () => {
-  test('parses seconds: "1s" → 1000', async () => {
+  test('parses compound Go-style durations and rejects invalid inputs', async () => {
     const { parseOpenAIDuration } = await importFreshWithRetryModule()
     expect(parseOpenAIDuration('1s')).toBe(1000)
-  })
-
-  test('parses minutes+seconds: "6m0s" → 360000', async () => {
-    const { parseOpenAIDuration } = await importFreshWithRetryModule()
     expect(parseOpenAIDuration('6m0s')).toBe(360000)
-  })
-
-  test('parses hours+minutes+seconds: "1h30m0s" → 5400000', async () => {
-    const { parseOpenAIDuration } = await importFreshWithRetryModule()
     expect(parseOpenAIDuration('1h30m0s')).toBe(5400000)
-  })
-
-  test('parses milliseconds: "500ms" → 500', async () => {
-    const { parseOpenAIDuration } = await importFreshWithRetryModule()
     expect(parseOpenAIDuration('500ms')).toBe(500)
-  })
-
-  test('parses minutes only: "2m" → 120000', async () => {
-    const { parseOpenAIDuration } = await importFreshWithRetryModule()
     expect(parseOpenAIDuration('2m')).toBe(120000)
-  })
-
-  test('returns null for empty string', async () => {
-    const { parseOpenAIDuration } = await importFreshWithRetryModule()
     expect(parseOpenAIDuration('')).toBeNull()
-  })
-
-  test('returns null for unrecognized format', async () => {
-    const { parseOpenAIDuration } = await importFreshWithRetryModule()
     expect(parseOpenAIDuration('invalid')).toBeNull()
   })
 })

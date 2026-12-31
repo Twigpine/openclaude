@@ -473,6 +473,7 @@ describe('MCP server tasks', () => {
     const connection = makeConnection({ request, callTool })
 
     process.env.OPENCLAUDE_DISABLE_MCP_TASK_BACKGROUND = '1'
+    let timer: ReturnType<typeof setTimeout> | undefined
     try {
       const result = await Promise.race([
         callMCPToolWithUrlElicitationRetry({
@@ -483,10 +484,13 @@ describe('MCP server tasks', () => {
           signal: new AbortController().signal,
           setAppState: state.set,
         }),
-        new Promise<'blocked'>(resolve => setTimeout(() => resolve('blocked'), 300)),
+        new Promise<'blocked'>(resolve => {
+          timer = setTimeout(() => resolve('blocked'), 300)
+        }),
       ])
       expect(result).not.toBe('blocked')
     } finally {
+      if (timer) clearTimeout(timer)
       delete process.env[OPT_OUT]
     }
     expect(callTool).toHaveBeenCalledTimes(1)
@@ -505,18 +509,25 @@ describe('MCP server tasks', () => {
       capabilities: { tools: {} } as ConnectedMCPServer['capabilities'],
     }
 
-    const result = await Promise.race([
-      callMCPToolWithUrlElicitationRetry({
-        client: connection,
-        clientConnection: connection,
-        tool: 'slow-tool',
-        args: {},
-        signal: new AbortController().signal,
-        setAppState: state.set,
-      }),
-      new Promise<'blocked'>(resolve => setTimeout(() => resolve('blocked'), 300)),
-    ])
-    expect(result).not.toBe('blocked')
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      const result = await Promise.race([
+        callMCPToolWithUrlElicitationRetry({
+          client: connection,
+          clientConnection: connection,
+          tool: 'slow-tool',
+          args: {},
+          signal: new AbortController().signal,
+          setAppState: state.set,
+        }),
+        new Promise<'blocked'>(resolve => {
+          timer = setTimeout(() => resolve('blocked'), 300)
+        }),
+      ])
+      expect(result).not.toBe('blocked')
+    } finally {
+      if (timer) clearTimeout(timer)
+    }
     expect(callTool).toHaveBeenCalledTimes(1)
     reset()
   })

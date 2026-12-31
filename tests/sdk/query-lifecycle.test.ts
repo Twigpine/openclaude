@@ -1,14 +1,7 @@
 import type { AppState } from '../../src/state/AppStateStore.js'
 import type { AssistantMessage, ProgressMessage } from '../../src/types/message.js'
-import type { SDKMessage } from '../../src/entrypoints/sdk/shared.js'
 import { describe, test, expect, afterEach, beforeAll, afterAll } from 'bun:test'
-import { query, unstable_v2_createSession } from '../../src/entrypoints/sdk/index.js'
-import {
-  buildPermissionContext,
-  createDefaultCanUseTool,
-  createExternalCanUseTool,
-  createPermissionTarget,
-} from '../../src/entrypoints/sdk/permissions.js'
+import { query } from '../../src/entrypoints/sdk/index.js'
 import { randomUUID } from 'crypto'
 import { rmSync } from 'fs'
 import {
@@ -120,7 +113,18 @@ describe('Query interrupt lifecycle', () => {
     expect(userCancelMsg).toBeUndefined()
   }, 10_000)
 
-  test('Stop hook regression test - aborting with reason interrupt suppresses cancellation message', async () => {
+  test.each([
+    {
+      label: 'aborting with reason interrupt suppresses cancellation message',
+      reason: 'interrupt' as const,
+      expectCancelMsg: false,
+    },
+    {
+      label: 'default abort still yields cancellation message',
+      reason: undefined,
+      expectCancelMsg: true,
+    },
+  ])('Stop hook regression test - $label', async ({ reason, expectCancelMsg }) => {
     const { query: queryLoop } = await import('../../src/query.js')
     const { getDefaultAppState } = await import('../../src/state/AppStateStore.js')
     const { asSystemPrompt } = await import('../../src/utils/systemPromptType.js')
@@ -163,7 +167,11 @@ describe('Query interrupt lifecycle', () => {
           },
         },
       } as unknown as { message: ProgressMessage })
-      abortController.abort('interrupt')
+      if (reason !== undefined) {
+        abortController.abort(reason)
+      } else {
+        abortController.abort()
+      }
       yield ({
         message: {
           type: 'progress' as const,
@@ -233,123 +241,11 @@ describe('Query interrupt lifecycle', () => {
         Array.isArray(m.message?.content) &&
         (m.message.content[0] as { text?: string } | undefined)?.text === '[Request interrupted by user]',
     )
-    expect(userCancelMsg).toBeUndefined()
-  }, 10_000)
-
-  test('Stop hook regression test - default abort still yields cancellation message', async () => {
-    const { query: queryLoop } = await import('../../src/query.js')
-    const { getDefaultAppState } = await import('../../src/state/AppStateStore.js')
-    const { asSystemPrompt } = await import('../../src/utils/systemPromptType.js')
-
-    const abortController = new AbortController()
-    const appStateRef = {
-      current: {
-        ...getDefaultAppState(),
-      },
+    if (expectCancelMsg) {
+      expect(userCancelMsg).toBeDefined()
+    } else {
+      expect(userCancelMsg).toBeUndefined()
     }
-
-    const toolUseContext: import("../../src/Tool.js").ToolUseContext = ({
-      options: {
-        commands: [],
-        debug: false,
-        mainLoopModel: 'sonnet',
-        tools: [],
-        verbose: false,
-        thinkingConfig: { type: 'disabled' },
-        mcpClients: [],
-        mcpResources: {},
-        isNonInteractiveSession: true,
-        agentDefinitions: { activeAgents: [], allAgents: [], allowedAgentTypes: [] },
-      },
-      abortController,
-      getAppState: () => appStateRef.current,
-      setAppState: (updater: (state: AppState) => AppState) => {
-        appStateRef.current = updater(appStateRef.current)
-      },
-    } as unknown as import("../../src/Tool.js").ToolUseContext)
-
-    const mockExecuteStopHooks = async function* () {
-      yield ({
-        message: {
-          type: 'progress' as const,
-          toolUseID: 'mock-tool-use-id',
-          data: {
-            command: 'mock-command',
-            promptText: 'mock-prompt',
-          },
-        },
-      } as unknown as { message: ProgressMessage })
-      abortController.abort()
-      yield ({
-        message: {
-          type: 'progress' as const,
-          toolUseID: 'mock-tool-use-id-2',
-          data: {
-            command: 'mock-command-2',
-            promptText: 'mock-prompt-2',
-          },
-        },
-      } as unknown as { message: ProgressMessage })
-    }
-
-    const mockCallModel = async function* () {
-      yield ({
-        type: 'assistant' as const,
-        uuid: 'assistant-1',
-        message: {
-          id: 'assistant-1',
-          type: 'message' as const,
-          role: 'assistant' as const,
-          model: 'test-model',
-          stop_reason: 'end_turn' as const,
-          usage: {
-            input_tokens: 1,
-            output_tokens: 1,
-            cache_creation_input_tokens: 0,
-            cache_read_input_tokens: 0,
-          },
-          content: [{ type: 'text' as const, text: 'Hello' }],
-        },
-      } as unknown as AssistantMessage)
-    }
-
-    const q = queryLoop({
-      messages: [],
-      systemPrompt: asSystemPrompt([]),
-      userContext: {},
-      systemContext: {},
-      canUseTool: async () => ({ behavior: 'allow' }),
-      toolUseContext,
-      querySource: 'sdk',
-      deps: {
-        callModel: mockCallModel,
-        microcompact: async (messages) => ({ messages }),
-        autocompact: async () => ({ wasCompacted: false }),
-        uuid: () => 'uuid-1',
-        stopHookExecutionDeps: {
-          executeStopHooks: mockExecuteStopHooks,
-          isTeammate: () => false,
-          getStopHookMessage: () => 'stop hook blocked',
-        },
-      },
-    })
-
-    const messages: Array<ReturnType<typeof import("../../src/query.js").query> extends AsyncGenerator<infer Event> ? Event : never> = []
-    try {
-      for await (const msg of q) {
-        messages.push(msg)
-      }
-    } catch (err) {
-      if (!isExpectedDrainAbort(err)) throw err
-    }
-
-    const userCancelMsg = messages.find(
-      (m) =>
-        m.type === 'user' &&
-        Array.isArray(m.message?.content) &&
-        (m.message.content[0] as { text?: string } | undefined)?.text === '[Request interrupted by user]',
-    )
-    expect(userCancelMsg).toBeDefined()
   }, 10_000)
 })
 

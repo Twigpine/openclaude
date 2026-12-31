@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { snapshotEnv } from '../../../test/envSnapshot.js'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
@@ -11,18 +12,19 @@ import {
 } from '../../../utils/interruptionTrace.js'
 import { abortApprovedInProcessTeammate } from '../shutdownInterruptionTrace.js'
 
-const originalTrace = process.env.OPENCLAUDE_INTERRUPT_TRACE
+let restoreEnv: (() => void) | undefined
 
 beforeEach(async () => {
   await acquireSharedMutationLock('shutdownInterruptionTrace.test.ts')
+  restoreEnv = snapshotEnv(['OPENCLAUDE_INTERRUPT_TRACE'])
 })
 
 afterEach(async () => {
   try {
     await __waitForInterruptionTraceFlushForTests()
     __resetInterruptionTraceForTests()
-    if (originalTrace === undefined) delete process.env.OPENCLAUDE_INTERRUPT_TRACE
-    else process.env.OPENCLAUDE_INTERRUPT_TRACE = originalTrace
+    restoreEnv?.()
+    restoreEnv = undefined
   } finally {
     releaseSharedMutationLock()
   }

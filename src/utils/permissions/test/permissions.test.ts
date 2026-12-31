@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, describe, expect, mock, test } from 'bun:test'
-import { feature } from 'bun:bundle'
 import { mkdtemp, rm, symlink, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'

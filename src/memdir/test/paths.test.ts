@@ -1,9 +1,15 @@
 import { afterEach, beforeEach, expect, test, mock } from 'bun:test'
 import {
+  getAllowedSettingSources,
   getIsInteractive,
   setAllowedSettingSources,
   setIsInteractive,
 } from '../../bootstrap/state.js'
+import { snapshotEnv } from '../../test/envSnapshot.js'
+import {
+  acquireSharedMutationLock,
+  releaseSharedMutationLock,
+} from '../../test/sharedMutationLock.js'
 import { SETTING_SOURCES } from '../../utils/settings/constants.js'
 import { isAutoMemoryEnabled } from '../paths.ts'
 
@@ -18,8 +24,15 @@ const realSettings = (await import(
 // a `false` in any source survives source-precedence merging and a parent-scope
 // opt-out can't be silently re-enabled by a narrower scope flipping the key.
 
-let _originalEnv: Record<string, string | undefined> = {}
+const PATHS_ENV_KEYS = [
+  'OPENCLAUDE_DISABLE_AUTO_MEMORY',
+  'OPENCLAUDE_SIMPLE',
+  'OPENCLAUDE_REMOTE',
+  'OPENCLAUDE_REMOTE_MEMORY_DIR',
+] as const
+let restoreEnv: (() => void) | undefined
 let _originalInteractive = false
+let _originalAllowedSources: ReturnType<typeof getAllowedSettingSources> = [...SETTING_SOURCES]
 
 type SourceFixture = { source: string; settings: Record<string, unknown> }
 let _sources: SourceFixture[] = []
@@ -33,22 +46,15 @@ function mockSources(sources: SourceFixture[]): void {
   _sources = sources
 }
 
-beforeEach(() => {
-  _originalEnv = {
-    OPENCLAUDE_DISABLE_AUTO_MEMORY: process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY,
-    OPENCLAUDE_SIMPLE: process.env.OPENCLAUDE_SIMPLE,
-    OPENCLAUDE_REMOTE: process.env.OPENCLAUDE_REMOTE,
-    OPENCLAUDE_REMOTE_MEMORY_DIR: process.env.OPENCLAUDE_REMOTE_MEMORY_DIR,
-  }
-  delete process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY
-  delete process.env.OPENCLAUDE_SIMPLE
-  delete process.env.OPENCLAUDE_REMOTE
-  delete process.env.OPENCLAUDE_REMOTE_MEMORY_DIR
+beforeEach(async () => {
+  await acquireSharedMutationLock('memdir/paths.test.ts')
+  restoreEnv = snapshotEnv(PATHS_ENV_KEYS, { clear: true })
 
   _sources = []
   // Auto-memory defaults off for non-interactive (-p) sessions; these tests
   // exercise the interactive default unless a test overrides this.
   _originalInteractive = getIsInteractive()
+  _originalAllowedSources = [...getAllowedSettingSources()]
   setIsInteractive(true)
   // Enable every source so getEnabledSettingSources() returns the full set in
   // priority order; the fixtures decide which of them carry a value.
@@ -63,20 +69,19 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  for (const [k, v] of Object.entries(_originalEnv)) {
-    if (v === undefined) {
-      delete process.env[k]
-    } else {
-      process.env[k] = v
-    }
+  try {
+    restoreEnv?.()
+    restoreEnv = undefined
+    setIsInteractive(_originalInteractive)
+    setAllowedSettingSources(_originalAllowedSources)
+    // mock.restore() undoes spies but NOT mock.module() registrations, which
+    // otherwise leak into later test files in the same (serial) run. Re-register
+    // the real settings module so the process is left clean.
+    mock.module('../../utils/settings/settings.js', () => ({ ...realSettings }))
+    mock.restore()
+  } finally {
+    releaseSharedMutationLock()
   }
-  setIsInteractive(_originalInteractive)
-  setAllowedSettingSources([...SETTING_SOURCES])
-  // mock.restore() undoes spies but NOT mock.module() registrations, which
-  // otherwise leak into later test files in the same (serial) run. Re-register
-  // the real settings module so the process is left clean.
-  mock.module('../../utils/settings/settings.js', () => ({ ...realSettings }))
-  mock.restore()
 })
 
 test('defaults to enabled when no source sets the key and no env override', () => {

@@ -292,7 +292,7 @@ test.skipIf(process.platform === 'win32')('kill bounds a stalled taskkill and st
 // grandchild to publish its pid and up to 5s for post-kill verification;
 // the 30s test timeout leaves headroom for slow spawns and cleanup
 // (CONTRIBUTING.md: per-test timeout must exceed child deadlines).
-test('kill takes down the whole detached process group', async () => {
+test.skipIf(process.platform === 'win32')('kill takes down the whole detached process group', async () => {
   // Real processes: a detached session leader that spawns a long-lived
   // grandchild in its own group. kill() must take down both via the
   // process-group signal — the group syscall works even when spawning the
@@ -366,7 +366,7 @@ test('kill takes down the whole detached process group', async () => {
   }
 }, 30_000)
 
-test('kill also takes down descendants that left the process group', async () => {
+test.skipIf(process.platform === 'win32')('kill also takes down descendants that left the process group', async () => {
   // GNU `timeout` &c. move their children into a separate process group, so
   // a group signal alone cannot reach them. Real processes: a detached
   // leader whose grandchild is spawned detached as well (its own session
@@ -436,7 +436,7 @@ test('kill also takes down descendants that left the process group', async () =>
     // grandchildPid 0 — sweep the leader's children by PPID before the
     // group signal, or a foreign-group grandchild survives the cleanup.
     try {
-      execFileSync('pkill', ['-KILL', '-P', String(leaderPid)])
+      execFileSync('pkill', ['-KILL', '-P', String(leaderPid)], { timeout: 5_000 })
     } catch {}
     try {
       process.kill(-leaderPid, 'SIGKILL')
@@ -458,7 +458,7 @@ test('kill also takes down descendants that left the process group', async () =>
 // Timeout note: the stalled-snapshot test waits out the full 2s deadline
 // before the 5s kill-verification poll; the 30s test timeout leaves
 // headroom (CONTRIBUTING.md: per-test timeout must exceed child deadlines).
-test('stalled snapshot is retired and the group still dies', async () => {
+test.skipIf(process.platform === 'win32')('stalled snapshot is retired and the group still dies', async () => {
   // A ps that never closes must not strand its helper (the open pipe can
   // keep an otherwise-idle CLI alive) and must not leave the workload
   // running: the deadline both kills the helper and signals the group.
@@ -501,7 +501,7 @@ test('stalled snapshot is retired and the group still dies', async () => {
 // Exit-time invariant: shutdown awaits the returned promise, so it must be
 // pending while discovery is under way and resolve only once the group
 // signal has actually been sent (the ps close path here).
-test('killProcessTree resolves only after the group is signaled', async () => {
+test.skipIf(process.platform === 'win32')('killProcessTree resolves only after the group is signaled', async () => {
   const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
     detached: true,
     stdio: 'ignore',
@@ -552,7 +552,7 @@ test('killProcessTree resolves only after the group is signaled', async () => {
 // A synchronous spawn failure must not escape killProcessTree: the helper
 // promises it never throws, and killTask's await would settle with no
 // signal sent. The tree must still get SIGKILL via the fallback group path.
-test('killProcessTree signals the group when the snapshot spawn throws synchronously', async () => {
+test.skipIf(process.platform === 'win32')('killProcessTree signals the group when the snapshot spawn throws synchronously', async () => {
   const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
     detached: true,
     stdio: 'ignore',
@@ -586,7 +586,7 @@ test('killProcessTree signals the group when the snapshot spawn throws synchrono
 // Timeout note: the snapshot delay (400ms) plus the 5s kill-verification
 // poll stay well under the 30s test timeout (CONTRIBUTING.md: per-test
 // timeout must exceed child deadlines).
-test('slow snapshot does not orphan foreign-group descendants', async () => {
+test.skipIf(process.platform === 'win32')('slow snapshot does not orphan foreign-group descendants', async () => {
   // Regression for the code-review race: a backstop firing while discovery
   // is still pending kills the wrapper first, the foreign-group grandchild
   // reparents to launchd, and the (now rootless) enumeration can never find
@@ -676,7 +676,7 @@ test('slow snapshot does not orphan foreign-group descendants', async () => {
     // grandchildPid 0 — sweep the leader's children by PPID before the
     // group signal, or a foreign-group grandchild survives the cleanup.
     try {
-      execFileSync('pkill', ['-KILL', '-P', String(leaderPid)])
+      execFileSync('pkill', ['-KILL', '-P', String(leaderPid)], { timeout: 5_000 })
     } catch {}
     try {
       process.kill(-leaderPid, 'SIGKILL')

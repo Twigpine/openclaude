@@ -112,38 +112,13 @@ describe('stableStringify — toJSON semantics', () => {
 })
 
 describe('stableStringify — primitive wrapper unboxing', () => {
-  test('new Number at top level → numeric primitive', () => {
-    const n = new Number(42)
-    expect(stableStringify(n)).toBe(JSON.stringify(n))
-    expect(stableStringify(n)).toBe('42')
-  })
-
-  test('new String at top level → string primitive', () => {
-    const s = new String('hello')
-    expect(stableStringify(s)).toBe(JSON.stringify(s))
-    expect(stableStringify(s)).toBe('"hello"')
-  })
-
-  test('new Boolean at top level → boolean primitive', () => {
-    const b = new Boolean(true)
-    expect(stableStringify(b)).toBe(JSON.stringify(b))
-    expect(stableStringify(b)).toBe('true')
-  })
-
-  test('new Boolean(false) at top level → false', () => {
-    const b = new Boolean(false)
-    expect(stableStringify(b)).toBe(JSON.stringify(b))
-    expect(stableStringify(b)).toBe('false')
-  })
-
-  test('boxed wrappers as object values → primitives + sorted keys', () => {
-    const input = {
-      z: new Number(1),
-      a: new String('x'),
-      m: new Boolean(false),
-    }
+  test('unboxes Number, String, and Boolean wrappers at top level and in sorted objects', () => {
+    expect(stableStringify(new Number(42))).toBe('42')
+    expect(stableStringify(new String('hello'))).toBe('"hello"')
+    expect(stableStringify(new Boolean(true))).toBe('true')
+    expect(stableStringify(new Boolean(false))).toBe('false')
+    const input = { z: new Number(1), a: new String('x'), m: new Boolean(false) }
     expect(stableStringify(input)).toBe('{"a":"x","m":false,"z":1}')
-    // Native form: same primitive shape (without sort guarantee).
     expect(JSON.parse(stableStringifyJson(input))).toEqual(JSON.parse(JSON.stringify(input)))
   })
 })
@@ -187,43 +162,32 @@ describe('stableStringify — spacing', () => {
 })
 
 describe('stableStringify — cycles vs DAGs', () => {
-  test('top-level cycle throws TypeError (regression guard)', () => {
-    const obj: Record<string, unknown> = { a: 1 }
-    obj.self = obj
-    expect(() => stableStringify(obj)).toThrow(TypeError)
-  })
+  test('throws TypeError on direct, deep, and toJSON-introduced cycles', () => {
+    const selfRef: Record<string, unknown> = { a: 1 }
+    selfRef.self = selfRef
+    expect(() => stableStringify(selfRef)).toThrow(TypeError)
 
-  test('deep cycle throws TypeError', () => {
     const a: Record<string, unknown> = { name: 'a' }
     const b: Record<string, unknown> = { name: 'b' }
     a.next = b
     b.back = a
     expect(() => stableStringify(a)).toThrow(TypeError)
-  })
 
-  test('toJSON returning an ancestor still triggers the cycle check', () => {
     type Node = { name: string; child?: { toJSON(): Node } }
     const parent: Node = { name: 'parent' }
-    parent.child = {
-      toJSON() {
-        return parent
-      },
-    }
+    parent.child = { toJSON: () => parent }
     expect(() => stableStringify(parent)).toThrow(TypeError)
   })
 
-  test('DAG (same object referenced twice via different keys) does NOT throw', () => {
-    const shared = { v: 1 }
-    const input = { left: shared, right: shared }
-    expect(() => stableStringify(input)).not.toThrow()
-    expect(stableStringify(input)).toBe('{"left":{"v":1},"right":{"v":1}}')
-  })
-
-  test('DAG of arrays does NOT throw', () => {
-    const shared = [1, 2, 3]
-    const input = { a: shared, b: shared }
-    expect(() => stableStringify(input)).not.toThrow()
-    expect(stableStringify(input)).toBe('{"a":[1,2,3],"b":[1,2,3]}')
+  test('serializes shared object and array DAGs without throwing', () => {
+    const sharedObj = { v: 1 }
+    expect(stableStringify({ left: sharedObj, right: sharedObj })).toBe(
+      '{"left":{"v":1},"right":{"v":1}}',
+    )
+    const sharedArr = [1, 2, 3]
+    expect(stableStringify({ a: sharedArr, b: sharedArr })).toBe(
+      '{"a":[1,2,3],"b":[1,2,3]}',
+    )
   })
 })
 

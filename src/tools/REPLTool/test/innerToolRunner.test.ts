@@ -267,6 +267,10 @@ describe('ReplInnerToolRunner', () => {
     resetDoomLoop()
     let active = 0
     let maxActive = 0
+    let releaseBoth!: () => void
+    const bothArrived = new Promise<void>(resolve => {
+      releaseBoth = resolve
+    })
     const tool = createToolFixture(z.object({ value: z.string() }), {
       name: 'ConcurrentFixture',
       isReadOnly: () => true,
@@ -274,7 +278,8 @@ describe('ReplInnerToolRunner', () => {
       async call(input) {
         active += 1
         maxActive = Math.max(maxActive, active)
-        await new Promise(resolve => setTimeout(resolve, 20))
+        if (active === 2) releaseBoth()
+        await bothArrived
         active -= 1
         return { data: input.value }
       },
@@ -947,10 +952,15 @@ describe('ReplInnerToolRunner', () => {
     try {
       await expect(runner.callTool('ThrowingClassificationFixture', {})).rejects.toThrow('classification exploded')
       const second = runner.callTool('ThrowingClassificationFixture', {})
+      let timer: ReturnType<typeof setTimeout> | undefined
       const outcome = await Promise.race([
         second.then(() => 'resolved', () => 'rejected'),
-        new Promise(resolve => setTimeout(() => resolve('timeout'), 500)),
-      ])
+        new Promise(resolve => {
+          timer = setTimeout(() => resolve('timeout'), 500)
+        }),
+      ]).finally(() => {
+        if (timer) clearTimeout(timer)
+      })
       expect(outcome).toBe('resolved')
     } finally {
       runner.dispose()

@@ -10,20 +10,29 @@ import { TaskOutput } from '../../../utils/task/TaskOutput.js'
 import { formatError } from '../../../utils/toolErrors.js'
 import { persistPowerShellOutputFile } from '../../PowerShellTool/PowerShellTool.js'
 import { TaskOutputTool } from '../../TaskOutputTool/TaskOutputTool.js'
+import {
+  acquireSharedMutationLock,
+  releaseSharedMutationLock,
+} from '../../../test/sharedMutationLock.js'
 import { BashTool, persistShellOutputFile } from '../BashTool.js'
 
 // Keep these tests independent of the developer's own redactShellSecrets value.
 const realSettings = (await import(
   `../../../utils/settings/settings.js?redactionReal=${Date.now()}-${Math.random()}`
 )) as typeof import('../../../utils/settings/settings.js')
-beforeEach(() => {
+beforeEach(async () => {
+  await acquireSharedMutationLock('tools/BashTool/BashTool.secretRedaction.test.ts')
   mock.module('../../../utils/settings/settings.js', () => ({
     ...realSettings,
     getSettingsForSource: () => null,
   }))
 })
 afterEach(() => {
-  mock.module('../../../utils/settings/settings.js', () => realSettings)
+  try {
+    mock.module('../../../utils/settings/settings.js', () => realSettings)
+  } finally {
+    releaseSharedMutationLock()
+  }
 })
 
 const SECRET = 'hunter2hunter2'

@@ -13,15 +13,22 @@
  * turn and gone afterwards, and that no turn can see another session's.
  */
 
-import { describe, expect, test, afterEach } from 'bun:test'
+import { describe, expect, test, beforeEach, afterEach } from 'bun:test'
 
+import { snapshotEnv } from '../../../test/envSnapshot'
 import { unstable_v2_createSession } from '../v2'
 import { resetEnvMutexForTesting } from '../shared'
 
 const KEY = 'OPENCLAUDE_TEST_SESSION_ENV'
+let restoreEnv: (() => void) | undefined
+
+beforeEach(() => {
+  restoreEnv = snapshotEnv([KEY])
+})
 
 afterEach(() => {
-  delete process.env[KEY]
+  restoreEnv?.()
+  restoreEnv = undefined
   resetEnvMutexForTesting()
 })
 

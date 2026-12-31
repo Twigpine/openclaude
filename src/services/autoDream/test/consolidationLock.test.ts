@@ -111,7 +111,7 @@ async function lockMtime(): Promise<number> {
 function spawnLiveProcess(): ReturnType<typeof Bun.spawn> {
   const child = Bun.spawn(
     [process.execPath, '-e', 'setInterval(() => {}, 1000)'],
-    { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' },
+    { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore', timeout: 30_000, killSignal: 'SIGKILL' },
   )
   children.push(child)
   return child
@@ -123,8 +123,14 @@ async function deadProcessId(): Promise<number> {
     stdin: 'ignore',
     stdout: 'ignore',
     stderr: 'ignore',
+    timeout: 10_000,
+    killSignal: 'SIGKILL',
   })
-  await child.exited
+  try {
+    await child.exited
+  } finally {
+    if (child.exitCode === null) child.kill('SIGKILL')
+  }
   return child.pid
 }
 

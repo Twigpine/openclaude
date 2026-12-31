@@ -204,9 +204,15 @@ test.each(['one project', 'projects that link to the same file'])('processes add
       stdin: 'ignore', stdout: 'ignore', stderr: 'pipe', timeout: 30_000,
     }),
   )
-  for (const child of children) {
-    const stderr = await new Response(child.stderr).text()
-    expect(await child.exited, stderr).toBe(0)
+  try {
+    for (const child of children) {
+      const stderr = await new Response(child.stderr).text()
+      expect(await child.exited, stderr).toBe(0)
+    }
+  } finally {
+    for (const child of children) {
+      if (child.exitCode === null) child.kill('SIGKILL')
+    }
   }
   expect(await stored()).toHaveLength(2 + 4 * 5)
 }, 35_000)

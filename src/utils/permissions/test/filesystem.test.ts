@@ -290,7 +290,7 @@ describe('nested Git worktree write permissions', () => {
       getResolvedWorkingDirPaths.cache.clear?.()
       await rm(repository, { recursive: true, force: true })
     }
-  })
+  }, 35_000) // Allow 6 sequential 5-second git fixture commands plus overhead.
 })
 
 describe('SDK-context project roots', () => {

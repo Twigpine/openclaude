@@ -118,7 +118,7 @@ describe('openclaude wait command (bin)', () => {
     expect(result.status).toBe(2)
     expect(result.stdout).toBe('')
     expect(result.stderr).toContain('No background session found')
-  })
+  }, 20_000) // Allow 15-second child runBin deadline plus overhead.
 
   test('returns exit 0 with exact JSON for an already-terminal session', async () => {
     expect(existsSync(DIST_PATH)).toBe(true)
@@ -156,7 +156,7 @@ describe('openclaude wait command (bin)', () => {
       exitCode: 0,
       waitResult: 'terminal',
     })
-  })
+  }, 20_000) // Allow 15-second child runBin deadline plus overhead.
 
   // A session name that looks like a launcher heap flag is only a
   // selector when placed after `--`; the launcher must not strip it.
@@ -203,7 +203,7 @@ describe('openclaude wait command (bin)', () => {
           exitCode: 0,
           waitResult: 'terminal',
         })
-      })
+      }, 20_000) // Allow 15-second child runBin deadline plus overhead.
     }
   }
 
@@ -228,7 +228,7 @@ describe('openclaude wait command (bin)', () => {
       exitCode: 0,
       waitResult: 'terminal',
     })
-  })
+  }, 20_000) // Allow 15-second child runBin deadline plus overhead.
 
   test('still resolves an ordinary terminal session by name and by id', async () => {
     expect(existsSync(DIST_PATH)).toBe(true)
@@ -252,26 +252,30 @@ describe('openclaude wait command (bin)', () => {
       id: 'bg-delim-plain',
       waitResult: 'terminal',
     })
-  })
+  }, 35_000) // Allow two 15-second child runBin deadlines plus overhead.
 
-  test('returns 124 with running JSON on timeout', async () => {
-    expect(existsSync(DIST_PATH)).toBe(true)
-    const pid = await startSleeper()
-    await createSession('bg-bin-2', { pid, command: ['sleep', '120'] })
+  test.skipIf(process.platform === 'win32')(
+    'returns 124 with running JSON on timeout',
+    async () => {
+      expect(existsSync(DIST_PATH)).toBe(true)
+      const pid = await startSleeper()
+      await createSession('bg-bin-2', { pid, command: ['sleep', '120'] })
 
-    const result = runBin(['wait', 'bg-bin-2', '--timeout', '1s', '--json'], configDir)
+      const result = runBin(['wait', 'bg-bin-2', '--timeout', '1s', '--json'], configDir)
 
-    expect(result.error).toBeUndefined()
-    expect(result.status).toBe(124)
-    expect(result.stderr).toBe('')
-    const parsed = JSON.parse(result.stdout)
-    expect(parsed).toMatchObject({
-      id: 'bg-bin-2',
-      status: 'running',
-      waitResult: 'timeout',
-      error: 'timeout',
-    })
-  })
+      expect(result.error).toBeUndefined()
+      expect(result.status).toBe(124)
+      expect(result.stderr).toBe('')
+      const parsed = JSON.parse(result.stdout)
+      expect(parsed).toMatchObject({
+        id: 'bg-bin-2',
+        status: 'running',
+        waitResult: 'timeout',
+        error: 'timeout',
+      })
+    },
+    20_000, // Allow 15-second child runBin deadline plus overhead.
+  )
 
   // A FIFO at the session metadata path must not stall the registry read:
   // opening it for reading blocks until a writer appears, and no writer
@@ -294,6 +298,7 @@ describe('openclaude wait command (bin)', () => {
     const mkfifo = Bun.spawnSync(['mkfifo', metadataPath], {
       stdout: 'pipe',
       stderr: 'pipe',
+      timeout: 5_000,
     })
     expect(mkfifo.exitCode).toBe(0)
 
@@ -326,6 +331,7 @@ describe('openclaude wait command (bin)', () => {
     const mkfifo = Bun.spawnSync(['mkfifo', metadataPath], {
       stdout: 'pipe',
       stderr: 'pipe',
+      timeout: 5_000,
     })
     expect(mkfifo.exitCode).toBe(0)
 

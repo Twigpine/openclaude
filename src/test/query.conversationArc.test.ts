@@ -25,15 +25,19 @@ import { resetGlobalGraph } from '../utils/knowledgeGraph.js'
 import { setClaudeConfigHomeDirForTesting } from '../utils/envUtils.js'
 import { getAutoMemPath } from '../memdir/paths.js'
 import { setGovernancePolicySettingsForSourceForTesting } from '../utils/governancePolicy.js'
+import { snapshotEnv } from './envSnapshot.js'
 import { acquireSharedMutationLock, releaseSharedMutationLock } from './sharedMutationLock.js'
 
 let configDir: string
 let memoryDir: string
-const originalMemoryOverride = process.env.OPENCLAUDE_COWORK_MEMORY_PATH_OVERRIDE
-const originalDisableAutoMemory = process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY
+let restoreEnv: (() => void) | undefined
 
 beforeEach(async () => {
   await acquireSharedMutationLock('query.conversationArc.test.ts')
+  restoreEnv = snapshotEnv([
+    'OPENCLAUDE_COWORK_MEMORY_PATH_OVERRIDE',
+    'OPENCLAUDE_DISABLE_AUTO_MEMORY',
+  ])
   configDir = mkdtempSync(join(tmpdir(), 'query-arc-config-'))
   memoryDir = mkdtempSync(join(tmpdir(), 'query-arc-memory-'))
   setClaudeConfigHomeDirForTesting(configDir)
@@ -52,16 +56,8 @@ afterEach(() => {
     resetGlobalGraph()
     setGovernancePolicySettingsForSourceForTesting(null)
     setClaudeConfigHomeDirForTesting(undefined)
-    if (originalMemoryOverride === undefined) {
-      delete process.env.OPENCLAUDE_COWORK_MEMORY_PATH_OVERRIDE
-    } else {
-      process.env.OPENCLAUDE_COWORK_MEMORY_PATH_OVERRIDE = originalMemoryOverride
-    }
-    if (originalDisableAutoMemory === undefined) {
-      delete process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY
-    } else {
-      process.env.OPENCLAUDE_DISABLE_AUTO_MEMORY = originalDisableAutoMemory
-    }
+    restoreEnv?.()
+    restoreEnv = undefined
     getAutoMemPath.cache?.clear?.()
     rmSync(memoryDir, { recursive: true, force: true })
     rmSync(configDir, { recursive: true, force: true })

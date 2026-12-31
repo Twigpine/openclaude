@@ -19,31 +19,9 @@ const PROXY_ENV_KEYS = [
   'all_proxy',
 ] as const
 
-const originalEnv = {
-  HTTP_PROXY: process.env.HTTP_PROXY,
-  HTTPS_PROXY: process.env.HTTPS_PROXY,
-  ALL_PROXY: process.env.ALL_PROXY,
-  http_proxy: process.env.http_proxy,
-  https_proxy: process.env.https_proxy,
-  all_proxy: process.env.all_proxy,
-}
+import { snapshotEnv } from '../../../test/envSnapshot.js'
 
-function restoreEnv(
-  key:
-    | 'HTTP_PROXY'
-    | 'HTTPS_PROXY'
-    | 'ALL_PROXY'
-    | 'http_proxy'
-    | 'https_proxy'
-    | 'all_proxy',
-  value: string | undefined,
-): void {
-  if (value === undefined) {
-    delete process.env[key]
-  } else {
-    process.env[key] = value
-  }
-}
+let restoreProxyEnv: (() => void) | undefined
 
 function clearProxyEnv(): void {
   for (const key of PROXY_ENV_KEYS) {
@@ -53,7 +31,7 @@ function clearProxyEnv(): void {
 
 beforeEach(async () => {
   await acquireSharedMutationLock('fetchWithProxyRetry.test.ts')
-  clearProxyEnv()
+  restoreProxyEnv = snapshotEnv(PROXY_ENV_KEYS, { clear: true })
   process.env.HTTP_PROXY = 'http://127.0.0.1:15236'
   _resetKeepAliveForTesting()
 })
@@ -61,13 +39,8 @@ beforeEach(async () => {
 afterEach(() => {
   try {
     globalThis.fetch = originalFetch
-    clearProxyEnv()
-    restoreEnv('HTTP_PROXY', originalEnv.HTTP_PROXY)
-    restoreEnv('HTTPS_PROXY', originalEnv.HTTPS_PROXY)
-    restoreEnv('ALL_PROXY', originalEnv.ALL_PROXY)
-    restoreEnv('http_proxy', originalEnv.http_proxy)
-    restoreEnv('https_proxy', originalEnv.https_proxy)
-    restoreEnv('all_proxy', originalEnv.all_proxy)
+    restoreProxyEnv?.()
+    restoreProxyEnv = undefined
     _resetKeepAliveForTesting()
   } finally {
     releaseSharedMutationLock()
