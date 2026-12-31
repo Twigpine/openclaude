@@ -116,6 +116,27 @@ describe('analyzeContinuationIntent modes', () => {
     })
   })
 
+  test('quoted and list delimiters inside a fenced example are literal', () => {
+    const example = 'All done.\n\n```markdown\n> ```sh\n> echo hello\n> ```'
+    expect(analyzeContinuationIntent(example + '\n```\n\nAll set.')).toEqual({
+      shouldNudge: false,
+    })
+    for (const text of [example, '```markdown\n- ```', '```markdown\n1. ```']) {
+      expect(analyzeContinuationIntent(text, 'structural')).toEqual({
+        shouldNudge: true,
+        reason: 'possible_truncation',
+      })
+    }
+  })
+
+  test('a quoted fence closes at its original quote depth', () => {
+    const example = '> ```markdown\n> > ```sh\n> > echo hello\n> > ```'
+    expect(analyzeContinuationIntent(example, 'structural').shouldNudge).toBe(true)
+    expect(analyzeContinuationIntent(example + '\n>```', 'structural')).toEqual({
+      shouldNudge: false,
+    })
+  })
+
   test('fenced code blocks in lists and blockquotes', () => {
     // Closed block in a list is complete, not truncation.
     expect(

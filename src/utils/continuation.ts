@@ -151,20 +151,31 @@ export const UNFINISHED_SENTIMENT_SIGNALS = [
  * contribute backticks while a later opening fence remains unclosed.
  */
 function hasUnclosedMarkdownCodeFence(text: string): boolean {
-  let openFenceLength = 0
+  let openFence: { length: number; quoteDepth: number } | undefined
   for (const line of text.split(/\r?\n/)) {
     const match = line.match(
-      /^(?:[ \t>]|[-*+][ \t]|\d+[.)][ \t])*(`{3,})([^`]*)$/,
+      /^((?:[ \t>]|[-*+][ \t]|\d+[.)][ \t])*)(`{3,})([^`]*)$/,
     )
     if (!match) continue
-    const fence = match[1]!
-    if (openFenceLength === 0) {
-      openFenceLength = fence.length
-    } else if (fence.length >= openFenceLength && match[2]!.trim() === '') {
-      openFenceLength = 0
+    const prefix = match[1]!
+    const length = match[2]!.length
+    const quoteDepth = prefix.match(/>/g)?.length ?? 0
+    if (!openFence) {
+      openFence = { length, quoteDepth }
+      continue
+    }
+    // List items continue with indentation. A new list marker or an extra
+    // quote marker inside the fence is literal code, not a closing delimiter.
+    if (
+      quoteDepth === openFence.quoteDepth &&
+      /^[ \t>]*$/.test(prefix) &&
+      length >= openFence.length &&
+      match[3]!.trim() === ''
+    ) {
+      openFence = undefined
     }
   }
-  return openFenceLength > 0
+  return openFence !== undefined
 }
 
 /**
