@@ -172,7 +172,7 @@ function hasUnclosedMarkdownCodeFence(text: string): boolean {
  */
 export function analyzeContinuationIntent(
   text: string,
-  mode: ContinuationNudgeMode = getContinuationNudgeMode(),
+  mode: ContinuationNudgeMode = DEFAULT_CONTINUATION_NUDGE_MODE,
 ): ContinuationResult {
   const lastText = text.trim()
   if (lastText.length === 0 || mode === 'off') return { shouldNudge: false }

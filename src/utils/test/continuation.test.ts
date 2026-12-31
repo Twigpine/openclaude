@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { snapshotEnv } from '../../test/envSnapshot.js'
 import {
   analyzeContinuationIntent,
   DEFAULT_CONTINUATION_NUDGE_MODE,
@@ -7,23 +8,18 @@ import {
 
 const ENV_KEY = 'OPENCLAUDE_CONTINUATION_NUDGE'
 
-let originalMode: string | undefined
+let restoreEnv: () => void
 
 beforeEach(() => {
-  originalMode = process.env[ENV_KEY]
+  restoreEnv = snapshotEnv([ENV_KEY], { clear: true })
 })
 
 afterEach(() => {
-  if (originalMode === undefined) {
-    delete process.env[ENV_KEY]
-  } else {
-    process.env[ENV_KEY] = originalMode
-  }
+  restoreEnv()
 })
 
 describe('getContinuationNudgeMode', () => {
   test('defaults to full', () => {
-    delete process.env[ENV_KEY]
     expect(DEFAULT_CONTINUATION_NUDGE_MODE).toBe('full')
     expect(getContinuationNudgeMode()).toBe('full')
     expect(getContinuationNudgeMode({})).toBe('full')
@@ -48,7 +44,6 @@ describe('getContinuationNudgeMode', () => {
 
 describe('analyzeContinuationIntent modes', () => {
   test('default full mode nudges on prose-intent signals', () => {
-    delete process.env[ENV_KEY]
     expect(
       analyzeContinuationIntent('So now I will start task 2').shouldNudge,
     ).toBe(true)
@@ -173,29 +168,20 @@ describe('analyzeContinuationIntent modes', () => {
     ).toBe(false)
   })
 
-  test('OPENCLAUDE_CONTINUATION_NUDGE controls the default mode', () => {
-    process.env[ENV_KEY] = 'full'
-    expect(
-      analyzeContinuationIntent('Task 1 is done. Let me update the status.')
-        .shouldNudge,
-    ).toBe(true)
+  test('only an explicitly resolved mode applies the environment override', () => {
+    const prose = 'Task 1 is done. Let me update the status.'
+    const truncated = 'Task complete. Please inspect (src/query.ts'
 
     process.env[ENV_KEY] = 'off'
+    expect(analyzeContinuationIntent(truncated).shouldNudge).toBe(true)
     expect(
-      analyzeContinuationIntent(
-        'Task complete. Please inspect (src/query.ts',
-      ).shouldNudge,
+      analyzeContinuationIntent(truncated, getContinuationNudgeMode()).shouldNudge,
     ).toBe(false)
 
     process.env[ENV_KEY] = 'structural'
-    expect(
-      analyzeContinuationIntent('Task 1 is done. Let me update the status.')
-        .shouldNudge,
-    ).toBe(false)
-    expect(
-      analyzeContinuationIntent(
-        'Task complete. Please inspect (src/query.ts',
-      ).shouldNudge,
-    ).toBe(true)
+    const mode = getContinuationNudgeMode()
+    expect(analyzeContinuationIntent(prose).shouldNudge).toBe(true)
+    expect(analyzeContinuationIntent(prose, mode).shouldNudge).toBe(false)
+    expect(analyzeContinuationIntent(truncated, mode).shouldNudge).toBe(true)
   })
 })
