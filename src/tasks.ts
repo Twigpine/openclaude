@@ -7,9 +7,11 @@ import { McpServerTask } from './tasks/McpServerTask/McpServerTask.js'
 import { RemoteAgentTask } from './tasks/RemoteAgentTask/RemoteAgentTask.js'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-const LocalWorkflowTask: Task | null = feature('WORKFLOW_SCRIPTS')
-  ? require('./tasks/LocalWorkflowTask/LocalWorkflowTask.js').LocalWorkflowTask
-  : null
+// LocalWorkflowTask is registered unconditionally: kill() is a pure AppState
+// mutation, so the task type renders and stops correctly once the engine
+// spawns tasks. The engine itself stays behind the runtime gate (issue #2613).
+const LocalWorkflowTask: Task = require('./tasks/LocalWorkflowTask/LocalWorkflowTask.js')
+  .LocalWorkflowTask
 const MonitorMcpTask: Task | null = feature('MONITOR_TOOL')
   ? require('./tasks/MonitorMcpTask/MonitorMcpTask.js').MonitorMcpTask
   : null
@@ -27,8 +29,8 @@ export function getAllTasks(): Task[] {
     RemoteAgentTask,
     McpServerTask,
     DreamTask,
+    LocalWorkflowTask,
   ]
-  if (LocalWorkflowTask) tasks.push(LocalWorkflowTask)
   if (MonitorMcpTask) tasks.push(MonitorMcpTask)
   return tasks
 }

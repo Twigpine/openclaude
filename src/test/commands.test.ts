@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chdir } from 'node:process'
 
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import {
   getAllowedSettingSources,
   setAllowedSettingSources,
@@ -41,7 +41,23 @@ function useLanguage(language?: string): void {
   })
 }
 
-afterEach(() => {
+// WORKFLOW_SCRIPTS toggles in some tests; the gate is memoized per process and
+// COMMANDS() membership depends on it, so both caches must be cleared and the
+// prior env restored after every test (review 6555357611).
+let savedWorkflowScripts: string | undefined
+
+beforeEach(() => {
+  savedWorkflowScripts = process.env.WORKFLOW_SCRIPTS
+})
+
+afterEach(async () => {
+  if (savedWorkflowScripts === undefined) {
+    delete process.env.WORKFLOW_SCRIPTS
+  } else {
+    process.env.WORKFLOW_SCRIPTS = savedWorkflowScripts
+  }
+  const { isWorkflowScriptsEnabled } = await import('../utils/workflowScripts.js')
+  isWorkflowScriptsEnabled.cache.clear()
   resetSettingsCache()
   clearBundledSkills()
   clearCommandMemoizationCaches()
@@ -64,6 +80,81 @@ describe('builtInCommandNames', () => {
       const cmds = await getCommands(cwd)
       expect(cmds.map(c => c.name)).toContain('lsp')
     } finally {
+      await rm(cwd, { recursive: true, force: true })
+    }
+  })
+
+  // /workflows is registered unconditionally and runtime-gated via
+  // isEnabled() (WORKFLOW_SCRIPTS env), so the registry reaches it
+  // regardless of build-flag state (issue #2613). getCommands() filters
+  // disabled commands out, so the observable contract is: absent without
+  // the env var, present with WORKFLOW_SCRIPTS=1.
+  test('/workflows is absent from available commands without WORKFLOW_SCRIPTS', async () => {
+    delete process.env.WORKFLOW_SCRIPTS
+    const { isWorkflowScriptsEnabled } = await import(
+      '../utils/workflowScripts.js'
+    )
+    isWorkflowScriptsEnabled.cache.clear()
+    const cwd = await mkdtemp(join(tmpdir(), 'oc-test-workflows-off-'))
+    try {
+      const cmds = await getCommands(cwd)
+      expect(cmds.map(c => c.name)).not.toContain('workflows')
+    } finally {
+      await rm(cwd, { recursive: true, force: true })
+    }
+  })
+
+  test('/workflows is available with WORKFLOW_SCRIPTS=1', async () => {
+    process.env.WORKFLOW_SCRIPTS = '1'
+    const { isWorkflowScriptsEnabled } = await import(
+      '../utils/workflowScripts.js'
+    )
+    isWorkflowScriptsEnabled.cache.clear()
+    const cwd = await mkdtemp(join(tmpdir(), 'oc-test-workflows-on-'))
+    try {
+      const cmds = await getCommands(cwd)
+      expect(cmds.map(c => c.name)).toContain('workflows')
+    } finally {
+      delete process.env.WORKFLOW_SCRIPTS
+      await rm(cwd, { recursive: true, force: true })
+    }
+  })
+
+  // Review 6555357611: with the runtime gate off, the disabled builtin
+  // placeholder must not reserve the `workflows` name — a sibling-home skill
+  // named `workflows` stays invocable and builtInCommandNames() excludes it.
+  test('off-gate placeholder does not reserve the workflows name for sibling skills', async () => {
+    delete process.env.WORKFLOW_SCRIPTS
+    const { isWorkflowScriptsEnabled } = await import(
+      '../utils/workflowScripts.js'
+    )
+    isWorkflowScriptsEnabled.cache.clear()
+    const { setSiblingSkillsHomeDirForTesting } = await import(
+      '../skills/siblingSkillHomes.js'
+    )
+    const homeDir = await mkdtemp(join(tmpdir(), 'oc-test-workflows-home-'))
+    const skillDir = join(homeDir, '.agents', 'skills', 'workflows')
+    const cwd = await mkdtemp(join(tmpdir(), 'oc-test-workflows-reserve-'))
+    try {
+      await mkdir(skillDir, { recursive: true })
+      await writeFile(
+        join(skillDir, 'SKILL.md'),
+        '---\ndescription: Sibling workflows skill\n---\n# Workflows\n',
+        'utf8',
+      )
+      setSiblingSkillsHomeDirForTesting(homeDir)
+      clearCommandMemoizationCaches()
+
+      const cmds = await getCommands(cwd)
+      const workflowSkills = cmds.filter(
+        cmd => cmd.name === 'workflows' && 'siblingSkillsHome' in cmd,
+      )
+      expect(workflowSkills.length).toBe(1)
+      expect(builtInCommandNames()).not.toContain('workflows')
+    } finally {
+      setSiblingSkillsHomeDirForTesting(undefined)
+      clearCommandMemoizationCaches()
+      await rm(homeDir, { recursive: true, force: true })
       await rm(cwd, { recursive: true, force: true })
     }
   })
