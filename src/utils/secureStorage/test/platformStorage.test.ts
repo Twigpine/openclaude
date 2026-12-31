@@ -5,6 +5,7 @@ import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
 } from "../../../test/sharedMutationLock.js";
+import { snapshotEnv } from "../../../test/envSnapshot.js";
 import type * as EnvUtils from "../../envUtils.js";
 import type * as MacOsKeychainHelpers from "../macOsKeychainHelpers.js";
 import type { linuxSecretStorage as LinuxSecretStorage } from "../linuxSecretStorage.js";
@@ -89,7 +90,13 @@ function getSecretToolArgs(index = 0): readonly string[] {
 }
 
 describe("Secure Storage Platform Implementations", () => {
-  const originalEnv = process.env;
+  const envKeys = [
+    "OPENCLAUDE_CONFIG_DIR",
+    "CLAUDE_CONFIG_DIR",
+    "OPENCLAUDE_ENABLE_LEGACY_WINDOWS_PASSWORDVAULT",
+    "USER",
+  ] as const;
+  let restoreEnv: (() => void) | undefined;
   let realEnvUtils: typeof EnvUtils;
   let getSecureStorageServiceName: typeof MacOsKeychainHelpers.getSecureStorageServiceName;
   let CREDENTIALS_SERVICE_SUFFIX: typeof MacOsKeychainHelpers.CREDENTIALS_SERVICE_SUFFIX;
@@ -117,7 +124,7 @@ describe("Secure Storage Platform Implementations", () => {
   });
 
   beforeEach(() => {
-    process.env = { ...originalEnv };
+    restoreEnv = snapshotEnv(envKeys);
     setClaudeConfigHomeDirForTesting(undefined);
     mockExecaSync.mockClear();
     mockExeca.mockClear();
@@ -128,7 +135,8 @@ describe("Secure Storage Platform Implementations", () => {
 
   afterEach(() => {
     setClaudeConfigHomeDirForTesting(undefined);
-    process.env = originalEnv;
+    restoreEnv?.();
+    restoreEnv = undefined;
   });
 
   afterAll(() => {

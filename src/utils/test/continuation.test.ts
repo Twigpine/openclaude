@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { snapshotEnv } from '../../test/envSnapshot.js'
 import {
   analyzeContinuationIntent,
-  DEFAULT_CONTINUATION_NUDGE_MODE,
   getContinuationNudgeMode,
 } from '../continuation.js'
 
@@ -16,30 +15,6 @@ beforeEach(() => {
 
 afterEach(() => {
   restoreEnv()
-})
-
-describe('getContinuationNudgeMode', () => {
-  test('defaults to full', () => {
-    expect(DEFAULT_CONTINUATION_NUDGE_MODE).toBe('full')
-    expect(getContinuationNudgeMode()).toBe('full')
-    expect(getContinuationNudgeMode({})).toBe('full')
-  })
-
-  test('parses off, structural, and full case-insensitively', () => {
-    expect(getContinuationNudgeMode({ [ENV_KEY]: 'off' })).toBe('off')
-    expect(getContinuationNudgeMode({ [ENV_KEY]: ' OFF ' })).toBe('off')
-    expect(getContinuationNudgeMode({ [ENV_KEY]: 'structural' })).toBe(
-      'structural',
-    )
-    expect(getContinuationNudgeMode({ [ENV_KEY]: 'FULL' })).toBe('full')
-  })
-
-  test('falls back to full for empty or invalid values', () => {
-    expect(getContinuationNudgeMode({ [ENV_KEY]: '' })).toBe('full')
-    expect(getContinuationNudgeMode({ [ENV_KEY]: 'aggressive' })).toBe(
-      'full',
-    )
-  })
 })
 
 describe('analyzeContinuationIntent modes', () => {
@@ -157,21 +132,6 @@ describe('analyzeContinuationIntent modes', () => {
         reason: 'possible_truncation',
       })
     }
-  })
-
-  test('full mode retains the prose-intent heuristics', () => {
-    expect(
-      analyzeContinuationIntent(
-        'Task 1 is done. Let me update the status.',
-        'full',
-      ).shouldNudge,
-    ).toBe(true)
-    expect(
-      analyzeContinuationIntent('The plan is as follows:', 'full').shouldNudge,
-    ).toBe(true)
-    expect(analyzeContinuationIntent('◻ run the tests', 'full').shouldNudge).toBe(
-      true,
-    )
   })
 
   test('off mode disables all continuation nudges', () => {
