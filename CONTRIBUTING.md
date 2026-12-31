@@ -17,6 +17,7 @@ OpenClaude is a rapidly evolving open-source coding-agent CLI with support for m
   - [Contributor Conduct](#contributor-conduct)
   - [Project Consistency](#project-consistency)
 - [Development Workflow](#development-workflow)
+  - [Testing Policy](#testing-policy)
 - [AI Agent Guidelines](#ai-agent-guidelines)
 - [Code Style](#code-style)
 - [Provider Changes](#provider-changes)
@@ -132,6 +133,7 @@ PRs may be closed without review if they:
 - drift from the approved scope of a linked issue
 - change the project's language, core runtime, or dependency stack without prior maintainer agreement
 - are drive-by contributions with no context, no tests, and no clear purpose
+- are bloated with AI-generated, flaky, tautological, heavily mocked, or hardcoded catalog/UI-copy test suites that violate the [Testing Policy](#testing-policy)
 - submit a PR with the [PR template](.github/pull_request_template.md) ignored — generic filler text or leftover template placeholders (`what changed`, `provider/model path tested:`, etc.) show the description was not written for your PR. These will not be reviewed until corrected and risk being closed without review
 - are automated bounty-hunting or mass-submitted PRs that provide little meaningful value to the codebase
 - are advertisements, sales pitches, or promotional submissions for a product or service — open an issue first to discuss with maintainers if you believe your product or service is relevant to this project
@@ -160,19 +162,35 @@ Dependency changes need a clear project benefit — fixing a bug, addressing a s
 - Keep PRs focused on one problem or feature.
 - Avoid mixing unrelated cleanup into the same change.
 - Preserve existing repo patterns unless the change is intentionally refactoring them.
-- Add or update tests when the change affects behavior.
+- Add or update tests only when the change introduces or fixes a real failure mode under [Testing Policy](#testing-policy).
 - Put module tests under `test/` in the module's source directory. For example, test `src/utils/foo.ts` in `src/utils/test/foo.test.ts` and scripts in `scripts/test/`. Keep fixtures, snapshots and `__fixtures__/` with the tests that use them.
   - Use `src/test/` for modules directly under `src/`, cross-cutting suites and shared helpers such as `envSnapshot.ts`.
   - Keep the bin, build and SDK suites under `tests/bin/`, `tests/build/` and `tests/sdk/` at the repository root.
-- For vendor/integration catalog tests, cover each vendor with one table-driven test of its registry contract (route resolution, default base URL and model, credential env vars, catalog-to-descriptor linkage, and capability/limit values the runtime uses), plus a small number of behavioral tests such as model-discovery keep/drop parsing or availability windows. Do not copy full curated model lists or cache/refresh settings from vendor definitions into tests.
-- Test files share a process within each run or shard; restore `mock.module` registrations, environment variables, globals, and process state in `afterEach`/`afterAll`.
-- Git discovery honors `GIT_CEILING_DIRECTORIES` in both filesystem lookups and Git subprocesses. Use an explicit ceiling for temporary fixtures that must exclude enclosing repositories; a ceiling prevents ascent into that directory without excluding the starting working directory. Separate multiple absolute ceiling directories with the platform's path-list delimiter.
-- When tests set or delete environment variables, import `snapshotEnv` from `src/test/envSnapshot.ts` using the appropriate relative `.js` path. In `beforeEach`, save the named variables before changing them with `restoreEnv = snapshotEnv(keys)`; pass `{ clear: true }` when setup needs those variables unset. Call `restoreEnv()` in `afterEach`, or use `finally` for changes scoped to one test. Restoration preserves previous values, including empty strings, and deletes variables that were previously unset. List only the variables the test changes or deliberately clears; do not replace `process.env` or blanket-clear unrelated variables. When using the shared mutation lock, snapshot after acquiring it and restore before releasing it.
-- In timing-sensitive tests, drive timers with Bun's fake timers (`jest.useFakeTimers()` and `jest.advanceTimersByTime()`) instead of racing real delays, and restore real timers during cleanup, so the tests pass in a single-process whole-suite run as well as in the sharded runner.
-- Await completion promises or explicit readiness signals before asserting asynchronous results. For tests that deliberately suppress readiness, use a short, bounded wait and assert the expected failure.
-- For tests that launch real subprocesses, set an explicit per-test timeout longer than the child-process deadline, leaving time for assertions and cleanup. The launcher heap tests use an 8-second child deadline and a 10-second test timeout. Document the reason for the timeout beside the test.
 - Update docs when setup, commands, or user-facing behavior changes.
 - Website release notes live on GitHub Releases. Do not add manually maintained release-note data to the static site.
+
+### Testing Policy
+
+Both human contributors and AI agents must keep the test suite lean, deterministic, and focused on real defects:
+
+- **30% test-to-code budget:** Total test code lines must remain **at or below 30% of production code lines**. Do not pad PRs with large generated unit-test suites or repetitive permutation matrices.
+- **Test actual failure modes and legitimate regressions only:** Write focused, faithful tests for concrete production risks and bugs that have legitimately failed before — security/permission/trust boundaries, credential isolation and redaction, data integrity (atomic writes, UTF-8 handling, locking, crash recovery), wire/protocol/streaming translation, compaction/loop-guard/abort cleanup, and public CLI/SDK contracts.
+- **Do not add low-value, brittle, or flaky tests:** PRs will be asked to strip (or closed for) tests that:
+  - Cannot realistically fail or only assert defaults, getters/setters, type-system guarantees, `toBeDefined`/`not.toThrow` alone, or export/constant existence.
+  - Hardcode provider/model catalog lists, provider counts, preset orderings, prompt copy, help text, i18n strings, or cosmetic Ink/UI/spinner/animation layouts that break when valid new additions are made.
+  - Grep or regex-match source files via `readFileSync` instead of testing runtime behavior.
+  - Overuse `mock.module()` or mock out the unit under test and its collaborators so the test passes even when the real feature breaks (and pollutes sibling tests in the same Bun process).
+  - Poll with wall-clock `setTimeout`/`Bun.sleep` delays instead of deterministic events or fake timers.
+  - Exercise disabled build flags (`scripts/build.ts` flags set to `false`), removed features, or dead/unreachable code paths.
+  - Duplicate behavior already proven by an existing test.
+- **Delete dead tests with dead code:** When removing or disabling a feature, delete its obsolete tests and orphaned fixtures in the same PR.
+- **Process and state isolation:**
+  - Test files share a process within each run or shard; restore `mock.module` registrations, environment variables, globals, and process state in `afterEach`/`afterAll`.
+  - Git discovery honors `GIT_CEILING_DIRECTORIES` in both filesystem lookups and Git subprocesses. Use an explicit ceiling for temporary fixtures that must exclude enclosing repositories; a ceiling prevents ascent into that directory without excluding the starting working directory. Separate multiple absolute ceiling directories with the platform's path-list delimiter.
+  - When tests set or delete environment variables, import `snapshotEnv` from `src/test/envSnapshot.ts` using the appropriate relative `.js` path. In `beforeEach`, save the named variables before changing them with `restoreEnv = snapshotEnv(keys)`; pass `{ clear: true }` when setup needs those variables unset. Call `restoreEnv()` in `afterEach`, or use `finally` for changes scoped to one test. Restoration preserves previous values, including empty strings, and deletes variables that were previously unset. List only the variables the test changes or deliberately clears; do not replace `process.env` or blanket-clear unrelated variables. When using the shared mutation lock, snapshot after acquiring it and restore before releasing it.
+  - In timing-sensitive tests, drive timers with Bun's fake timers (`jest.useFakeTimers()` and `jest.advanceTimersByTime()`) instead of racing real delays, and restore real timers during cleanup, so the tests pass in a single-process whole-suite run as well as in the sharded runner.
+  - Await completion promises or explicit readiness signals before asserting asynchronous results. For tests that deliberately suppress readiness, use a short, bounded wait and assert the expected failure.
+  - For tests that launch real subprocesses, set an explicit per-test timeout longer than the child-process deadline, leaving time for assertions and cleanup. The launcher heap tests use an 8-second child deadline and a 10-second test timeout. Document the reason for the timeout beside the test.
 
 AI-assisted and vibe-coded contributions are welcome, but please review your own changes thoroughly before opening a PR. Even frontier models produce subtle bugs, incorrect assumptions, and code that looks right but isn't.
 
@@ -346,9 +364,12 @@ The root `overrides` block also controls transitive resolutions:
 
 ## AI Agent Guidelines
 
-If you are an AI agent (Copilot, Cursor, Claude, etc.) working on this codebase, refer to [AGENTS.md](AGENTS.md) for project-specific coding guidelines, conventions, and validation commands. Following these guidelines will help your contributions align with the project's patterns and reduce review friction.
+If you are an AI agent (Copilot, Cursor, Claude, Codex, Antigravity, etc.) working on this codebase, refer to [AGENTS.md](AGENTS.md) for project-specific coding guidelines, conventions, testing rules, and validation commands. Following these guidelines will help your contributions align with the project's patterns and reduce review friction.
 
-In particular: link release-notes navigation to GitHub Releases rather than adding a local changelog page or manually maintained release data.
+In particular:
+
+- Follow the [Testing Policy](#testing-policy) strictly: keep total test lines **<= 30% of production code**, write only lean regression/boundary tests for real failure modes, and never generate boilerplate, tautological, `mock.module()`-heavy, hardcoded-catalog/UI-copy, source-regex, or dead-feature test suites.
+- Link release-notes navigation to GitHub Releases rather than adding a local changelog page or manually maintained release data.
 
 ## Code Style
 

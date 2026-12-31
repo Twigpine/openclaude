@@ -15,6 +15,7 @@ maintainer explicitly accepts a documented exception. Keep unfinished work in dr
 ## Testing
 
 - [ ] I followed [Validation](https://github.com/Twigpine/openclaude/blob/main/CONTRIBUTING.md#validation), including applicable lint/static/type checks and regression tests.
+- [ ] Any added or updated tests follow the [Testing Policy](https://github.com/Twigpine/openclaude/blob/main/CONTRIBUTING.md#testing-policy) (focused on real failure modes/regressions within the 30% test-to-code budget; no tautological/default checks, hardcoded catalog or UI-copy assertions, source-regex checks, `mock.module()` mock-fests, flaky sleeps, or dead-feature tests).
 - affected surfaces and selected checks:
 - for follow-ups, prior validated revision and unaffected results reused:
 - exact commands and results:
