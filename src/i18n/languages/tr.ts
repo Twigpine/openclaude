@@ -106,6 +106,10 @@ export const tr = {
     'Bir istemi sabit aralıklarla çalıştır veya dinamik olarak yeniden zamanla; yalın bakım modu döngülerini de içerir.',
   'skills.loop.whenToUse':
     'Durumu yoklamak, bir iş akışını gözetmek, yinelenen bakım yapmak veya aynı oturumda bir istemi tekrar tekrar çalıştırmak istediğinizde kullanın.',
+  'skills.workflowAuthoring.description':
+    'OpenClaude iş akışı betikleri yazın: agent(), parallel(), pipeline(), phase() ve günlük tabanlı devam etme.',
+  'skills.workflowAuthoring.whenToUse':
+    'Kullanıcı birden çok alt ajanı koordine eden bir iş akışı betiği yazmak veya bunları hata ayıklamak istediğinde kullanın.',
   'skills.skillDoctor.description':
     'Yüklü becerileri denetle: bu oturumda kullanılmayanlar ve bağlamda ne kadar yer kapladıkları.',
   'skills.lessPermissionPrompts.description':

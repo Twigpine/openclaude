@@ -214,7 +214,7 @@ const sessionTranscriptModule = feature('KAIROS')
   ? (require('../services/sessionTranscript/sessionTranscript.js') as typeof import('../services/sessionTranscript/sessionTranscript.js'))
   : null
 /* eslint-enable @typescript-eslint/no-require-imports */
-import { hasUltrathinkKeyword, isUltrathinkKeywordArmed } from './thinking.js'
+import { hasUltracodeKeyword, hasUltrathinkKeyword, isUltrathinkKeywordArmed } from './thinking.js'
 import {
   tokenCountFromLastAPIResponse,
   tokenCountWithEstimation,
@@ -884,7 +884,15 @@ export async function getAttachments(
       Promise.resolve(getUltrathinkEffortAttachment(input)),
     ),
     maybeAttachment('ultracode_mode', () =>
-      Promise.resolve(getUltracodePermissionAttachment(toolUseContext)),
+      Promise.resolve(
+        getUltracodePermissionAttachment(
+          toolUseContext,
+          // Skill-body expansions (skipSkillDiscovery) are not user intent;
+          // pass null so the keyword scan cannot arm on skill content.
+          options?.skipSkillDiscovery ? null : input,
+          queuedCommands,
+        ),
+      ),
     ),
     maybeAttachment('deferred_tools_delta', () =>
       Promise.resolve(
@@ -1547,8 +1555,40 @@ export function getUltrathinkEffortAttachment(
   return [{ type: 'ultrathink_effort', level: 'high' }]
 }
 
+/**
+ * Keyword activation for the provider-neutral opt-in path. Only trusted user
+ * text counts: raw prompt input and queued user prompts (mode 'prompt').
+ * Expanded skill bodies (passed with skipSkillDiscovery) and
+ * task-notification/system-generated content must never activate it.
+ */
+function keywordInputArmsUltracode(
+  input?: string | null,
+  queuedCommands?: QueuedCommand[],
+): boolean {
+  if (input && hasUltracodeKeyword(input)) {
+    return true
+  }
+  if (!queuedCommands) {
+    return false
+  }
+  return queuedCommands.some(
+    cmd =>
+      cmd.mode === 'prompt' &&
+      !cmd.isMeta &&
+      hasUltracodeKeyword(
+        typeof cmd.value === 'string'
+          ? cmd.value
+          : extractTextContent(cmd.value, '\n'),
+      ),
+  )
+}
+
 // Exported for focused testing of the first-party / provider-override gating.
-export function getUltracodePermissionAttachment(toolUseContext: ToolUseContext): Attachment[] {
+export function getUltracodePermissionAttachment(
+  toolUseContext: ToolUseContext,
+  input?: string | null,
+  queuedCommands?: QueuedCommand[],
+): Attachment[] {
   const effortValue = toolUseContext.getAppState().effortValue
   const envOverride = getEffortEnvOverride()
   // Mirror resolveAppliedEffort's precedence so the permission tracks the effort
@@ -1571,6 +1611,34 @@ export function getUltracodePermissionAttachment(toolUseContext: ToolUseContext)
     Boolean(toolUseContext.options.providerOverride) ||
     !modelSupportsXHighEffort(toolUseContext.options.mainLoopModel)
   ) {
+    // Provider-neutral opt-in path (issue #2613): an "ultracode" keyword in
+    // the user's prompt arms the same standing-permission reminder on any
+    // provider, gated by OPENCLAUDE_ULTRACODE_KEYWORD=1 and suppressible via
+    // OPENCLAUDE_DISABLE_ULTRACODE_KEYWORD. A per-agent providerOverride still
+    // suppresses it so the reminder cannot leak into routed third-party calls.
+    // The keyword is only scanned in trusted user text (raw prompt input or
+    // queued user prompts) — never in expanded skill bodies or generated
+    // content, so skill content is not treated as user authorization.
+    //
+    // When the session is ultracode but a set OPENCLAUDE_EFFORT_LEVEL pins a
+    // non-ultracode level (resolveAppliedEffort: env wins over app state), the
+    // API runs at the pinned level regardless of the keyword — the opt-in must
+    // not re-arm ultracode in that state. Any other state (session effort
+    // unset, or explicitly non-ultracode with or without a pin) keeps the
+    // keyword opt-in as-is.
+    const envPinSuppressesUltracodeIntent =
+      effortValue === 'ultracode' &&
+      envOverride !== undefined &&
+      envOverride !== null
+    if (
+      keywordInputArmsUltracode(input, queuedCommands) &&
+      isEnvTruthy(process.env.OPENCLAUDE_ULTRACODE_KEYWORD) &&
+      !isEnvTruthy(process.env.OPENCLAUDE_DISABLE_ULTRACODE_KEYWORD) &&
+      !Boolean(toolUseContext.options.providerOverride) &&
+      !envPinSuppressesUltracodeIntent
+    ) {
+      return [{ type: 'ultracode_mode' }]
+    }
     return []
   }
   return [{ type: 'ultracode_mode' }]

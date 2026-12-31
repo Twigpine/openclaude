@@ -57,6 +57,18 @@ export function hasUltrathinkKeyword(text: string): boolean {
 }
 
 /**
+ * Check if text contains the "ultracode" keyword (issue #2613).
+ *
+ * Detection is provider-neutral; the standing-permission reminder that arms
+ * on this keyword is gated by the runtime env var in attachments.ts. This
+ * helper lives next to the ultrathink keyword detector because it is pure
+ * text matching — effort semantics stay in effort.ts.
+ */
+export function hasUltracodeKeyword(text: string): boolean {
+  return /\bultracode\b/i.test(text)
+}
+
+/**
  * Find positions of "ultrathink" keyword in text (for UI highlighting/notification)
  */
 export function findThinkingTriggerPositions(text: string): Array<{
