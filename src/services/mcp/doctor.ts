@@ -10,7 +10,11 @@ import type {
   McpStdioServerConfig,
   ScopedMcpServerConfig,
 } from './types.js'
-import { describeMcpConfigFilePath, getProjectMcpServerStatus } from './utils.js'
+import {
+  describeMcpConfigFilePath,
+  getProjectMcpServerStatus,
+  isSourceDirectoryTrusted,
+} from './utils.js'
 
 export type McpDoctorSeverity = 'info' | 'warn' | 'error'
 export type McpDoctorScopeFilter = 'local' | 'project' | 'user' | 'enterprise'
@@ -46,10 +50,12 @@ export type McpDoctorDefinition = {
     | 'dynamic'
     | 'internal'
   sourcePath?: string
+  sourceDirectory?: string
   transport?: string
   runtimeVisible: boolean
   runtimeActive: boolean
   pendingApproval?: boolean
+  pendingApprovalReason?: 'untrusted-supplier' | 'approval-required'
   disabled?: boolean
 }
 
@@ -65,6 +71,7 @@ export type McpDoctorDependencies = {
   getAllMcpConfigs: typeof getAllMcpConfigs
   getMcpConfigsByScope: typeof getMcpConfigsByScope
   getProjectMcpServerStatus: typeof getProjectMcpServerStatus
+  isSourceDirectoryTrusted: typeof isSourceDirectoryTrusted
   isMcpServerDisabled: typeof isMcpServerDisabled
   describeMcpConfigFilePath: typeof describeMcpConfigFilePath
   connectToServer: typeof connectToServer
@@ -90,6 +97,7 @@ const DEFAULT_DEPENDENCIES: McpDoctorDependencies = {
   getAllMcpConfigs,
   getMcpConfigsByScope,
   getProjectMcpServerStatus,
+  isSourceDirectoryTrusted,
   isMcpServerDisabled,
   describeMcpConfigFilePath,
   connectToServer,
@@ -248,8 +256,31 @@ function buildScopeDefinitions(
     return []
   }
 
+  // Pass the supplying directory so the doctor's verdict matches the loader's
+  // gate: a server merged in from an untrusted ancestor's .mcp.json must
+  // report pending even when the session cwd is trusted (#2753 review
+  // follow-up), otherwise doctor omits the approval warning and live-check
+  // skip reasons.
   const pendingApproval =
-    scope === 'project' ? deps.getProjectMcpServerStatus(name) === 'pending' : false
+    scope === 'project'
+      ? deps.getProjectMcpServerStatus(
+          name,
+          undefined,
+          false,
+          config.sourceDirectory,
+        ) === 'pending'
+      : false
+  // Distinguish the two pending paths so buildStateFindings can give the
+  // user a remediation that actually exists: an untrusted supplier is not
+  // offered by the approval dialog at all (mcpServerApproval.tsx gates on
+  // supplier trust), so telling the user to approve it there would send them
+  // on a dead end (#2753 review follow-up).
+  const pendingApprovalReason =
+    pendingApproval && !deps.isSourceDirectoryTrusted(config.sourceDirectory)
+      ? 'untrusted-supplier'
+      : pendingApproval
+        ? 'approval-required'
+        : undefined
   const disabled = deps.isMcpServerDisabled(name)
   const runtimeActive = !disabled && isSameDefinition(config, activeConfig)
 
@@ -258,10 +289,12 @@ function buildScopeDefinitions(
       name,
       sourceType: getSourceType(config),
       sourcePath: deps.describeMcpConfigFilePath(scope),
+      sourceDirectory: config.sourceDirectory,
       transport: getTransport(config),
       runtimeVisible: runtimeActive,
       runtimeActive,
       pendingApproval,
+      pendingApprovalReason,
       disabled,
     },
   ]
@@ -378,11 +411,23 @@ function buildStateFindings(definitions: McpDoctorDefinition[]): McpDoctorFindin
 
   for (const definition of definitions) {
     if (definition.pendingApproval) {
+      // The approval dialog only offers servers whose supplier directory is
+      // trusted (mcpServerApproval.tsx gates on supplier trust), so an
+      // untrusted supplier needs a trust-based remediation instead; pointing
+      // the user at the dialog there would be a dead end (#2753 review
+      // follow-up). For a trusted supplier the dialog remains the intended
+      // approval path.
+      const untrustedSupplier = definition.pendingApprovalReason === 'untrusted-supplier'
+      const supplierDir = definition.sourceDirectory
       findings.push({
         blocking: false,
         code: 'state.pending_project_approval',
-        message: `${definition.name} is declared in project config but pending project approval.`,
-        remediation: 'Approve the server in the project MCP approval flow before expecting it to become active.',
+        message: untrustedSupplier
+          ? `${definition.name} is declared in an untrusted project config source and pending approval.`
+          : `${definition.name} is declared in project config but pending project approval.`,
+        remediation: untrustedSupplier
+          ? `Trust ${supplierDir ? `"${supplierDir}"` : 'the directory that supplied this .mcp.json entry'}, then approve the server in the project MCP approval flow, or add it to enabledMcpjsonServers in a trusted user, flag, or policy settings source. Until then it will not start.`
+          : 'Approve the server in the project MCP approval flow before expecting it to become active.',
         scope: 'project',
         serverName: definition.name,
         severity: 'warn',

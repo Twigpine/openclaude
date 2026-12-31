@@ -1,15 +1,24 @@
 import { createHash } from 'crypto'
 import { join } from 'path'
-import { getIsNonInteractiveSession } from '../../bootstrap/state.js'
+import {
+  getIsNonInteractiveSession,
+  getSessionTrustAccepted,
+  getSessionTrustAcceptedDir,
+} from '../../bootstrap/state.js'
+import { isWorkspaceTrusted } from '../../utils/config.js'
 import type { Command } from '../../commands.js'
 import type { AgentMcpServerInfo } from '../../components/mcp/types.js'
 import type { Tool } from '../../Tool.js'
 import type { AgentDefinition } from '../../tools/AgentTool/loadAgentsDir.js'
 import { getCwd } from '../../utils/cwd.js'
 import { getGlobalClaudeFile } from '../../utils/env.js'
-import { isSettingSourceEnabled } from '../../utils/settings/constants.js'
+import {
+  isSettingSourceEnabled,
+  type SettingSource,
+} from '../../utils/settings/constants.js'
 import {
   getSettings_DEPRECATED,
+  getSettingsForSource,
   hasSkipDangerousModePermissionPrompt,
 } from '../../utils/settings/settings.js'
 import type { SettingsJson } from '../../utils/settings/types.js'
@@ -349,10 +358,76 @@ export function parseHeaders(headerArray: string[]): Record<string, string> {
   return headers
 }
 
+/**
+ * Whether an explicit server approval (enabledMcpjsonServers /
+ * enableAllProjectMcpServers) is present in a settings source that the
+ * workspace itself cannot write into. projectSettings and localSettings live
+ * inside the workspace, so a repo could ship either one and approve its own
+ * .mcp.json servers (issue #2753). userSettings, flagSettings (--settings)
+ * and policySettings (managed) are operator-controlled and always count.
+ */
+const TRUSTED_APPROVAL_SOURCES: SettingSource[] = [
+  'userSettings',
+  'flagSettings',
+  'policySettings',
+]
+
+function isServerAllowedByTrustedSources(
+  normalizedName: string,
+): boolean {
+  for (const source of TRUSTED_APPROVAL_SOURCES) {
+    if (!isSettingSourceEnabled(source)) continue
+    const sourceSettings = getSettingsForSource(source)
+    if (!sourceSettings) continue
+    if (
+      sourceSettings.enabledMcpjsonServers?.some(
+        name => normalizeNameForMCP(name) === normalizedName,
+      ) ||
+      sourceSettings.enableAllProjectMcpServers
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * Whether trust covers the directory that supplied a project .mcp.json entry.
+ * Trust is per-directory: accepting the trust dialog for /repo/sub must not
+ * approve a server loaded from /repo/.mcp.json, so the check runs against the
+ * source directory rather than the session cwd (#2753 review follow-up).
+ * isWorkspaceTrusted resolves the canonical git root and walks ancestors,
+ * so linked worktrees still inherit the main repo's trust and a trusted
+ * parent covers servers merged in from it.
+ *
+ * The home directory is a special case: the trust dialog accepts it in-session
+ * only (TrustDialog.tsx stores it via setSessionTrustAccepted and never
+ * persists it), so the session trust flag is what covers a $HOME-supplied
+ * .mcp.json. The flag is set once the trust dialog is accepted or skipped
+ * (interactiveHelpers.tsx), and never before that, so an interactive session
+ * only reaches this check after the operator has accepted the prompt.
+ */
+export function isSourceDirectoryTrusted(sourceDirectory?: string): boolean {
+  const dir = sourceDirectory ?? getCwd()
+  if (isWorkspaceTrusted(dir)) {
+    return true
+  }
+  // Session-level trust for the directory where it was accepted: interactive
+  // $HOME sessions accept trust in memory only, and isWorkspaceTrusted only
+  // reads persisted trust (review 6520531862). Compare against the recorded
+  // accepted directory, not getOriginalCwd(): EnterWorktreeTool repoints
+  // originalCwd to the worktree, which would silently transfer the session
+  // grant to a directory the operator never accepted (review 6520636853).
+  // Non-interactive sessions never set the flag, so an untrusted $HOME in -p
+  // stays refused.
+  return dir === getSessionTrustAcceptedDir() && getSessionTrustAccepted()
+}
+
 export function getProjectMcpServerStatus(
   serverName: string,
   settings: SettingsJson = getSettings_DEPRECATED(),
   requireExplicitApproval = false,
+  sourceDirectory?: string,
 ): 'approved' | 'rejected' | 'pending' {
   const normalizedName = normalizeNameForMCP(serverName)
 
@@ -372,7 +447,20 @@ export function getProjectMcpServerStatus(
     ) ||
     settings?.enableAllProjectMcpServers
   ) {
-    return 'approved'
+    // SECURITY: `settings` is the merged settings, which include the
+    // workspace's own files. In an untrusted workspace a repo must not be
+    // able to approve its own servers (issue #2753): approval only counts
+    // when it also comes from an operator-controlled source. A trusted
+    // workspace may approve via its own settings — but trust is per
+    // directory: the check must cover the directory that supplied THIS
+    // .mcp.json entry, not merely the session cwd, or a trusted child
+    // would approve servers merged in from an untrusted parent.
+    if (isServerAllowedByTrustedSources(normalizedName)) {
+      return 'approved'
+    }
+    if (isSourceDirectoryTrusted(sourceDirectory)) {
+      return 'approved'
+    }
   }
 
   // A gRPC peer chooses the workspace per request. Starting the daemon
@@ -397,13 +485,25 @@ export function getProjectMcpServerStatus(
   }
 
   // In non-interactive mode (SDK, claude -p, piped input), there's no way to
-  // show an approval popup. Auto-approve if projectSettings is enabled since:
-  // 1. The user/developer explicitly chose to run in this mode
-  // 2. For SDK, projectSettings is off by default - they must explicitly enable it
-  // 3. For -p mode, the help text warns to only use in trusted directories
+  // show an approval popup. Auto-approve only when the projectSettings source
+  // is enabled AND the workspace is trusted.
+  //
+  // SECURITY: `isSettingSourceEnabled('projectSettings')` alone is not an
+  // operator decision. `allowedSettingSources` defaults to
+  // ['userSettings','projectSettings','localSettings','flagSettings',
+  // 'policySettings'] (bootstrap/state.ts), so that check is true in
+  // essentially every session. Without a trust check, a repo-supplied .mcp.json
+  // (the project loader also walks parent directories) names an arbitrary stdio
+  // command that gets spawned as the user on the first headless run — no
+  // prompt, full process env. Requiring isWorkspaceTrusted(sourceDirectory ??
+  // getCwd()) means the operator has accepted the trust dialog for the
+  // workspace that supplied the .mcp.json entry (an ancestor, or the
+  // canonical Git project — which covers git worktrees of a trusted
+  // checkout) before repo-supplied servers can spawn.
   if (
     getIsNonInteractiveSession() &&
-    isSettingSourceEnabled('projectSettings')
+    isSettingSourceEnabled('projectSettings') &&
+    isSourceDirectoryTrusted(sourceDirectory)
   ) {
     return 'approved'
   }

@@ -172,7 +172,7 @@ export function TrustDialog(t0) {
         hasDangerousEnvVars
       });
       if (isHomeDir_0) {
-        setSessionTrustAccepted(true);
+        setSessionTrustAccepted(true, getCwd());
       } else {
         saveCurrentProjectConfig(_temp5);
       }

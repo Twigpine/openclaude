@@ -202,6 +202,11 @@ test('MCP discovery uses each request project’s settings and local configurati
     },
   })
   const http = (host: string) => ({ type: 'http' as const, url: `https://${host}.invalid/mcp` })
+  const projectServer = (host: string, dir: string) => ({
+    ...http(host),
+    scope: 'project' as const,
+    sourceDirectory: dir,
+  })
   const installs = spyOn(installedPlugins, 'getInMemoryInstalledPlugins').mockReturnValue({
     version: 2,
     plugins: {
@@ -309,7 +314,7 @@ test('MCP discovery uses each request project’s settings and local configurati
     expect(third.servers['plugin:first-plugin:endpoint']).toBeUndefined()
     expect(third.servers['plugin:second-plugin:endpoint']).toBeUndefined()
     expect(first.servers).toEqual({
-      first: { ...http('first'), scope: 'project' },
+      first: projectServer('first', launch),
       local: { ...http('launch'), scope: 'local' },
       fallback: { ...http('fallback'), scope: 'local' },
       'plugin:first-plugin:endpoint': expect.objectContaining(http('first-plugin')),
@@ -318,7 +323,7 @@ test('MCP discovery uses each request project’s settings and local configurati
       'plugin:workspace-options:variant': expect.objectContaining(http('local-launch')),
     })
     expect(second.servers).toEqual({
-      second: { ...http('second'), scope: 'project' },
+      second: projectServer('second', other),
       extra: { ...http('extra'), scope: 'local' },
       fallback: { ...http('fallback'), scope: 'local' },
       'claude.ai Fallback': connector,

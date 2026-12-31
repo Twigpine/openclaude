@@ -162,6 +162,13 @@ export type ScopedMcpServerConfig = McpServerConfig & {
   scope: ConfigScope
   /** Directory bound by a host that connects MCP on behalf of a workspace. */
   workingDirectory?: string
+  /**
+   * Directory whose .mcp.json supplied this server (project scope only).
+   * The project loader merges .mcp.json files from every ancestor of the
+   * workspace; trust is per-directory, so a trusted child must not approve
+   * a server loaded from an untrusted ancestor (#2753 review follow-up).
+   */
+  sourceDirectory?: string
   // For plugin-provided servers: the providing plugin's LoadedPlugin.source
   // (e.g. 'slack@anthropic'). Stashed at config-build time so the channel
   // gate doesn't have to race AppState.plugins.enabled hydration.

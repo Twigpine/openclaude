@@ -4,6 +4,7 @@ import mapValues from 'lodash-es/mapValues.js'
 import memoize from 'lodash-es/memoize.js'
 import { dirname, join, parse } from 'path'
 import { getPlatform } from 'src/utils/platform.js'
+import { getIsNonInteractiveSession } from '../../bootstrap/state.js'
 import type { PluginError } from '../../types/plugin.js'
 import { getPluginErrorMessage } from '../../types/plugin.js'
 import { isClaudeInChromeMCPServer } from '../../utils/claudeInChrome/common.js'
@@ -48,6 +49,11 @@ import {
 import { fetchClaudeAIMcpConfigsIfEligible } from './claudeai.js'
 import { expandEnvVarsInString } from './envExpansion.js'
 import {
+  getGrpcPendingServerWarning,
+  getHeadlessPendingServerWarning,
+  getHeadlessPendingTrustedSupplierWarning,
+} from './headlessErrors.js'
+import {
   type ConfigScope,
   type McpHTTPServerConfig,
   type McpJsonConfig,
@@ -59,7 +65,10 @@ import {
   type McpWebSocketServerConfig,
   type ScopedMcpServerConfig,
 } from './types.js'
-import { getProjectMcpServerStatus } from './utils.js'
+import {
+  getProjectMcpServerStatus,
+  isSourceDirectoryTrusted,
+} from './utils.js'
 
 /**
  * Get the path to the managed MCP configuration file
@@ -1015,8 +1024,16 @@ export function getMcpConfigsByScope(
         }
 
         if (config.mcpServers) {
-          // Merge servers, with files closer to CWD overriding parent configs
-          Object.assign(allServers, addScopeToServers(config.mcpServers, scope))
+          // Merge servers, with files closer to CWD overriding parent configs.
+          // Record the supplying directory so the approval gate can require
+          // trust covering THIS .mcp.json, not just the workspace (#2753):
+          // trusting a child must not approve a server loaded from an
+          // untrusted ancestor.
+          for (const [name, cfg] of Object.entries(
+            addScopeToServers(config.mcpServers, scope),
+          )) {
+            allServers[name] = { ...cfg, sourceDirectory: dir }
+          }
         }
 
         if (errors.length > 0) {
@@ -1314,8 +1331,41 @@ export async function getClaudeCodeMcpConfigs(
   // Filter project servers to only include approved ones
   const approvedProjectServers: Record<string, ScopedMcpServerConfig> = {}
   for (const [name, config] of Object.entries(projectServers)) {
-    if (getProjectMcpServerStatus(name, project?.settings, project !== undefined) === 'approved') {
+    const status = getProjectMcpServerStatus(
+      name,
+      project?.settings,
+      project !== undefined,
+      config.sourceDirectory,
+    )
+    if (status === 'approved') {
       approvedProjectServers[name] = config
+    } else if (
+      status === 'pending' &&
+      project === undefined &&
+      getIsNonInteractiveSession()
+    ) {
+      // Non-interactive runs have no approval popup. Tell the operator why
+      // repo-supplied servers are missing instead of silently loading none.
+      // This covers `-p`/SDK/CI (project === undefined); gRPC requests carry
+      // `project` and need explicit per-request approval, so they get a
+      // different message in the branch below.
+      // A trusted supplier can still be pending (review 6555203989): the
+      // headless auto-approve arm needs the projectSettings source enabled,
+      // so the message must not claim the workspace is untrusted.
+      const sourceDir = config.sourceDirectory ?? getCwd()
+      process.stderr.write(
+        isSourceDirectoryTrusted(config.sourceDirectory)
+          ? getHeadlessPendingTrustedSupplierWarning(name, sourceDir)
+          : getHeadlessPendingServerWarning(name, sourceDir),
+      )
+    } else if (status === 'pending' && project !== undefined) {
+      // gRPC requires explicit per-request approval (requireExplicitApproval),
+      // so pending stays pending even for a trusted workspace — the message
+      // must say "not explicitly approved", not "not trusted" (review
+      // 6520531862).
+      process.stderr.write(
+        getGrpcPendingServerWarning(name, config.sourceDirectory ?? getCwd()),
+      )
     }
   }
 
