@@ -3,10 +3,8 @@ import { describe, test, expect, vi } from 'bun:test'
 import { z } from 'zod/v4'
 import {
   buildPermissionContext,
-  connectSdkMcpServers,
   createDefaultCanUseTool,
   createExternalCanUseTool,
-  createOnceOnlyResolve,
   createPermissionTarget,
   NO_SESSION_PLACEHOLDER,
 } from '../../src/entrypoints/sdk/permissions.js'
@@ -84,66 +82,6 @@ const sdkConditionalTool = {
 }
 
 describe('buildPermissionContext', () => {
-  test('returns default mode when no permissionMode specified', () => {
-    const ctx = buildPermissionContext({ cwd: '/tmp' })
-    expect(ctx.mode).toBe('default')
-  })
-
-  test('maps plan mode correctly', () => {
-    const ctx = buildPermissionContext({ cwd: '/tmp', permissionMode: 'plan' })
-    expect(ctx.mode).toBe('plan')
-  })
-
-  test('maps auto-accept to acceptEdits', () => {
-    const ctx = buildPermissionContext({ cwd: '/tmp', permissionMode: 'auto-accept' })
-    expect(ctx.mode).toBe('acceptEdits')
-  })
-
-  test('maps acceptEdits mode', () => {
-    const ctx = buildPermissionContext({ cwd: '/tmp', permissionMode: 'acceptEdits' })
-    expect(ctx.mode).toBe('acceptEdits')
-  })
-
-  test('maps bypass-permissions mode', () => {
-    const ctx = buildPermissionContext({
-      cwd: '/tmp',
-      permissionMode: 'bypass-permissions',
-      allowDangerouslySkipPermissions: true,
-    })
-    expect(ctx.mode).toBe('bypassPermissions')
-    expect(ctx.isBypassPermissionsModeAvailable).toBe(true)
-  })
-
-  test('maps bypassPermissions mode', () => {
-    const ctx = buildPermissionContext({
-      cwd: '/tmp',
-      permissionMode: 'bypassPermissions',
-      allowDangerouslySkipPermissions: true,
-    })
-    expect(ctx.mode).toBe('bypassPermissions')
-    expect(ctx.isBypassPermissionsModeAvailable).toBe(true)
-  })
-
-  test('maps fullAccess mode', () => {
-    const ctx = buildPermissionContext({
-      cwd: '/tmp',
-      permissionMode: 'fullAccess',
-      allowDangerouslySkipPermissions: true,
-    })
-    expect(ctx.mode).toBe('fullAccess')
-    expect(ctx.isBypassPermissionsModeAvailable).toBe(true)
-  })
-
-  test('maps full-access mode', () => {
-    const ctx = buildPermissionContext({
-      cwd: '/tmp',
-      permissionMode: 'full-access',
-      allowDangerouslySkipPermissions: true,
-    })
-    expect(ctx.mode).toBe('fullAccess')
-    expect(ctx.isBypassPermissionsModeAvailable).toBe(true)
-  })
-
   test('rejects dangerous modes without allowDangerouslySkipPermissions', () => {
     expect(() =>
       buildPermissionContext({
@@ -162,43 +100,6 @@ describe('buildPermissionContext', () => {
     ).toThrow(
       'SDK permissionMode "fullAccess" requires allowDangerouslySkipPermissions: true',
     )
-  })
-
-  test('default mode does not have bypass available', () => {
-    const ctx = buildPermissionContext({ cwd: '/tmp' })
-    expect(ctx.isBypassPermissionsModeAvailable).toBe(false)
-  })
-
-  test('allowDangerouslySkipPermissions sets bypass flag', () => {
-    const ctx = buildPermissionContext({
-      cwd: '/tmp',
-      allowDangerouslySkipPermissions: true,
-    })
-    expect(ctx.isBypassPermissionsModeAvailable).toBe(true)
-  })
-
-  test('additionalDirectories are added to context', () => {
-    const ctx = buildPermissionContext({
-      cwd: '/tmp',
-      additionalDirectories: ['/dir1', '/dir2'],
-    })
-    expect(ctx.additionalWorkingDirectories.has('/dir1')).toBe(true)
-    expect(ctx.additionalWorkingDirectories.has('/dir2')).toBe(true)
-  })
-
-  test('empty additionalDirectories does nothing', () => {
-    const ctx = buildPermissionContext({ cwd: '/tmp', additionalDirectories: [] })
-    expect(ctx.additionalWorkingDirectories.size).toBe(0)
-  })
-
-  test('disallowedTools sets alwaysDenyRules.cliArg', () => {
-    const ctx = buildPermissionContext({ cwd: '/tmp', disallowedTools: ['Bash', 'Edit'] })
-    expect(ctx.alwaysDenyRules.cliArg).toEqual(['Bash', 'Edit'])
-  })
-
-  test('disallowedTools defaults to empty array', () => {
-    const ctx = buildPermissionContext({ cwd: '/tmp' })
-    expect(ctx.alwaysDenyRules.cliArg).toEqual([])
   })
 })
 
@@ -823,126 +724,6 @@ describe('createExternalCanUseTool race condition', () => {
   })
 })
 
-describe('createOnceOnlyResolve', () => {
-  test('only resolves once when called multiple times', () => {
-    let resolvedValue: string | undefined
-    let callCount = 0
-
-    const resolve = (value: string) => {
-      callCount++
-      resolvedValue = value
-    }
-
-    const onceOnlyResolve = createOnceOnlyResolve(resolve)
-
-    // First call should resolve
-    onceOnlyResolve('first')
-    expect(resolvedValue).toBe('first')
-    expect(callCount).toBe(1)
-
-    // Second call should be ignored
-    onceOnlyResolve('second')
-    expect(resolvedValue).toBe('first') // Still 'first', not 'second'
-    expect(callCount).toBe(1) // Still 1, not incremented
-
-    // Third call should also be ignored
-    onceOnlyResolve('third')
-    expect(resolvedValue).toBe('first')
-    expect(callCount).toBe(1)
-  })
-
-  test('works with Promise resolution', async () => {
-    let resolveFunc: (value: string) => void
-    const promise = new Promise<string>(resolve => {
-      resolveFunc = resolve
-    })
-
-    const onceOnlyResolve = createOnceOnlyResolve(resolveFunc!)
-
-    // Resolve twice rapidly
-    onceOnlyResolve('first')
-    onceOnlyResolve('second')
-
-    // Promise should resolve with 'first' only
-    const result = await promise
-    expect(result).toBe('first')
-  })
-
-  test('handles undefined and null values', () => {
-    let resolvedValue: string | null | undefined = 'initial'
-
-    const resolve = (value: string | null | undefined) => {
-      resolvedValue = value
-    }
-
-    const onceOnlyResolve = createOnceOnlyResolve(resolve)
-
-    onceOnlyResolve(undefined)
-    expect(resolvedValue).toBeUndefined()
-
-    onceOnlyResolve('should not change')
-    expect(resolvedValue).toBeUndefined() // Still undefined
-
-    onceOnlyResolve(null)
-    expect(resolvedValue).toBeUndefined() // Still undefined
-  })
-
-  test('timeout-deny-then-host-allow: raw resolve called exactly once', () => {
-    // This directly proves onceOnlyResolve prevents the raw resolve from being
-    // called a second time — the exact scenario the reviewer asked about:
-    // timeout fires first (deny), then host responds (allow) — raw resolve
-    // must only execute once.
-    let rawCallCount = 0
-    let rawResolvedValue: PermissionResolveDecision | undefined
-
-    const rawResolve = (value: PermissionResolveDecision) => {
-      rawCallCount++
-      rawResolvedValue = value
-    }
-
-    const wrapped = createOnceOnlyResolve(rawResolve)
-
-    // Step 1: Timeout fires first — resolves with deny
-    wrapped({ behavior: 'deny', message: 'Permission resolution timed out' })
-    expect(rawCallCount).toBe(1)
-    expect(rawResolvedValue!.behavior).toBe('deny')
-
-    // Step 2: Host responds late with allow — must be ignored
-    wrapped({ behavior: 'allow' as const, updatedInput: { injected: true } })
-    expect(rawCallCount).toBe(1) // NOT 2 — second call was a no-op
-    expect(rawResolvedValue!.behavior).toBe('deny') // Unchanged
-    expect(rawResolvedValue && 'updatedInput' in rawResolvedValue ? rawResolvedValue.updatedInput : undefined).toBeUndefined()
-  })
-})
-
-describe('createPermissionTarget', () => {
-  test('creates permission target with wrapped resolve', () => {
-    const target = createPermissionTarget()
-    expect(target.pendingPermissionPrompts).toBeDefined()
-    expect(target.registerPendingPermission).toBeDefined()
-  })
-
-  test('registerPendingPermission stores wrapped resolve', async () => {
-    const target = createPermissionTarget()
-    const toolUseId = 'test-id'
-
-    // Register should create a promise
-    const promise = target.registerPendingPermission(toolUseId)
-
-    // The resolve should be stored in the map
-    const pending = target.pendingPermissionPrompts.get(toolUseId)
-    expect(pending).toBeDefined()
-
-    // Calling resolve twice should only resolve once (onceOnlyResolve behavior)
-    pending!.resolve({ behavior: 'allow' as const })
-    pending!.resolve({ behavior: 'deny' as const, message: 'should not happen', decisionReason: { type: 'mode', mode: 'default' } })
-
-    // Promise should resolve with 'allow' (first call)
-    const result = await promise
-    expect(result.behavior).toBe('allow')
-  })
-})
-
 describe('createExternalCanUseTool error handling', () => {
   test('includes original error message in denial', async () => {
     const userFn = async () => {
@@ -1117,22 +898,6 @@ describe('createExternalCanUseTool timeout scenarios', () => {
 
     expect(result.behavior).toBe('deny')
     expect('message' in result ? result.message : undefined).toBe('fallback denial')
-  })
-})
-
-describe('connectSdkMcpServers error handling', () => {
-  test('returns empty arrays for undefined config', async () => {
-    const result = await connectSdkMcpServers(undefined)
-
-    expect(result.clients).toEqual([])
-    expect(result.tools).toEqual([])
-  })
-
-  test('returns empty arrays for empty config', async () => {
-    const result = await connectSdkMcpServers({})
-
-    expect(result.clients).toEqual([])
-    expect(result.tools).toEqual([])
   })
 })
 

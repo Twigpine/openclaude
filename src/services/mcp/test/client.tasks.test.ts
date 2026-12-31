@@ -524,9 +524,13 @@ describe('MCP server tasks', () => {
   test('slow tool discovery counts against MCP_TOOL_TIMEOUT', async () => {
     reset()
     const state = makeState()
+    let releaseDiscovery!: () => void
+    const discoveryGate = new Promise<void>(resolve => {
+      releaseDiscovery = resolve
+    })
     const request = vi.fn(async (req: { method: string }) => {
       if (req.method === 'tools/list') {
-        await new Promise(resolve => setTimeout(resolve, 600))
+        await discoveryGate
         return { tools: [] }
       }
       throw new Error('a timed-out call must not dispatch')
@@ -537,7 +541,6 @@ describe('MCP server tasks', () => {
     const connection = makeConnection({ request, callTool })
 
     process.env.MCP_TOOL_TIMEOUT = '50'
-    const started = Date.now()
     try {
       await expect(
         callMCPToolWithUrlElicitationRetry({
@@ -553,9 +556,10 @@ describe('MCP server tasks', () => {
       delete process.env.MCP_TOOL_TIMEOUT
     }
 
-    expect(Date.now() - started).toBeLessThan(400)
     // Let the slow discovery finish: the abandoned call must not dispatch.
-    await new Promise(resolve => setTimeout(resolve, 700))
+    releaseDiscovery()
+    await Promise.resolve()
+    await Promise.resolve()
     expect(callTool).not.toHaveBeenCalled()
     reset()
   })
@@ -563,9 +567,18 @@ describe('MCP server tasks', () => {
   test('cancelling the call interrupts a pending tool discovery', async () => {
     reset()
     const state = makeState()
+    let discoveryStarted!: () => void
+    const startedPromise = new Promise<void>(resolve => {
+      discoveryStarted = resolve
+    })
+    let releaseDiscovery!: () => void
+    const discoveryGate = new Promise<void>(resolve => {
+      releaseDiscovery = resolve
+    })
     const request = vi.fn(async (req: { method: string }) => {
       if (req.method === 'tools/list') {
-        await new Promise(resolve => setTimeout(resolve, 600))
+        discoveryStarted()
+        await discoveryGate
         return { tools: [] }
       }
       throw new Error('a cancelled call must not dispatch')
@@ -575,22 +588,31 @@ describe('MCP server tasks', () => {
     }))
     const connection = makeConnection({ request, callTool })
     const controller = new AbortController()
-    setTimeout(() => controller.abort(), 50)
 
-    const started = Date.now()
-    await expect(
-      callMCPToolWithUrlElicitationRetry({
-        client: connection,
-        clientConnection: connection,
-        tool: 'slow-tool',
-        args: {},
-        signal: controller.signal,
-        setAppState: state.set,
-      }),
-    ).rejects.toThrow()
+    let caught: unknown
+    const settled = callMCPToolWithUrlElicitationRetry({
+      client: connection,
+      clientConnection: connection,
+      tool: 'slow-tool',
+      args: {},
+      signal: controller.signal,
+      setAppState: state.set,
+    }).then(
+      () => {
+        throw new Error('expected cancelled tool discovery to reject')
+      },
+      err => {
+        caught = err
+      },
+    )
+    await startedPromise
+    controller.abort()
+    await settled
+    expect(caught).toBeDefined()
 
-    expect(Date.now() - started).toBeLessThan(400)
-    await new Promise(resolve => setTimeout(resolve, 700))
+    releaseDiscovery()
+    await Promise.resolve()
+    await Promise.resolve()
     expect(callTool).not.toHaveBeenCalled()
     reset()
   })

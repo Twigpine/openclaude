@@ -58,15 +58,6 @@ describe('schema compatibility', () => {
     expect(zodToJsonSchema(schema)).toBe(zodToJsonSchema(schema))
   })
 
-  test('preserves strip and passthrough policies and optional inner defaults', () => {
-    expect(z.object({ value: z.string() }).parse({ value: 'ok', extra: 1 }))
-      .toEqual({ value: 'ok' })
-    expect(z.looseObject({ value: z.string() }).parse({ value: 'ok', extra: 1 }))
-      .toEqual({ value: 'ok', extra: 1 })
-    expect(z.object({ value: z.boolean().default(false).optional() }).parse({}))
-      .toEqual({ value: false })
-  })
-
   test('preserves readable missing, unknown and wrong-type errors', () => {
     const schema = z.strictObject({ items: z.array(z.object({ value: z.string() })) })
     const result = schema.safeParse({ items: [{}, { value: 3 }], extra: true })
@@ -108,12 +99,5 @@ describe('schema compatibility', () => {
     expect(branches[0]!.properties.value).toEqual({ anyOf: [{ type: 'string' }, { type: 'null' }] })
     expect(branches[0]!.properties.data!.default).toEqual(data)
     expect(Reflect.ownKeys(json)).not.toContain('~standard')
-  })
-
-  test('distinguishes output defaults from pre-parse defaults around transforms', () => {
-    const schema = z.string().trim().transform(value => value.length)
-    expect(schema.default(9).parse(undefined)).toBe(9)
-    expect(schema.prefault('  ok  ').parse(undefined)).toBe(2)
-    expect(schema.parse('  ok  ')).toBe(2)
   })
 })

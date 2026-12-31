@@ -91,7 +91,7 @@ function runLauncher(
     cwd: root,
     encoding: 'utf8',
     env,
-    timeout: 30_000,
+    timeout: 10_000,
   })
   return {
     status: result.status,
@@ -284,7 +284,7 @@ describe('openclaude launcher without bin/*.mjs siblings', () => {
       expect(percentageResult.stdout).toBe(EXPECTED_VERSION_OUTPUT)
       expect(percentageResult.stderr).toBe('')
     })
-  })
+  }, 25_000) // Allow two 10-second child launcher runs plus assertion overhead.
 
   test('strips spaced launcher-only percentage flags without siblings', () => {
     withSiblinglessLayout(root => {
@@ -374,6 +374,6 @@ describe('openclaude launcher heap fallback/canonical parity', () => {
         rmSync(full, { recursive: true, force: true })
         rmSync(siblingless, { recursive: true, force: true })
       }
-    })
+    }, 25_000) // Allow two 10-second child launcher runs plus assertion overhead.
   }
 })

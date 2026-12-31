@@ -37,7 +37,7 @@ describe('SDK generated types & contract boundaries', () => {
         '--eval',
         "process.argv[1] = '-'; import('./scripts/generate-sdk-types.ts').then(() => console.log('import-ok'))",
       ],
-      { cwd: repoRoot, encoding: 'utf8' },
+      { cwd: repoRoot, encoding: 'utf8', timeout: 10_000 },
     )
 
     expect(result.stderr).toBe('')
@@ -45,7 +45,7 @@ describe('SDK generated types & contract boundaries', () => {
     expect(normalizeLineEndings(result.stdout).trim()).toBe('import-ok')
     expect(generatedTypesSource()).toBe(beforeSource)
     expect(statSync(generatedTypesPath).mtimeMs).toBe(beforeMtimeMs)
-  })
+  }, 15_000) // Allow 10-second child import deadline plus assertion overhead.
 
   test('SDKHeartbeatMessageSchema rejects values outside the producer contract', () => {
     const schema = SDKHeartbeatMessageSchema()

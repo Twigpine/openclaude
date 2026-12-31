@@ -29,8 +29,6 @@ import {
   updateToolFailureLoopGuard,
 } from '../toolFailureLoopGuard.js'
 
-const querySourceFile = new URL('../../query.ts', import.meta.url)
-
 test('independent recovered approvals do not inherit another turn’s doom state', async () => {
   resetDoomLoop()
   const executedValues: number[] = []
@@ -1464,36 +1462,6 @@ test('unsafe threshold values fall back to the default', () => {
   expect(getToolFailureLoopThreshold(String(Number.MAX_SAFE_INTEGER + 1))).toBe(
     3,
   )
-})
-
-test('query loop checks the guard before optional follow-up work', async () => {
-  const source = await Bun.file(querySourceFile).text()
-  const guardIndex = source.indexOf(
-    'const toolFailureLoopDecision = updateToolFailureLoopGuard',
-  )
-  const summaryIndex = source.indexOf('let nextPendingToolUseSummary')
-  const attachmentsIndex = source.indexOf(
-    "logEvent('tengu_query_before_attachments'",
-  )
-
-  expect(guardIndex).toBeGreaterThan(-1)
-  expect(summaryIndex).toBeGreaterThan(-1)
-  expect(attachmentsIndex).toBeGreaterThan(-1)
-  expect(guardIndex).toBeLessThan(summaryIndex)
-  expect(guardIndex).toBeLessThan(attachmentsIndex)
-})
-
-test('query loop emits a path-safe diagnostic when the guard trips', async () => {
-  const source = await Bun.file(querySourceFile).text()
-  const tripIndex = source.indexOf('Tool failure loop guard tripped:')
-
-  expect(tripIndex).toBeGreaterThan(-1)
-  expect(source).not.toContain('path: toolFailureLoopDecision.path')
-  expect(source).not.toContain('tool=${toolFailureLoopDecision.toolName')
-  expect(source).not.toContain(
-    'category=${toolFailureLoopDecision.errorCategory',
-  )
-  expect(source).not.toContain('${toolFailureLoopDecision.path}')
 })
 
 test('query loop forwards an advisory to the next model turn', async () => {

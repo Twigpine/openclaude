@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { getGlobalConfig, saveGlobalConfig } from '../../../utils/config.js'
+import { snapshotEnv } from '../../../test/envSnapshot.js'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
@@ -10,12 +11,12 @@ import {
   setToolHistoryCompressionEnabledOverrideForTest,
 } from '../compressToolHistory.js'
 
-const originalEnv = {
-  OPENCLAUDE_USE_OPENAI: process.env.OPENCLAUDE_USE_OPENAI,
-  OPENCLAUDE_AUTO_COMPACT_WINDOW:
-    process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW,
-  OPENCLAUDE_MAX_OUTPUT_TOKENS: process.env.OPENCLAUDE_MAX_OUTPUT_TOKENS,
-}
+const COMPRESS_ENV_KEYS = [
+  'OPENCLAUDE_USE_OPENAI',
+  'OPENCLAUDE_AUTO_COMPACT_WINDOW',
+  'OPENCLAUDE_MAX_OUTPUT_TOKENS',
+] as const
+let restoreEnvSnapshot: (() => void) | undefined
 
 const originalConfig = {
   toolHistoryCompressionEnabled:
@@ -25,15 +26,6 @@ const originalConfig = {
 const mockState = {
   enabled: true,
   effectiveWindow: 100_000,
-}
-
-function restoreEnv(key: keyof typeof originalEnv): void {
-  const value = originalEnv[key]
-  if (value === undefined) {
-    delete process.env[key]
-  } else {
-    process.env[key] = value
-  }
 }
 
 function setEffectiveWindowForTest(effectiveWindow: number): void {
@@ -54,6 +46,7 @@ function setCompressionEnabledForTest(enabled: boolean): void {
 
 beforeEach(async () => {
   await acquireSharedMutationLock('compressToolHistory.test.ts')
+  restoreEnvSnapshot = snapshotEnv(COMPRESS_ENV_KEYS)
   setCompressionEnabledForTest(true)
   setEffectiveWindowForTest(100_000)
 })
@@ -62,9 +55,8 @@ afterEach(() => {
   try {
     mockState.enabled = true
     mockState.effectiveWindow = 100_000
-    for (const key of Object.keys(originalEnv) as Array<keyof typeof originalEnv>) {
-      restoreEnv(key)
-    }
+    restoreEnvSnapshot?.()
+    restoreEnvSnapshot = undefined
     saveGlobalConfig(current => ({
       ...current,
       toolHistoryCompressionEnabled:

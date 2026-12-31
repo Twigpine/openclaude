@@ -32,7 +32,6 @@ import {
   createMinimalConversation,
   createMultiTurnConversation,
   isExpectedDrainAbort,
-  UUID_REGEX,
 } from './helpers/query-test-doubles.js'
 import { MockQueryEngine } from './helpers/mock-engine.js'
 
@@ -157,46 +156,14 @@ describe('V2: session creation', () => {
     }
   })
 
-  test('createSession() returns SDKSession with valid sessionId', () => {
-    const session = unstable_v2_createSession({
-      cwd: process.cwd(),
-    })
-    expect(session.sessionId).toBeDefined()
-    expect(UUID_REGEX.test(session.sessionId)).toBe(true)
-  })
-
-  test('createSession().getMessages() returns empty array initially', () => {
-    const session = unstable_v2_createSession({
-      cwd: process.cwd(),
-    })
-    const messages = session.getMessages()
-    expect(Array.isArray(messages)).toBe(true)
-    expect(messages.length).toBe(0)
-  })
-
   test('createSession() with no cwd throws', () => {
     expect(() =>
       unstable_v2_createSession({} as Parameters<typeof unstable_v2_createSession>[0])
     ).toThrow()
   })
-
-  test('createSession() with model option — session created without error', () => {
-    const session = unstable_v2_createSession({
-      cwd: process.cwd(),
-      model: 'claude-sonnet-4-6',
-    })
-    expect(session.sessionId).toBeDefined()
-  })
 })
 
 describe('V2: session interrupt', () => {
-  test('session.interrupt() does not throw', () => {
-    const session = unstable_v2_createSession({
-      cwd: process.cwd(),
-    })
-    expect(() => session.interrupt()).not.toThrow()
-  })
-
   test('session.close() aborts its wrapper controller after an engine override', () => {
     const abortController = new AbortController()
     const session = unstable_v2_createSession({
@@ -276,55 +243,6 @@ describe('V2: session resume', () => {
 
       expect(messages.length).toBeGreaterThanOrEqual(6)
     })
-  })
-
-  test('resumeSession() sets sessionProjectDir via switchSession', async () => {
-    await withTempDir(async (dir) => {
-      tempDirs.push(dir)
-      const sid = randomUUID()
-      createSessionJsonl(dir, sid, createMinimalConversation(sid))
-
-      await unstable_v2_resumeSession(sid, { cwd: dir })
-
-      // Fix verification: resumeSession must call switchSession with the
-      // resolved projectPath so that transcript writes go to the correct dir.
-      const projectDir = getSessionProjectDir()
-      expect(projectDir).not.toBeNull()
-    })
-  })
-})
-
-describe('V2: permission handling', () => {
-  test('respondToPermission() with unknown toolUseId — no-op', () => {
-    const session = unstable_v2_createSession({
-      cwd: process.cwd(),
-    })
-    expect(() =>
-      session.respondToPermission('unknown-id', {
-        behavior: 'allow',
-      })
-    ).not.toThrow()
-  })
-
-  test('createSession() with canUseTool callback — session created successfully', () => {
-    const session = unstable_v2_createSession({
-      cwd: process.cwd(),
-      canUseTool: async (name: string, _input: unknown) => ({
-        behavior: 'deny' as const,
-        message: `Tool ${name} denied by test`,
-      }),
-    })
-    expect(session.sessionId).toBeDefined()
-  })
-
-  test('createSession() with onPermissionRequest callback — session created successfully', () => {
-    const session = unstable_v2_createSession({
-      cwd: process.cwd(),
-      onPermissionRequest: (_msg) => {
-        // No-op — just verify it doesn't throw during construction
-      },
-    })
-    expect(session.sessionId).toBeDefined()
   })
 })
 

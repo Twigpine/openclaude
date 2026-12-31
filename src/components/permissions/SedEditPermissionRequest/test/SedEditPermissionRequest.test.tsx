@@ -62,15 +62,20 @@ afterEach(async () => {
 /** Shows the dialog for COMMAND, answers "Yes" and returns the approved input. */
 async function approve(cwd?: string): Promise<{ screen: string; input: BashToolInput }> {
   let screen = ''
+  let approved = false
   const stdout = new PassThrough()
-  stdout.on('data', chunk => {
-    screen += stripVTControlCharacters(chunk.toString())
-  })
   const stdin = Object.assign(new PassThrough(), {
     isTTY: true,
     setRawMode: () => {},
     ref: () => {},
     unref: () => {},
+  })
+  stdout.on('data', chunk => {
+    screen += stripVTControlCharacters(chunk.toString())
+    if (!approved && screen.includes('Do you want to make this edit')) {
+      approved = true
+      stdin.write('\r')
+    }
   })
   Object.assign(stdout, { columns: 120 })
   const root = await createRoot({
@@ -79,7 +84,6 @@ async function approve(cwd?: string): Promise<{ screen: string; input: BashToolI
     patchConsole: false,
   })
   let timer: ReturnType<typeof setTimeout> | undefined
-  let poll: ReturnType<typeof setInterval> | undefined
   try {
     const input = await new Promise<unknown>((resolve, reject) => {
       timer = setTimeout(() => reject(new Error(`No approval:\n${screen}`)), 5000)
@@ -114,16 +118,10 @@ async function approve(cwd?: string): Promise<{ screen: string; input: BashToolI
           </KeybindingSetup>
         </AppStateProvider>,
       )
-      poll = setInterval(() => {
-        if (!screen.includes('Do you want to make this edit')) return
-        clearInterval(poll)
-        stdin.write('\r')
-      }, 10)
     })
     return { screen, input: input as BashToolInput }
   } finally {
     clearTimeout(timer)
-    clearInterval(poll)
     root.unmount()
     stdin.end()
     stdout.end()

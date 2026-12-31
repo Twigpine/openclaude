@@ -97,7 +97,6 @@ describe("Secure Storage Platform Implementations", () => {
     "USER",
   ] as const;
   let restoreEnv: (() => void) | undefined;
-  let realEnvUtils: typeof EnvUtils;
   let getSecureStorageServiceName: typeof MacOsKeychainHelpers.getSecureStorageServiceName;
   let CREDENTIALS_SERVICE_SUFFIX: typeof MacOsKeychainHelpers.CREDENTIALS_SERVICE_SUFFIX;
   let setClaudeConfigHomeDirForTesting: typeof EnvUtils.setClaudeConfigHomeDirForTesting;
@@ -113,9 +112,7 @@ describe("Secure Storage Platform Implementations", () => {
       execaSync: mockExecaSync,
     }));
     const moduleSuffix = `?platformStorageTest=${Date.now()}-${Math.random()}`;
-    realEnvUtils = await import(`../../envUtils.js${moduleSuffix}`);
-    mock.module("../../envUtils.js", () => realEnvUtils);
-    ({ setClaudeConfigHomeDirForTesting } = realEnvUtils);
+    ({ setClaudeConfigHomeDirForTesting } = await import("../../envUtils.js"));
     ({ getSecureStorageServiceName, CREDENTIALS_SERVICE_SUFFIX } = await import(
       `../macOsKeychainHelpers.js${moduleSuffix}`
     ));
@@ -142,9 +139,6 @@ describe("Secure Storage Platform Implementations", () => {
   afterAll(() => {
     try {
       mock.module("execa", () => realExeca);
-      if (realEnvUtils) {
-        mock.module("../../envUtils.js", () => realEnvUtils);
-      }
     } finally {
       releaseSharedMutationLock();
     }

@@ -407,9 +407,16 @@ describe('handleInteractivePermission watchdog suspension', () => {
     })
 
     try {
+      let resolved!: () => void
+      const didResolve = new Promise<void>(r => {
+        resolved = r
+      })
+      resolve.mockImplementation(() => {
+        resolved()
+      })
       switchSession(asSessionId('inactive-hook-owner-test-session'))
       finishHook?.({ behavior: 'allow' })
-      await Bun.sleep(10)
+      await didResolve
       expect(resolve).toHaveBeenCalledTimes(1)
       expect(getQueueItem()).toBeDefined()
     } finally {

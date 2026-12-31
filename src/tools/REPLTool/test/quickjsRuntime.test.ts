@@ -418,7 +418,7 @@ describe('executeQuickJSScript', () => {
     expect(child.stderr.toString()).not.toContain('Assertion failed')
     expect(child.stdout.toString()).not.toContain('Aborted(')
     expect(child.stderr.toString()).not.toContain('Aborted(')
-  }, TEST_TIMEOUT)
+  }, TEST_TIMEOUT + 10_000) // Allow child deadline plus assertion/cleanup headroom.
 
   test('counts guest jobs run while a prompt wait is open toward the timeout', async () => {
     await executeQuickJSScript({ code: 'return 1' })

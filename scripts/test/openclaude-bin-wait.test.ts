@@ -380,46 +380,63 @@ describe('openclaude wait command (bin)', () => {
     }
   }
 
-  test('SIGINT to the launcher PID interrupts the waiter with 130 and leaves no inner waiter', async () => {
-    expect(existsSync(DIST_PATH)).toBe(true)
-    const pid = await startSleeper()
-    await createSession('bg-bin-3', { pid, command: ['sleep', '120'] })
+  test.skipIf(process.platform === 'win32')(
+    'SIGINT to the launcher PID interrupts the waiter with 130 and leaves no inner waiter',
+    async () => {
+      expect(existsSync(DIST_PATH)).toBe(true)
+      const pid = await startSleeper()
+      await createSession('bg-bin-3', { pid, command: ['sleep', '120'] })
 
-    const proc = Bun.spawn(
-      [process.execPath, BIN_PATH, 'wait', 'bg-bin-3', '--json'],
-      {
-        env: binEnv(configDir),
+      const proc = Bun.spawn(
+        [process.execPath, BIN_PATH, 'wait', 'bg-bin-3', '--json'],
+        {
+          env: binEnv(configDir),
+          stdout: 'pipe',
+          stderr: 'pipe',
+          stdin: 'ignore',
+          timeout: 15_000,
+        },
+      )
+      let exitCode: number
+      let stdout: string
+      let stderr: string
+      try {
+        // Wait for the waiter to be ready (listener installed + session
+        // resolved) before signalling it; a fixed sleep races slow startup.
+        await waitForWaiterReady(proc)
+        process.kill(proc.pid, 'SIGINT')
+        exitCode = await proc.exited
+        stdout = await new Response(proc.stdout).text()
+        stderr = await new Response(proc.stderr).text()
+      } finally {
+        try {
+          if (proc.exitCode === null) proc.kill('SIGKILL')
+        } catch {
+          // already exited
+        }
+      }
+
+      expect(exitCode).toBe(130)
+      expect(stderr).toBe('')
+      const parsed = JSON.parse(stdout)
+      expect(parsed).toMatchObject({
+        id: 'bg-bin-3',
+        status: null,
+        waitResult: 'interrupted',
+        error: 'interrupted',
+        waitSignal: 'SIGINT',
+      })
+
+      // No inner waiter scoped to this test's bg-bin-3 session may survive:
+      // the heap relaunch must have been bypassed for `wait`.
+      const ps = Bun.spawnSync(['ps', '-eo', 'args'], {
         stdout: 'pipe',
         stderr: 'pipe',
-        stdin: 'ignore',
-      },
-    )
-    // Wait for the waiter to be ready (listener installed + session
-    // resolved) before signalling it; a fixed sleep races slow startup.
-    await waitForWaiterReady(proc)
-    process.kill(proc.pid, 'SIGINT')
-    const exitCode = await proc.exited
-    const stdout = await new Response(proc.stdout).text()
-    const stderr = await new Response(proc.stderr).text()
-
-    expect(exitCode).toBe(130)
-    expect(stderr).toBe('')
-    const parsed = JSON.parse(stdout)
-    expect(parsed).toMatchObject({
-      id: 'bg-bin-3',
-      status: null,
-      waitResult: 'interrupted',
-      error: 'interrupted',
-      waitSignal: 'SIGINT',
-    })
-
-    // No inner waiter may survive the launcher: the heap relaunch must have
-    // been bypassed for `wait`, so the signalled process was the waiter.
-    const ps = Bun.spawnSync(['ps', '-eo', 'args'], {
-      stdout: 'pipe',
-      stderr: 'pipe',
-    })
-    const processes = ps.stdout.toString()
-    expect(processes).not.toMatch(/cli\.mjs.*\bwait\b/)
-  }, 20_000)
+        timeout: 5_000,
+      })
+      const processes = ps.stdout.toString()
+      expect(processes).not.toMatch(/cli\.mjs.*\bwait\b.*\bbg-bin-3\b/)
+    },
+    25_000, // Allow 15-second child deadline plus cleanup and ps check.
+  )
 })

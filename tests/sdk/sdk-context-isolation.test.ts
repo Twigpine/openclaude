@@ -209,19 +209,25 @@ describe('SDK context isolation', () => {
         originalCwd: '/b',
       }
 
+      let aModified!: () => void
+      let bModified!: () => void
+      const waitA = new Promise<void>(r => { aModified = r })
+      const waitB = new Promise<void>(r => { bModified = r })
+
       const results = await Promise.all([
         new Promise<string>(resolve => {
           runWithSdkContext(ctxA, async () => {
             setCwdState('/a/modified')
-            // Small delay to allow interleaving
-            await Bun.sleep(1)
+            aModified()
+            await waitB
             resolve(getCwdState())
           })
         }),
         new Promise<string>(resolve => {
           runWithSdkContext(ctxB, async () => {
-            await Bun.sleep(1)
+            await waitA
             setCwdState('/b/modified')
+            bModified()
             resolve(getCwdState())
           })
         }),
@@ -381,18 +387,25 @@ describe('SDK context isolation', () => {
         originalCwd: '/b',
       }
 
+      let aRegenerated!: () => void
+      let bRegenerated!: () => void
+      const waitA = new Promise<void>(r => { aRegenerated = r })
+      const waitB = new Promise<void>(r => { bRegenerated = r })
+
       const [resultA, resultB] = await Promise.all([
         new Promise<SessionId | undefined>(resolve => {
           runWithSdkContext(ctxA, async () => {
             regenerateSessionId({ setCurrentAsParent: true })
-            await Bun.sleep(1)
+            aRegenerated()
+            await waitB
             resolve(getParentSessionId())
           })
         }),
         new Promise<SessionId | undefined>(resolve => {
           runWithSdkContext(ctxB, async () => {
-            await Bun.sleep(1)
+            await waitA
             regenerateSessionId({ setCurrentAsParent: true })
+            bRegenerated()
             resolve(getParentSessionId())
           })
         }),
@@ -425,12 +438,18 @@ describe('SDK context isolation', () => {
         originalCwd: '/session2',
       }
 
+      let firstUpdated!: () => void
+      let secondUpdated!: () => void
+      const waitFirst = new Promise<void>(r => { firstUpdated = r })
+      const waitSecond = new Promise<void>(r => { secondUpdated = r })
+
       const [result1, result2] = await Promise.all([
         new Promise<{ sessionId: string; cwd: string }>(resolve => {
           runWithSdkContext(ctx1, async () => {
             setCwdState('/session1/new-cwd')
             const newId = regenerateSessionId()
-            await Bun.sleep(1)
+            firstUpdated()
+            await waitSecond
             resolve({ sessionId: getSessionId(), cwd: getCwdState() })
             // Assign to suppress unused-var lint
             void newId
@@ -438,9 +457,10 @@ describe('SDK context isolation', () => {
         }),
         new Promise<{ sessionId: string; cwd: string }>(resolve => {
           runWithSdkContext(ctx2, async () => {
-            await Bun.sleep(1)
+            await waitFirst
             switchSession('parallel-2-switched' as SessionId)
             setCwdState('/session2/new-cwd')
+            secondUpdated()
             resolve({ sessionId: getSessionId(), cwd: getCwdState() })
           })
         }),

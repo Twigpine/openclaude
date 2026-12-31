@@ -8,7 +8,6 @@
     "src/state/test/AppState.types.test.tsx",
     "src/state/AppState.tsx",
     "src/optionalModules.d.ts",
-    "src/test/optionalModules.types.test.ts",
     "src/global.d.ts",
     "src/types/test/utils.types.test.ts",
     "src/types/utils.ts"

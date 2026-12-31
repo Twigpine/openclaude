@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
 import type Anthropic from '@anthropic-ai/sdk'
 import { APIError, APIUserAbortError } from '@anthropic-ai/sdk'
 import { acquireSharedMutationLock, releaseSharedMutationLock } from '../../../test/sharedMutationLock.js'
+import { snapshotEnv } from '../../../test/envSnapshot.js'
 import * as debugNs from '../../../utils/debug.js'
 import * as sleepNs from '../../../utils/sleep.js'
 import { markOpenAIRequestNonReplayable } from '../openaiErrorClassification.js'
@@ -21,7 +22,7 @@ function makeError(headers: Record<string, string>): APIError {
 }
 
 // Save/restore env vars between tests
-const originalEnv = { ...process.env }
+let restoreEnv: (() => void) | undefined
 const originalDebugModule = { ...debugNs }
 const originalSleepModule = { ...sleepNs }
 let originalProvidersModule: ProvidersModule | undefined
@@ -44,6 +45,7 @@ const envKeys = [
 
 beforeEach(async () => {
   await acquireSharedMutationLock('withRetry.test.ts')
+  restoreEnv = snapshotEnv(envKeys)
   for (const key of envKeys) {
     delete process.env[key]
   }
@@ -51,10 +53,8 @@ beforeEach(async () => {
 
 afterEach(() => {
   try {
-    for (const key of envKeys) {
-      if (originalEnv[key] === undefined) delete process.env[key]
-      else process.env[key] = originalEnv[key]
-    }
+    restoreEnv?.()
+    restoreEnv = undefined
     mock.restore()
     if (originalProvidersModule) {
       mock.module('src/utils/model/providers.js', () => originalProvidersModule!)
@@ -98,6 +98,7 @@ async function importFreshWithRetryModule(
   mock.restore()
   originalProvidersModule ??= await importActualProviders()
   mock.module('src/utils/sleep.js', () => ({
+    ...originalSleepModule,
     sleep: async (ms: number) => {
       options.captureSleep?.push(ms)
       if (options.clock) options.clock.now += ms

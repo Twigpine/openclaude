@@ -1,5 +1,9 @@
-import { afterEach, beforeAll, describe, expect, mock, test } from 'bun:test'
+import { afterEach, beforeAll, beforeEach, describe, expect, mock, test } from 'bun:test'
 import type * as ConfigModule from '../config.js'
+import {
+  acquireSharedMutationLock,
+  releaseSharedMutationLock,
+} from '../../test/sharedMutationLock.js'
 import {
   NodeFsOperations,
   setFsImplementation,
@@ -333,19 +337,30 @@ describe('getConfig recovery (production path)', () => {
 })
 
 describe('enableConfigs startup validation (#1807)', () => {
-  // Capture the real env module once before any test overrides it. Bun's
-  // mock.module() is process-global and is NOT undone by mock.restore(), so the
-  // getGlobalClaudeFile override below would otherwise leak the virtual global
-  // config path into later same-process tests. Teardown re-registers the real
-  // module alongside the fs reset to contain that state.
+  // Capture a plain-object snapshot of the real env module once before any
+  // test overrides it. Bun's mock.module() mutates live ES module namespaces
+  // in place and is NOT undone by mock.restore(), so cloning `{ ...ns }`
+  // preserves the real exports for teardown.
   let realEnv: Record<string, unknown>
   beforeAll(async () => {
-    realEnv = (await import('../env.js')) as Record<string, unknown>
+    realEnv = {
+      ...((await import(
+        `../env.js?real=${Date.now()}-${Math.random()}`
+      )) as Record<string, unknown>),
+    }
+  })
+
+  beforeEach(async () => {
+    await acquireSharedMutationLock('config.backupRecovery.test.ts')
   })
 
   afterEach(() => {
-    setOriginalFsImplementation()
-    mock.module('../env.js', () => realEnv)
+    try {
+      setOriginalFsImplementation()
+      mock.module('../env.js', () => realEnv)
+    } finally {
+      releaseSharedMutationLock()
+    }
   })
 
   test('does not crash on a corrupt global config when no usable backup exists', async () => {

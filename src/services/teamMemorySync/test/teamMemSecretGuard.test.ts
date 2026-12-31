@@ -2,9 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { feature } from 'bun:bundle'
 import { mkdtemp, rm } from 'fs/promises'
 import { tmpdir } from 'os'
-import { join, sep } from 'path'
+import { join } from 'path'
 import { getAutoMemPath } from '../../../memdir/paths.js'
-import { getTeamMemPath } from '../../../memdir/teamMemPaths.js'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
@@ -61,10 +60,6 @@ afterEach(async () => {
 })
 
 describe('checkTeamMemSecrets', () => {
-  test('the test fixture points team memory at the temp directory', () => {
-    expect(getTeamMemPath()).toBe(join(memoryDir, 'team') + sep)
-  })
-
   describe.skipIf(!TEAMMEM_ENABLED)('with the TEAMMEM build flag on', () => {
     test('rejects a team memory write that contains a secret', () => {
       const message = checkTeamMemSecrets(

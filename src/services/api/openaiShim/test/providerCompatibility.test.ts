@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { snapshotEnv } from '../../../../test/envSnapshot.js'
 import { acquireSharedMutationLock, releaseSharedMutationLock } from '../../../../test/sharedMutationLock.js'
 import {
   createOpenAIShimClient,
@@ -19,33 +20,35 @@ import {
 
 const GEMINI_API_HOST = 'generativelanguage.googleapis.com'
 
-const originalEnv = {
-  OPENCLAUDE_USE_GITHUB: process.env.OPENCLAUDE_USE_GITHUB,
-  OPENAI_API_KEY: process.env.OPENAI_API_KEY,
-  OPENAI_API_KEYS: process.env.OPENAI_API_KEYS,
-  OPENAI_AZURE_STYLE: process.env.OPENAI_AZURE_STYLE,
-  OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
-  OPENAI_API_FORMAT: process.env.OPENAI_API_FORMAT,
-  OPENAI_AUTH_HEADER: process.env.OPENAI_AUTH_HEADER,
-  OPENAI_AUTH_SCHEME: process.env.OPENAI_AUTH_SCHEME,
-  OPENAI_AUTH_HEADER_VALUE: process.env.OPENAI_AUTH_HEADER_VALUE,
-  OPENCLAUDE_USE_OPENAI: process.env.OPENCLAUDE_USE_OPENAI,
-  OPENCLAUDE_USE_GEMINI: process.env.OPENCLAUDE_USE_GEMINI,
-  OPENCLAUDE_USE_MISTRAL: process.env.OPENCLAUDE_USE_MISTRAL,
-  MISTRAL_API_KEY: process.env.MISTRAL_API_KEY,
-  NVIDIA_API_KEY: process.env.NVIDIA_API_KEY,
-  NVIDIA_NIM: process.env.NVIDIA_NIM,
-  GEMINI_API_KEY: process.env.GEMINI_API_KEY,
-  GEMINI_AUTH_MODE: process.env.GEMINI_AUTH_MODE,
-  GEMINI_BASE_URL: process.env.GEMINI_BASE_URL,
-  GEMINI_MODEL: process.env.GEMINI_MODEL,
-  GEMINI_ACCESS_TOKEN: process.env.GEMINI_ACCESS_TOKEN,
-  GOOGLE_API_KEY: process.env.GOOGLE_API_KEY,
-}
+const PROVIDER_COMPAT_ENV_KEYS = [
+  'OPENCLAUDE_USE_GITHUB',
+  'OPENAI_API_KEY',
+  'OPENAI_API_KEYS',
+  'OPENAI_AZURE_STYLE',
+  'OPENAI_BASE_URL',
+  'OPENAI_API_FORMAT',
+  'OPENAI_AUTH_HEADER',
+  'OPENAI_AUTH_SCHEME',
+  'OPENAI_AUTH_HEADER_VALUE',
+  'OPENCLAUDE_USE_OPENAI',
+  'OPENCLAUDE_USE_GEMINI',
+  'OPENCLAUDE_USE_MISTRAL',
+  'MISTRAL_API_KEY',
+  'NVIDIA_API_KEY',
+  'NVIDIA_NIM',
+  'GEMINI_API_KEY',
+  'GEMINI_AUTH_MODE',
+  'GEMINI_BASE_URL',
+  'GEMINI_MODEL',
+  'GEMINI_ACCESS_TOKEN',
+  'GOOGLE_API_KEY',
+] as const
+let restoreEnv: (() => void) | undefined
 const originalFetch = globalThis.fetch
 
 beforeEach(async () => {
   await acquireSharedMutationLock('openaiShim-providerCompatibility.test.ts')
+  restoreEnv = snapshotEnv(PROVIDER_COMPAT_ENV_KEYS)
   delete process.env.OPENCLAUDE_USE_GITHUB
   process.env.OPENAI_API_KEY = 'test-key'
   delete process.env.OPENAI_API_KEYS
@@ -71,10 +74,8 @@ beforeEach(async () => {
 
 afterEach(() => {
   try {
-    for (const [key, value] of Object.entries(originalEnv)) {
-      if (value === undefined) delete process.env[key]
-      else process.env[key] = value
-    }
+    restoreEnv?.()
+    restoreEnv = undefined
     globalThis.fetch = originalFetch
   } finally {
     releaseSharedMutationLock()

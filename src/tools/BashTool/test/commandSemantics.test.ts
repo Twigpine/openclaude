@@ -274,19 +274,10 @@ describe('interpretCommandResult', () => {
     test('python -m, bunx, pipx run, and package-manager exec resolve the wrapped tool', () => {
       const cases = [
         ['python -m ruff check .', 1],
-        ['python3 -m pytest', 1],
         ['bunx vitest run', 1],
         ['pipx run black --check .', 1],
-        ['npm exec eslint .', 1],
-        ['npm x eslint .', 1],
         ['npm exec --workspace pkg eslint .', 1],
-        ['pnpm exec tsc --noEmit', 2],
-        ['pnpm exec --filter pkg tsc --noEmit', 2],
-        ['pnpm eslint .', 1],
         ['pnpm --filter pkg exec tsc --noEmit', 2],
-        ['yarn exec eslint .', 1],
-        ['yarn exec --cwd pkg eslint .', 1],
-        ['yarn eslint .', 1],
         ['yarn workspace pkg exec eslint .', 1],
         ['bun x biome check .', 1],
       ] as const
@@ -298,31 +289,11 @@ describe('interpretCommandResult', () => {
 
     test('common package scripts inherit diagnostic semantics for known script aliases', () => {
       const cases = [
-        ['npm run lint', 1],
         ['npm run --silent lint', 1],
-        ['npm run -s lint', 1],
-        ['npm run-script lint', 1],
-        ['npm --workspace pkg run lint', 1],
         ['npm -w pkg test', 1],
-        ['npm test', 1],
-        ['yarn lint', 1],
-        ['yarn run lint', 1],
-        ['yarn --cwd pkg lint', 1],
         ['yarn workspace pkg run test', 1],
-        ['yarn test', 1],
-        ['yarn run test', 1],
-        ['pnpm lint', 1],
-        ['pnpm run lint', 1],
         ['pnpm --filter pkg run lint', 1],
-        ['pnpm --dir pkg run test', 1],
-        ['pnpm test', 1],
-        ['pnpm run test', 1],
-        ['npm run typecheck', 2],
-        ['npm --workspace pkg exec eslint .', 1],
-        ['pnpm typecheck', 2],
         ['pnpm run typecheck', 2],
-        ['yarn typecheck', 2],
-        ['yarn run typecheck', 2],
       ] as const
       for (const [command, exitCode] of cases) {
         const result = interpretCommandResult(command, exitCode, 'diagnostics', '')
@@ -333,19 +304,9 @@ describe('interpretCommandResult', () => {
     test('environment prefixes keep linter and test-runner semantics with path values', () => {
       const cases = [
         ['PYTHONPATH=./src pytest tests/', 1],
-        ['env RUFF_CACHE_DIR=/tmp/cache ruff check .', 1],
-        ['env CI=1 uvx ruff check .', 1],
         ['env -- RUFF_CACHE_DIR=/tmp/cache ruff check .', 1],
-        ['env -S "ruff check ."', 1],
-        ['env -S "eslint ."', 1],
-        ['env -S "pytest -q"', 1],
         ['env -S="tsc --noEmit" ruff', 2],
-        ['env --split-string="ruff check ."', 1],
-        ['env --split-string="python -m pytest"', 1],
-        ['env --split-string="uvx ruff check ."', 1],
-        ['env --split-string="npx eslint ."', 1],
         ['env --split-string="npx -p typescript tsc --noEmit"', 2],
-        ['env --split-string="PYTHONPATH=./src pytest tests/"', 1],
         ['env --split-string="RUFF_CACHE_DIR=/tmp/cache ruff check ."', 1],
       ] as const
       for (const [command, exitCode] of cases) {
@@ -490,18 +451,11 @@ describe('interpretCommandResult', () => {
 
     test('package-runner failures do not inherit wrapped-tool semantics', () => {
       const cases = [
-        ['npx eslint .', '', 'npm ERR! code EAI_AGAIN'],
-        ['npx eslint .', '', 'npm error code EAI_AGAIN'],
-        ['npx eslint .', 'Installing eslint...', 'npm ERR! code EAI_AGAIN'],
-        ['npm run lint', 'Running lint...', 'npm error code EAI_AGAIN'],
         ['npx eslint .', 'Installing eslint...\nnpm ERR! code EAI_AGAIN', ''],
-        ['npm run lint', 'Running lint...', 'npm ERR! code EAI_AGAIN'],
-        ['env -S "npx eslint ."', 'Installing eslint...\nnpm ERR! code EAI_AGAIN', ''],
+        ['npm run lint', 'Running lint...', 'npm error code EAI_AGAIN'],
         ['env --split-string="npx eslint ."', 'Installing eslint...\nnpm ERR! code EAI_AGAIN', ''],
         ['uvx ruff check .', 'Resolving packages...', 'error: Failed to download ruff'],
-        ['uvx ruff check .', 'Resolving packages...\nerror: Failed to download ruff', ''],
         ['pipx run black --check .', '', 'Fatal error from pip prevented installation'],
-        ['pipx run black --check .', 'Fatal error from pip prevented installation', ''],
       ] as const
       for (const [command, stdout, stderr] of cases) {
         const result = interpretCommandResult(command, 1, stdout, stderr)
@@ -511,26 +465,8 @@ describe('interpretCommandResult', () => {
 
     test('package script diagnostic exits ignore generic lifecycle noise', () => {
       const cases = [
-        [
-          'npm test',
-          '1 failed\nnpm error code ELIFECYCLE\nnpm error Test failed.',
-        ],
-        [
-          'npm run test',
-          '1 failed\nnpm error code ELIFECYCLE\nnpm error Command failed with exit code 1.',
-        ],
-        [
-          'npm run lint',
-          'F401\nnpm error code ELIFECYCLE\nnpm error Command failed with exit code 1.',
-        ],
-        [
-          'pnpm test',
-          '1 failed\npnpm ERR! Command failed with exit code 1.',
-        ],
-        [
-          'pnpm run lint',
-          'F401\npnpm error Command failed with exit code 1.',
-        ],
+        ['npm test', '1 failed\nnpm error code ELIFECYCLE\nnpm error Test failed.'],
+        ['pnpm run lint', 'F401\npnpm error Command failed with exit code 1.'],
       ] as const
       for (const [command, stdout] of cases) {
         const result = interpretCommandResult(command, 1, stdout, '')

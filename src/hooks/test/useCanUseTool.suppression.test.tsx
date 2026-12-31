@@ -31,6 +31,7 @@ import type { PermissionDecision } from '../../utils/permissions/PermissionResul
 import type { CanUseToolFn } from '../useCanUseTool.js'
 
 let canUseTool: CanUseToolFn | undefined
+let resolveMounted: ((fn: CanUseToolFn) => void) | undefined
 
 function HookProbe({
   setQueue,
@@ -38,6 +39,13 @@ function HookProbe({
   setQueue: React.Dispatch<React.SetStateAction<ToolUseConfirm[]>>
 }) {
   canUseTool = useCanUseTool(setQueue, () => {})
+  React.useEffect(() => {
+    if (canUseTool && resolveMounted) {
+      const fn = resolveMounted
+      resolveMounted = undefined
+      fn(canUseTool)
+    }
+  }, [canUseTool])
   return React.createElement(Text, null, 'probe')
 }
 
@@ -81,10 +89,18 @@ async function mount(): Promise<{
     stdin: stdin as unknown as NodeJS.ReadStream,
     patchConsole: false,
   })
+  const origUnmount = root.unmount.bind(root)
+  root.unmount = () => {
+    origUnmount()
+    stdin.end()
+    stdout.end()
+  }
+  const mounted = new Promise<CanUseToolFn>(resolve => {
+    resolveMounted = resolve
+  })
   root.render(React.createElement(HookProbe, { setQueue }))
-  await Bun.sleep(10)
-  if (!canUseTool) throw new Error('useCanUseTool did not mount')
-  return { root, canUseTool }
+  const fn = await mounted
+  return { root, canUseTool: fn }
 }
 
 function context(): ToolUseContext {

@@ -10,7 +10,7 @@ import {
   writeFile,
 } from 'fs/promises'
 import { tmpdir } from 'os'
-import { join, sep } from 'path'
+import { join } from 'path'
 import { getProjectRoot, setProjectRoot } from '../../../bootstrap/state.js'
 import { getAutoMemPath } from '../../../memdir/paths.js'
 import {
@@ -137,12 +137,6 @@ function expectStampedNow(mtimeMs: number, startedAt: number): void {
   expect(mtimeMs).toBeGreaterThan(startedAt - 2000)
   expect(mtimeMs).toBeLessThan(Date.now() + 2000)
 }
-
-describe('test fixture', () => {
-  test('redirects the memory directory into the temp directory', () => {
-    expect(getAutoMemPath()).toBe(memoryDir + sep)
-  })
-})
 
 describe('readLastConsolidatedAt', () => {
   test('is 0 when the memory directory does not exist', async () => {

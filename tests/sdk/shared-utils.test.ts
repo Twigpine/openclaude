@@ -1,4 +1,4 @@
-import { describe, test, expect } from 'bun:test'
+import { afterEach, describe, test, expect, jest } from 'bun:test'
 import {
   assertValidSessionId,
   mapMessageToSDK,
@@ -38,15 +38,20 @@ describe('mapMessageToSDK', () => {
 })
 
 describe.serial('env mutex timeout', () => {
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
   test('acquireEnvMutex returns timeout result when mutex is locked', async () => {
+    jest.useFakeTimers()
     const { acquireEnvMutex, releaseEnvMutex } = createEnvMutexForTesting()
-    // First acquire locks the mutex
     const firstResult = await acquireEnvMutex({ timeoutMs: 5_000 })
     expect(firstResult.acquired).toBe(true)
 
-    // Second acquire with timeout should return timeout result
     try {
-      const secondResult = await acquireEnvMutex({ timeoutMs: 100 })
+      const pending = acquireEnvMutex({ timeoutMs: 100 })
+      jest.advanceTimersByTime(100)
+      const secondResult = await pending
       expect(secondResult.acquired).toBe(false)
       expect(secondResult.reason).toBe('timeout')
     } finally {
@@ -55,17 +60,17 @@ describe.serial('env mutex timeout', () => {
   })
 
   test('acquireEnvMutex succeeds before timeout', async () => {
+    jest.useFakeTimers()
     const { acquireEnvMutex, releaseEnvMutex } = createEnvMutexForTesting()
     const firstResult = await acquireEnvMutex({ timeoutMs: 5_000 })
     expect(firstResult.acquired).toBe(true)
 
-    // Release after 50ms
-    setTimeout(releaseEnvMutex, 50)
-
-    // Second acquire with 200ms timeout should succeed
     let acquiredSecond = false
     try {
-      const result = await acquireEnvMutex({ timeoutMs: 200 })
+      const pending = acquireEnvMutex({ timeoutMs: 200 })
+      jest.advanceTimersByTime(50)
+      releaseEnvMutex()
+      const result = await pending
       acquiredSecond = result.acquired
       expect(result.acquired).toBe(true)
     } finally {
@@ -80,13 +85,11 @@ describe.serial('env mutex timeout', () => {
     const firstResult = await acquireEnvMutex({ timeoutMs: 5_000 })
     expect(firstResult.acquired).toBe(true)
 
-    // Release after short delay
-    setTimeout(releaseEnvMutex, 50)
-
-    // No timeout option - should wait and succeed
     let acquiredSecond = false
     try {
-      const result = await acquireEnvMutex()
+      const pending = acquireEnvMutex()
+      releaseEnvMutex()
+      const result = await pending
       acquiredSecond = result.acquired
       expect(result.acquired).toBe(true)
     } finally {
@@ -97,21 +100,20 @@ describe.serial('env mutex timeout', () => {
   })
 
   test('mutex remains functional after timeout', async () => {
+    jest.useFakeTimers()
     const { acquireEnvMutex, releaseEnvMutex } = createEnvMutexForTesting()
-    // First acquire locks it
     const firstResult = await acquireEnvMutex({ timeoutMs: 5_000 })
     expect(firstResult.acquired).toBe(true)
 
     try {
-      // Second acquire with timeout fails
-      const result2 = await acquireEnvMutex({ timeoutMs: 50 })
+      const pending = acquireEnvMutex({ timeoutMs: 50 })
+      jest.advanceTimersByTime(50)
+      const result2 = await pending
       expect(result2.acquired).toBe(false)
     } finally {
-      // Release the first
       releaseEnvMutex()
     }
 
-    // Third acquire should succeed (mutex not permanently locked)
     const result3 = await acquireEnvMutex({ timeoutMs: 100 })
     try {
       expect(result3.acquired).toBe(true)

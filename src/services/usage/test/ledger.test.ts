@@ -451,9 +451,21 @@ describe('recordUsageEvent', () => {
         env,
         stdout: 'ignore',
         stderr: 'pipe',
+        timeout: 45_000,
       }),
     )
-    const codes = await Promise.all(writers.map(writer => writer.exited))
+    let codes: number[]
+    try {
+      codes = await Promise.all(writers.map(writer => writer.exited))
+    } finally {
+      for (const writer of writers) {
+        try {
+          if (writer.exitCode === null) writer.kill('SIGKILL')
+        } catch {
+          // already exited
+        }
+      }
+    }
     expect(codes).toEqual([0, 0])
 
     const { events, invalidLines } = await readUsageEventsForDay(

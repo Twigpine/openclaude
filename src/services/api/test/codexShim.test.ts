@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { snapshotEnv } from '../../../test/envSnapshot.js'
 import { acquireSharedMutationLock, releaseSharedMutationLock } from '../../../test/sharedMutationLock.js'
 import {
   type AnthropicStreamEvent,
@@ -16,31 +17,24 @@ import { setToolHistoryCompressionEnabledOverrideForTest } from '../compressTool
 
 const tempDirs: string[] = []
 const originalFetch = globalThis.fetch
-const originalEnv = {
-  OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
-  OPENAI_API_BASE: process.env.OPENAI_API_BASE,
-  OPENCLAUDE_USE_GITHUB: process.env.OPENCLAUDE_USE_GITHUB,
-  OPENAI_MODEL: process.env.OPENAI_MODEL,
-}
+const CODEX_ENV_KEYS = [
+  'OPENAI_BASE_URL',
+  'OPENAI_API_BASE',
+  'OPENCLAUDE_USE_GITHUB',
+  'OPENAI_MODEL',
+] as const
+let restoreEnv: (() => void) | undefined
 
 beforeEach(async () => {
   await acquireSharedMutationLock('codexShim.test.ts')
+  restoreEnv = snapshotEnv(CODEX_ENV_KEYS)
 })
 
 afterEach(() => {
   try {
     globalThis.fetch = originalFetch
-    if (originalEnv.OPENAI_BASE_URL === undefined) delete process.env.OPENAI_BASE_URL
-    else process.env.OPENAI_BASE_URL = originalEnv.OPENAI_BASE_URL
-
-    if (originalEnv.OPENAI_API_BASE === undefined) delete process.env.OPENAI_API_BASE
-    else process.env.OPENAI_API_BASE = originalEnv.OPENAI_API_BASE
-
-    if (originalEnv.OPENCLAUDE_USE_GITHUB === undefined) delete process.env.OPENCLAUDE_USE_GITHUB
-    else process.env.OPENCLAUDE_USE_GITHUB = originalEnv.OPENCLAUDE_USE_GITHUB
-
-    if (originalEnv.OPENAI_MODEL === undefined) delete process.env.OPENAI_MODEL
-    else process.env.OPENAI_MODEL = originalEnv.OPENAI_MODEL
+    restoreEnv?.()
+    restoreEnv = undefined
 
     while (tempDirs.length > 0) {
       const dir = tempDirs.pop()
