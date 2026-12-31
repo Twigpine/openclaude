@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.41.0](https://github.com/Twigpine/openclaude/compare/v0.40.0...v0.41.0) (2026-12-31)
+
+
+### Features
+
+* **updater:** show an update notice in the footer ([#2801](https://github.com/Twigpine/openclaude/issues/2801)) ([2a4354c](https://github.com/Twigpine/openclaude/commit/2a4354c86d8d0e100e7d02c1a89f7a589fd40798)), closes [#2761](https://github.com/Twigpine/openclaude/issues/2761)
+* **venice:** add Obliteratus Kimi K3.1 Pro to the catalog ([#2830](https://github.com/Twigpine/openclaude/issues/2830)) ([019e001](https://github.com/Twigpine/openclaude/commit/019e00198c8eb8edb208ad3ffdf639eb93cfe716))
+
+
+### Bug Fixes
+
+* **api:** show the provider's message when a context overflow is not recovered ([#2812](https://github.com/Twigpine/openclaude/issues/2812)) ([ac547df](https://github.com/Twigpine/openclaude/commit/ac547df957f8f9d3c8cda72c5b5b0c32e2e70e22))
+* **api:** wait longer for a silent stream from a local server ([#2797](https://github.com/Twigpine/openclaude/issues/2797)) ([4c0858d](https://github.com/Twigpine/openclaude/commit/4c0858d885849b898e881a8ab7577ab4ffc18833))
+* **commandcode:** send a session ID with every request ([#2810](https://github.com/Twigpine/openclaude/issues/2810)) ([87858c1](https://github.com/Twigpine/openclaude/commit/87858c133f26e2851bd1840bc11289812a802646))
+* **compact:** recover when a provider rejects an oversized conversation ([#2806](https://github.com/Twigpine/openclaude/issues/2806)) ([2121a03](https://github.com/Twigpine/openclaude/commit/2121a03e458dd6d32b88a08ca431d95acc1b169c))
+* **compact:** scale the reserved context for small windows ([#2825](https://github.com/Twigpine/openclaude/issues/2825)) ([4cdbb1f](https://github.com/Twigpine/openclaude/commit/4cdbb1f317324fb47c208ed01c760423f0ba04d8))
+* **context:** read the context window from llama.cpp servers ([#2805](https://github.com/Twigpine/openclaude/issues/2805)) ([b36ed0a](https://github.com/Twigpine/openclaude/commit/b36ed0ae9d60998d22c0e08c0ddb8e8c2bc4b630))
+* **cron:** avoid scheduling past minutes during daylight saving rollback ([#2829](https://github.com/Twigpine/openclaude/issues/2829)) ([c4d86fc](https://github.com/Twigpine/openclaude/commit/c4d86fc1011c249185d84bf6892626b8216c8262))
+* **cron:** keep scheduled tasks when the file cannot be read ([#2793](https://github.com/Twigpine/openclaude/issues/2793)) ([b9fa6ad](https://github.com/Twigpine/openclaude/commit/b9fa6ad43de32d6f9d9cd6dbe1dfcd7f804f89d0))
+* keep CodeRabbit reviews focused on in-scope blockers ([#2815](https://github.com/Twigpine/openclaude/issues/2815)) ([b860d89](https://github.com/Twigpine/openclaude/commit/b860d89049603cf852071ba244bebf9cdcbc6745))
+* **mcp:** accept -e and -H before the server name ([#2808](https://github.com/Twigpine/openclaude/issues/2808)) ([e7a731d](https://github.com/Twigpine/openclaude/commit/e7a731db070c8b38bd3956ed5b1b873509caf348))
+* **notebook:** keep notebooks valid when a cell changes type ([#2804](https://github.com/Twigpine/openclaude/issues/2804)) ([f2fd407](https://github.com/Twigpine/openclaude/commit/f2fd40796b0a005ee9ed31deaa97bddf79a052c7))
+* **oauth:** ignore invalid loopback callbacks instead of aborting login ([#2777](https://github.com/Twigpine/openclaude/issues/2777)) ([3ffce26](https://github.com/Twigpine/openclaude/commit/3ffce265b8aad4b74b963644c1599646f3d7e0cc))
+* **openai:** recover streamed XML tool calls after buffered prefixes ([#2816](https://github.com/Twigpine/openclaude/issues/2816)) ([e4aee7d](https://github.com/Twigpine/openclaude/commit/e4aee7db977c0fd50af2a8b7408f79382565fe3f))
+* **plugins:** keep a plugin's known hooks when one event is unknown ([#2791](https://github.com/Twigpine/openclaude/issues/2791)) ([fd7bdbf](https://github.com/Twigpine/openclaude/commit/fd7bdbf3c9653142da7303660c8028942cacdabf))
+* **query:** control continuation nudges and recognize closed code fences ([#2831](https://github.com/Twigpine/openclaude/issues/2831)) ([28d863c](https://github.com/Twigpine/openclaude/commit/28d863c98915d74bed815730a182434ce4c6f5dc))
+* **redaction:** redact JSON-escaped slashes and plus signs in shell key text ([#2813](https://github.com/Twigpine/openclaude/issues/2813)) ([41b7c85](https://github.com/Twigpine/openclaude/commit/41b7c855dfab3069b4dd9b94599f7d0c022e65ca))
+* **redaction:** redact private keys split across JSON strings in shell output ([#2823](https://github.com/Twigpine/openclaude/issues/2823)) ([b288816](https://github.com/Twigpine/openclaude/commit/b28881667578ddc688efb910fc04c5075ea23a68))
+* **repl:** clear the spinner as soon as graceful shutdown starts ([#2795](https://github.com/Twigpine/openclaude/issues/2795)) ([dd09c7e](https://github.com/Twigpine/openclaude/commit/dd09c7eb67d5b67238a113f1f33f15bffd5d948a))
+* **repl:** try the terminal title only once per session ([#2811](https://github.com/Twigpine/openclaude/issues/2811)) ([f892027](https://github.com/Twigpine/openclaude/commit/f892027451774ab0878cda250972c0cd42adaa3f))
+* **security:** create .credentials.json with 0600 and tighten before overwrite ([#2821](https://github.com/Twigpine/openclaude/issues/2821)) ([9165c15](https://github.com/Twigpine/openclaude/commit/9165c1593eddefb6f93f503fb5490ed101d0f695))
+* **security:** require workspace trust in non-interactive sessions ([#2814](https://github.com/Twigpine/openclaude/issues/2814)) ([1bf5a93](https://github.com/Twigpine/openclaude/commit/1bf5a930148db4fd83c61e4fc4f65eaf3f6537ce))
+* **session:** stop blocking 30 seconds on our own transcript lock ([#2807](https://github.com/Twigpine/openclaude/issues/2807)) ([b785c09](https://github.com/Twigpine/openclaude/commit/b785c09e3e5d1623eaba7fa2bd70e4423e0b5892))
+* **skills:** avoid $-pattern corruption in skill directory substitution ([#2782](https://github.com/Twigpine/openclaude/issues/2782)) ([a48818e](https://github.com/Twigpine/openclaude/commit/a48818e7db7e3e4c79189b4a2a3f70554a8a0b9e))
+* **tools:** surface stream failures after queued progress updates ([#2828](https://github.com/Twigpine/openclaude/issues/2828)) ([57ea833](https://github.com/Twigpine/openclaude/commit/57ea833318ce5029ab7d48628500ef726877a8d9))
+* **web-fetch:** extract text blocks when summarization returns thinking blocks ([#2773](https://github.com/Twigpine/openclaude/issues/2773)) ([26bcac0](https://github.com/Twigpine/openclaude/commit/26bcac0c46e0225e0ebd60d2249ec651e462de11))
+
 ## [0.40.0](https://github.com/Twigpine/openclaude/compare/v0.39.1...v0.40.0) (2026-12-28)
 
 
