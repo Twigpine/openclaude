@@ -25,6 +25,7 @@ import {
   getActiveSessionPlanFilePath,
   getScratchpadDir,
 } from '../filesystem.js'
+import { permissionPromptToolResultToPermissionDecision } from '../PermissionPromptToolResultSchema.js'
 import { hasPermissionsToUseTool, replClassifierAppliesForMode } from '../permissions.js'
 
 const emptyInputSchema = z.object({})
@@ -355,6 +356,32 @@ describe('auto mode REPL classifier bounds', () => {
 })
 
 describe('plan mode mechanical read-only policy', () => {
+  test('SDK approval cannot turn a read into a write or enable full access', async () => {
+    const tool = createToolFixture(z.object({ operation: z.enum(['read', 'write']) }), {
+      name: 'ConditionalTool',
+      isReadOnly: input => input.operation === 'read',
+    })
+    const approve = (operation: 'read' | 'write') =>
+      permissionPromptToolResultToPermissionDecision(
+        {
+          behavior: 'allow',
+          updatedInput: { operation },
+          updatedPermissions: [{ type: 'setMode', mode: 'fullAccess', destination: 'session' }],
+        },
+        tool,
+        { operation: 'read' },
+        contextFor('plan'),
+      )
+
+    const read = await approve('read')
+    expect(read).toMatchObject({ behavior: 'allow', updatedInput: { operation: 'read' } })
+    expect(read).not.toHaveProperty('updatedPermissions')
+    expect(await approve('write')).toMatchObject({
+      behavior: 'deny',
+      decisionReason: { type: 'mode', mode: 'plan' },
+    })
+  })
+
   test('lets REPL orchestration continue while inner mutations remain guarded', async () => {
     const result = await hasPermissionsToUseTool(
       REPLTool,
