@@ -154,10 +154,12 @@ export const MESSAGE_COUNT_COMPACTION_MIN_TOKEN_RATIO = 0.5
  * Token floor for the configurable message-count trigger: below this token
  * count the message-count compaction is deferred to the token threshold
  * (#2303). The built-in hard cap is exempt from the guard. Exported so /ctx
- * can display the same value the gate in canAutoCompact() compares against.
+ * can display the same value the gate in shouldAutoCompact() compares against.
+ * Rounded up so an odd threshold still reports the first token count that is
+ * no longer below the half-threshold gate.
  */
 export function getMessageCountCompactionTokenGuard(model: string): number {
-  return Math.floor(
+  return Math.ceil(
     getAutoCompactThreshold(model) * MESSAGE_COUNT_COMPACTION_MIN_TOKEN_RATIO,
   )
 }
