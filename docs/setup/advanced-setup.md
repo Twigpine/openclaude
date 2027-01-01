@@ -1378,12 +1378,21 @@ enabled; `/config` shows the capped value in that case. Smaller, negative,
 fractional, or malformed values fall back to the `200` default. The
 built-in hard cap remains, and an `OPENCLAUDE_MAX_ACTIVE_MESSAGES` override
 remains active when configured. The configurable guard requires meaningful
-token pressure (at least half the model's auto-compact threshold), so a
+token pressure: it only fires once the token count reaches at least half the
+model's auto-compact threshold (the `Auto-compact at` value in `/ctx`), so a
 tool-heavy session with hundreds of tiny messages and low context usage is not
-summarized by it. The 1000-message hard cap is exempt from that requirement and
-still compacts token-light histories when the model's context window is known;
-for an unknown window, proactive compaction is skipped and the session stops
-after it exceeds the hard cap. This also applies to resumed print-mode sessions
+summarized by it. With a large context window that half-threshold point can be
+far below the token threshold. For example, a 384K-token (393,216) window has
+an auto-compact threshold of 343,216 tokens, so the 200-message default
+compacts as soon as a session passes 200 messages at 171,608 tokens — less than
+half of the window — instead of waiting for the token threshold. Raise
+**Message-count compaction** to `1000` (the maximum preset) or set
+`maxMessagesCompactionThreshold` to `1000` when you want the token threshold to
+govern a long session; the hard cap then only applies above 1000 messages. The
+1000-message hard cap is exempt from the token requirement and still compacts
+token-light histories when the model's context window is known; for an unknown
+window, proactive compaction is skipped and the session stops after it exceeds
+the hard cap. This also applies to resumed print-mode sessions
 (`-p --resume`). If OpenClaude reports an unknown window, it stopped before
 sending the next request. Set the model's actual context window in
 `modelLimits` or `OPENCLAUDE_OPENAI_CONTEXT_WINDOWS` and retry, or run
@@ -1400,7 +1409,10 @@ precedence over that legacy value. `OPENCLAUDE_MAX_ACTIVE_MESSAGES_HARD_CAP`
 can override the safety cap; set it to `0` only for diagnostics.
 
 `/ctx` shows the resolved message-count threshold next to the token threshold,
-including `off` when neither the setting nor the hard cap applies. Its
+including `off` when neither the setting nor the hard cap applies. When the
+configurable threshold can fire below the hard cap, it also shows the
+message-count guard: the token count below which that trigger is deferred
+(half the model's auto-compact threshold). Its
 **Last compaction** line shows whether the most recent compaction was manual or
 automatic and, for automatic compaction, which trigger fired: token threshold,
 message count, memory pressure, or context-overflow recovery. It shows `none`

@@ -1,7 +1,7 @@
 import { feature } from 'bun:bundle'
 import chalk from 'chalk'
 import figures from 'figures'
-import { getEffectiveContextWindowSize, getAutoCompactThreshold, isAutoCompactEnabled } from '../../services/compact/autoCompact.js'
+import { getEffectiveContextWindowSize, getAutoCompactThreshold, getMessageCountCompactionTokenGuard, isAutoCompactEnabled } from '../../services/compact/autoCompact.js'
 import { microcompactMessages } from '../../services/compact/microCompact.js'
 import type { AppState } from '../../state/AppStateStore.js'
 import type { ToolUseContext } from '../../Tool.js'
@@ -69,6 +69,7 @@ export async function collectCtxData(context: CtxDataInput): Promise<{
   autoCompactThreshold: number
   messageCountCompactAt: number
   messageCountHardCap: number
+  messageCountTokenGuard: number
   lastCompaction: Pick<CompactMetadata, 'trigger' | 'autoCompactReason'> | null
   maxOutput: { default: number; upperLimit: number }
   canonicalName: string
@@ -142,6 +143,7 @@ export async function collectCtxData(context: CtxDataInput): Promise<{
       autoCompactEnabled,
     ),
     messageCountHardCap: getMaxActiveMessagesHardCap(),
+    messageCountTokenGuard: getMessageCountCompactionTokenGuard(model),
     lastCompaction: lastBoundary
       ? {
           trigger: lastBoundary.compactMetadata.trigger,
@@ -243,6 +245,13 @@ export function renderCtxReport(d: RenderInput): string {
           ? ' (hard cap)'
           : ''
     lines.push(`    ${figures.bullet} Message-count at:   ${chalk.bold(String(d.messageCountCompactAt))} messages${hardCapNote}`)
+    // The hard-cap trigger is exempt from the token guard (#2303); only show
+    // the guard when the configurable threshold can fire below the hard cap.
+    const hardCapOnly =
+      d.messageCountHardCap > 0 && d.messageCountCompactAt >= d.messageCountHardCap
+    if (!hardCapOnly) {
+      lines.push(`    ${figures.bullet} Message-count guard: ${chalk.bold(formatNumber(d.messageCountTokenGuard))} tokens (half the auto-compact threshold; the count trigger defers below it)`)
+    }
   } else {
     lines.push(`    ${figures.bullet} Message-count at:   ${chalk.bold('off')}`)
   }

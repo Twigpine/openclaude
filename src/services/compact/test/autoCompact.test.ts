@@ -1479,6 +1479,7 @@ describe('low-usage compaction guards (#2303)', () => {
     const {
       autoCompactIfNeeded,
       getAutoCompactThreshold,
+      getMessageCountCompactionTokenGuard,
       MESSAGE_COUNT_COMPACTION_MIN_TOKEN_RATIO,
     } = await importAutoCompact({
       compactConversation,
@@ -1488,6 +1489,8 @@ describe('low-usage compaction guards (#2303)', () => {
     const threshold = getAutoCompactThreshold('claude-sonnet-4')
     const guard = Math.floor(threshold * MESSAGE_COUNT_COMPACTION_MIN_TOKEN_RATIO)
     expect(guard).toBeLessThan(threshold)
+    // The exported helper is the value /ctx displays; it must match the gate.
+    expect(getMessageCountCompactionTokenGuard('claude-sonnet-4')).toBe(guard)
 
     const params = cacheSafeParams([])
     const below = await autoCompactIfNeeded(

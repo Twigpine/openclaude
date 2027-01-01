@@ -150,6 +150,20 @@ export const AUTOCOMPACT_FAILURE_COOLDOWN_MS = 5 * 60 * 1000
 // over-limit message count can force a compaction.
 export const MESSAGE_COUNT_COMPACTION_MIN_TOKEN_RATIO = 0.5
 
+/**
+ * Token floor for the configurable message-count trigger: below this token
+ * count the message-count compaction is deferred to the token threshold
+ * (#2303). The built-in hard cap is exempt from the guard. Exported so /ctx
+ * can display the same value the gate in shouldAutoCompact() compares against.
+ * Rounded up so an odd threshold still reports the first token count that is
+ * no longer below the half-threshold gate.
+ */
+export function getMessageCountCompactionTokenGuard(model: string): number {
+  return Math.ceil(
+    getAutoCompactThreshold(model) * MESSAGE_COUNT_COMPACTION_MIN_TOKEN_RATIO,
+  )
+}
+
 // Minimum completed turns between proactive auto-compactions. Without this,
 // a compaction that keeps only a small tail can re-cross the trigger within
 // a couple of turns and repeatedly replace the conversation (#2303).
@@ -496,7 +510,7 @@ export async function shouldAutoCompact(
       tokenCount < threshold * MESSAGE_COUNT_COMPACTION_MIN_TOKEN_RATIO
     ) {
       logForDebugging(
-        `autocompact: message-count trigger deferred — tokens=${tokenCount} below guard=${Math.floor(threshold * MESSAGE_COUNT_COMPACTION_MIN_TOKEN_RATIO)}`,
+        `autocompact: message-count trigger deferred — tokens=${tokenCount} below guard=${getMessageCountCompactionTokenGuard(model)}`,
       )
       return false
     }
