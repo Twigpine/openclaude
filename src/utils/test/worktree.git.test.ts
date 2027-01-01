@@ -1,5 +1,5 @@
 import { expect, mock, test, afterEach } from 'bun:test'
-import { _test, _testDeps } from '../worktree.js'
+import { _test, _testDeps, withGitWorktreeMutationLock } from '../worktree.js'
 
 const originalDeps = { ..._testDeps }
 
@@ -179,4 +179,24 @@ test('getOrCreateWorktree does not call core.longpaths on non-Windows', async ()
     c.includes('config --local core.longpaths'),
   )
   expect(longpathsCalls).toHaveLength(0)
+})
+
+test('a pending worktree mutation blocks only other mutations in the same repo', async () => {
+  const started = Promise.withResolvers<void>()
+  const finish = Promise.withResolvers<void>()
+  const order: string[] = []
+  const first = withGitWorktreeMutationLock('one', async () => {
+    started.resolve()
+    await finish.promise
+    order.push('first')
+  })
+  await started.promise
+  const second = withGitWorktreeMutationLock('one', async () => order.push('second'))
+  try {
+    await withGitWorktreeMutationLock('two', async () => order.push('other'))
+  } finally {
+    finish.resolve()
+    await Promise.all([first, second])
+  }
+  expect(order).toEqual(['other', 'first', 'second'])
 })

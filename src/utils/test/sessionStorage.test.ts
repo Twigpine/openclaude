@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { asSessionId } from '../../types/ids.js'
+import { createUserMessage } from '../messages.js'
 import type { ToolResultBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import { type UUID } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -12,6 +14,11 @@ import {
 
 import {
   adoptResumedSessionFile,
+  cacheSessionTitle,
+  doesMessageExistInSession,
+  finishDeletedSession,
+  forgetDeletedSession,
+  getTranscriptPath,
   buildConversationChain,
   getProjectDir,
   isEphemeralToolProgress,
@@ -33,6 +40,7 @@ import {
 import { createGoalState } from '../../services/goal/state.js'
 import {
   getSessionId,
+  runWithSdkContext,
   isSessionPersistenceDisabled,
   resetAllReplayIndexBuilders,
   setSessionPersistenceDisabled,
@@ -1552,4 +1560,37 @@ test('insertMessageChain preserves parallel tool result pairing across interleav
     }
     expect(toolUseIds).toEqual(new Set(['tu-a', 'tu-b']))
   })
+})
+
+test('a replacement SDK turn survives an in-flight deletion of the same session', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'session-reuse-'))
+  tempDirs.push(dir)
+  const sdk = {
+    sessionId: asSessionId(sessionId), sessionProjectDir: dir,
+    cwd: dir, originalCwd: dir, projectRoot: dir,
+  }
+  await withSessionPersistence(() => runWithSdkContext(sdk, async () => {
+    const original = createUserMessage({ content: 'original message' })
+    await recordTranscript([original])
+    await flushSessionStorage()
+    cacheSessionTitle('deleted title')
+    const path = getTranscriptPath()
+    await forgetDeletedSession(sessionId, path)
+    // Prime the message index so the new write reaches the pending deletion
+    // before the next event-loop turn, without waiting for a filesystem read.
+    await doesMessageExistInSession(sessionId, original.uuid)
+    const replacement = recordTranscript([createUserMessage({ content: 'new message' })])
+    try {
+      await new Promise<void>(resolve => setImmediate(resolve))
+      await unlink(path)
+    } finally {
+      finishDeletedSession(path)
+      await replacement
+      await flushSessionStorage()
+    }
+    const transcript = await readFile(path, 'utf8')
+    expect(transcript).toContain('new message')
+    expect(transcript).not.toContain('original message')
+    expect(transcript).not.toContain('deleted title')
+  }))
 })

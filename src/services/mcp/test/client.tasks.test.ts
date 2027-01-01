@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { flushTaskOutput, getTaskOutputPath } from '../../../utils/task/diskOutput.js'
+import { getCommandQueue, remove } from '../../../utils/messageQueueManager.js'
+import { rm } from 'node:fs/promises'
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js'
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import type { Task as McpTask } from '@modelcontextprotocol/sdk/types.js'
@@ -16,6 +19,7 @@ import {
 } from '../client.js'
 import {
   _resetMcpServerTasksForTest,
+  trackMcpServerTask,
 } from '../tasks.js'
 import type { ConnectedMCPServer } from '../types.js'
 
@@ -766,4 +770,30 @@ describe('MCP server tasks', () => {
     ).toBe(false)
     reset()
   }, 15000)
+})
+
+test('a task created with input_required fails and notifies before the first poll', async () => {
+  const state = makeState()
+  const getTask = vi.fn()
+  const taskId = trackMcpServerTask({
+    connection: makeConnection({ experimental: { tasks: { getTask } } }),
+    task: makeMcpTask({ status: 'input_required', statusMessage: 'Approval needed' }),
+    toolName: 'slow-tool',
+    description: 'Waiting for approval',
+    setAppState: state.set,
+  })
+  const notices = () => getCommandQueue().filter(command =>
+    command.mode === 'task-notification' && String(command.value).includes(taskId),
+  )
+  try {
+    await flushTaskOutput(taskId)
+    expect(state.get().tasks[taskId]).toMatchObject({ status: 'failed', notified: true })
+    expect(notices()).toHaveLength(1)
+    expect(String(notices()[0]!.value)).toContain('Approval needed')
+    expect(getTask).not.toHaveBeenCalled()
+  } finally {
+    _resetMcpServerTasksForTest()
+    remove(notices())
+    await rm(getTaskOutputPath(taskId), { force: true })
+  }
 })

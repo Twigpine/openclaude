@@ -291,10 +291,9 @@ when changing this dependency or its ANSI renderer.
 Keep `wrap-ansi` pinned to `9.0.2`. Version 10 expands tabs into spaces, and
 `Cursor` (`src/utils/Cursor.ts`) and Ink's style mapping expect the wrapped
 text to keep the original characters; with v10, a tab in a text input throws
-and exits the session. Only the Node runtime loads the npm package: under Bun,
-`src/ink/wrapAnsi.ts` uses `Bun.wrapAnsi`, so tests never exercise it.
-`src/ink/test/wrapAnsi.test.ts` asserts the npm package keeps tabs. Adapt the tab
-handling before upgrading past 9.x.
+and exits the session. Before upgrading past 9.x, check that tab characters
+survive wrapping under Node and adapt the tab handling if needed.
+Bun uses `Bun.wrapAnsi` in place of the npm package.
 
 Keep all direct dependencies and devDependencies pinned to exact versions in the
 root and web manifests. Regenerate the relevant Bun lockfile

@@ -26,20 +26,41 @@ import {
 const realSettings = (await import(
   `../settings/settings.js?redactionReal=${Date.now()}-${Math.random()}`
 )) as typeof import('../settings/settings.js')
+const settings = new Map<string, { redactShellSecrets: boolean }>()
 beforeEach(async () => {
   await acquireSharedMutationLock('utils/shellOutputRedaction.test.ts')
   mock.module('../settings/settings.js', () => ({
     ...realSettings,
-    getSettingsForSource: () => null,
+    getSettingsForSource: (source: string) => settings.get(source) ?? null,
   }))
 })
 afterEach(() => {
   try {
+    settings.clear()
     mock.module('../settings/settings.js', () => realSettings)
   } finally {
     releaseSharedMutationLock()
   }
 })
+
+test.each(['projectSettings', 'localSettings'])(
+  '%s cannot turn off shell redaction',
+  source => {
+    settings.set(source, { redactShellSecrets: false })
+    expect(redactShellOutput('API_KEY=abcdef123456')).toBe(`API_KEY=${MARK}`)
+  },
+)
+
+test.each(['userSettings', 'flagSettings'])(
+  'managed policy overrides the redaction opt-out in %s',
+  source => {
+    const secret = 'API_KEY=abcdef123456'
+    settings.set(source, { redactShellSecrets: false })
+    expect(redactShellOutput(secret)).toBe(secret)
+    settings.set('policySettings', { redactShellSecrets: true })
+    expect(redactShellOutput(secret)).toBe(`API_KEY=${MARK}`)
+  },
+)
 
 // Assembled at runtime so secret scanners do not flag this file.
 const GITHUB_TOKEN = ['ghp', 'a1B2c3D4e5F6'.repeat(3)].join('_')

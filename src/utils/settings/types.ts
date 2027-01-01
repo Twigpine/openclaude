@@ -359,10 +359,9 @@ export const DeniedMcpServerEntrySchema = lazySchema(() =>
  * - Making types more restrictive
  * - Renaming fields without keeping the old name
  *
- * TO ENSURE BACKWARD COMPATIBILITY:
- * 1. Run: npm run test:file -- src/utils/settings/test/backward-compatibility.test.ts
- * 2. If tests fail, you've introduced a breaking change
- * 3. When adding new fields, add a test to BACKWARD_COMPATIBILITY_CONFIGS
+ * For compatibility changes, exercise a config from the previous schema
+ * through the settings loader and verify its values survive a round trip.
+ * Include a regression case for any field that needs migration.
  *
  * The settings system handles backward compatibility automatically:
  * - When updating settings, invalid fields are preserved in the file (see settings.ts lines 233-249)
