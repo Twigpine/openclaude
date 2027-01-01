@@ -255,6 +255,7 @@ describe('/ctx command surface (PR #1610)', () => {
       autoCompactThreshold: 167_000,
       messageCountCompactAt: 200,
       messageCountHardCap: 1000,
+      messageCountTokenGuard: 83_500,
       lastCompaction: { trigger: 'auto', autoCompactReason: 'token-threshold' },
       maxOutput: { default: 32_000, upperLimit: 64_000 },
       canonicalName: 'claude-sonnet-4',
@@ -284,6 +285,11 @@ describe('/ctx command surface (PR #1610)', () => {
     expect(out).toContain('Window source:      default')
     expect(out).not.toContain('Model limit unknown')
     expect(out).toMatch(/Message-count at: +\S*200\S* messages \(hard cap 1000\)/)
+    // The configurable 200-message trigger fires below the 1000 hard cap, so
+    // the half-threshold token guard it defers to is shown (#2822).
+    expect(out).toMatch(
+      /Message-count guard: \S*83\.5k\S* tokens \(half the auto-compact threshold; the count trigger defers below it\)/,
+    )
     expect(out).toContain('Last compaction:    automatic (token threshold)')
     // Current Context block + total.
     expect(out).toContain('Current Context (what the model sees)')
@@ -343,6 +349,7 @@ describe('/ctx command surface (PR #1610)', () => {
       contextWindow: 128_000,
       effectiveContext: 108_000,
       autoCompactThreshold: 95_000,
+      messageCountTokenGuard: 47_500,
       maxOutput: { default: 8_000, upperLimit: 8_000 },
       canonicalName: 'custom-model',
       autoCompactEnabled: false,
@@ -369,7 +376,21 @@ describe('/ctx command surface (PR #1610)', () => {
     expect(fallback).toContain('/set-context-window')
     expect(fallback).toMatch(/Auto-compact at: +\S*off/)
     expect(fallback).toMatch(/Message-count at: +\S*1000\S* messages \(hard cap\)/)
+    // The hard-cap trigger is exempt from the token guard (#2303).
+    expect(fallback).not.toContain('Message-count guard:')
     expect(fallback).toContain('Last compaction:    none')
+
+    const configurable = mod.renderCtxReport({
+      ...input,
+      contextWindowSource: 'default',
+      messageCountCompactAt: 200,
+      messageCountHardCap: 1000,
+      lastCompaction: null,
+    })
+    expect(configurable).toMatch(/Message-count at: +\S*200\S* messages \(hard cap 1000\)/)
+    expect(configurable).toMatch(
+      /Message-count guard: \S*47\.5k\S* tokens \(half the auto-compact threshold; the count trigger defers below it\)/,
+    )
 
     const discovered = mod.renderCtxReport({
       ...input,
@@ -381,6 +402,7 @@ describe('/ctx command surface (PR #1610)', () => {
     expect(discovered).toContain('Window source:      provider model discovery')
     expect(discovered).not.toContain('Model limit unknown')
     expect(discovered).toMatch(/Message-count at: +\S*off/)
+    expect(discovered).not.toContain('Message-count guard:')
     // Provider-overflow recovery still compacts when auto-compact is off.
     expect(discovered).toContain('Last compaction:    automatic (context-overflow recovery)')
 
