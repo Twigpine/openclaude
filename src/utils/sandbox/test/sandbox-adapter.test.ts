@@ -10,7 +10,7 @@ import {
   writeFile,
 } from 'fs/promises'
 import { homedir, tmpdir } from 'os'
-import { basename, join, resolve, sep } from 'path'
+import { basename, dirname, join, resolve, sep } from 'path'
 import { getClaudeTempDir } from '../../permissions/filesystem.js'
 import {
   getCwdState,
@@ -468,6 +468,24 @@ describe('convertToSandboxRuntimeConfig', () => {
     expect(policy.getAllowLocalBinding).toBeUndefined()
     expect(policy.getAllowUnixSockets).toBeUndefined()
   }, 10_000)
+
+  test('project settings cannot enable sandboxing or override a user enabling it', async () => {
+    const project = getSettingsFilePathForSource('projectSettings')!
+    await mkdir(dirname(project), { recursive: true })
+    const check = async (enabled: boolean) => {
+      await writeFile(project, JSON.stringify({ sandbox: { enabled } }))
+      resetSettingsCache()
+      setCachedSettingsForSource('policySettings', null)
+      setCachedSettingsForSource('flagSettings', null)
+      expect(getSettingsForSource('projectSettings')?.sandbox?.enabled).toBe(enabled)
+      return SandboxManager.isSandboxEnabledInSettings()
+    }
+    expect(await check(true)).toBe(false)
+    const user = getSettingsFilePathForSource('userSettings')!
+    await mkdir(dirname(user), { recursive: true })
+    await writeFile(user, JSON.stringify({ sandbox: { enabled: true } }))
+    expect(await check(false)).toBe(true)
+  })
 
   test('checks sandbox dependencies only when the sandbox is enabled', async () => {
     const platform = spyOn(BaseSandboxManager, 'isSupportedPlatform').mockReturnValue(true)
