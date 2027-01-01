@@ -37,13 +37,14 @@ function webview() {
   };
 }
 
-test('assistant Markdown keeps HTTPS links, escapes quotes and rejects command links', () => {
+test('assistant Markdown escapes HTTPS links and leaves command, JavaScript and data links as text', () => {
   const render = webview();
-  const text = '[docs](https://example.org/"q") [local](command:example)';
+  const text = '[docs](https://example.org/"q") [local](command:example) ' +
+    '[script](javascript:example) [inline](data:text/plain,example)';
   const html = render({ type: 'stream_delta', text });
   const links = [...html.matchAll(/href="([^"]*)"/g)].map(match => match[1]);
   assert.deepEqual(links, ['https://example.org/&quot;q&quot;']);
-  assert.ok(html.includes('local'));
+  for (const label of ['local', 'script', 'inline']) assert.ok(html.includes(label));
 });
 
 test('file links escape paths both on creation and when tool input arrives later', () => {
