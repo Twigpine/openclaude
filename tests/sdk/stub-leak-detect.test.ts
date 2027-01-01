@@ -18,7 +18,8 @@ import {
 describe('SDK stub-leak detection (issue #1287)', () => {
   test('throws the SDK init error when a critical import resolves to a real __stub: true binding', () => {
     const criticalImports: CriticalImport[] = [
-      { name: 'QueryEngine', get: () => ({ __stub: true }) },
+      // Wrapped like the SDK entry point, so a lost return value fails here.
+      { name: 'QueryEngine', get: () => safelyAccess(() => ({ __stub: true })) },
     ]
     expect(() => checkCriticalImportsForStubs(criticalImports)).toThrow(
       /SDK init error: "QueryEngine" resolved to a build stub/,
