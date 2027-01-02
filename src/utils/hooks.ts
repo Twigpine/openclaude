@@ -1448,48 +1448,44 @@ async function execCommandHook(
     child.stderr.on('end', () => resolve())
   })
 
-  // Write to stdin, making sure to handle EPIPE errors that can happen when
-  // the hook command exits before reading all input. Waiting for the write
-  // callback is important: Writable.write() can report EPIPE asynchronously,
-  // after the synchronous call has already returned.
+  // Write to stdin and log pipe errors without changing the hook's result.
+  // Hooks may intentionally ignore input and still return a decision or output.
   // Skip if stdin was already written (e.g., by config-based async hook path)
-  let stdinWriteError: unknown
-  const stdinWritePromise = stdinWritten
-    ? Promise.resolve()
-    : new Promise<void>(resolve => {
-        child.stdin.once('error', err => {
-          // When requestPrompt is provided, stdin stays open for prompt responses.
-          // EPIPE errors from later writes (after process exits) are expected -- suppress them.
-          if (!requestPrompt) {
-            stdinWriteError = err
-          } else {
-            logForDebugging(
-              `Hooks: stdin error during prompt flow (likely process exited): ${err}`,
-            )
-          }
-          resolve()
-        })
-        // Explicitly specify UTF-8 encoding to ensure proper handling of Unicode characters
-        child.stdin.write(jsonInput + '\n', 'utf8', error => {
-          if (error) {
-            if (!requestPrompt) {
-              stdinWriteError = error
-            }
-            resolve()
-            return
-          }
-          resolve()
-        })
-        // Always close stdin after writing the initial JSON payload. The Anthropic
-        // hook input contract (https://docs.claude.com/en/docs/claude-code/hooks#hook-input)
-        // states stdin is closed after the payload is sent, and every plugin written
-        // against that spec reads stdin until EOF. Leaving stdin open to support
-        // future prompt-response on the same channel caused every UserPromptSubmit
-        // hook to block for the full per-hook timeout (default 60s) on every user
-        // message in interactive mode, since requestPrompt is truthy whenever the
-        // REPL is mounted. See issue #825 for the full analysis.
-        child.stdin.end()
+  if (!stdinWritten) {
+    let stdinErrorLogged = false
+    const logStdinError = (err: unknown) => {
+      if (stdinErrorLogged) return
+      stdinErrorLogged = true
+      if (requestPrompt) {
+        logForDebugging(
+          `Hooks: stdin error during prompt flow (likely process exited): ${err}`,
+        )
+      } else {
+        logForDebugging(
+          `Hooks: error writing hook input to stdin (hook may have closed early): ${err}`,
+        )
+      }
+    }
+
+    child.stdin.once('error', logStdinError)
+    try {
+      // Explicitly specify UTF-8 encoding to ensure proper handling of Unicode characters
+      child.stdin.write(jsonInput + '\n', 'utf8', error => {
+        if (error) logStdinError(error)
       })
+      // Always close stdin after writing the initial JSON payload. The Anthropic
+      // hook input contract (https://docs.claude.com/en/docs/claude-code/hooks#hook-input)
+      // states stdin is closed after the payload is sent, and every plugin written
+      // against that spec reads stdin until EOF. Leaving stdin open to support
+      // future prompt-response on the same channel caused every UserPromptSubmit
+      // hook to block for the full per-hook timeout (default 60s) on every user
+      // message in interactive mode, since requestPrompt is truthy whenever the
+      // REPL is mounted. See issue #825 for the full analysis.
+      child.stdin.end()
+    } catch (error) {
+      logStdinError(error)
+    }
+  }
 
   // Create promise for child process error
   const childErrorPromise = new Promise<never>((_, reject) => {
@@ -1535,7 +1531,9 @@ async function execCommandHook(
     })
   })
 
-  // Race between stdin write, async detection, and process completion
+  // Race between async detection and process completion. Do not wait for stdin:
+  // hooks can emit a result without consuming their complete input, and async
+  // hooks transfer timeout ownership when their response is detected.
   try {
     if (shouldEmitDiag) {
       logForDiagnosticsNoPII('info', 'hook_spawn_started', {
@@ -1543,8 +1541,6 @@ async function execCommandHook(
         index: hookIndex,
       })
     }
-    await Promise.race([stdinWritePromise, childErrorPromise])
-
     // Wait for any pending prompt responses before resolving
     const result = await Promise.race([
       childIsAsyncPromise,
@@ -1553,25 +1549,6 @@ async function execCommandHook(
     ])
     // Ensure all queued prompt responses have been sent
     await promptChain
-
-    // Hooks that ignore stdin can still produce a valid result before the
-    // pipe reports EPIPE. Preserve that output, but report an empty successful
-    // hook as an error when its input was not fully delivered.
-    if (
-      stdinWriteError &&
-      result.status === 0 &&
-      !result.aborted &&
-      !result.stdout
-    ) {
-      const errMsg =
-        'Hook command closed stdin before hook input was fully written (EPIPE)'
-      return {
-        stdout: '',
-        stderr: errMsg,
-        output: errMsg,
-        status: 1,
-      }
-    }
 
     diagExitCode = result.status
     diagAborted = result.aborted ?? false

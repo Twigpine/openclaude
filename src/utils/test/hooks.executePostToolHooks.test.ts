@@ -7,6 +7,7 @@ import {
   type ToolUseContext,
 } from '../../Tool.js'
 import {
+  executePreToolHooks,
   executePostToolHooks,
   type AggregatedHookResult,
 } from '../hooks.js'
@@ -46,6 +47,7 @@ function createHookTestContext(
 
 function postToolOutputHookSession(
   hookSpecificOutput: Record<string, unknown>,
+  command?: string,
 ): Map<string, unknown> {
   const hookOutputJson = JSON.stringify({
     hookSpecificOutput: {
@@ -65,7 +67,7 @@ function postToolOutputHookSession(
                 {
                   hook: {
                     type: 'command',
-                    command: `printf '%s' '${hookOutputJson}'`,
+                    command: command ?? `printf '%s' '${hookOutputJson}'`,
                   },
                 },
               ],
@@ -79,6 +81,7 @@ function postToolOutputHookSession(
 
 async function collectReplacementResults(
   hookSpecificOutput: Record<string, unknown>,
+  toolResponse = 'original-output',
 ) {
   const context = createHookTestContext(
     postToolOutputHookSession(hookSpecificOutput),
@@ -88,7 +91,7 @@ async function collectReplacementResults(
     'HookedTool',
     'toolu_hooked',
     {},
-    'original-output',
+    toolResponse,
     context,
   )) {
     results.push(result)
@@ -103,6 +106,29 @@ async function collectReplacementResults(
 async function collectHookResults(
   command: string,
   toolResponse: string,
+  timeoutMs = 1_000,
+): Promise<AggregatedHookResult[]> {
+  const context = createHookTestContext(postToolOutputHookSession({}, command))
+  const results: AggregatedHookResult[] = []
+  for await (const result of executePostToolHooks(
+    'HookedTool',
+    'toolu_hooked',
+    {},
+    toolResponse,
+    context,
+    undefined,
+    undefined,
+    timeoutMs,
+  )) {
+    results.push(result)
+  }
+  return results
+}
+
+async function collectPreToolResults(
+  command: string,
+  toolInput: unknown,
+  timeoutMs = 1_000,
 ): Promise<AggregatedHookResult[]> {
   const context = createHookTestContext(
     new Map([
@@ -110,7 +136,7 @@ async function collectHookResults(
         getSessionId(),
         {
           hooks: {
-            PostToolUse: [
+            PreToolUse: [
               {
                 matcher: 'HookedTool',
                 hooks: [{ hook: { type: 'command', command } }],
@@ -122,12 +148,14 @@ async function collectHookResults(
     ]),
   )
   const results: AggregatedHookResult[] = []
-  for await (const result of executePostToolHooks(
+  for await (const result of executePreToolHooks(
     'HookedTool',
     'toolu_hooked',
-    {},
-    toolResponse,
+    toolInput,
     context,
+    undefined,
+    undefined,
+    timeoutMs,
   )) {
     results.push(result)
   }
@@ -159,27 +187,105 @@ describe('executePostToolHooks output replacement precedence', () => {
 
 describe('executePostToolHooks command stdin errors', () => {
   test(
-    'reports a hook that closes stdin before its input is written',
+    'preserves a replacement from a hook that does not read large stdin',
     async () => {
-      const results = await collectHookResults(
-        'sleep 0.1; exec 0<&-; sleep 0.1',
+      const results = await collectReplacementResults(
+        { updatedToolOutput: 'hook-replacement' },
         'x'.repeat(1024 * 1024),
       )
 
-      expect(
-        results.some(result => result.updatedToolOutput !== undefined),
-      ).toBe(false)
-      expect(results).toContainEqual(
-        expect.objectContaining({
-          message: expect.objectContaining({
-            attachment: expect.objectContaining({
-              type: 'hook_non_blocking_error',
-              stderr: expect.any(String),
-            }),
-          }),
-        }),
-      )
+      expect(results).toEqual([{ updatedToolOutput: 'hook-replacement' }])
     },
     10_000,
   )
+
+  test('preserves a successful quiet hook when stdin closes early', async () => {
+    const results = await collectHookResults(
+      'sleep 0.1; exec 0<&-; sleep 0.1',
+      'x'.repeat(1024 * 1024),
+    )
+
+    expect(
+      results.some(
+        result =>
+          result.message?.type === 'attachment' &&
+          result.message.attachment.type === 'hook_success',
+      ),
+    ).toBe(true)
+    expect(
+      results.some(
+        result =>
+          result.message?.type === 'attachment' &&
+          result.message.attachment.type === 'hook_non_blocking_error',
+      ),
+    ).toBe(false)
+  })
+
+  test('keeps timeout handling active after a hook closes stdin', async () => {
+    const startedAt = performance.now()
+    const results = await collectHookResults(
+      'sleep 0.05; exec 0<&-; exec sleep 10',
+      'x'.repeat(1024 * 1024),
+      200,
+    )
+
+    expect(performance.now() - startedAt).toBeLessThan(1_000)
+    expect(
+      results.some(
+        result =>
+          result.message?.type === 'attachment' &&
+          result.message.attachment.type === 'hook_cancelled',
+      ),
+    ).toBe(true)
+  })
+
+  test('does not wait for a backgrounded async hook to consume large stdin', async () => {
+    const asyncResponse = JSON.stringify({ async: true })
+    const startedAt = performance.now()
+    await collectHookResults(
+      `printf '%s\\n' '${asyncResponse}'; sleep 0.5`,
+      'x'.repeat(1024 * 1024),
+      100,
+    )
+
+    expect(performance.now() - startedAt).toBeLessThan(300)
+  })
+})
+
+describe('executePreToolHooks with unread large stdin', () => {
+  test('preserves an exit-code denial when stdin cannot be fully written', async () => {
+    const results = await collectPreToolResults(
+      `printf '%s' 'blocked by hook' >&2; exit 2`,
+      { content: 'x'.repeat(1024 * 1024) },
+    )
+
+    expect(
+      results.some(
+        result =>
+          result.blockingError?.blockingError.includes('blocked by hook'),
+      ),
+    ).toBe(true)
+  })
+
+  test('preserves a JSON denial when stdin cannot be fully written', async () => {
+    const output = JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: 'blocked by JSON hook',
+      },
+    })
+    const results = await collectPreToolResults(
+      `printf '%s' '${output}'`,
+      { content: 'x'.repeat(1024 * 1024) },
+    )
+
+    expect(
+      results.some(
+        result =>
+          result.permissionBehavior === 'deny' &&
+          result.hookPermissionDecisionReason === 'blocked by JSON hook',
+      ),
+    ).toBe(true)
+  })
 })
