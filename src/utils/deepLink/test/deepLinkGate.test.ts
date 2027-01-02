@@ -1,6 +1,7 @@
 import {
   afterAll,
   afterEach,
+  beforeAll,
   beforeEach,
   describe,
   expect,
@@ -12,6 +13,7 @@ import { existsSync } from 'fs'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import { snapshotEnv } from '../../../test/envSnapshot.js'
 import { withMockMacro } from '../../../test/mockMacro.js'
 import {
   acquireSharedMutationLock,
@@ -22,35 +24,8 @@ import {
   setClaudeConfigHomeDirForTesting,
 } from '../../envUtils.js'
 import { resetSettingsCache } from '../../settings/settingsCache.js'
-import { handleUriArgIfEnabled } from '../handleUriArg.js'
-import { buildDeepLink, parseDeepLink } from '../parseDeepLink.js'
-import {
-  canOpenDeepLinks,
-  ensureDeepLinkProtocolRegistered,
-} from '../registerProtocol.js'
-
-const handleDeepLinkUriSpy = mock(async (_uri: string) => 0)
-const realProtocolHandler = {
-  ...(await import(`../protocolHandler.js?real=${Date.now()}`)),
-}
-mock.module('../protocolHandler.js', () => ({
-  ...realProtocolHandler,
-  handleDeepLinkUri: handleDeepLinkUriSpy,
-}))
-const realConfig = {
-  ...(await import(`../../config.js?real=${Date.now()}`)),
-}
-mock.module('../../config.js', () => ({
-  ...realConfig,
-  enableConfigs: () => {},
-}))
-
-// Module mocks outlive this file. Without this, later files in the same shard
-// get a no-op enableConfigs() and their config reads throw.
-afterAll(() => {
-  mock.module('../protocolHandler.js', () => realProtocolHandler)
-  mock.module('../../config.js', () => realConfig)
-})
+import { parseDeepLink } from '../parseDeepLink.js'
+import { ensureDeepLinkProtocolRegistered } from '../registerProtocol.js'
 
 describe('parseDeepLink', () => {
   test('parses an open action with cwd, repo, and query', () => {
@@ -65,8 +40,8 @@ describe('parseDeepLink', () => {
     })
   })
 
-  test('round-trips through buildDeepLink', () => {
-    const uri = buildDeepLink({ cwd: '/tmp/work', query: 'hello' })
+  test('keeps the query when only a working directory is supplied', () => {
+    const uri = 'claude-cli://open?q=hello&cwd=%2Ftmp%2Fwork'
 
     expect(parseDeepLink(uri)).toEqual({ cwd: '/tmp/work', query: 'hello' })
   })
@@ -91,24 +66,42 @@ describe('parseDeepLink', () => {
   })
 })
 
-describe('LODESTONE gate', () => {
-  test('loads the registration module only when the flag is on', async () => {
-    const { registerProtocolModule } = await import(
-      '../../backgroundHousekeeping.js'
-    )
+describe('handleUriArgIfEnabled gate', () => {
+  const handleDeepLinkUriSpy = mock(async (_uri: string) => 0)
+  let realProtocolHandler: Record<string, unknown>
+  let realConfig: Record<string, unknown>
+  let handleUriArgIfEnabled: typeof import('../handleUriArg.js').handleUriArgIfEnabled
 
-    if (feature('LODESTONE')) {
-      expect(registerProtocolModule).not.toBeNull()
-      expect(
-        typeof registerProtocolModule!.ensureDeepLinkProtocolRegistered,
-      ).toBe('function')
-    } else {
-      expect(registerProtocolModule).toBeNull()
+  beforeAll(async () => {
+    await acquireSharedMutationLock('deepLinkGate.test.ts:handleUriArg')
+    realProtocolHandler = {
+      ...(await import(`../protocolHandler.js?real=${Date.now()}-${Math.random()}`)),
+    }
+    mock.module('../protocolHandler.js', () => ({
+      ...realProtocolHandler,
+      handleDeepLinkUri: handleDeepLinkUriSpy,
+    }))
+    realConfig = {
+      ...(await import(`../../config.js?real=${Date.now()}-${Math.random()}`)),
+    }
+    mock.module('../../config.js', () => ({
+      ...realConfig,
+      enableConfigs: () => {},
+    }))
+    ;({ handleUriArgIfEnabled } = await import(
+      `../handleUriArg.js?deepLinkGate=${Date.now()}-${Math.random()}`
+    ))
+  })
+
+  afterAll(() => {
+    try {
+      mock.module('../protocolHandler.js', () => realProtocolHandler)
+      mock.module('../../config.js', () => realConfig)
+    } finally {
+      releaseSharedMutationLock()
     }
   })
-})
 
-describe('handleUriArgIfEnabled gate', () => {
   test('dispatches --handle-uri to the deep-link handler only when the flag is on', async () => {
     handleDeepLinkUriSpy.mockClear()
     const code = await handleUriArgIfEnabled([
@@ -174,19 +167,20 @@ describe('handleUriArgIfEnabled gate', () => {
   })
 })
 
-const originalEnv = {
-  HOME: process.env.HOME,
-  OPENCLAUDE_CONFIG_DIR: process.env.OPENCLAUDE_CONFIG_DIR,
-  CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR,
-  XDG_DATA_HOME: process.env.XDG_DATA_HOME,
-  XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
-}
+const DEEP_LINK_ENV_KEYS = [
+  'HOME',
+  'OPENCLAUDE_CONFIG_DIR',
+  'CLAUDE_CONFIG_DIR',
+  'XDG_DATA_HOME',
+  'XDG_CONFIG_HOME',
+] as const
 
 describe('ensureDeepLinkProtocolRegistered opt-out', () => {
   let tempDir: string
   let configDir: string
   let dataDir: string
   let previousConfigHomeOverride: string | undefined
+  let restoreEnv: (() => void) | undefined
 
   const desktopPath = () =>
     join(dataDir, 'applications', 'claude-code-url-handler.desktop')
@@ -194,6 +188,7 @@ describe('ensureDeepLinkProtocolRegistered opt-out', () => {
 
   beforeEach(async () => {
     await acquireSharedMutationLock('deepLinkGate.test.ts')
+    restoreEnv = snapshotEnv(DEEP_LINK_ENV_KEYS)
     tempDir = await mkdtemp(join(tmpdir(), 'openclaude-deeplink-gate-'))
     configDir = join(tempDir, '.openclaude')
     dataDir = join(tempDir, 'xdg-data')
@@ -209,13 +204,8 @@ describe('ensureDeepLinkProtocolRegistered opt-out', () => {
 
   afterEach(async () => {
     setClaudeConfigHomeDirForTesting(previousConfigHomeOverride)
-    for (const [key, value] of Object.entries(originalEnv)) {
-      if (value === undefined) {
-        delete process.env[key]
-      } else {
-        process.env[key] = value
-      }
-    }
+    restoreEnv?.()
+    restoreEnv = undefined
     resetSettingsCache()
     try {
       await rm(tempDir, { recursive: true, force: true })
@@ -270,15 +260,5 @@ describe('ensureDeepLinkProtocolRegistered opt-out', () => {
     }
 
     expect(await readFile(desktopPath(), 'utf8')).toBe(existing)
-  })
-})
-
-describe('canOpenDeepLinks', () => {
-  test('needs a standalone build, and cannot receive links on macOS', () => {
-    expect(canOpenDeepLinks('linux', true)).toBe(true)
-    expect(canOpenDeepLinks('win32', true)).toBe(true)
-    expect(canOpenDeepLinks('darwin', true)).toBe(false)
-    expect(canOpenDeepLinks('linux', false)).toBe(false)
-    expect(canOpenDeepLinks('win32', false)).toBe(false)
   })
 })

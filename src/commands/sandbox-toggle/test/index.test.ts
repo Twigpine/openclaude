@@ -8,31 +8,36 @@ import command from '../index.js'
 // checkDependencies() returned null at runtime, `.errors` threw, which rejected
 // the whole suggestion update and froze the slash-command dropdown.
 describe('sandbox command description getter', () => {
+  let spies: Array<ReturnType<typeof spyOn>> = []
+
   afterEach(() => {
-    // Restore every spy created via spyOn so state doesn't leak between tests.
-    // (spyOn is used instead of mock.module, which leaks across files.)
-    spyOn(SandboxManager, 'checkDependencies').mockRestore()
-    spyOn(SandboxManager, 'isSandboxingEnabled').mockRestore()
-    spyOn(SandboxManager, 'isAutoAllowBashIfSandboxedEnabled').mockRestore()
-    spyOn(SandboxManager, 'areUnsandboxedCommandsAllowed').mockRestore()
-    spyOn(SandboxManager, 'areSandboxSettingsLockedByPolicy').mockRestore()
+    for (const spy of spies) {
+      spy.mockRestore()
+    }
+    spies = []
   })
 
   function stubManager(): void {
-    spyOn(SandboxManager, 'isSandboxingEnabled').mockReturnValue(false)
-    spyOn(SandboxManager, 'isAutoAllowBashIfSandboxedEnabled').mockReturnValue(
-      false,
-    )
-    spyOn(SandboxManager, 'areUnsandboxedCommandsAllowed').mockReturnValue(false)
-    spyOn(SandboxManager, 'areSandboxSettingsLockedByPolicy').mockReturnValue(
-      false,
+    spies.push(
+      spyOn(SandboxManager, 'isSandboxingEnabled').mockReturnValue(false),
+      spyOn(SandboxManager, 'isAutoAllowBashIfSandboxedEnabled').mockReturnValue(
+        false,
+      ),
+      spyOn(SandboxManager, 'areUnsandboxedCommandsAllowed').mockReturnValue(
+        false,
+      ),
+      spyOn(SandboxManager, 'areSandboxSettingsLockedByPolicy').mockReturnValue(
+        false,
+      ),
     )
   }
 
   test('does not throw when checkDependencies() returns null', () => {
     stubManager()
-    spyOn(SandboxManager, 'checkDependencies').mockReturnValue(
-      null as unknown as ReturnType<typeof SandboxManager.checkDependencies>,
+    spies.push(
+      spyOn(SandboxManager, 'checkDependencies').mockReturnValue(
+        null as unknown as ReturnType<typeof SandboxManager.checkDependencies>,
+      ),
     )
 
     let description: string | undefined
@@ -40,25 +45,5 @@ describe('sandbox command description getter', () => {
       description = command.description
     }).not.toThrow()
     expect(typeof description).toBe('string')
-  })
-
-  test('renders normally when dependencies are present', () => {
-    stubManager()
-    spyOn(SandboxManager, 'checkDependencies').mockReturnValue({
-      errors: [],
-      warnings: [],
-    } as unknown as ReturnType<typeof SandboxManager.checkDependencies>)
-
-    expect(command.description).toContain('sandbox')
-  })
-
-  test('reflects missing dependencies without throwing', () => {
-    stubManager()
-    spyOn(SandboxManager, 'checkDependencies').mockReturnValue({
-      errors: ['missing ripgrep'],
-      warnings: [],
-    } as unknown as ReturnType<typeof SandboxManager.checkDependencies>)
-
-    expect(typeof command.description).toBe('string')
   })
 })

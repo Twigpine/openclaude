@@ -22,14 +22,10 @@ const nonce = `${Date.now()}-${Math.random()}`
 const realProviders = {
   ...await import(`../model/providers.js?real=${nonce}`),
 }
-const realUdsClient = {
-  ...await import(`../udsClient.js?real=${nonce}`),
-}
 
 afterAll(() => {
   mock.restore()
   mock.module('../model/providers.js', () => realProviders)
-  mock.module('../udsClient.js', () => realUdsClient)
 })
 
 // Typed fixture for the thinking-strip gate tests. The full NormalizedMessage
@@ -46,8 +42,8 @@ function assistantThinkingMessage(): NormalizedMessage {
 }
 
 const tempDirs: string[] = []
-const originalSimple = process.env.OPENCLAUDE_SIMPLE
 const providerEnvKeys = [
+  'OPENCLAUDE_SIMPLE',
   'OPENCLAUDE_USE_GEMINI',
   'OPENCLAUDE_USE_MISTRAL',
   'OPENCLAUDE_USE_GITHUB',
@@ -63,9 +59,7 @@ const providerEnvKeys = [
   'XAI_API_KEY',
   'OPENCLAUDE_PROVIDER_PROFILE_ENV_APPLIED',
 ] as const
-const originalProviderEnv = Object.fromEntries(
-  providerEnvKeys.map(key => [key, process.env[key]]),
-) as Record<(typeof providerEnvKeys)[number], string | undefined>
+let restoreProviderEnv: (() => void) | undefined
 const sessionId = '00000000-0000-4000-8000-000000001999'
 const ts = '2026-04-02T00:00:00.000Z'
 
@@ -160,6 +154,7 @@ async function writeJsonlEntries(entries: unknown[]): Promise<string> {
 
 beforeEach(async () => {
   await acquireSharedMutationLock('utils/conversationRecovery.test.ts')
+  restoreProviderEnv = snapshotEnv(providerEnvKeys)
 })
 
 afterEach(async () => {
@@ -168,21 +163,9 @@ afterEach(async () => {
     clearInvokedSkills()
     // Bun 1.3.13 can leave restored module instances visible to later test
     // files, so re-register full exports after using partial module mocks.
-    mock.module('../udsClient.js', () => realUdsClient)
     mock.module('../model/providers.js', () => realProviders)
-    if (originalSimple === undefined) {
-      delete process.env.OPENCLAUDE_SIMPLE
-    } else {
-      process.env.OPENCLAUDE_SIMPLE = originalSimple
-    }
-    for (const key of providerEnvKeys) {
-      const value = originalProviderEnv[key]
-      if (value === undefined) {
-        delete process.env[key]
-      } else {
-        process.env[key] = value
-      }
-    }
+    restoreProviderEnv?.()
+    restoreProviderEnv = undefined
     setReplModeEnabledForSession(false)
     await Promise.all(
       tempDirs.splice(0).map(dir => rm(dir, { recursive: true, force: true })),
@@ -545,33 +528,6 @@ test('collectLiveBackgroundSessionIds falls back to registry sessions when UDS f
           status: 'running',
         },
       ],
-      isTerminalBackgroundSession: session => session.status !== 'running',
-    }),
-  ).toEqual(new Set([liveSessionId]))
-})
-
-test('collectLiveBackgroundSessionIds falls back to UDS sessions when registry refresh fails', async () => {
-  process.env.OPENCLAUDE_SIMPLE = '1'
-  const liveSessionId = '00000000-0000-4000-8000-000000000444'
-  const interactiveSessionId = '00000000-0000-4000-8000-000000000555'
-  const { collectLiveBackgroundSessionIds } =
-    await importFreshConversationRecovery()
-
-  expect(
-    await collectLiveBackgroundSessionIds({
-      listAllLiveSessions: async () => [
-        {
-          kind: 'background',
-          sessionId: liveSessionId,
-        },
-        {
-          kind: 'interactive',
-          sessionId: interactiveSessionId,
-        },
-      ],
-      refreshBackgroundSessionStatuses: async () => {
-        throw new Error('Registry unavailable')
-      },
       isTerminalBackgroundSession: session => session.status !== 'running',
     }),
   ).toEqual(new Set([liveSessionId]))

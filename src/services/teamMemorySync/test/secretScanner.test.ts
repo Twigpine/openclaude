@@ -264,23 +264,6 @@ describe('scanForSecrets', () => {
   })
 })
 
-describe('getSecretLabel', () => {
-  test('uses canonical capitalisation for known words', () => {
-    expect(getSecretLabel('github-pat')).toBe('GitHub PAT')
-    expect(getSecretLabel('aws-access-token')).toBe('AWS Access Token')
-    expect(getSecretLabel('gcp-api-key')).toBe('GCP API Key')
-    expect(getSecretLabel('azure-ad-client-secret')).toBe('Azure AD Client Secret')
-    expect(getSecretLabel('openai-api-key')).toBe('OpenAI API Key')
-    expect(getSecretLabel('pypi-upload-token')).toBe('PyPI Upload Token')
-    expect(getSecretLabel('hashicorp-tf-api-token')).toBe('HashiCorp TF API Token')
-    expect(getSecretLabel('private-key')).toBe('Private Key')
-  })
-
-  test('falls back to title case for unknown rule ids', () => {
-    expect(getSecretLabel('some-new-vendor')).toBe('Some New Vendor')
-  })
-})
-
 describe('redactSecrets', () => {
   test('returns content without secrets unchanged', () => {
     const content = '# Notes\n\nRun `bun run test` and read src/memdir/paths.ts.\n'

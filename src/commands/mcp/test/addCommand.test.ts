@@ -16,8 +16,11 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
-  for (const spy of spies.splice(0)) spy.mockRestore()
-  releaseSharedMutationLock()
+  try {
+    for (const spy of spies.splice(0)) spy.mockRestore()
+  } finally {
+    releaseSharedMutationLock()
+  }
 })
 
 /** Runs `mcp add` and returns what it would save, or the error it reports. */

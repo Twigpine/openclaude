@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test'
+import { snapshotEnv } from '../../../test/envSnapshot.js'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
@@ -18,18 +19,19 @@ import {
   requestAbort,
 } from '../../../utils/interruptionTrace.js'
 
-const originalTrace = process.env.OPENCLAUDE_INTERRUPT_TRACE
+let restoreTraceEnv: (() => void) | undefined
 
 beforeEach(async () => {
   await acquireSharedMutationLock('codexShim.interruption.test.ts')
+  restoreTraceEnv = snapshotEnv(['OPENCLAUDE_INTERRUPT_TRACE'])
 })
 
 afterEach(async () => {
   try {
     await __waitForInterruptionTraceFlushForTests()
     __resetInterruptionTraceForTests()
-    if (originalTrace === undefined) delete process.env.OPENCLAUDE_INTERRUPT_TRACE
-    else process.env.OPENCLAUDE_INTERRUPT_TRACE = originalTrace
+    restoreTraceEnv?.()
+    restoreTraceEnv = undefined
   } finally {
     releaseSharedMutationLock()
   }
@@ -807,6 +809,9 @@ describe('issue #1830 Codex interruption ownership', () => {
 
   test.each(['LF', 'CRLF'])('%s deltas extend idle activity but cannot bypass the hard maximum', async framing => {
     const eol = framing === 'CRLF' ? '\r\n' : '\n'
+    const realSetImmediate = setImmediate
+    const nextTurn = () => new Promise<void>(resolve => realSetImmediate(resolve))
+    jest.useFakeTimers()
     const timed = makeTimedStream(index => {
       const frame = `event: response.output_text.delta${eol}data: {"type":"response.output_text.delta","delta":"x${index}","sequence_number":${index}}${eol}${eol}`
       // Split the final CRLF across reads on alternate frames.
@@ -814,14 +819,30 @@ describe('issue #1830 Codex interruption ownership', () => {
         ? [frame.slice(0, -1), '\n']
         : frame
     }, 25)
+    let consumption: ReturnType<typeof driveWithGuard> | undefined
     try {
-      const outcome = await driveWithGuard(timed.response, {
+      let settled = false
+      consumption = driveWithGuard(timed.response, {
         idleTimeoutMs: 250,
-        hardMaxQueryMs: 600,
+        hardMaxQueryMs: 610,
         readerIdleTimeoutMs: 500,
       })
+      void consumption.finally(() => {
+        settled = true
+      })
+      await nextTurn()
+      for (let elapsed = 25; elapsed <= 600; elapsed += 25) {
+        jest.advanceTimersByTime(25)
+        await nextTurn()
+      }
+      expect(settled).toBe(false)
+      jest.advanceTimersByTime(10)
+      await nextTurn()
+      expect(settled).toBe(true)
+      const outcome = await consumption
       const countAtAbort = outcome.events.length
-      await Bun.sleep(30)
+      jest.advanceTimersByTime(50)
+      await nextTurn()
 
       expect(outcome.timeout.reason satisfies QueryGuardTimeoutReason).toBe(
         'hard_max',
@@ -838,6 +859,8 @@ describe('issue #1830 Codex interruption ownership', () => {
       expect(timed.cancelReasons).toHaveLength(1)
     } finally {
       timed.stop()
+      jest.useRealTimers()
+      if (consumption) await bounded(consumption).catch(() => {})
     }
   })
 

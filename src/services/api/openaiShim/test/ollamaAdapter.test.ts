@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { snapshotEnv } from '../../../../test/envSnapshot.js'
 import { acquireSharedMutationLock, releaseSharedMutationLock } from '../../../../test/sharedMutationLock.js'
 import { createOpenAIShimClient } from '../../openaiShim.js'
 import {
@@ -9,25 +10,27 @@ import {
   normalizeOllamaNativeMessages,
 } from '../ollamaAdapter.js'
 
-const originalEnv = {
-  OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
-  OPENAI_API_BASE: process.env.OPENAI_API_BASE,
-  OPENAI_API_KEY: process.env.OPENAI_API_KEY,
-  OPENAI_API_KEYS: process.env.OPENAI_API_KEYS,
-  OPENAI_MODEL: process.env.OPENAI_MODEL,
-  OPENAI_API_FORMAT: process.env.OPENAI_API_FORMAT,
-  OPENAI_AZURE_STYLE: process.env.OPENAI_AZURE_STYLE,
-  OPENCLAUDE_USE_GITHUB: process.env.OPENCLAUDE_USE_GITHUB,
-  OPENCLAUDE_USE_OPENAI: process.env.OPENCLAUDE_USE_OPENAI,
-  OPENCLAUDE_USE_GEMINI: process.env.OPENCLAUDE_USE_GEMINI,
-  OPENCLAUDE_USE_MISTRAL: process.env.OPENCLAUDE_USE_MISTRAL,
-  OPENCLAUDE_OLLAMA_NUM_CTX: process.env.OPENCLAUDE_OLLAMA_NUM_CTX,
-  OLLAMA_CONTEXT_LENGTH: process.env.OLLAMA_CONTEXT_LENGTH,
-}
+const OLLAMA_ENV_KEYS = [
+  'OPENAI_BASE_URL',
+  'OPENAI_API_BASE',
+  'OPENAI_API_KEY',
+  'OPENAI_API_KEYS',
+  'OPENAI_MODEL',
+  'OPENAI_API_FORMAT',
+  'OPENAI_AZURE_STYLE',
+  'OPENCLAUDE_USE_GITHUB',
+  'OPENCLAUDE_USE_OPENAI',
+  'OPENCLAUDE_USE_GEMINI',
+  'OPENCLAUDE_USE_MISTRAL',
+  'OPENCLAUDE_OLLAMA_NUM_CTX',
+  'OLLAMA_CONTEXT_LENGTH',
+] as const
+let restoreEnv: (() => void) | undefined
 const originalFetch = globalThis.fetch
 
 beforeEach(async () => {
   await acquireSharedMutationLock('openaiShim-ollamaAdapter.test.ts')
+  restoreEnv = snapshotEnv(OLLAMA_ENV_KEYS)
   process.env.OPENAI_BASE_URL = 'http://localhost:11434/v1'
   delete process.env.OPENAI_API_BASE
   process.env.OPENAI_API_KEY = 'test-key'
@@ -45,10 +48,8 @@ beforeEach(async () => {
 
 afterEach(() => {
   try {
-    for (const [key, value] of Object.entries(originalEnv)) {
-      if (value === undefined) delete process.env[key]
-      else process.env[key] = value
-    }
+    restoreEnv?.()
+    restoreEnv = undefined
     globalThis.fetch = originalFetch
   } finally {
     releaseSharedMutationLock()

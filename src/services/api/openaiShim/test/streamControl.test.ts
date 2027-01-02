@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { snapshotEnv } from '../../../../test/envSnapshot.js'
 import { acquireSharedMutationLock, releaseSharedMutationLock } from '../../../../test/sharedMutationLock.js'
 import { createOpenAIShimClient } from '../../openaiShim.js'
 import {
@@ -10,13 +11,17 @@ import {
   throwIfStreamAborted,
 } from '../streamControl.js'
 
-const originalTimeout = process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS
-const originalBaseUrl = process.env.OPENAI_BASE_URL
-const originalApiKey = process.env.OPENAI_API_KEY
+const STREAM_ENV_KEYS = [
+  'OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS',
+  'OPENAI_BASE_URL',
+  'OPENAI_API_KEY',
+] as const
+let restoreEnv: (() => void) | undefined
 const originalFetch = globalThis.fetch
 
 beforeEach(async () => {
   await acquireSharedMutationLock('openaiShim-streamControl.test.ts')
+  restoreEnv = snapshotEnv(STREAM_ENV_KEYS)
   delete process.env.OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS
   process.env.OPENAI_BASE_URL = 'https://api.anthropic-shaped.example.com/v1'
   process.env.OPENAI_API_KEY = 'test-key'
@@ -24,14 +29,8 @@ beforeEach(async () => {
 
 afterEach(() => {
   try {
-    for (const [key, value] of [
-      ['OPENCLAUDE_STREAM_IDLE_TIMEOUT_MS', originalTimeout],
-      ['OPENAI_BASE_URL', originalBaseUrl],
-      ['OPENAI_API_KEY', originalApiKey],
-    ] as const) {
-      if (value === undefined) delete process.env[key]
-      else process.env[key] = value
-    }
+    restoreEnv?.()
+    restoreEnv = undefined
     globalThis.fetch = originalFetch
   } finally {
     releaseSharedMutationLock()

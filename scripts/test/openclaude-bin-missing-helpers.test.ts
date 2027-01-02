@@ -91,7 +91,7 @@ function runLauncher(
     cwd: root,
     encoding: 'utf8',
     env,
-    timeout: 30_000,
+    timeout: 10_000,
   })
   return {
     status: result.status,
@@ -215,7 +215,7 @@ describe('openclaude launcher without bin/*.mjs siblings', () => {
         'ERR_MODULE_NOT_FOUND',
       )
     })
-  })
+  }, 15_000) // Allow 10-second child launcher run plus overhead.
 
   test('boots --help with silent stderr', () => {
     withSiblinglessLayout(root => {
@@ -224,7 +224,7 @@ describe('openclaude launcher without bin/*.mjs siblings', () => {
       expect(result.stdout).toMatch(/usage/i)
       expect(result.stderr).toBe('')
     })
-  })
+  }, 15_000) // Allow 10-second child launcher run plus overhead.
 
   test('strips launcher-only percentage flags without siblings', () => {
     withSiblinglessLayout(root => {
@@ -238,7 +238,7 @@ describe('openclaude launcher without bin/*.mjs siblings', () => {
         "unknown option '--max-old-space-size-percentage=50'",
       )
     })
-  })
+  }, 15_000) // Allow 10-second child launcher run plus overhead.
 
   test('strips launcher-only flags without siblings when relaunch is disabled', () => {
     withSiblinglessLayout(root => {
@@ -253,7 +253,7 @@ describe('openclaude launcher without bin/*.mjs siblings', () => {
         "unknown option '--max-old-space-size-percentage=50'",
       )
     })
-  })
+  }, 15_000) // Allow 10-second child launcher run plus overhead.
 
   test('accepts --max-memory without siblings', () => {
     withSiblinglessLayout(root => {
@@ -262,7 +262,7 @@ describe('openclaude launcher without bin/*.mjs siblings', () => {
       expect(result.stdout).toBe(EXPECTED_VERSION_OUTPUT)
       expect(result.stderr).toBe('')
     })
-  })
+  }, 15_000) // Allow 10-second child launcher run plus overhead.
 
   test('honors heap env overrides without siblings', () => {
     withSiblinglessLayout(root => {
@@ -284,7 +284,7 @@ describe('openclaude launcher without bin/*.mjs siblings', () => {
       expect(percentageResult.stdout).toBe(EXPECTED_VERSION_OUTPUT)
       expect(percentageResult.stderr).toBe('')
     })
-  })
+  }, 25_000) // Allow two 10-second child launcher runs plus assertion overhead.
 
   test('strips spaced launcher-only percentage flags without siblings', () => {
     withSiblinglessLayout(root => {
@@ -297,7 +297,7 @@ describe('openclaude launcher without bin/*.mjs siblings', () => {
       expect(result.stdout).toBe(EXPECTED_VERSION_OUTPUT)
       expect(`${result.stdout}${result.stderr}`).not.toContain('unknown option')
     })
-  })
+  }, 15_000) // Allow 10-second child launcher run plus overhead.
 
   // The inline fallback strips heap args the same way as the canonical
   // helper, so a dash-leading wait selector after `--` must survive it
@@ -339,7 +339,7 @@ describe('openclaude launcher without bin/*.mjs siblings', () => {
       _setBackgroundSessionsRootForTesting(undefined)
       rmSync(root, { recursive: true, force: true })
     }
-  })
+  }, 15_000) // Allow 10-second child launcher run plus overhead.
 })
 
 describe('openclaude launcher heap fallback/canonical parity', () => {
@@ -374,6 +374,6 @@ describe('openclaude launcher heap fallback/canonical parity', () => {
         rmSync(full, { recursive: true, force: true })
         rmSync(siblingless, { recursive: true, force: true })
       }
-    })
+    }, 25_000) // Allow two 10-second child launcher runs plus assertion overhead.
   }
 })

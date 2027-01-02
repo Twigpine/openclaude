@@ -1,5 +1,8 @@
-import { afterAll, beforeAll, describe, expect, mock, test } from 'bun:test'
-import { feature } from 'bun:bundle'
+import { afterAll, beforeAll, describe, expect, mock, spyOn, test } from 'bun:test'
+import { createAssistantMessage } from '../../messages.js'
+import { executePermissionRequestHooksForSDK } from '../../../cli/structuredIO.js'
+import { createPermissionContext } from '../../../hooks/toolPermission/PermissionContext.js'
+import * as hooks from '../../hooks.js'
 import { mkdtemp, rm, symlink, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -26,6 +29,7 @@ import {
   getActiveSessionPlanFilePath,
   getScratchpadDir,
 } from '../filesystem.js'
+import { permissionPromptToolResultToPermissionDecision } from '../PermissionPromptToolResultSchema.js'
 import { hasPermissionsToUseTool, replClassifierAppliesForMode } from '../permissions.js'
 
 const emptyInputSchema = z.object({})
@@ -356,25 +360,31 @@ describe('auto mode REPL classifier bounds', () => {
 })
 
 describe('plan mode mechanical read-only policy', () => {
-  if (feature('TRANSCRIPT_CLASSIFIER')) {
-    test('budgets oversized plan-mode scripts when they reach classifier approval', async () => {
-      const prior = isAutoModeActive()
-      setAutoModeActive(true)
-      try {
-        const input = { code: 'x'.repeat(32_001) }
-        const check = (overrides?: Partial<ToolPermissionContext>) =>
-          hasPermissionsToUseTool(REPLTool, input, contextFor('plan', overrides), assistantMessage, 'repl-tool-use-id')
-        expect((await check()).behavior).toBe('allow')
-        expect(await check({ alwaysAskRules: { session: ['REPL'] } })).toMatchObject({
-          behavior: 'ask',
-          decisionReason: { type: 'rule' },
-          message: expect.stringContaining('require manual approval'),
-        })
-      } finally {
-        setAutoModeActive(prior)
-      }
+  test('SDK approval cannot turn a read into a write or enable full access', async () => {
+    const tool = createToolFixture(z.object({ operation: z.enum(['read', 'write']) }), {
+      name: 'ConditionalTool',
+      isReadOnly: input => input.operation === 'read',
     })
-  }
+    const approve = (operation: 'read' | 'write') =>
+      permissionPromptToolResultToPermissionDecision(
+        {
+          behavior: 'allow',
+          updatedInput: { operation },
+          updatedPermissions: [{ type: 'setMode', mode: 'fullAccess', destination: 'session' }],
+        },
+        tool,
+        { operation: 'read' },
+        contextFor('plan'),
+      )
+
+    const read = await approve('read')
+    expect(read).toMatchObject({ behavior: 'allow', updatedInput: { operation: 'read' } })
+    expect(read).not.toHaveProperty('updatedPermissions')
+    expect(await approve('write')).toMatchObject({
+      behavior: 'deny',
+      decisionReason: { type: 'mode', mode: 'plan' },
+    })
+  })
 
   test('lets REPL orchestration continue while inner mutations remain guarded', async () => {
     const result = await hasPermissionsToUseTool(
@@ -1006,5 +1016,59 @@ describe('plan mode mechanical read-only policy', () => {
       'tool-use-id',
     )
     expect(result.behavior).toBe('allow')
+  })
+})
+
+function changingContext(mode: ToolPermissionContext['mode']) {
+  const context = contextFor(mode)
+  let state = context.getAppState()
+  context.getAppState = () => state
+  context.setAppState = update => { state = update(state) }
+  return context
+}
+
+test('SDK hook approval of a read cannot lift plan mode for a subsequent write', async () => {
+  const context = changingContext('plan')
+  const read = createToolFixture(emptyInputSchema, { name: 'ReadTest', isReadOnly: () => true })
+  const write = createToolFixture(emptyInputSchema, { name: 'WriteTest', isReadOnly: () => false })
+  const hook = spyOn(hooks, 'executePermissionRequestHooks').mockImplementation(async function* () {
+    yield {
+      permissionRequestResult: {
+        behavior: 'allow',
+        updatedPermissions: [{ type: 'setMode', mode: 'fullAccess', destination: 'session' }],
+      },
+    }
+  })
+  try {
+    const result = await executePermissionRequestHooksForSDK(read, 'read', {}, context, undefined)
+    expect(result?.behavior).toBe('allow')
+    expect(context.getAppState().toolPermissionContext.mode).toBe('plan')
+    expect(await hasPermissionsToUseTool(write, {}, context, assistantMessage, 'write')).toMatchObject({
+      behavior: 'deny',
+      decisionReason: { type: 'mode', mode: 'plan' },
+    })
+  } finally {
+    hook.mockRestore()
+  }
+})
+
+test('classifier approval is rechecked if plan mode starts during validation', async () => {
+  const context = changingContext('default')
+  const write = createToolFixture(emptyInputSchema, { name: 'WriteTest', isReadOnly: () => false })
+  const approval = createPermissionContext(
+    write, {}, context, createAssistantMessage({ content: 'Write' }), 'write',
+    toolPermissionContext => context.setAppState(state => ({ ...state, toolPermissionContext })),
+  )
+  queueMicrotask(() => {
+    context.setAppState(state => ({
+      ...state,
+      toolPermissionContext: { ...state.toolPermissionContext, mode: 'plan' },
+    }))
+  })
+  expect(await approval.handleClassifierAllow({}, {
+    type: 'classifier', classifier: 'bash_allow', reason: 'Approved',
+  })).toMatchObject({
+    behavior: 'deny',
+    decisionReason: { type: 'mode', mode: 'plan' },
   })
 })

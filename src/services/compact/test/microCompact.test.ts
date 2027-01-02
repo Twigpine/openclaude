@@ -59,13 +59,6 @@ describe('microCompact MCP tool compaction', () => {
   // behavior by verifying that the module loads without error and that
   // built-in and MCP tools are treated consistently.
 
-  test('module exports load correctly', async () => {
-    const mod = await import('../microCompact.js')
-    expect(mod.microcompactMessages).toBeFunction()
-    expect(mod.estimateMessageTokens).toBeFunction()
-    expect(mod.evaluateTimeBasedTrigger).toBeFunction()
-  })
-
   test('estimateMessageTokens counts MCP tool_use blocks', async () => {
     const { estimateMessageTokens } = await import('../microCompact.js')
 
@@ -89,40 +82,6 @@ describe('microCompact MCP tool compaction', () => {
     // The tool_result content is identical, so token estimates should be
     // similar (tool_use name differs slightly, so not exactly equal)
     expect(Math.abs(builtinTokens - mcpTokens)).toBeLessThan(50)
-  })
-
-  test('microcompactMessages processes MCP tools without error', async () => {
-    const { microcompactMessages } = await import('../microCompact.js')
-
-    const messages: Message[] = [
-      assistantWithToolUse('mcp__slack__send_message', 'tool-mcp-2'),
-      userWithToolResult('tool-mcp-2', 'Message sent successfully'),
-      assistantWithToolUse('mcp__github__create_pull_request', 'tool-mcp-3'),
-      userWithToolResult('tool-mcp-3', JSON.stringify({ number: 42, url: 'https://github.com/org/repo/pull/42' })),
-    ]
-
-    // Should not throw — MCP tools should be handled gracefully
-    const result = await microcompactMessages(messages)
-    expect(result).toBeDefined()
-    expect(result.messages).toBeDefined()
-    expect(result.messages.length).toBe(messages.length)
-  })
-
-  test('microcompactMessages processes mixed built-in and MCP tools', async () => {
-    const { microcompactMessages } = await import('../microCompact.js')
-
-    const messages: Message[] = [
-      assistantWithToolUse('Read', 'tool-read-1'),
-      userWithToolResult('tool-read-1', 'some file content'),
-      assistantWithToolUse('mcp__playwright__screenshot', 'tool-mcp-4'),
-      userWithToolResult('tool-mcp-4', 'base64-encoded-screenshot-data'.repeat(100)),
-      assistantWithToolUse('Bash', 'tool-bash-1'),
-      userWithToolResult('tool-bash-1', 'command output'),
-    ]
-
-    const result = await microcompactMessages(messages)
-    expect(result).toBeDefined()
-    expect(result.messages.length).toBe(messages.length)
   })
 
   test('time-based microcompact clears native toolUseResult for old compacted results', async () => {

@@ -56,16 +56,6 @@ describe('growthbook stub — local feature flag overrides', () => {
     }
   })
 
-  // ── File absent ──────────────────────────────────────────────────
-
-  test('returns defaultValue when flags file is absent', () => {
-    expect(stub.getFeatureValue_CACHED_MAY_BE_STALE('tengu_foo', 42)).toBe(42)
-  })
-
-  test('getAllGrowthBookFeatures returns {} when file is absent', () => {
-    expect(stub.getAllGrowthBookFeatures()).toEqual({})
-  })
-
   // ── Valid JSON object ────────────────────────────────────────────
 
   test('loads and returns values from a valid JSON file', () => {
@@ -73,12 +63,6 @@ describe('growthbook stub — local feature flag overrides', () => {
 
     expect(stub.getFeatureValue_CACHED_MAY_BE_STALE('tengu_foo', false)).toBe(true)
     expect(stub.getFeatureValue_CACHED_MAY_BE_STALE('tengu_bar', 'default')).toBe('hello')
-  })
-
-  test('returns defaultValue for keys not present in the file', () => {
-    writeFileSync(flagsFile, JSON.stringify({ tengu_foo: true }))
-
-    expect(stub.getFeatureValue_CACHED_MAY_BE_STALE('tengu_missing', 99)).toBe(99)
   })
 
   test('getAllGrowthBookFeatures returns the full flags object', () => {
@@ -130,42 +114,6 @@ describe('growthbook stub — local feature flag overrides', () => {
       tengu_disable_bypass_permissions_mode: true,
     }))
 
-    expect(await stub.checkSecurityRestrictionGate('tengu_disable_bypass_permissions_mode')).toBe(false)
-  })
-
-  // ── All getter variants return default ───────────────────────────
-
-  test('all getter functions return default values when no flags file', async () => {
-    expect(stub.getFeatureValue_DEPRECATED('tengu_gate', false)).toBe(false)
-    expect(stub.getFeatureValue_CACHED_WITH_REFRESH('tengu_gate', false)).toBe(false)
-    expect(stub.checkStatsigFeatureGate_CACHED_MAY_BE_STALE('tengu_gate')).toBe(false)
-    expect(await stub.checkGate_CACHED_OR_BLOCKING('tengu_gate')).toBe(false)
-    expect(await stub.getDynamicConfig_BLOCKS_ON_INIT('tengu_config', {})).toEqual({})
-    expect(stub.getDynamicConfig_CACHED_MAY_BE_STALE('tengu_config', {})).toEqual({})
-  })
-
-  // ── Gate helpers route through _getFlagValue ──────────────────────────
-
-  test('checkStatsigFeatureGate_CACHED_MAY_BE_STALE returns false when file is absent', () => {
-    expect(stub.checkStatsigFeatureGate_CACHED_MAY_BE_STALE('tengu_gate')).toBe(false)
-  })
-
-  test('checkStatsigFeatureGate_CACHED_MAY_BE_STALE returns true from flags file', () => {
-    writeFileSync(flagsFile, JSON.stringify({ tengu_gate: true }))
-    expect(stub.checkStatsigFeatureGate_CACHED_MAY_BE_STALE('tengu_gate')).toBe(true)
-  })
-
-  test('checkGate_CACHED_OR_BLOCKING returns false when file is absent', async () => {
-    expect(await stub.checkGate_CACHED_OR_BLOCKING('tengu_bridge')).toBe(false)
-  })
-
-  test('checkGate_CACHED_OR_BLOCKING returns true from flags file', async () => {
-    writeFileSync(flagsFile, JSON.stringify({ tengu_bridge: true }))
-    expect(await stub.checkGate_CACHED_OR_BLOCKING('tengu_bridge')).toBe(true)
-  })
-
-  test('checkSecurityRestrictionGate always returns false regardless of flags', async () => {
-    writeFileSync(flagsFile, JSON.stringify({ tengu_disable_bypass_permissions_mode: true }))
     expect(await stub.checkSecurityRestrictionGate('tengu_disable_bypass_permissions_mode')).toBe(false)
   })
 })

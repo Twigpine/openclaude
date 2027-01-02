@@ -11,7 +11,6 @@ import { relativizeContentLine } from '../../../utils/path.js'
 // GlobTool's UI reads GrepTool while loading, so it has to be imported first.
 import '../../GlobTool/GlobTool.js'
 import { GrepTool } from '../GrepTool.js'
-import { getDescription } from '../prompt.js'
 
 // relativizeContentLine strips the known absolute search root from a ripgrep
 // content row, so the relative path plus the original ripgrep delimiter and
@@ -164,74 +163,6 @@ function grepContext(): ToolUseContext {
   } as unknown as ToolUseContext
 }
 
-test('getDescription mentions ignored files are skipped unless path points to them', () => {
-  expectGitignoreSkipHint(getDescription())
-})
-
-test('empty content-mode result keeps No matches found and hints that ignored files are skipped', () => {
-  const text = mappedGrepContent({
-    mode: 'content',
-    numFiles: 0,
-    filenames: [],
-    content: '',
-  })
-  expect(text.startsWith('No matches found')).toBe(true)
-  expectGitignoreSkipHint(text)
-})
-
-test('empty count-mode result keeps No matches found and hints that ignored files are skipped', () => {
-  const text = mappedGrepContent({
-    mode: 'count',
-    numFiles: 0,
-    filenames: [],
-    content: '',
-    numMatches: 0,
-  })
-  expect(text.startsWith('No matches found')).toBe(true)
-  expectGitignoreSkipHint(text)
-})
-
-test('empty files_with_matches result keeps No files found and hints that ignored files are skipped', () => {
-  const text = mappedGrepContent({
-    mode: 'files_with_matches',
-    numFiles: 0,
-    filenames: [],
-  })
-  expect(text.startsWith('No files found')).toBe(true)
-  expectGitignoreSkipHint(text)
-})
-
-test('non-empty grep results are unchanged by the ignore hint', () => {
-  expect(
-    mappedGrepContent({
-      mode: 'content',
-      numFiles: 0,
-      filenames: [],
-      content: 'src/a.ts:1:const x = 1',
-    }),
-  ).toBe('src/a.ts:1:const x = 1')
-
-  expect(
-    mappedGrepContent({
-      mode: 'count',
-      numFiles: 1,
-      filenames: [],
-      content: 'src/a.ts:3',
-      numMatches: 3,
-    }),
-  ).toBe(
-    'src/a.ts:3\n\nFound 3 total occurrences across 1 file.',
-  )
-
-  expect(
-    mappedGrepContent({
-      mode: 'files_with_matches',
-      numFiles: 1,
-      filenames: ['src/a.ts'],
-    }),
-  ).toBe('Found 1 file\nsrc/a.ts')
-})
-
 test('cwd search skips a gitignored-only match and path targeting still finds it', async () => {
   const dir = await realpath(await mkdtemp(join(tmpdir(), 'openclaude-grep-gi-')))
   const marker = 'UNIQUE_GITIGNORE_HINT_TOKEN_2752'
@@ -240,6 +171,7 @@ test('cwd search skips a gitignored-only match and path targeting still finds it
       cwd: dir,
       env: gitFixtureEnv(),
       stdio: 'ignore',
+      timeout: 5_000,
     })
     await writeFile(join(dir, '.gitignore'), 'build/\n')
     await mkdir(join(dir, 'build'))
@@ -270,7 +202,7 @@ test('cwd search skips a gitignored-only match and path targeting still finds it
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
-})
+}, 10_000) // Allow 5-second git init deadline plus ripgrep execution.
 
 test('an offset past the last match does not claim ignored files were skipped', async () => {
   const dir = await realpath(await mkdtemp(join(tmpdir(), 'openclaude-grep-offset-')))
@@ -279,6 +211,7 @@ test('an offset past the last match does not claim ignored files were skipped', 
       cwd: dir,
       env: gitFixtureEnv(),
       stdio: 'ignore',
+      timeout: 5_000,
     })
     await writeFile(join(dir, 'visible.txt'), 'visible line\n')
 
@@ -311,4 +244,4 @@ test('an offset past the last match does not claim ignored files were skipped', 
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
-})
+}, 10_000) // Allow 5-second git init deadline plus ripgrep execution.

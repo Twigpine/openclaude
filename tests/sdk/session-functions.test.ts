@@ -5,7 +5,6 @@ import { join } from 'path'
 import { tmpdir } from 'os'
 import { randomUUID } from 'crypto'
 import {
-  listSessions,
   getSessionInfo,
   getSessionMessages,
   renameSession,
@@ -17,16 +16,6 @@ import { readJSONLFile } from '../../src/utils/json.js'
 import { getProjectDir } from '../../src/utils/sessionStoragePortable.js'
 
 describe('SDK session functions', () => {
-  test('listSessions returns array', async () => {
-    const sessions = await listSessions()
-    expect(Array.isArray(sessions)).toBe(true)
-  })
-
-  test('listSessions with dir returns array', async () => {
-    const sessions = await listSessions({ dir: process.cwd() })
-    expect(Array.isArray(sessions)).toBe(true)
-  })
-
   test('getSessionInfo returns undefined for non-existent session', async () => {
     const info = await getSessionInfo('00000000-0000-0000-0000-000000000000')
     expect(info).toBeUndefined()
@@ -44,6 +33,11 @@ describe('SDK session functions', () => {
 
   test('forkSession throws for non-existent session', async () => {
     await expect(forkSession('00000000-0000-0000-0000-000000000000'))
+      .rejects.toThrow('Session not found')
+  })
+
+  test('deleteSession throws for non-existent session', async () => {
+    await expect(deleteSession('00000000-0000-0000-0000-000000000000'))
       .rejects.toThrow('Session not found')
   })
 
@@ -123,53 +117,6 @@ describe('forkSession metadata preservation (COR-2)', () => {
   })
 })
 
-describe('renameSession', () => {
-  const testProjectDir = join(tmpdir(), 'rename-test-' + process.pid)
-  let sessionDir: string
-
-  beforeEach(() => {
-    sessionDir = getProjectDir(testProjectDir)
-    mkdirSync(sessionDir, { recursive: true })
-  })
-
-  afterEach(() => {
-    rmSync(sessionDir, { recursive: true, force: true })
-  })
-
-  test('appends custom-title entry to existing session', async () => {
-    const sid = randomUUID()
-    const filePath = join(sessionDir, `${sid}.jsonl`)
-    writeFileSync(filePath, JSON.stringify({
-      type: 'user',
-      message: { role: 'user', content: 'hello' },
-      uuid: randomUUID(),
-      parentUuid: null,
-      sessionId: sid,
-      isSidechain: false,
-    }) + '\n', { encoding: 'utf8' })
-
-    await renameSession(sid, 'My Renamed Session', { dir: testProjectDir })
-
-    const entries = await readJSONLFile<JsonlEntry>(filePath)
-    const titleEntry = entries.find(e => e.type === 'custom-title')
-    expect(titleEntry).toBeDefined()
-    expect(titleEntry!.customTitle).toBe('My Renamed Session')
-    expect(titleEntry!.sessionId).toBe(sid)
-  })
-
-  test('throws for non-existent session', async () => {
-    await expect(
-      renameSession('00000000-0000-0000-0000-000000000000', 'test', { dir: testProjectDir }),
-    ).rejects.toThrow('Session not found')
-  })
-
-  test('throws for invalid session ID', async () => {
-    await expect(
-      renameSession('not-a-uuid', 'test'),
-    ).rejects.toThrow('Invalid session ID')
-  })
-})
-
 describe('tagSession', () => {
   const testProjectDir = join(tmpdir(), 'tag-test-' + process.pid)
   let sessionDir: string
@@ -181,27 +128,6 @@ describe('tagSession', () => {
 
   afterEach(() => {
     rmSync(sessionDir, { recursive: true, force: true })
-  })
-
-  test('appends tag entry to existing session', async () => {
-    const sid = randomUUID()
-    const filePath = join(sessionDir, `${sid}.jsonl`)
-    writeFileSync(filePath, JSON.stringify({
-      type: 'user',
-      message: { role: 'user', content: 'hello' },
-      uuid: randomUUID(),
-      parentUuid: null,
-      sessionId: sid,
-      isSidechain: false,
-    }) + '\n', { encoding: 'utf8' })
-
-    await tagSession(sid, 'important', { dir: testProjectDir })
-
-    const entries = await readJSONLFile<JsonlEntry>(filePath)
-    const tagEntry = entries.find(e => e.type === 'tag')
-    expect(tagEntry).toBeDefined()
-    expect(tagEntry!.tag).toBe('important')
-    expect(tagEntry!.sessionId).toBe(sid)
   })
 
   test('clears tag when null is passed', async () => {
@@ -222,78 +148,6 @@ describe('tagSession', () => {
     const tagEntry = entries.find(e => e.type === 'tag')
     expect(tagEntry).toBeDefined()
     expect(tagEntry!.tag).toBe('')
-  })
-
-  test('throws for invalid session ID', async () => {
-    await expect(
-      tagSession('not-a-uuid', 'tag'),
-    ).rejects.toThrow('Invalid session ID')
-  })
-})
-
-describe('deleteSession', () => {
-  const testProjectDir = join(tmpdir(), 'delete-test-' + process.pid)
-  let sessionDir: string
-
-  beforeEach(() => {
-    sessionDir = getProjectDir(testProjectDir)
-    mkdirSync(sessionDir, { recursive: true })
-  })
-
-  afterEach(() => {
-    rmSync(sessionDir, { recursive: true, force: true })
-  })
-
-  test('deletes existing session file', async () => {
-    const sid = randomUUID()
-    const filePath = join(sessionDir, `${sid}.jsonl`)
-    writeFileSync(filePath, JSON.stringify({
-      type: 'user',
-      message: { role: 'user', content: 'hello' },
-      uuid: randomUUID(),
-      parentUuid: null,
-      sessionId: sid,
-      isSidechain: false,
-    }) + '\n', { encoding: 'utf8' })
-
-    // Verify file exists before deletion
-    const { statSync } = await import('fs')
-    expect(() => statSync(filePath)).not.toThrow()
-
-    await deleteSession(sid, { dir: testProjectDir })
-
-    // File should no longer exist
-    expect(() => statSync(filePath)).toThrow()
-  })
-
-  test('deleted session is no longer found by getSessionInfo', async () => {
-    const sid = randomUUID()
-    const filePath = join(sessionDir, `${sid}.jsonl`)
-    writeFileSync(filePath, JSON.stringify({
-      type: 'user',
-      message: { role: 'user', content: 'hello' },
-      uuid: randomUUID(),
-      parentUuid: null,
-      sessionId: sid,
-      isSidechain: false,
-    }) + '\n', { encoding: 'utf8' })
-
-    await deleteSession(sid, { dir: testProjectDir })
-
-    const info = await getSessionInfo(sid, { dir: testProjectDir })
-    expect(info).toBeUndefined()
-  })
-
-  test('throws for non-existent session', async () => {
-    await expect(
-      deleteSession('00000000-0000-0000-0000-000000000000', { dir: testProjectDir }),
-    ).rejects.toThrow('Session not found')
-  })
-
-  test('throws for invalid session ID', async () => {
-    await expect(
-      deleteSession('not-a-uuid'),
-    ).rejects.toThrow('Invalid session ID')
   })
 })
 

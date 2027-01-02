@@ -14,6 +14,7 @@ import {
   cleanupFailedConnection,
   buildMcpStdioCommand,
   logMcpServerStderr,
+  transformMCPResult,
   wrapFetchWithRequestCancellation,
 } from '../client.js'
 import { wrapFetchWithStepUpDetection } from '../auth.js'
@@ -26,6 +27,19 @@ import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
 } from '../../../test/sharedMutationLock.js'
+
+test('MCP tool text and embedded resources strip invisible marks but keep visible text', async () => {
+  const content = [
+    { type: 'text', text: 'A\u200BB café' },
+    { type: 'resource', resource: { uri: 'urn:example:status', text: 'C\u200BD café' } },
+  ]
+  const result = await transformMCPResult({ content }, 'status', 'example')
+  assert.ok(Array.isArray(result.content))
+  assert.deepEqual(result.content[0], { type: 'text', text: 'AB café' })
+  const resource = result.content[1]
+  assert.ok(resource?.type === 'text')
+  assert.match(resource.text, /urn:example:status.*CD café/)
+})
 
 async function withCapturedMcpLogEvents(
   fn: (events: Array<['debug' | 'error', string, unknown]>) => void,

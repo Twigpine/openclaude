@@ -1,5 +1,6 @@
-import { afterEach } from 'bun:test'
+import { afterEach, beforeEach } from 'bun:test'
 
+import { snapshotEnv } from './envSnapshot.js'
 import { resetSafetyLevelCache } from '../utils/permissions/safetyLevel.js'
 
 export function resetSafetyLevelForTest(): void {
@@ -8,7 +9,13 @@ export function resetSafetyLevelForTest(): void {
 }
 
 export function installSafetyLevelTestCleanup(): void {
+  let restoreEnv: (() => void) | undefined
+  beforeEach(() => {
+    restoreEnv = snapshotEnv(['OPENCLAUDE_SAFETY_LEVEL'])
+  })
   afterEach(() => {
-    resetSafetyLevelForTest()
+    restoreEnv?.()
+    restoreEnv = undefined
+    resetSafetyLevelCache()
   })
 }

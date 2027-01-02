@@ -199,7 +199,7 @@ describe('BashTool error output (#1231)', () => {
     expect(String(toolResult.content)).toContain(
       'Command was interrupted because the query hit its timeout.',
     )
-  })
+  }, 15_000) // Allow shell subprocess abort + cleanup headroom.
 
   test('user-cancel abort returns cancellation metadata without treating exit 1 as abort', async () => {
     const ctx = makeCtx() as {
@@ -225,7 +225,7 @@ describe('BashTool error output (#1231)', () => {
     const err = await expectShellError('exit 1')
     expect(err.interrupted).toBe(false)
     expect(err.abortReason).toBeUndefined()
-  })
+  }, 15_000) // Allow shell subprocess abort + cleanup headroom.
 
   // Regression for #1359 — when the captured output rolls to a file because
   // it exceeds getMaxOutputLength (default 30k bytes) AND the command exits

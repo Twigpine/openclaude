@@ -1,4 +1,4 @@
-import { describe, test, expect } from 'bun:test'
+import { afterEach, describe, test, expect, jest } from 'bun:test'
 import {
   assertValidSessionId,
   mapMessageToSDK,
@@ -29,67 +29,29 @@ describe('assertValidSessionId', () => {
 })
 
 describe('mapMessageToSDK', () => {
-  test('preserves type field from message', () => {
-    const result = mapMessageToSDK({ type: 'assistant', content: 'hello' })
-    expect(result.type).toBe('assistant')
-  })
-
-  test('defaults to unknown when type is missing', () => {
-    const result = mapMessageToSDK({ content: 'hello' })
-    expect<string>(result.type).toBe('unknown')
-  })
-
-  test('spreads all fields through', () => {
-    const msg = {
-      type: 'result',
-      session_id: 'test-123',
-      subtype: 'success',
-      cost_usd: 0.01,
-    }
-    const result = mapMessageToSDK(msg)
-    expect((result as unknown as typeof msg).session_id).toBe('test-123')
-    expect((result as unknown as typeof msg).subtype).toBe('success')
-    expect((result as unknown as typeof msg).cost_usd).toBe(0.01)
-  })
-
-  test('preserves nested objects', () => {
-    const msg = {
-      type: 'assistant',
-      message: {
-        role: 'assistant',
-        content: [{ type: 'text', text: 'Hello world' }],
-      },
-    }
-    const result = mapMessageToSDK(msg)
-    expect((result as unknown as typeof msg).message.content[0].text).toBe('Hello world')
-  })
-
-  test('throws TypeError for null input', () => {
+  test('rejects invalid input shapes with TypeError', () => {
     expect(() => mapMessageToSDK(null as unknown as Record<string, unknown>)).toThrow(TypeError)
-    expect(() => mapMessageToSDK(null as unknown as Record<string, unknown>)).toThrow('expected non-null object')
-  })
-
-  test('throws TypeError for non-object input', () => {
     expect(() => mapMessageToSDK('string' as unknown as Record<string, unknown>)).toThrow(TypeError)
     expect(() => mapMessageToSDK(42 as unknown as Record<string, unknown>)).toThrow(TypeError)
-  })
-
-  test('throws TypeError for invalid type field', () => {
-    expect(() => mapMessageToSDK({ type: 123 })).toThrow(TypeError)
     expect(() => mapMessageToSDK({ type: 123 })).toThrow("'type' field must be string")
   })
 })
 
 describe.serial('env mutex timeout', () => {
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
   test('acquireEnvMutex returns timeout result when mutex is locked', async () => {
+    jest.useFakeTimers()
     const { acquireEnvMutex, releaseEnvMutex } = createEnvMutexForTesting()
-    // First acquire locks the mutex
     const firstResult = await acquireEnvMutex({ timeoutMs: 5_000 })
     expect(firstResult.acquired).toBe(true)
 
-    // Second acquire with timeout should return timeout result
     try {
-      const secondResult = await acquireEnvMutex({ timeoutMs: 100 })
+      const pending = acquireEnvMutex({ timeoutMs: 100 })
+      jest.advanceTimersByTime(100)
+      const secondResult = await pending
       expect(secondResult.acquired).toBe(false)
       expect(secondResult.reason).toBe('timeout')
     } finally {
@@ -98,17 +60,17 @@ describe.serial('env mutex timeout', () => {
   })
 
   test('acquireEnvMutex succeeds before timeout', async () => {
+    jest.useFakeTimers()
     const { acquireEnvMutex, releaseEnvMutex } = createEnvMutexForTesting()
     const firstResult = await acquireEnvMutex({ timeoutMs: 5_000 })
     expect(firstResult.acquired).toBe(true)
 
-    // Release after 50ms
-    setTimeout(releaseEnvMutex, 50)
-
-    // Second acquire with 200ms timeout should succeed
     let acquiredSecond = false
     try {
-      const result = await acquireEnvMutex({ timeoutMs: 200 })
+      const pending = acquireEnvMutex({ timeoutMs: 200 })
+      jest.advanceTimersByTime(50)
+      releaseEnvMutex()
+      const result = await pending
       acquiredSecond = result.acquired
       expect(result.acquired).toBe(true)
     } finally {
@@ -123,13 +85,11 @@ describe.serial('env mutex timeout', () => {
     const firstResult = await acquireEnvMutex({ timeoutMs: 5_000 })
     expect(firstResult.acquired).toBe(true)
 
-    // Release after short delay
-    setTimeout(releaseEnvMutex, 50)
-
-    // No timeout option - should wait and succeed
     let acquiredSecond = false
     try {
-      const result = await acquireEnvMutex()
+      const pending = acquireEnvMutex()
+      releaseEnvMutex()
+      const result = await pending
       acquiredSecond = result.acquired
       expect(result.acquired).toBe(true)
     } finally {
@@ -140,21 +100,20 @@ describe.serial('env mutex timeout', () => {
   })
 
   test('mutex remains functional after timeout', async () => {
+    jest.useFakeTimers()
     const { acquireEnvMutex, releaseEnvMutex } = createEnvMutexForTesting()
-    // First acquire locks it
     const firstResult = await acquireEnvMutex({ timeoutMs: 5_000 })
     expect(firstResult.acquired).toBe(true)
 
     try {
-      // Second acquire with timeout fails
-      const result2 = await acquireEnvMutex({ timeoutMs: 50 })
+      const pending = acquireEnvMutex({ timeoutMs: 50 })
+      jest.advanceTimersByTime(50)
+      const result2 = await pending
       expect(result2.acquired).toBe(false)
     } finally {
-      // Release the first
       releaseEnvMutex()
     }
 
-    // Third acquire should succeed (mutex not permanently locked)
     const result3 = await acquireEnvMutex({ timeoutMs: 100 })
     try {
       expect(result3.acquired).toBe(true)

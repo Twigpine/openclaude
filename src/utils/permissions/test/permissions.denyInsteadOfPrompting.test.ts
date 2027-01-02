@@ -7,39 +7,18 @@ import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
 } from '../../../test/sharedMutationLock.js'
-import { PermissionsSchema, type SettingsJson } from '../../settings/types.js'
+import type { SettingsJson } from '../../settings/types.js'
 import type { PermissionRequestResult } from '../../../types/hooks.js'
 
-const realSettings = await import(
-  `../../settings/settings.js?denyInsteadOfPromptingActual=${Date.now()}-${Math.random()}`
-)
+let realSettings: Record<string, unknown> | undefined
+let realHooks: Record<string, unknown> | undefined
 let denyInsteadOfPrompting = false
-mock.module('../../settings/settings.js', () => ({
-  ...realSettings,
-  getInitialSettings: (): SettingsJson => ({
-    permissions: { denyInsteadOfPrompting },
-  }),
-}))
-
-const realHooks = await import(
-  `../../hooks.js?denyInsteadOfPromptingHooksActual=${Date.now()}-${Math.random()}`
-)
 let hookDecision: PermissionRequestResult | undefined
 let hookInvocations = 0
-mock.module('../../hooks.js', () => ({
-  ...realHooks,
-  async *executePermissionRequestHooks() {
-    hookInvocations += 1
-    if (hookDecision) {
-      yield { permissionRequestResult: hookDecision }
-    }
-  },
-}))
-
-const { hasPermissionsToUseTool } = await import('../permissions.js')
+let hasPermissionsToUseTool: typeof import('../permissions.js').hasPermissionsToUseTool
 
 const emptyInputSchema = z.object({})
-const assistantMessage = {} as Parameters<typeof hasPermissionsToUseTool>[3]
+const assistantMessage = {} as Parameters<typeof import('../permissions.js').hasPermissionsToUseTool>[3]
 
 const askTool = createToolFixture(emptyInputSchema, {
   name: 'PromptingTool',
@@ -126,6 +105,31 @@ describe('permissions.denyInsteadOfPrompting', () => {
     await acquireSharedMutationLock(
       'utils/permissions/permissions.denyInsteadOfPrompting.test.ts',
     )
+    const suffix = `${Date.now()}-${Math.random()}`
+    realSettings = {
+      ...(await import(`../../settings/settings.js?denyInsteadOfPromptingActual=${suffix}`)),
+    }
+    mock.module('../../settings/settings.js', () => ({
+      ...realSettings,
+      getInitialSettings: (): SettingsJson => ({
+        permissions: { denyInsteadOfPrompting },
+      }),
+    }))
+    realHooks = {
+      ...(await import(`../../hooks.js?denyInsteadOfPromptingHooksActual=${suffix}`)),
+    }
+    mock.module('../../hooks.js', () => ({
+      ...realHooks,
+      async *executePermissionRequestHooks() {
+        hookInvocations += 1
+        if (hookDecision) {
+          yield { permissionRequestResult: hookDecision }
+        }
+      },
+    }))
+    ;({ hasPermissionsToUseTool } = await import(
+      `../permissions.js?denyInsteadOfPrompting=${suffix}`
+    ))
   })
 
   afterAll(() => {
@@ -133,8 +137,14 @@ describe('permissions.denyInsteadOfPrompting', () => {
       denyInsteadOfPrompting = false
       hookDecision = undefined
       mock.restore()
-      mock.module('../../settings/settings.js', () => realSettings)
-      mock.module('../../hooks.js', () => realHooks)
+      if (realSettings) {
+        const s = realSettings
+        mock.module('../../settings/settings.js', () => s)
+      }
+      if (realHooks) {
+        const h = realHooks
+        mock.module('../../hooks.js', () => h)
+      }
     } finally {
       releaseSharedMutationLock()
     }
@@ -189,13 +199,6 @@ describe('permissions.denyInsteadOfPrompting', () => {
       'tool-use-4',
     )
     expect(result.behavior).not.toBe('deny')
-  })
-
-  test('settings schema accepts the key', () => {
-    const result = PermissionsSchema().safeParse({
-      denyInsteadOfPrompting: true,
-    })
-    expect(result.success).toBe(true)
   })
 
   test('converts a whole-tool ask rule into a deny', async () => {

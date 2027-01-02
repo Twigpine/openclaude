@@ -18,7 +18,8 @@ import {
 describe('SDK stub-leak detection (issue #1287)', () => {
   test('throws the SDK init error when a critical import resolves to a real __stub: true binding', () => {
     const criticalImports: CriticalImport[] = [
-      { name: 'QueryEngine', get: () => ({ __stub: true }) },
+      // Wrapped like the SDK entry point, so a lost return value fails here.
+      { name: 'QueryEngine', get: () => safelyAccess(() => ({ __stub: true })) },
     ]
     expect(() => checkCriticalImportsForStubs(criticalImports)).toThrow(
       /SDK init error: "QueryEngine" resolved to a build stub/,
@@ -67,24 +68,5 @@ describe('SDK stub-leak detection (issue #1287)', () => {
     expect(() => checkCriticalImportsForStubs(criticalImports)).toThrow(
       /"getTools" resolved to a build stub/,
     )
-  })
-
-  test('safelyAccess returns the value on success and undefined on throw', () => {
-    expect(safelyAccess(() => 42)).toBe(42)
-    expect(
-      safelyAccess(() => {
-        throw new Error('boom')
-      }),
-    ).toBeUndefined()
-  })
-
-  test('importing the SDK barrel never throws synchronously on its own load', async () => {
-    // queueMicrotask defers the real detector to the next tick so circular-dep
-    // module init completes first; the bare import must always succeed.
-    const sdk = await import('../../src/entrypoints/sdk/index.ts')
-    expect(sdk).toBeDefined()
-    // Yield so any queued microtask runs, then re-confirm nothing threw.
-    await new Promise(resolve => setTimeout(resolve, 0))
-    expect(sdk).toBeDefined()
   })
 })

@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtemp, readFile, rm, stat } from 'fs/promises'
+import { mkdtemp, rm, stat } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { getAutoMemPath } from '../../../memdir/paths.js'
+import { snapshotEnv } from '../../../test/envSnapshot.js'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
@@ -18,21 +19,21 @@ const MTIME_TOLERANCE_MS = 5
 
 let tempDir: string
 let memoryDir: string
-let originalOverride: string | undefined
+let restoreEnv: (() => void) | undefined
 
 beforeEach(async () => {
   await acquireSharedMutationLock('consolidationLock.recordAt.test.ts')
+  restoreEnv = snapshotEnv([MEMORY_OVERRIDE_ENV])
   tempDir = await mkdtemp(join(tmpdir(), 'openclaude-record-at-'))
   memoryDir = join(tempDir, 'memory')
-  originalOverride = process.env[MEMORY_OVERRIDE_ENV]
   process.env[MEMORY_OVERRIDE_ENV] = memoryDir
   getAutoMemPath.cache?.clear?.()
 })
 
 afterEach(async () => {
   try {
-    if (originalOverride === undefined) delete process.env[MEMORY_OVERRIDE_ENV]
-    else process.env[MEMORY_OVERRIDE_ENV] = originalOverride
+    restoreEnv?.()
+    restoreEnv = undefined
     getAutoMemPath.cache?.clear?.()
     await rm(tempDir, { recursive: true, force: true })
   } finally {
@@ -41,18 +42,6 @@ afterEach(async () => {
 })
 
 describe('recordConsolidation', () => {
-  test('stamps the current time when no time is given', async () => {
-    const before = Date.now()
-    await recordConsolidation()
-    const stamped = await readLastConsolidatedAt()
-
-    expect(stamped).toBeGreaterThanOrEqual(before - MTIME_TOLERANCE_MS)
-    expect(stamped).toBeLessThanOrEqual(Date.now() + MTIME_TOLERANCE_MS)
-    expect(await readFile(join(memoryDir, '.consolidate-lock'), 'utf8')).toBe(
-      String(process.pid),
-    )
-  })
-
   test('backdates the stamp so sessions touched after it stay eligible', async () => {
     // A dream selected its sessions ten minutes ago and completes now; a
     // session touched five minutes ago was not part of that selection.

@@ -1,7 +1,9 @@
-import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test'
 import type { ImageBlockParam, ToolUseBlock } from '@anthropic-ai/sdk/resources/index.mjs'
 import { readFile, rm } from 'fs/promises'
 import { z } from 'zod/v4'
+
+import { snapshotEnv } from '../../../test/envSnapshot.js'
 
 import type { CanUseToolFn } from '../../../hooks/useCanUseTool.js'
 import { getEmptyToolPermissionContext, type Tool, type ToolUseContext } from '../../../Tool.js'
@@ -64,8 +66,15 @@ function toolUseResultText(message: unknown): string {
   return String((message as { toolUseResult?: unknown }).toolUseResult ?? '')
 }
 
+let restoreSessionPersistenceEnv: (() => void) | undefined
+
+beforeEach(() => {
+  restoreSessionPersistenceEnv = snapshotEnv(['TEST_ENABLE_SESSION_PERSISTENCE'])
+})
+
 afterEach(() => {
-  delete process.env.TEST_ENABLE_SESSION_PERSISTENCE
+  restoreSessionPersistenceEnv?.()
+  restoreSessionPersistenceEnv = undefined
   resetAllReplayIndexBuilders()
 })
 

@@ -1,14 +1,18 @@
 import {
-  afterAll,
   afterEach,
   beforeAll,
   beforeEach,
   describe,
   expect,
-  mock,
+  spyOn,
   test,
 } from "bun:test";
 import { homedir } from "node:os";
+import { snapshotEnv } from "../../../test/envSnapshot.js";
+import {
+  acquireSharedMutationLock,
+  releaseSharedMutationLock,
+} from "../../../test/sharedMutationLock.js";
 import { getKnownProviderSecretEnvKeys } from "../../providerSecrets.js";
 import {
   collectProviderSecretEnvVars,
@@ -22,24 +26,6 @@ import {
   summarizeSecretEnvPresence,
   _resetRedactionCacheForTesting,
 } from "../../redaction.js";
-
-const writeToStderrMock = mock((data: string) => {});
-let capturedStderr = "";
-beforeEach(() => {
-  capturedStderr = "";
-  writeToStderrMock.mockImplementation((data: string) => {
-    capturedStderr += data;
-  });
-});
-
-// Module-scope mock so it is registered before any test runs.  When another
-// test file (e.g. sessionTitle.test.ts) imports debug.ts first, the cached
-// module already resolved process.js without the mock.  We use a cache-busting
-// query param for all debug.ts imports below so that a fresh module instance
-// is created and picks up this mock.
-mock.module("../../process.js", () => ({
-  writeToStderr: writeToStderrMock,
-}));
 
 const DEBUG_CACHE_KEY = "logForDebugging";
 
@@ -1185,54 +1171,52 @@ describe("redactSensitiveInfo", () => {
 });
 
 describe("logForDebugging", () => {
-  afterAll(() => {
-    // mock.module is process-global in Bun and mock.restore() does not undo
-    // it.  Restore writeToStderr to its real behavior so downstream test
-    // files don't inherit a mock or no-op.
-    mock.module("../../process.js", () => ({
-      writeToStderr: (data: string) => {
-        if (!process.stderr.destroyed) process.stderr.write(data);
-      },
-    }));
-  });
+  let capturedStderr = "";
+  let stderrSpy: ReturnType<typeof spyOn> | undefined;
+  let restoreEnv: (() => void) | undefined;
+  let originalArgv: string[];
 
   beforeAll(async () => {
-    // Cache-busting query param ensures a fresh module instance even when
-    // another test file already loaded debug.ts before mock.module was
-    // registered (e.g. sessionTitle.test.ts).
     const debug = await import(`../../debug.js?cache=${DEBUG_CACHE_KEY}`);
     debug.setHasFormattedOutput(true);
   });
 
-  let originalDebug: string | undefined;
-  let originalArgv: string[];
-
   beforeEach(async () => {
-    originalDebug = process.env.DEBUG;
+    await acquireSharedMutationLock("utils/diagnostics/redaction.test.ts");
+    capturedStderr = "";
+    restoreEnv = snapshotEnv(["DEBUG"]);
     originalArgv = [...process.argv];
     process.env.DEBUG = "1";
-    // Route output through writeToStderr so the mock captures it.
+    // Route output through process.stderr.write so the spy captures it without
+    // patching ../../process.js via mock.module().
     if (!process.argv.includes("--debug-to-stderr")) {
       process.argv.push("--debug-to-stderr");
     }
+    stderrSpy = spyOn(process.stderr, "write").mockImplementation(
+      (chunk: string | Uint8Array) => {
+        capturedStderr +=
+          typeof chunk === "string"
+            ? chunk
+            : Buffer.from(chunk).toString("utf8");
+        return true;
+      },
+    );
 
-    // isDebugMode and isDebugToStdErr are lodash memoize wrappers. If a
-    // previous test file imported debug.ts and called either (e.g. through
-    // shouldLogDebugMessage), the cache already holds `false` for the
-    // earlier env/argv values.  We use the cache-busting key so this import
-    // returns the same fresh instance as beforeAll.
     const debug = await import(`../../debug.js?cache=${DEBUG_CACHE_KEY}`);
     debug.isDebugMode.cache.clear?.();
     debug.isDebugToStdErr.cache.clear?.();
   });
 
   afterEach(() => {
-    if (originalDebug === undefined) {
-      delete process.env.DEBUG;
-    } else {
-      process.env.DEBUG = originalDebug;
+    try {
+      stderrSpy?.mockRestore();
+      stderrSpy = undefined;
+      restoreEnv?.();
+      restoreEnv = undefined;
+      process.argv = originalArgv;
+    } finally {
+      releaseSharedMutationLock();
     }
-    process.argv = originalArgv;
   });
 
   test("redacts multiline PEM private key from debug output", async () => {

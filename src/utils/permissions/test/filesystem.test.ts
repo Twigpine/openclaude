@@ -254,12 +254,12 @@ describe('nested Git worktree write permissions', () => {
     const worktree = join(repository, 'a', 'b', 'worktrees', 'feature-branch')
 
     try {
-      execFileSync('git', ['init', repository])
-      execFileSync('git', ['-C', repository, 'config', 'user.email', 'test@example.com'])
-      execFileSync('git', ['-C', repository, 'config', 'user.name', 'OpenClaude Test'])
+      execFileSync('git', ['init', repository], { timeout: 5_000 })
+      execFileSync('git', ['-C', repository, 'config', 'user.email', 'test@example.com'], { timeout: 5_000 })
+      execFileSync('git', ['-C', repository, 'config', 'user.name', 'OpenClaude Test'], { timeout: 5_000 })
       await writeFile(join(repository, 'seed.txt'), 'seed\n')
-      execFileSync('git', ['-C', repository, 'add', 'seed.txt'])
-      execFileSync('git', ['-C', repository, 'commit', '-m', 'seed'])
+      execFileSync('git', ['-C', repository, 'add', 'seed.txt'], { timeout: 5_000 })
+      execFileSync('git', ['-C', repository, 'commit', '-m', 'seed'], { timeout: 5_000 })
       await mkdir(join(repository, 'a', 'b', 'worktrees'), { recursive: true })
       execFileSync('git', [
         '-C',
@@ -269,7 +269,7 @@ describe('nested Git worktree write permissions', () => {
         '-b',
         'feature-branch',
         worktree,
-      ])
+      ], { timeout: 5_000 })
 
       // Scoped sessions update application CWD state without changing the
       // shared process CWD. Relative tool paths must still target this worktree.
@@ -290,7 +290,7 @@ describe('nested Git worktree write permissions', () => {
       getResolvedWorkingDirPaths.cache.clear?.()
       await rm(repository, { recursive: true, force: true })
     }
-  })
+  }, 35_000) // Allow 6 sequential 5-second git fixture commands plus overhead.
 })
 
 describe('SDK-context project roots', () => {

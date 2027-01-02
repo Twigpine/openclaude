@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from 'bun:test'
 import type { BetaUsage as Usage } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
 import { appendFile, mkdir } from 'fs/promises'
@@ -6,8 +6,9 @@ import * as fsPromises from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
+import { snapshotEnv } from '../../../test/envSnapshot.js'
 import { getSessionId } from '../../../bootstrap/state.js'
-import { setClaudeConfigHomeDirForTesting } from '../../../utils/envUtils.js'
+import { getClaudeConfigHomeDirOverrideForTesting, setClaudeConfigHomeDirForTesting } from '../../../utils/envUtils.js'
 import * as lockfile from '../../../utils/lockfile.js'
 import * as ledger from '../ledger.js'
 import {
@@ -40,7 +41,8 @@ const PROVIDER_ENV_KEYS = [
   'ANTHROPIC_API_KEY',
 ] as const
 const ENV_KEYS = ['TEST_ENABLE_SESSION_PERSISTENCE', ...PROVIDER_ENV_KEYS] as const
-const savedEnv = new Map<string, string | undefined>()
+let restoreEnv: () => void
+let previousConfigDir: string | undefined
 let configDir: string
 
 function usage(overrides: Partial<Usage> = {}): Usage {
@@ -54,22 +56,22 @@ function usage(overrides: Partial<Usage> = {}): Usage {
 }
 
 beforeEach(() => {
-  for (const key of ENV_KEYS) savedEnv.set(key, process.env[key])
+  restoreEnv = snapshotEnv(ENV_KEYS)
   configDir = mkdtempSync(join(tmpdir(), 'usage-ledger-'))
+  previousConfigDir = getClaudeConfigHomeDirOverrideForTesting()
   setClaudeConfigHomeDirForTesting(configDir)
   resetUsageLedgerForTesting()
 })
 
 afterEach(async () => {
-  await flushUsageEvents()
-  resetUsageLedgerForTesting()
-  setClaudeConfigHomeDirForTesting(undefined)
-  for (const key of ENV_KEYS) {
-    const value = savedEnv.get(key)
-    if (value === undefined) delete process.env[key]
-    else process.env[key] = value
+  try {
+    await flushUsageEvents()
+  } finally {
+    resetUsageLedgerForTesting()
+    setClaudeConfigHomeDirForTesting(previousConfigDir)
+    restoreEnv()
+    rmSync(configDir, { recursive: true, force: true })
   }
-  rmSync(configDir, { recursive: true, force: true })
 })
 
 describe('buildUsageEvent', () => {
@@ -387,21 +389,28 @@ describe('recordUsageEvent', () => {
 
   test('writes a keyed request to disk once it stops changing', async () => {
     process.env.TEST_ENABLE_SESSION_PERSISTENCE = '1'
-    recordUsageEvent({ usage: usage(), model: 'a', requestKey: 'req-quiet' })
-    const today = toLocalDateKey(Date.now())
-    expect((await readUsageEventsForDay(today)).events).toHaveLength(0)
-
-    // Poll instead of sleeping for the settle delay, so a slow runner's
-    // disk write does not fail the test.
-    const deadline = Date.now() + 10_000
-    let written = 0
-    while (Date.now() < deadline) {
-      written = (await readUsageEventsForDay(today)).events.length
-      if (written > 0) break
-      await Bun.sleep(100)
+    const written = Promise.withResolvers<void>()
+    const append = fsPromises.appendFile
+    const write = spyOn(fsPromises, 'appendFile').mockImplementation(async (...args) => {
+      await append(...args)
+      written.resolve()
+    })
+    jest.useFakeTimers()
+    try {
+      recordUsageEvent({ usage: usage(), model: 'a', requestKey: 'req-quiet' })
+      const event = getRecordedUsageEvents()[0]!
+      const day = toLocalDateKey(event.ts)
+      expect((await readUsageEventsForDay(day)).events).toHaveLength(0)
+      jest.advanceTimersByTime(3_000)
+      jest.useRealTimers()
+      // Explicitly flushing would finalize the request even if its timer never fired.
+      await written.promise
+      expect((await readUsageEventsForDay(day)).events.map(e => e.id)).toEqual([event.id])
+    } finally {
+      jest.useRealTimers()
+      write.mockRestore()
     }
-    expect(written).toBe(1)
-  }, 15_000)
+  })
 
   test('a failed lock release does not append the same events again', async () => {
     process.env.TEST_ENABLE_SESSION_PERSISTENCE = '1'
@@ -428,15 +437,20 @@ describe('recordUsageEvent', () => {
   })
 
   test('two processes appending to the same day keep every line intact', async () => {
-    const ledgerPath = join(import.meta.dir, "../ledger.ts")
+    // Keep both writers on the same local day even across midnight.
+    const noon = new Date().setHours(12, 0, 0, 0)
+    const ledgerPath = join(import.meta.dir, '../ledger.ts')
     const script = join(configDir, 'writer.ts')
     writeFileSync(
       script,
       [
         `import { recordUsageEvent, flushUsageEvents } from ${JSON.stringify(ledgerPath)}`,
+        `const realNow = Date.now`,
         `for (let i = 0; i < 200; i++) {`,
+        `  Date.now = () => ${noon}`,
         `  recordUsageEvent({ usage: { input_tokens: i + 1, output_tokens: 1 }, model: process.argv[2] })`,
-        `  if (i % 20 === 0) await new Promise(resolve => setTimeout(resolve, 1))`,
+        `  Date.now = realNow`,
+        `  if (i % 20 === 0) await new Promise(resolve => setImmediate(resolve))`,
         `}`,
         `await flushUsageEvents()`,
       ].join('\n'),
@@ -451,14 +465,24 @@ describe('recordUsageEvent', () => {
         env,
         stdout: 'ignore',
         stderr: 'pipe',
+        timeout: 45_000,
       }),
     )
-    const codes = await Promise.all(writers.map(writer => writer.exited))
+    let codes: number[]
+    try {
+      codes = await Promise.all(writers.map(writer => writer.exited))
+    } finally {
+      for (const writer of writers) {
+        try {
+          if (writer.exitCode === null) writer.kill('SIGKILL')
+        } catch {
+          // already exited
+        }
+      }
+    }
     expect(codes).toEqual([0, 0])
 
-    const { events, invalidLines } = await readUsageEventsForDay(
-      toLocalDateKey(Date.now()),
-    )
+    const { events, invalidLines } = await readUsageEventsForDay(toLocalDateKey(noon))
     expect(invalidLines).toBe(0)
     expect(events.filter(event => event.model === 'one')).toHaveLength(200)
     expect(events.filter(event => event.model === 'two')).toHaveLength(200)

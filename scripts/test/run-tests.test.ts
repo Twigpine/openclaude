@@ -82,13 +82,20 @@ for (const shards of [1, 2]) {
           test('later', () => appendFileSync(${JSON.stringify(marker)}, 'later\\n'))
         `)
         const child = Bun.spawn([process.execPath, runner, `--shards=${shards}`, first, later], {
-          stdout: 'pipe', stderr: 'pipe',
+          stdout: 'pipe', stderr: 'pipe', timeout: 15_000, killSignal: 'SIGKILL',
         })
-        const [exitCode, stdout, stderr] = await Promise.all([
-          child.exited,
-          new Response(child.stdout).text(),
-          new Response(child.stderr).text(),
-        ])
+        let exitCode: number
+        let stdout: string
+        let stderr: string
+        try {
+          ;[exitCode, stdout, stderr] = await Promise.all([
+            child.exited,
+            new Response(child.stdout).text(),
+            new Response(child.stderr).text(),
+          ])
+        } finally {
+          if (child.exitCode === null) child.kill('SIGKILL')
+        }
         expect(exitCode, stdout + stderr).toBe(scenario === 'pass' ? 0 : 1)
         expect(stdout.match(/fixture stdout/g)).toHaveLength(1)
         expect(stderr.match(/fixture stderr/g)).toHaveLength(1)
@@ -108,7 +115,7 @@ for (const shards of [1, 2]) {
       } finally {
         await rm(dir, { recursive: true, force: true })
       }
-    })
+    }, 20_000) // Allow 15-second nested runner child plus cleanup.
   }
 }
 
@@ -130,10 +137,17 @@ test('selected shards partition the same files as the serial run exactly once', 
         process.execPath, runner, '--shards=8',
         ...(shardIndex === undefined ? [] : [`--shard-index=${shardIndex}`]),
         ...fixtures,
-      ], { stdout: 'pipe', stderr: 'pipe', env: { ...process.env, OC_TEST_MARKER: marker } })
-      const [exitCode, stdout, stderr] = await Promise.all([
-        child.exited, new Response(child.stdout).text(), new Response(child.stderr).text(),
-      ])
+      ], { stdout: 'pipe', stderr: 'pipe', env: { ...process.env, OC_TEST_MARKER: marker }, timeout: 15_000, killSignal: 'SIGKILL' })
+      let exitCode: number
+      let stdout: string
+      let stderr: string
+      try {
+        ;[exitCode, stdout, stderr] = await Promise.all([
+          child.exited, new Response(child.stdout).text(), new Response(child.stderr).text(),
+        ])
+      } finally {
+        if (child.exitCode === null) child.kill('SIGKILL')
+      }
       expect(exitCode, stdout + stderr).toBe(0)
       expect(stderr).toContain(`Completed ${shardIndex === undefined ? '8/8' : '1/1'} test shards.`)
       const executed = (await readFile(marker, 'utf8')).trim().split('\n').sort()
@@ -170,15 +184,22 @@ for (const options of [
 ]) {
   test(`test runner rejects invalid selection ${options.join(' ')}`, async () => {
     const child = Bun.spawn([process.execPath, runner, '--shards=2', ...options], {
-      stdout: 'pipe', stderr: 'pipe',
+      stdout: 'pipe', stderr: 'pipe', timeout: 10_000, killSignal: 'SIGKILL',
     })
-    const [exitCode, stdout, stderr] = await Promise.all([
-      child.exited, new Response(child.stdout).text(), new Response(child.stderr).text(),
-    ])
+    let exitCode: number
+    let stdout: string
+    let stderr: string
+    try {
+      ;[exitCode, stdout, stderr] = await Promise.all([
+        child.exited, new Response(child.stdout).text(), new Response(child.stderr).text(),
+      ])
+    } finally {
+      if (child.exitCode === null) child.kill('SIGKILL')
+    }
     expect(exitCode, stdout + stderr).not.toBe(0)
     expect(stderr).toContain('Use one --shard-index=')
     expect(stderr).not.toContain('Starting test shard')
-  })
+  }, 15_000) // Allow 10-second child deadline plus overhead.
 }
 
 for (const scenario of ['assertion', 'exit'] as const) {
@@ -193,11 +214,18 @@ for (const scenario of ['assertion', 'exit'] as const) {
         `)
       }
       const child = Bun.spawn([process.execPath, runner, '--shards=2', '--shard-index=2', ...fixtures], {
-        stdout: 'pipe', stderr: 'pipe',
+        stdout: 'pipe', stderr: 'pipe', timeout: 15_000, killSignal: 'SIGKILL',
       })
-      const [exitCode, stdout, stderr] = await Promise.all([
-        child.exited, new Response(child.stdout).text(), new Response(child.stderr).text(),
-      ])
+      let exitCode: number
+      let stdout: string
+      let stderr: string
+      try {
+        ;[exitCode, stdout, stderr] = await Promise.all([
+          child.exited, new Response(child.stdout).text(), new Response(child.stderr).text(),
+        ])
+      } finally {
+        if (child.exitCode === null) child.kill('SIGKILL')
+      }
       expect(exitCode, stdout + stderr).toBe(1)
       expect(stderr.match(/Starting test shard \d+\/2/g)).toEqual(['Starting test shard 2/2'])
       expect(stderr).toContain(`Completed ${scenario === 'exit' ? 0 : 1}/1 test shards.`)
@@ -205,7 +233,7 @@ for (const scenario of ['assertion', 'exit'] as const) {
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
-  })
+  }, 20_000) // Allow 15-second nested runner child plus cleanup.
 }
 
 for (const signal of [undefined, 'SIGINT', 'SIGTERM'] as const) {

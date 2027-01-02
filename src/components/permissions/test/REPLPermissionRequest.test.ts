@@ -263,8 +263,11 @@ describe('REPLPermissionRequest', () => {
     restoreAlwaysAllow = () => alwaysAllow.mockRestore()
   })
   afterEach(() => {
-    restoreAlwaysAllow?.()
-    releaseSharedMutationLock()
+    try {
+      restoreAlwaysAllow?.()
+    } finally {
+      releaseSharedMutationLock()
+    }
   })
 
   test('persistent approval discloses and stores the blanket local rule', async () => {

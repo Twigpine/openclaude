@@ -1,8 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import {
-  OFFICIAL_GITHUB_ORG,
-  validateOfficialNameSource,
-} from '../schemas.js'
+import { validateOfficialNameSource } from '../schemas.js'
 
 const RESERVED = 'claude-code-marketplace'
 
@@ -60,9 +57,5 @@ describe('validateOfficialNameSource — git URL host is matched exactly', () =>
         url: 'https://notgithub.com/anthropics/evil',
       }),
     ).toBeNull()
-  })
-
-  test('OFFICIAL_GITHUB_ORG is anthropics', () => {
-    expect(OFFICIAL_GITHUB_ORG).toBe('anthropics')
   })
 })

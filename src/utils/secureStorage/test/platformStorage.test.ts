@@ -5,6 +5,7 @@ import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
 } from "../../../test/sharedMutationLock.js";
+import { snapshotEnv } from "../../../test/envSnapshot.js";
 import type * as EnvUtils from "../../envUtils.js";
 import type * as MacOsKeychainHelpers from "../macOsKeychainHelpers.js";
 import type { linuxSecretStorage as LinuxSecretStorage } from "../linuxSecretStorage.js";
@@ -89,8 +90,13 @@ function getSecretToolArgs(index = 0): readonly string[] {
 }
 
 describe("Secure Storage Platform Implementations", () => {
-  const originalEnv = process.env;
-  let realEnvUtils: typeof EnvUtils;
+  const envKeys = [
+    "OPENCLAUDE_CONFIG_DIR",
+    "CLAUDE_CONFIG_DIR",
+    "OPENCLAUDE_ENABLE_LEGACY_WINDOWS_PASSWORDVAULT",
+    "USER",
+  ] as const;
+  let restoreEnv: (() => void) | undefined;
   let getSecureStorageServiceName: typeof MacOsKeychainHelpers.getSecureStorageServiceName;
   let CREDENTIALS_SERVICE_SUFFIX: typeof MacOsKeychainHelpers.CREDENTIALS_SERVICE_SUFFIX;
   let setClaudeConfigHomeDirForTesting: typeof EnvUtils.setClaudeConfigHomeDirForTesting;
@@ -106,9 +112,7 @@ describe("Secure Storage Platform Implementations", () => {
       execaSync: mockExecaSync,
     }));
     const moduleSuffix = `?platformStorageTest=${Date.now()}-${Math.random()}`;
-    realEnvUtils = await import(`../../envUtils.js${moduleSuffix}`);
-    mock.module("../../envUtils.js", () => realEnvUtils);
-    ({ setClaudeConfigHomeDirForTesting } = realEnvUtils);
+    ({ setClaudeConfigHomeDirForTesting } = await import("../../envUtils.js"));
     ({ getSecureStorageServiceName, CREDENTIALS_SERVICE_SUFFIX } = await import(
       `../macOsKeychainHelpers.js${moduleSuffix}`
     ));
@@ -117,7 +121,7 @@ describe("Secure Storage Platform Implementations", () => {
   });
 
   beforeEach(() => {
-    process.env = { ...originalEnv };
+    restoreEnv = snapshotEnv(envKeys);
     setClaudeConfigHomeDirForTesting(undefined);
     mockExecaSync.mockClear();
     mockExeca.mockClear();
@@ -128,15 +132,13 @@ describe("Secure Storage Platform Implementations", () => {
 
   afterEach(() => {
     setClaudeConfigHomeDirForTesting(undefined);
-    process.env = originalEnv;
+    restoreEnv?.();
+    restoreEnv = undefined;
   });
 
   afterAll(() => {
     try {
       mock.module("execa", () => realExeca);
-      if (realEnvUtils) {
-        mock.module("../../envUtils.js", () => realEnvUtils);
-      }
     } finally {
       releaseSharedMutationLock();
     }

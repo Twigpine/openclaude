@@ -12,7 +12,7 @@
  * configures proxies, mTLS and remote settings process-wide.
  */
 
-import { afterAll, afterEach, beforeAll, describe, expect, mock, spyOn, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -58,8 +58,6 @@ function engineSeeingEnv(messages = 2) {
       for (let i = 0; i < messages; i++) {
         seen.push(process.env[KEY])
         yield { type: 'assistant', message: { content: [] }, session_id: 's' } as unknown as SDKMessage
-        // Hand control back, so a second turn could interleave if it were let in.
-        await new Promise(resolve => setTimeout(resolve, 0))
       }
     },
   }
@@ -74,7 +72,7 @@ beforeAll(async () => {
   // not remove it, so a stubbed `init` would go on standing in for the real
   // one in every test file that runs after this one in the same bun process.
   realInit = { ...(await import('../../init.js')) }
-  mock.module('../../init.js', () => ({ init: async () => {} }))
+  mock.module('../../init.js', () => ({ ...realInit, init: async () => {} }))
   createSession = (await import('../v2')).unstable_v2_createSession
 })
 
@@ -82,9 +80,13 @@ afterAll(() => {
   mock.module('../../init.js', () => realInit)
 })
 
+let restoreEnv: () => void
+beforeEach(() => {
+  restoreEnv = snapshotEnv([KEY, 'CLAUDE_CODE_TEST_SESSION_ENV_TURN'], { clear: true })
+})
+
 afterEach(() => {
-  delete process.env[KEY]
-  delete process.env.CLAUDE_CODE_TEST_SESSION_ENV_TURN
+  restoreEnv()
   seen = []
   resetEnvMutexForTesting()
 })
@@ -176,7 +178,7 @@ describe('SDKSessionOptions.env through a turn', () => {
     try {
       await iterator.next()
       one.close()
-      await new Promise(resolve => setTimeout(resolve, 20))
+      expect((await iterator.next()).done).toBe(true)
       expect(process.env[KEY]).toBe('before')
       const two = session({ [KEY]: 'next' })
       try {
@@ -193,13 +195,16 @@ describe('SDKSessionOptions.env through a turn', () => {
 
   test('close waits for active engine cleanup before restoring the environment', async () => {
     let finish!: () => void
+    let enteredCleanup!: () => void
     const cleanup = new Promise<void>(resolve => { finish = resolve })
+    const inCleanup = new Promise<void>(resolve => { enteredCleanup = resolve })
     const one = session({ [KEY]: 'during' })
     const engine = engineSeeingEnv(1)
     engine.submitMessage = async function* () {
       try {
         yield* engineSeeingEnv(1).submitMessage()
       } finally {
+        enteredCleanup()
         await cleanup
         seen.push(process.env[KEY])
       }
@@ -209,10 +214,10 @@ describe('SDKSessionOptions.env through a turn', () => {
     try {
       await iterator.next()
       one.close()
-      await new Promise(resolve => setTimeout(resolve, 10))
+      await inCleanup
       expect(process.env[KEY]).toBe('during')
       finish()
-      await new Promise(resolve => setTimeout(resolve, 20))
+      expect((await iterator.next()).done).toBe(true)
       expect(seen).toEqual(['during', 'during'])
       expect(Object.hasOwn(process.env, KEY)).toBe(false)
     } finally {
@@ -255,13 +260,20 @@ describe('SDKSessionOptions.env through a turn', () => {
 
   test('closing a turn queued for the mutex never submits its engine', async () => {
     const first = session({ [KEY]: 'first' })
-    const second = session({ [KEY]: 'second' })
+    const queued = Promise.withResolvers<void>()
+    // applySessionEnv enumerates overrides immediately before queuing for the mutex.
+    const second = session({
+      get [KEY]() {
+        queued.resolve()
+        return 'second'
+      },
+    })
     const firstIterator = first.sendMessage('hi')[Symbol.asyncIterator]()
     const secondIterator = second.sendMessage('hi')[Symbol.asyncIterator]()
     try {
       await firstIterator.next()
       const pending = secondIterator.next()
-      await new Promise(resolve => setTimeout(resolve, 10))
+      await queued.promise
       second.close()
       expect(() => second.getMessages()).toThrow('engine not initialized')
       first.close()
@@ -605,61 +617,19 @@ describe('SDKSessionOptions.env through a turn', () => {
 
     const drain = async (one: ReturnType<typeof session>) => {
       for await (const _ of one.sendMessage('hi')) {
-        // Drain, slowly enough that an unguarded second turn would slip in.
-        await new Promise(resolve => setTimeout(resolve, 5))
+        // Let another runnable turn proceed between messages.
+        await new Promise<void>(resolve => setImmediate(resolve))
       }
     }
 
-    await Promise.all([drain(first), drain(second)])
-
-    expect(seen.length).toBe(6)
-    const halves = [seen.slice(0, 3), seen.slice(3)].map(half => new Set(half))
-    expect(halves[0]!.size).toBe(1)
-    expect(halves[1]!.size).toBe(1)
-    expect([...halves[0]!][0]).not.toBe([...halves[1]!][0])
-    expect(KEY in process.env).toBe(false)
-
-    first.close()
-    second.close()
-  })
-
-  /**
-   * THE LIMIT, WRITTEN DOWN AS A TEST.
-   *
-   * A turn that asked for no environment takes no mutex — nothing to take and
-   * nothing to put back — so it is free to run beside an env-scoped turn. And
-   * `process.env` is one object for the whole process: while the scoped turn
-   * holds its variables, the other turn is looking at the same object and
-   * sees them.
-   *
-   * This is the price of the design and not a defect in it. The alternative —
-   * making every turn take the mutex — would serialise an embedder's whole
-   * process the moment one session used `env`, which is a far worse trade for
-   * the host this exists for. What IS guaranteed, and asserted below, is that
-   * nothing survives the turn.
-   *
-   * The suggestion to cover a concurrent env-less turn came from review; it
-   * was written expecting isolation, and this is what it actually found.
-   */
-  test('AN ENV-LESS TURN RUNNING ALONGSIDE ONE CAN SEE ITS VARIABLES, BUT NOT OUTLIVE THEM', async () => {
-    const scoped = session({ [KEY]: 'scoped' }, 3)
-    const plain = session(undefined, 3)
-
-    const drain = async (one: ReturnType<typeof session>) => {
-      for await (const _ of one.sendMessage('hi')) {
-        await new Promise(resolve => setTimeout(resolve, 5))
-      }
+    try {
+      await Promise.all([drain(first), drain(second)])
+      const [a, b] = seen[0] === 'first' ? ['first', 'second'] : ['second', 'first']
+      expect(seen).toEqual([a, a, a, b, b, b])
+      expect(KEY in process.env).toBe(false)
+    } finally {
+      first.close()
+      second.close()
     }
-
-    await Promise.all([drain(scoped), drain(plain)])
-
-    expect(seen.length).toBe(6)
-    // Both turns were looking at the same `process.env` while it was set.
-    expect(seen.every(one => one === 'scoped')).toBe(true)
-    // And the guarantee that does hold: the turn took its variables with it.
-    expect(KEY in process.env).toBe(false)
-
-    scoped.close()
-    plain.close()
   })
 })

@@ -3,9 +3,25 @@ import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
 } from '../../../test/sharedMutationLock.js'
+import { snapshotEnv } from '../../../test/envSnapshot.js'
 import * as optionalRuntimeModule from '../../../utils/optionalRuntimeModule.js'
 
-const originalEnv = { ...process.env }
+const envKeys = [
+  'OPENCLAUDE_USE_OPENAI',
+  'OPENCLAUDE_USE_GEMINI',
+  'OPENCLAUDE_USE_GITHUB',
+  'OPENCLAUDE_USE_MISTRAL',
+  'OPENCLAUDE_USE_BEDROCK',
+  'OPENCLAUDE_SKIP_BEDROCK_AUTH',
+  'OPENCLAUDE_USE_FOUNDRY',
+  'OPENCLAUDE_SKIP_FOUNDRY_AUTH',
+  'OPENCLAUDE_USE_VERTEX',
+  'OPENCLAUDE_SKIP_VERTEX_AUTH',
+  'ANTHROPIC_API_KEY',
+  'ANTHROPIC_AUTH_TOKEN',
+  'ANTHROPIC_FOUNDRY_API_KEY',
+] as const
+let restoreEnv: (() => void) | undefined
 
 type OptionalImport = typeof optionalRuntimeModule.importOptionalRuntimeModule
 
@@ -26,26 +42,14 @@ async function importFreshClient(importOptionalRuntimeModule: OptionalImport) {
 
 beforeEach(async () => {
   await acquireSharedMutationLock('services/api/client.optionalRuntime.test.ts')
-  process.env = { ...originalEnv }
+  restoreEnv = snapshotEnv(envKeys, { clear: true })
   ;(globalThis as Record<string, unknown>).MACRO = { VERSION: 'test-version' }
-  delete process.env.OPENCLAUDE_USE_OPENAI
-  delete process.env.OPENCLAUDE_USE_GEMINI
-  delete process.env.OPENCLAUDE_USE_GITHUB
-  delete process.env.OPENCLAUDE_USE_MISTRAL
-  delete process.env.OPENCLAUDE_USE_BEDROCK
-  delete process.env.OPENCLAUDE_SKIP_BEDROCK_AUTH
-  delete process.env.OPENCLAUDE_USE_FOUNDRY
-  delete process.env.OPENCLAUDE_SKIP_FOUNDRY_AUTH
-  delete process.env.OPENCLAUDE_USE_VERTEX
-  delete process.env.OPENCLAUDE_SKIP_VERTEX_AUTH
-  delete process.env.ANTHROPIC_API_KEY
-  delete process.env.ANTHROPIC_AUTH_TOKEN
-  delete process.env.ANTHROPIC_FOUNDRY_API_KEY
 })
 
 afterEach(() => {
   try {
-    process.env = { ...originalEnv }
+    restoreEnv?.()
+    restoreEnv = undefined
     delete (globalThis as Record<string, unknown>).MACRO
     mock.restore()
   } finally {

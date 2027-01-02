@@ -30,13 +30,14 @@ import {
   registerInterruptionController,
   requestAbort,
 } from '../../../utils/interruptionTrace.js'
+import { snapshotEnv } from '../../../test/envSnapshot.js'
 import { EMPTY_USAGE } from '../emptyUsage.js'
 import type { Options } from '../claude.js'
 
 const actualClientModule = await import('../client.js')
-const originalEnv = { ...process.env }
-const hadSavedMacro = Object.hasOwn(globalThis, 'MACRO')
-const savedMacro = (globalThis as Record<string, unknown>).MACRO
+let restoreEnv: (() => void) | undefined
+let hadSavedMacro = false
+let savedMacro: unknown
 let fixturesRoot: string | undefined
 const envKeys = [
   'ANTHROPIC_API_KEY',
@@ -312,13 +313,13 @@ function setTestMacro(): void {
 
 beforeEach(async () => {
   await acquireSharedMutationLock('claude.streamWatchdog.test.ts')
+  restoreEnv = snapshotEnv(envKeys, { clear: true })
+  hadSavedMacro = Object.hasOwn(globalThis, 'MACRO')
+  savedMacro = (globalThis as Record<string, unknown>).MACRO
   installClientSpy()
   setTestMacro()
   await __waitForInterruptionTraceFlushForTests()
   __resetInterruptionTraceForTests()
-  for (const key of envKeys) {
-    delete process.env[key]
-  }
   fixturesRoot = mkdtempSync(join(tmpdir(), 'claude-watchdog-vcr-'))
   process.env.ANTHROPIC_API_KEY = 'sk-test-watchdog'
   process.env.OPENCLAUDE_TEST_FIXTURES_ROOT = fixturesRoot
@@ -335,22 +336,8 @@ afterEach(async () => {
     createHandler = undefined
     await __waitForInterruptionTraceFlushForTests()
     __resetInterruptionTraceForTests()
-    for (const key of envKeys) {
-      const envKey: string = key
-      if (
-        envKey === '__proto__' ||
-        envKey === 'constructor' ||
-        envKey === 'prototype'
-      ) {
-        continue
-      }
-
-      if (originalEnv[envKey] === undefined) {
-        delete process.env[envKey]
-      } else {
-        process.env[envKey] = originalEnv[envKey]
-      }
-    }
+    restoreEnv?.()
+    restoreEnv = undefined
     if (hadSavedMacro) {
       ;(globalThis as Record<string, unknown>).MACRO = savedMacro
     } else {

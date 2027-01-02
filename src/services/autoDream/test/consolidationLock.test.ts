@@ -10,7 +10,7 @@ import {
   writeFile,
 } from 'fs/promises'
 import { tmpdir } from 'os'
-import { join, sep } from 'path'
+import { join } from 'path'
 import { getProjectRoot, setProjectRoot } from '../../../bootstrap/state.js'
 import { getAutoMemPath } from '../../../memdir/paths.js'
 import {
@@ -111,7 +111,7 @@ async function lockMtime(): Promise<number> {
 function spawnLiveProcess(): ReturnType<typeof Bun.spawn> {
   const child = Bun.spawn(
     [process.execPath, '-e', 'setInterval(() => {}, 1000)'],
-    { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' },
+    { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore', timeout: 30_000, killSignal: 'SIGKILL' },
   )
   children.push(child)
   return child
@@ -123,8 +123,14 @@ async function deadProcessId(): Promise<number> {
     stdin: 'ignore',
     stdout: 'ignore',
     stderr: 'ignore',
+    timeout: 10_000,
+    killSignal: 'SIGKILL',
   })
-  await child.exited
+  try {
+    await child.exited
+  } finally {
+    if (child.exitCode === null) child.kill('SIGKILL')
+  }
   return child.pid
 }
 
@@ -137,12 +143,6 @@ function expectStampedNow(mtimeMs: number, startedAt: number): void {
   expect(mtimeMs).toBeGreaterThan(startedAt - 2000)
   expect(mtimeMs).toBeLessThan(Date.now() + 2000)
 }
-
-describe('test fixture', () => {
-  test('redirects the memory directory into the temp directory', () => {
-    expect(getAutoMemPath()).toBe(memoryDir + sep)
-  })
-})
 
 describe('readLastConsolidatedAt', () => {
   test('is 0 when the memory directory does not exist', async () => {

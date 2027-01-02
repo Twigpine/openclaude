@@ -40,12 +40,15 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
-  setMainLoopModelOverride(previousOverride)
-  setFlagSettingsInline(previousFlagSettings)
-  setMainThreadAgentType(previousAgentType)
-  resetSettingsCache()
-  restoreEnv()
-  releaseSharedMutationLock()
+  try {
+    setMainLoopModelOverride(previousOverride)
+    setFlagSettingsInline(previousFlagSettings)
+    setMainThreadAgentType(previousAgentType)
+    resetSettingsCache()
+    restoreEnv()
+  } finally {
+    releaseSharedMutationLock()
+  }
 })
 
 /** Runs one turn, the control requests, then a second turn. Returns the model

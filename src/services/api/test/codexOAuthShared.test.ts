@@ -1,38 +1,9 @@
 import { expect, test } from 'bun:test'
+import { getCodexOAuthCallbackOrigin } from '../codexOAuthShared.js'
 
-import {
-  DEFAULT_CODEX_OAUTH_CALLBACK_HOST,
-  DEFAULT_CODEX_OAUTH_CALLBACK_PORT,
-  getCodexOAuthCallbackHost,
-  getCodexOAuthCallbackPort,
-} from '../codexOAuthShared.js'
-
-test('getCodexOAuthCallbackPort falls back for zero', () => {
-  expect(
-    getCodexOAuthCallbackPort({
-      CODEX_OAUTH_CALLBACK_PORT: '0',
-    } as NodeJS.ProcessEnv),
-  ).toBe(DEFAULT_CODEX_OAUTH_CALLBACK_PORT)
-})
-
-test('getCodexOAuthCallbackPort falls back for invalid values', () => {
-  expect(
-    getCodexOAuthCallbackPort({
-      CODEX_OAUTH_CALLBACK_PORT: '-1',
-    } as NodeJS.ProcessEnv),
-  ).toBe(DEFAULT_CODEX_OAUTH_CALLBACK_PORT)
-})
-
-test('getCodexOAuthCallbackHost only accepts loopback hosts', () => {
-  expect(
-    getCodexOAuthCallbackHost({
-      CODEX_OAUTH_CALLBACK_HOST: '127.0.0.1',
-    } as NodeJS.ProcessEnv),
-  ).toBe('127.0.0.1')
-
-  expect(
-    getCodexOAuthCallbackHost({
-      CODEX_OAUTH_CALLBACK_HOST: 'example.com',
-    } as NodeJS.ProcessEnv),
-  ).toBe(DEFAULT_CODEX_OAUTH_CALLBACK_HOST)
+test('the Codex callback stays on loopback when the configured host is remote', () => {
+  const origin = (host: string) =>
+    getCodexOAuthCallbackOrigin(8765, { CODEX_OAUTH_CALLBACK_HOST: host })
+  expect(origin('127.0.0.1')).toBe('http://127.0.0.1:8765')
+  expect(origin('outside.example')).toBe('http://localhost:8765')
 })

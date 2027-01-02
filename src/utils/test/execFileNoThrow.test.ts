@@ -35,6 +35,7 @@ function parseWindowsCommand(
   const output = execFileSync(process.execPath, ['-e', script], {
     encoding: 'utf8',
     env: { ...process.env, CROSS_SPAWN_PARSE_INPUT: JSON.stringify(input) },
+    timeout: 10_000,
   })
   return JSON.parse(output)
 }
@@ -221,7 +222,7 @@ test('execFileNoThrowWithCwd keeps the SIGKILL escalation when output overflows 
     }
     rmSync(dir, { recursive: true, force: true })
   }
-})
+}, 20_000) // Allow 10-second child deadline plus abort-grace SIGKILL escalation.
 
 test.each([
   { timeout: 0, exitBeforeAbort: false },
@@ -355,7 +356,7 @@ test.each([
     cleared.mockRestore()
     rmSync(dir, { recursive: true, force: true })
   }
-})
+}, 20_000) // Allow 10-second child deadline plus pipe-close settle headroom.
 
 test.skipIf(process.platform === 'win32')(
   'execFileNoThrowWithCwd reaps an opted-in inspector after its own timeout',
@@ -383,4 +384,5 @@ test.skipIf(process.platform === 'win32')(
       rmSync(dir, { recursive: true, force: true })
     }
   },
+  10_000,
 )

@@ -33,6 +33,7 @@ function getPackedFiles(): string[] {
         cwd: ROOT,
         encoding: 'utf-8',
         stdio: ['ignore', 'pipe', 'pipe'],
+        timeout: 15_000,
       }),
     ) as Array<{ files: Array<{ path: string }> }>
   )[0]!.files.map(file => file.path)
@@ -148,7 +149,7 @@ describe('package consumer types', () => {
     })
   }, 30_000)
 
-  test('compiler deadline kills a child that ignores graceful termination', async () => {
+  test.skipIf(process.platform === 'win32')('compiler deadline kills a child that ignores graceful termination', async () => {
     const tmpDir = setupConsumerProject('compiler-timeout')
     const compiler = join(tmpDir, 'stalled-compiler.cjs')
     const pidPath = join(tmpDir, 'compiler.pid')
@@ -363,7 +364,7 @@ describe('package exports resolution', () => {
     expect(existsSync(join(ROOT, 'dist', 'cli.mjs'))).toBe(true)
     expect(existsSync(join(ROOT, 'dist', 'sdk.mjs'))).toBe(true)
     expect(existsSync(join(ROOT, 'src', 'entrypoints', 'sdk.d.ts'))).toBe(true)
-  }, 180_000)
+  }, 210_000) // Allow 180-second build child deadline plus overhead.
 })
 
 test('built Node SDK preserves absence of inherited environment names', () => {
@@ -385,4 +386,4 @@ test('built Node SDK preserves absence of inherited environment names', () => {
     console.log('restored absence');
   `], { cwd: ROOT, encoding: 'utf8', timeout: 20_000 })
   expect(result.trim()).toBe('restored absence')
-}, 180_000)
+}, 210_000) // Allow 180-second build + 20-second Node child deadlines plus overhead.

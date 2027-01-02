@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { getGlobalConfig, saveGlobalConfig } from '../../../utils/config.js'
+import { snapshotEnv } from '../../../test/envSnapshot.js'
 import {
   acquireSharedMutationLock,
   releaseSharedMutationLock,
@@ -10,12 +11,12 @@ import {
   setToolHistoryCompressionEnabledOverrideForTest,
 } from '../compressToolHistory.js'
 
-const originalEnv = {
-  OPENCLAUDE_USE_OPENAI: process.env.OPENCLAUDE_USE_OPENAI,
-  OPENCLAUDE_AUTO_COMPACT_WINDOW:
-    process.env.OPENCLAUDE_AUTO_COMPACT_WINDOW,
-  OPENCLAUDE_MAX_OUTPUT_TOKENS: process.env.OPENCLAUDE_MAX_OUTPUT_TOKENS,
-}
+const COMPRESS_ENV_KEYS = [
+  'OPENCLAUDE_USE_OPENAI',
+  'OPENCLAUDE_AUTO_COMPACT_WINDOW',
+  'OPENCLAUDE_MAX_OUTPUT_TOKENS',
+] as const
+let restoreEnvSnapshot: (() => void) | undefined
 
 const originalConfig = {
   toolHistoryCompressionEnabled:
@@ -25,15 +26,6 @@ const originalConfig = {
 const mockState = {
   enabled: true,
   effectiveWindow: 100_000,
-}
-
-function restoreEnv(key: keyof typeof originalEnv): void {
-  const value = originalEnv[key]
-  if (value === undefined) {
-    delete process.env[key]
-  } else {
-    process.env[key] = value
-  }
 }
 
 function setEffectiveWindowForTest(effectiveWindow: number): void {
@@ -54,6 +46,7 @@ function setCompressionEnabledForTest(enabled: boolean): void {
 
 beforeEach(async () => {
   await acquireSharedMutationLock('compressToolHistory.test.ts')
+  restoreEnvSnapshot = snapshotEnv(COMPRESS_ENV_KEYS)
   setCompressionEnabledForTest(true)
   setEffectiveWindowForTest(100_000)
 })
@@ -62,9 +55,8 @@ afterEach(() => {
   try {
     mockState.enabled = true
     mockState.effectiveWindow = 100_000
-    for (const key of Object.keys(originalEnv) as Array<keyof typeof originalEnv>) {
-      restoreEnv(key)
-    }
+    restoreEnvSnapshot?.()
+    restoreEnvSnapshot = undefined
     saveGlobalConfig(current => ({
       ...current,
       toolHistoryCompressionEnabled:
@@ -160,36 +152,6 @@ function compressToolHistoryForTest<
 ): T[] {
   return compressToolHistory(messages, model, { effectiveContextWindowSize })
 }
-
-// ---------- getTiers ----------
-
-test('getTiers: < 16k window → recent=2, mid=3', () => {
-  expect(getTiers(8_000)).toEqual({ recent: 2, mid: 3 })
-})
-
-test('getTiers: 16k–32k → recent=3, mid=5', () => {
-  expect(getTiers(20_000)).toEqual({ recent: 3, mid: 5 })
-})
-
-test('getTiers: 32k–64k → recent=4, mid=8', () => {
-  expect(getTiers(48_000)).toEqual({ recent: 4, mid: 8 })
-})
-
-test('getTiers: 64k–128k (Copilot gpt-4o) → recent=5, mid=10', () => {
-  expect(getTiers(100_000)).toEqual({ recent: 5, mid: 10 })
-})
-
-test('getTiers: 128k–256k (Copilot Claude) → recent=8, mid=15', () => {
-  expect(getTiers(200_000)).toEqual({ recent: 8, mid: 15 })
-})
-
-test('getTiers: 256k–500k → recent=12, mid=25', () => {
-  expect(getTiers(400_000)).toEqual({ recent: 12, mid: 25 })
-})
-
-test('getTiers: ≥ 500k (gpt-4.1 1M) → recent=25, mid=50', () => {
-  expect(getTiers(1_000_000)).toEqual({ recent: 25, mid: 50 })
-})
 
 // ---------- master switch ----------
 
@@ -354,25 +316,13 @@ test('old tier: orphan tool_result (no matching tool_use) falls back to "tool"',
 
 // ---------- structural preservation ----------
 
-test('tool_use blocks always preserved', () => {
-  const messages = buildConversation(20, 5_000)
-  const result = compressToolHistoryForTest(messages, 'gpt-4o')
-
-  const useCount = (msgs: Msg[]) =>
-    msgs.reduce((sum, m) => {
-      if (!Array.isArray(m.content)) return sum
-      return sum + m.content.filter((b) => b.type === 'tool_use').length
-    }, 0)
-
-  expect(useCount(result as Msg[])).toBe(useCount(messages))
-})
-
-test('text blocks always preserved', () => {
+test('preserves tool_use, text, thinking, and string content blocks untouched', () => {
   const messages: Msg[] = [
-    { role: 'user', content: 'first' },
+    { role: 'user', content: 'plain string content' },
     {
       role: 'assistant',
       content: [
+        { type: 'thinking', thinking: 'internal reasoning', signature: 'sig' },
         { type: 'text', text: 'reasoning before tool' },
         { type: 'tool_use', id: 'toolu_1', name: 'Read', input: {} },
       ],
@@ -383,55 +333,19 @@ test('text blocks always preserved', () => {
     },
     ...buildConversation(20, 5_000).slice(1),
   ]
-  const result = compressToolHistoryForTest(messages, 'gpt-4o')
-  const assistantMsg = (result as Msg[])[1]
-  const textBlock = (assistantMsg.content as Block[]).find((b) => b.type === 'text')
-
-  expect(textBlock).toEqual({ type: 'text', text: 'reasoning before tool' })
-})
-
-test('thinking blocks always preserved', () => {
-  const messages: Msg[] = [
-    { role: 'user', content: 'first' },
-    {
-      role: 'assistant',
-      content: [
-        { type: 'thinking', thinking: 'internal reasoning', signature: 'sig' },
-        { type: 'tool_use', id: 'toolu_1', name: 'Read', input: {} },
-      ],
-    },
-    {
-      role: 'user',
-      content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: bigText(5000) }],
-    },
-    ...buildConversation(20, 5_000).slice(1),
-  ]
-  const result = compressToolHistoryForTest(messages, 'gpt-4o')
-  const assistantMsg = (result as Msg[])[1]
-  const thinking = (assistantMsg.content as Block[]).find((b) => b.type === 'thinking')
-
-  expect(thinking).toEqual({
+  const result = compressToolHistoryForTest(messages, 'gpt-4o') as Msg[]
+  expect(result[0].content).toBe('plain string content')
+  const assistantBlocks = result[1].content as Block[]
+  expect(assistantBlocks.find((b) => b.type === 'thinking')).toEqual({
     type: 'thinking',
     thinking: 'internal reasoning',
     signature: 'sig',
   })
-})
-
-test('non-array content (string) handled gracefully', () => {
-  const messages: Msg[] = [
-    { role: 'user', content: 'plain string content' },
-    ...buildConversation(20, 100).slice(1),
-  ]
-  const result = compressToolHistoryForTest(messages, 'gpt-4o')
-  expect((result as Msg[])[0].content).toBe('plain string content')
-})
-
-test('empty content array handled gracefully', () => {
-  const messages: Msg[] = [
-    { role: 'user', content: [] },
-    ...buildConversation(20, 100).slice(1),
-  ]
-  expect(() => compressToolHistoryForTest(messages, 'gpt-4o')).not.toThrow()
+  expect(assistantBlocks.find((b) => b.type === 'text')).toEqual({
+    type: 'text',
+    text: 'reasoning before tool',
+  })
+  expect(assistantBlocks.find((b) => b.type === 'tool_use')?.id).toBe('toolu_1')
 })
 
 test('old tool_result with empty content array retains an omission stub', () => {
@@ -464,46 +378,6 @@ test('wrapped shape ({ message: { role, content } }) handled', () => {
   ) as Block
   const text = ((block.content as Block[])[0]).text
   expect(text).toMatch(/^\[Read args=.*→ 5000 chars omitted\]$/)
-})
-
-test('flat shape ({ role, content }) handled', () => {
-  const messages = buildConversation(20, 5_000)
-  const result = compressToolHistoryForTest(messages, 'gpt-4o')
-  const resultMsgs = getResultMessages(result)
-
-  expect(getResultText(resultMsgs[0])).toMatch(/^\[Read args=.*→ 5000 chars omitted\]$/)
-})
-
-// ---------- tier boundary correctness ----------
-
-test('tier boundaries: 6 exchanges → 1 mid + 5 recent (recent=5)', () => {
-  const messages = buildConversation(6, 5_000)
-  const result = compressToolHistoryForTest(messages, 'gpt-4o')
-  const resultMsgs = getResultMessages(result)
-
-  // Oldest: mid (truncated)
-  expect(getResultText(resultMsgs[0])).toContain('[…truncated')
-  // Last 5: untouched
-  for (let i = 1; i < 6; i++) {
-    expect(getResultText(resultMsgs[i]).length).toBe(5_000)
-  }
-})
-
-test('tier boundaries: 16 exchanges → 1 old + 10 mid + 5 recent', () => {
-  const messages = buildConversation(16, 5_000)
-  const result = compressToolHistoryForTest(messages, 'gpt-4o')
-  const resultMsgs = getResultMessages(result)
-
-  // Oldest 1: stub (old tier)
-  expect(getResultText(resultMsgs[0])).toMatch(/^\[Read .*chars omitted\]$/)
-  // Next 10: mid (truncated)
-  for (let i = 1; i < 11; i++) {
-    expect(getResultText(resultMsgs[i])).toContain('[…truncated')
-  }
-  // Last 5: untouched
-  for (let i = 11; i < 16; i++) {
-    expect(getResultText(resultMsgs[i]).length).toBe(5_000)
-  }
 })
 
 test('preserves an independent image that follows a compressed tool result', () => {

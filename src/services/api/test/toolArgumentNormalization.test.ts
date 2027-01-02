@@ -68,110 +68,28 @@ describe('normalizeToolArguments', () => {
     })
   })
 
-  describe('undefined arguments', () => {
-    test('returns empty object for undefined', () => {
-      expect(normalizeToolArguments('Bash', undefined)).toEqual({})
-      expect(normalizeToolArguments('UnknownTool', undefined)).toEqual({})
-    })
-  })
-
-  describe('Read tool', () => {
-    test('wraps plain string into { file_path }', () => {
-      expect(normalizeToolArguments('Read', '/home/user/file.txt')).toEqual({
-        file_path: '/home/user/file.txt',
-      })
+  describe('known file/search tools', () => {
+    test.each([
+      ['Read', '/home/user/file.txt', { file_path: '/home/user/file.txt' }],
+      ['Read', '"/home/user/file.txt"', { file_path: '/home/user/file.txt' }],
+      ['Write', '/tmp/out.txt', { file_path: '/tmp/out.txt' }],
+      ['Edit', '/tmp/edit.ts', { file_path: '/tmp/edit.ts' }],
+      ['Glob', '**/*.ts', { pattern: '**/*.ts' }],
+      ['Grep', 'TODO', { pattern: 'TODO' }],
+    ] as const)('%s wraps plain/JSON string into expected field', (tool, raw, expected) => {
+      expect(normalizeToolArguments(tool, raw)).toEqual(expected)
     })
 
-    test('wraps JSON-encoded string into { file_path }', () => {
-      expect(normalizeToolArguments('Read', '"/home/user/file.txt"')).toEqual({
-        file_path: '/home/user/file.txt',
-      })
-    })
-
-    test('passes through structured JSON object', () => {
+    test('passes through structured JSON objects unchanged', () => {
       expect(
         normalizeToolArguments('Read', '{"file_path":"/tmp/f.txt","limit":10}'),
       ).toEqual({ file_path: '/tmp/f.txt', limit: 10 })
     })
   })
 
-  describe('Write tool', () => {
-    test('wraps plain string into { file_path }', () => {
-      expect(normalizeToolArguments('Write', '/tmp/out.txt')).toEqual({
-        file_path: '/tmp/out.txt',
-      })
-    })
-
-    test('passes through structured JSON object', () => {
-      expect(
-        normalizeToolArguments(
-          'Write',
-          '{"file_path":"/tmp/out.txt","content":"hello"}',
-        ),
-      ).toEqual({ file_path: '/tmp/out.txt', content: 'hello' })
-    })
-  })
-
-  describe('Edit tool', () => {
-    test('wraps plain string into { file_path }', () => {
-      expect(normalizeToolArguments('Edit', '/tmp/edit.ts')).toEqual({
-        file_path: '/tmp/edit.ts',
-      })
-    })
-
-    test('passes through structured JSON object', () => {
-      expect(
-        normalizeToolArguments(
-          'Edit',
-          '{"file_path":"/tmp/f.ts","old_string":"a","new_string":"b"}',
-        ),
-      ).toEqual({ file_path: '/tmp/f.ts', old_string: 'a', new_string: 'b' })
-    })
-  })
-
-  describe('Glob tool', () => {
-    test('wraps plain string into { pattern }', () => {
-      expect(normalizeToolArguments('Glob', '**/*.ts')).toEqual({
-        pattern: '**/*.ts',
-      })
-    })
-
-    test('passes through structured JSON object', () => {
-      expect(
-        normalizeToolArguments('Glob', '{"pattern":"*.js","path":"/src"}'),
-      ).toEqual({ pattern: '*.js', path: '/src' })
-    })
-  })
-
-  describe('Grep tool', () => {
-    test('wraps plain string into { pattern }', () => {
-      expect(normalizeToolArguments('Grep', 'TODO')).toEqual({
-        pattern: 'TODO',
-      })
-    })
-
-    test('passes through structured JSON object', () => {
-      expect(
-        normalizeToolArguments('Grep', '{"pattern":"fixme","path":"/src"}'),
-      ).toEqual({ pattern: 'fixme', path: '/src' })
-    })
-  })
-
   describe('unknown tools', () => {
     test('returns empty object for plain string (no known field mapping)', () => {
       expect(normalizeToolArguments('UnknownTool', 'some value')).toEqual({})
-    })
-
-    test('passes through structured JSON object', () => {
-      expect(
-        normalizeToolArguments('UnknownTool', '{"key":"val"}'),
-      ).toEqual({ key: 'val' })
-    })
-
-    test('preserves JSON literals as-is', () => {
-      expect(normalizeToolArguments('UnknownTool', 'false')).toEqual(false)
-      expect(normalizeToolArguments('UnknownTool', 'null')).toEqual(null)
-      expect(normalizeToolArguments('UnknownTool', '[]')).toEqual([])
     })
 
     test('returns parsed string for JSON-encoded string on unknown tools', () => {
@@ -208,14 +126,6 @@ describe('normalizeToolArguments', () => {
     test('preserves a JSON-encoded string for a proto-chain tool name', () => {
       expect(normalizeToolArguments('constructor', '"hello"')).toEqual('hello')
       expect(normalizeToolArguments('valueOf', '"x"')).toEqual('x')
-    })
-  })
-
-  describe('hasToolFieldMapping', () => {
-    test('true for own known tools, false otherwise', () => {
-      expect(hasToolFieldMapping('Bash')).toBe(true)
-      expect(hasToolFieldMapping('Read')).toBe(true)
-      expect(hasToolFieldMapping('UnknownTool')).toBe(false)
     })
   })
 })

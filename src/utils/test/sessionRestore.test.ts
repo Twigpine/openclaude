@@ -357,16 +357,13 @@ describe('forked session resume', () => {
 describe('Code Mode resume compatibility', () => {
   afterEach(() => setReplModeEnabledForSession(false))
 
-  test('accepts matching direct and Code Mode sessions', () => {
-    setReplModeEnabledForSession(false)
-    expect(() => enforceCodeModeResumeCompatibility(false)).not.toThrow()
-    expect(() => enforceCodeModeResumeCompatibility(undefined)).not.toThrow()
-
+  test.each([false, undefined])('direct and legacy transcripts stay direct with marker %s', async marker => {
     setReplModeEnabledForSession(true)
-    expect(() => enforceCodeModeResumeCompatibility(true)).not.toThrow()
-    setReplModeEnabledForSession(true)
+    await withCodeModeResumeActivation(marker, async () => {
+      expect(isReplModeEnabled()).toBe(false)
+    })
+    expect(isReplModeEnabled()).toBe(false)
   })
-
 
   test('loadConversationForResume rejects mismatched resume mode', async () => {
     setReplModeEnabledForSession(false)
@@ -402,13 +399,6 @@ describe('Code Mode resume compatibility', () => {
       ),
     ).rejects.toThrow('then run openclaude --resume in an interactive terminal')
   })
-
-  test('a direct transcript resumed in Code Mode keeps the direct contract', () => {
-    setReplModeEnabledForSession(true)
-    enforceCodeModeResumeCompatibility(false)
-    expect(isReplModeEnabled()).toBe(false)
-  })
-
 
   test('direct resume does not consume startup eligibility for later conversations', () => {
     setReplModeEnabledForSession(true)

@@ -36,26 +36,9 @@ const ENV_KEYS = [
   'DISABLE_AUTO_COMPACT',
 ] as const
 
-const SAVED_ENV = Object.fromEntries(
-  ENV_KEYS.map(key => [key, process.env[key]]),
-) as Record<(typeof ENV_KEYS)[number], string | undefined>
+import { snapshotEnv } from '../../test/envSnapshot.js'
 
-function restoreEnv(): void {
-  for (const key of ENV_KEYS) {
-    const value = SAVED_ENV[key]
-    if (value === undefined) {
-      delete process.env[key]
-    } else {
-      process.env[key] = value
-    }
-  }
-}
-
-function clearTestEnv(): void {
-  for (const key of ENV_KEYS) {
-    delete process.env[key]
-  }
-}
+let restoreEnv: (() => void) | undefined
 
 function useZaiGlmRuntime(): void {
   process.env.OPENCLAUDE_USE_OPENAI = '1'
@@ -65,12 +48,13 @@ function useZaiGlmRuntime(): void {
 
 beforeEach(async () => {
   await acquireSharedMutationLock('utils/attachments.contextEfficiency.test.ts')
-  clearTestEnv()
+  restoreEnv = snapshotEnv(ENV_KEYS, { clear: true })
 })
 
 afterEach(() => {
   try {
-    restoreEnv()
+    restoreEnv?.()
+    restoreEnv = undefined
   } finally {
     releaseSharedMutationLock()
   }

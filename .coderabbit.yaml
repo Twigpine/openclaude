@@ -72,13 +72,14 @@ reviews:
       instructions: |
         Review install, launcher, build, packaging, startup, and entrypoint changes for cross-platform compatibility, tracked-source rewrites, env/config precedence, and release safety. Block on changes that can break Windows/macOS/Linux startup or publish unexpected artifacts.
 
-    - path: "{README.md,CONTRIBUTING.md,docs/**,.github/pull_request_template.md}"
+    - path: "{README.md,AGENTS.md,CONTRIBUTING.md,docs/**,.github/pull_request_template.md}"
       instructions: |
         Review docs for accuracy against current code behavior. Flag security or provider claims that overpromise, stale install commands, missing setup caveats, and instructions that could push users toward unsafe credential handling. Omit wording-only suggestions.
 
     - path: "{src/**/*.test.ts,src/**/*.test.tsx,tests/**,scripts/**/*.test.ts,vscode-extension/**/*.test.js}"
       instructions: |
-        Review tests for meaningful coverage of the changed behavior, isolation of global/env/config state, async cleanup, fake timers, provider profile leaks, and Windows-compatible assumptions. Block when risky runtime changes lack focused regression coverage or tests assert implementation details while missing the user-visible behavior.
+        Enforce the Testing Policy in AGENTS.md and CONTRIBUTING.md. Review tests for real defect detection on concrete failure modes and regressions, isolation of global/env/config state, async cleanup, fake timers, provider profile leaks, and Windows-compatible assumptions.
+        Block when risky runtime changes lack focused regression coverage, OR when PRs add low-value/slop test bloat: tautological or default-value checks that cannot meaningfully fail, hardcoded provider/model/preset lists or UI/prompt copy assertions that break on valid additions, source-regex (`readFileSync`) tests, excessive `mock.module()` fests that hide real breakage or pollute sibling tests, flaky wall-clock sleep polling, or tests for disabled/dead features. Keep test additions lean and well within the repository's 30% test-to-code budget.
 
     - path: "vscode-extension/**"
       instructions: |

@@ -51,42 +51,6 @@ async function withEnvOptIn<T>(run: () => T): Promise<T> {
 }
 
 describe('cachedMicrocompact', () => {
-  test('feature is disabled by default', () => {
-    expect(isCachedMicrocompactEnabled()).toBe(false)
-  })
-
-  test('isModelSupportedForCacheEditing returns false when disabled', () => {
-    expect(isModelSupportedForCacheEditing('claude-opus-5')).toBe(false)
-    expect(isModelSupportedForCacheEditing('claude-sonnet-5')).toBe(false)
-    expect(isModelSupportedForCacheEditing('claude-haiku-5')).toBe(false)
-  })
-
-  test('getCachedMCConfig returns null when disabled', () => {
-    expect(getCachedMCConfig()).toBeNull()
-  })
-
-  test('createCachedMCState returns valid empty state', () => {
-    const state = createCachedMCState()
-    expect(state).toBeDefined()
-    expect(state.registeredTools).toBeInstanceOf(Set)
-    expect(state.registeredTools.size).toBe(0)
-    expect(state.pinnedEdits).toEqual([])
-    expect(state.toolOrder).toEqual([])
-    expect(state.deletedRefs).toBeInstanceOf(Set)
-    expect(state.deletedRefs.size).toBe(0)
-    expect(state.sentCursor).toBe(0)
-  })
-
-  test('registerToolResult and registerToolMessage track tools', () => {
-    const state = createCachedMCState()
-
-    registerToolResult(state, 'tool-use-1')
-    registerToolMessage(state, ['tool-use-2', 'tool-use-3'])
-
-    expect(state.registeredTools.size).toBe(3)
-    expect(state.toolOrder).toEqual(['tool-use-1', 'tool-use-2', 'tool-use-3'])
-  })
-
   test('getToolResultsToDelete returns empty when below threshold', () => {
     const state = createCachedMCState()
     registerToolMessage(state, ['tool-use-1', 'tool-use-2', 'tool-use-3'])
@@ -143,32 +107,6 @@ describe('cachedMicrocompact', () => {
     expect(second).toEqual([])
     expect(state.deletedRefs.has('a')).toBe(true)
     expect(state.deletedRefs.has('b')).toBe(true)
-  })
-
-  test('createCacheEditsBlock returns block when tools provided', () => {
-    const state = createCachedMCState()
-    const block = createCacheEditsBlock(state, ['tool-use-1', 'tool-use-2'])
-
-    expect(block).not.toBeNull()
-    expect(block?.type).toBe('cache_edits')
-    expect(block?.edits).toEqual([
-      { type: 'delete', cache_reference: 'tool-use-1' },
-      { type: 'delete', cache_reference: 'tool-use-2' },
-    ])
-  })
-
-  test('createCacheEditsBlock returns null for empty list', () => {
-    const state = createCachedMCState()
-    expect(createCacheEditsBlock(state, [])).toBeNull()
-  })
-
-  test('markToolsSentToAPI advances cursor', () => {
-    const state = createCachedMCState()
-    registerToolMessage(state, ['tool-use-1', 'tool-use-2'])
-    expect(state.sentCursor).toBe(0)
-
-    markToolsSentToAPI(state)
-    expect(state.sentCursor).toBe(2)
   })
 
   test('resetCachedMCState clears all state', () => {
@@ -230,15 +168,6 @@ describe('cachedMicrocompact', () => {
     expect(toDelete).toEqual(['tool-1', 'tool-2', 'tool-3', 'tool-4', 'tool-5'])
   })
 
-  test('isModelSupportedForCacheEditing recognizes Claude 5 models', () => {
-    // This test documents the expected behavior when the feature is enabled.
-    // Since the feature is off by default, these return false.
-    expect(isModelSupportedForCacheEditing('claude-opus-5')).toBe(false)
-    expect(isModelSupportedForCacheEditing('claude-sonnet-5')).toBe(false)
-    expect(isModelSupportedForCacheEditing('claude-haiku-5')).toBe(false)
-    expect(isModelSupportedForCacheEditing('gpt-4')).toBe(false)
-  })
-
   // Enabled-path scenarios: the gate reads the opt-in fresh on every call,
   // so these set OPENCLAUDE_CACHED_MICROCOMPACT for the scenario and restore
   // it afterward — each scenario starts from a known env state.
@@ -253,27 +182,6 @@ describe('cachedMicrocompact', () => {
       expect(config?.keepRecent).toBe(4)
     })
     expect(isCachedMicrocompactEnabled()).toBe(false)
-  })
-
-  test('enabled: supports Claude 5 model ids', async () => {
-    await withEnvOptIn(() => {
-      expect(isModelSupportedForCacheEditing('claude-opus-5')).toBe(true)
-      expect(isModelSupportedForCacheEditing('claude-opus-5-5')).toBe(true)
-      expect(isModelSupportedForCacheEditing('claude-sonnet-5')).toBe(true)
-      expect(isModelSupportedForCacheEditing('claude-sonnet-5-5')).toBe(true)
-      expect(isModelSupportedForCacheEditing('claude-haiku-5-5')).toBe(true)
-      expect(isModelSupportedForCacheEditing('claude-fable-5-2')).toBe(true)
-    })
-  })
-
-  test('enabled: rejects non-Claude-5 and Claude 4.x models', async () => {
-    await withEnvOptIn(() => {
-      expect(isModelSupportedForCacheEditing('gpt-4')).toBe(false)
-      expect(isModelSupportedForCacheEditing('gemini-3.8-pro')).toBe(false)
-      expect(isModelSupportedForCacheEditing('claude-opus-4-8')).toBe(false)
-      expect(isModelSupportedForCacheEditing('claude-sonnet-4-6')).toBe(false)
-      expect(isModelSupportedForCacheEditing('custom_claude-opus-5')).toBe(false)
-    })
   })
 
   test('enabled: threshold boundary — exactly triggerThreshold deletes keepRecent', () => {

@@ -1,21 +1,10 @@
-import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'fs'
+import { snapshotEnv } from '../../../src/test/envSnapshot.js'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
 import { randomUUID } from 'crypto'
 import { getProjectDir } from '../../../src/utils/sessionStoragePortable.js'
 import type { Query, SDKMessage } from '../../../src/entrypoints/sdk/index.js'
-
-let tempDirLockPromise: Promise<void> | null = null
-
-/**
- * Creates a temp directory and returns its path.
- * Caller is responsible for cleanup (use withTempDir for auto-cleanup).
- */
-export function createTempDir(prefix: string = 'sdk-test'): string {
-  const dir = join(tmpdir(), `${prefix}-${process.pid}-${randomUUID()}`)
-  mkdirSync(dir, { recursive: true })
-  return dir
-}
 
 /**
  * Creates a temp directory, runs the callback, then cleans up.
@@ -25,36 +14,16 @@ export async function withTempDir<T>(
   fn: (dir: string) => Promise<T>,
   prefix: string = 'sdk-test',
 ): Promise<T> {
-  while (tempDirLockPromise) {
-    await tempDirLockPromise
-  }
-
-  let releaseLock: (() => void) | undefined
-  tempDirLockPromise = new Promise<void>(resolve => {
-    releaseLock = resolve
-  })
-
-  const dir = createTempDir(prefix)
-  const previousConfigDir = process.env.CLAUDE_CONFIG_DIR
-  const previousSimpleMode = process.env.OPENCLAUDE_SIMPLE
-  process.env.CLAUDE_CONFIG_DIR = dir
-  process.env.OPENCLAUDE_SIMPLE = '1'
+  // All callers hold the shared mutation lock while using this directory.
+  const dir = mkdtempSync(join(tmpdir(), prefix + '-'))
+  const restore = snapshotEnv(['OPENCLAUDE_CONFIG_DIR', 'OPENCLAUDE_SIMPLE'])
   try {
+    process.env.OPENCLAUDE_CONFIG_DIR = dir
+    process.env.OPENCLAUDE_SIMPLE = '1'
     return await fn(dir)
   } finally {
-    if (previousConfigDir === undefined) {
-      delete process.env.CLAUDE_CONFIG_DIR
-    } else {
-      process.env.CLAUDE_CONFIG_DIR = previousConfigDir
-    }
-    if (previousSimpleMode === undefined) {
-      delete process.env.OPENCLAUDE_SIMPLE
-    } else {
-      process.env.OPENCLAUDE_SIMPLE = previousSimpleMode
-    }
+    restore()
     rmSync(dir, { recursive: true, force: true })
-    tempDirLockPromise = null
-    releaseLock?.()
   }
 }
 
@@ -192,12 +161,6 @@ export async function collectMessages(q: Query): Promise<SDKMessage[]> {
   return messages
 }
 
-/**
- * Creates a UUID regex pattern for validation.
- */
-export const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-
 type EngineView = Omit<import('../../../src/QueryEngine.js').QueryEngine, 'config'>
   & { config: import('../../../src/QueryEngine.js').QueryEngineConfig }
 
@@ -217,10 +180,4 @@ export function sessionInternals(session: import('../../../src/entrypoints/sdk/i
     _engine: EngineView | null
     setEngine(engine: import('./mock-engine.js').MockQueryEngine): void
   }
-}
-
-export function isTextBlock(block: unknown): block is { type: 'text'; text: string } {
-  return typeof block === 'object' && block !== null &&
-    'type' in block && block.type === 'text' &&
-    'text' in block && typeof block.text === 'string'
 }

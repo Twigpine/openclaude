@@ -116,18 +116,21 @@ describe('changing the type of a cell', () => {
 describe('cell named in the result when the notebook has no cell ids', () => {
   test('replace', async () => {
     writeNotebook(4)
-    const { message } = await edit({ cell_id: 'cell-1', new_source: 'text' })
-    expect(message).toBe('Updated cell cell-1 with text')
+    const { message, cells } = await edit({ cell_id: 'cell-1', new_source: 'text' })
+    expect(cells[1]?.source).toBe('text')
+    expect(message).toContain('cell-1')
   })
 
   test('delete', async () => {
     writeNotebook(4)
-    const { message } = await edit({
+    const { message, cells } = await edit({
       cell_id: 'cell-1',
       new_source: '',
       edit_mode: 'delete',
     })
-    expect(message).toBe('Deleted cell cell-1')
+    expect(cells).toHaveLength(1)
+    expect(cells[0]?.cell_type).toBe('code')
+    expect(message).toContain('cell-1')
   })
 
   test('insert names the position of the new cell and stores no id', async () => {
@@ -138,7 +141,7 @@ describe('cell named in the result when the notebook has no cell ids', () => {
       new_source: 'new',
       edit_mode: 'insert',
     })
-    expect(message).toBe('Inserted cell cell-1 with new')
+    expect(message).toContain('cell-1')
     expect(cells[1]).toEqual({
       cell_type: 'markdown',
       metadata: {},

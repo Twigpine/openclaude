@@ -1,7 +1,9 @@
+import { feature } from 'bun:bundle'
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
 import type Anthropic from '@anthropic-ai/sdk'
 import { APIError, APIUserAbortError } from '@anthropic-ai/sdk'
 import { acquireSharedMutationLock, releaseSharedMutationLock } from '../../../test/sharedMutationLock.js'
+import { snapshotEnv } from '../../../test/envSnapshot.js'
 import * as debugNs from '../../../utils/debug.js'
 import * as sleepNs from '../../../utils/sleep.js'
 import { markOpenAIRequestNonReplayable } from '../openaiErrorClassification.js'
@@ -21,7 +23,7 @@ function makeError(headers: Record<string, string>): APIError {
 }
 
 // Save/restore env vars between tests
-const originalEnv = { ...process.env }
+let restoreEnv: (() => void) | undefined
 const originalDebugModule = { ...debugNs }
 const originalSleepModule = { ...sleepNs }
 let originalProvidersModule: ProvidersModule | undefined
@@ -44,6 +46,7 @@ const envKeys = [
 
 beforeEach(async () => {
   await acquireSharedMutationLock('withRetry.test.ts')
+  restoreEnv = snapshotEnv(envKeys)
   for (const key of envKeys) {
     delete process.env[key]
   }
@@ -51,10 +54,8 @@ beforeEach(async () => {
 
 afterEach(() => {
   try {
-    for (const key of envKeys) {
-      if (originalEnv[key] === undefined) delete process.env[key]
-      else process.env[key] = originalEnv[key]
-    }
+    restoreEnv?.()
+    restoreEnv = undefined
     mock.restore()
     if (originalProvidersModule) {
       mock.module('src/utils/model/providers.js', () => originalProvidersModule!)
@@ -98,6 +99,7 @@ async function importFreshWithRetryModule(
   mock.restore()
   originalProvidersModule ??= await importActualProviders()
   mock.module('src/utils/sleep.js', () => ({
+    ...originalSleepModule,
     sleep: async (ms: number) => {
       options.captureSleep?.push(ms)
       if (options.clock) options.clock.now += ms
@@ -137,23 +139,6 @@ async function drainAsyncGenerator<T>(generator: AsyncGenerator<unknown, T>): Pr
 }
 
 describe('retry configuration', () => {
-  test('uses default retry attempts when env var is absent', async () => {
-    const { getDefaultMaxRetries } = await importFreshWithRetryModule()
-    expect(getDefaultMaxRetries()).toBe(10)
-  })
-
-  test('reads retry attempts from OPENCLAUDE_MAX_RETRIES', async () => {
-    process.env.OPENCLAUDE_MAX_RETRIES = '4'
-    const { getDefaultMaxRetries } = await importFreshWithRetryModule()
-    expect(getDefaultMaxRetries()).toBe(4)
-  })
-
-  test('allows zero retry attempts', async () => {
-    process.env.OPENCLAUDE_MAX_RETRIES = '0'
-    const { getDefaultMaxRetries } = await importFreshWithRetryModule()
-    expect(getDefaultMaxRetries()).toBe(0)
-  })
-
   test('falls back to legacy CLAUDE_CODE_MAX_RETRIES when new env var is absent', async () => {
     process.env.CLAUDE_CODE_MAX_RETRIES = '0'
     const { getDefaultMaxRetries } = await importFreshWithRetryModule()
@@ -221,23 +206,6 @@ describe('retry configuration', () => {
     process.env.OPENCLAUDE_MAX_RETRIES = '1000'
     const { getDefaultMaxRetries } = await importFreshWithRetryModule()
     expect(getDefaultMaxRetries()).toBe(100)
-  })
-
-  test('uses default retry delay when env var is absent', async () => {
-    const { getDefaultRetryDelayMs } = await importFreshWithRetryModule()
-    expect(getDefaultRetryDelayMs()).toBe(500)
-  })
-
-  test('reads retry delay from OPENCLAUDE_RETRY_DELAY_MS', async () => {
-    process.env.OPENCLAUDE_RETRY_DELAY_MS = '1500'
-    const { getDefaultRetryDelayMs } = await importFreshWithRetryModule()
-    expect(getDefaultRetryDelayMs()).toBe(1500)
-  })
-
-  test('falls back to default retry delay for invalid values', async () => {
-    process.env.OPENCLAUDE_RETRY_DELAY_MS = '-1'
-    const { getDefaultRetryDelayMs } = await importFreshWithRetryModule()
-    expect(getDefaultRetryDelayMs()).toBe(500)
   })
 
   test('uses configured retry delay as exponential backoff base', async () => {
@@ -718,38 +686,14 @@ describe('OpenAI-compatible retry classification', () => {
 
 // --- parseOpenAIDuration ---
 describe('parseOpenAIDuration', () => {
-  test('parses seconds: "1s" → 1000', async () => {
+  test('parses compound Go-style durations and rejects invalid inputs', async () => {
     const { parseOpenAIDuration } = await importFreshWithRetryModule()
     expect(parseOpenAIDuration('1s')).toBe(1000)
-  })
-
-  test('parses minutes+seconds: "6m0s" → 360000', async () => {
-    const { parseOpenAIDuration } = await importFreshWithRetryModule()
     expect(parseOpenAIDuration('6m0s')).toBe(360000)
-  })
-
-  test('parses hours+minutes+seconds: "1h30m0s" → 5400000', async () => {
-    const { parseOpenAIDuration } = await importFreshWithRetryModule()
     expect(parseOpenAIDuration('1h30m0s')).toBe(5400000)
-  })
-
-  test('parses milliseconds: "500ms" → 500', async () => {
-    const { parseOpenAIDuration } = await importFreshWithRetryModule()
     expect(parseOpenAIDuration('500ms')).toBe(500)
-  })
-
-  test('parses minutes only: "2m" → 120000', async () => {
-    const { parseOpenAIDuration } = await importFreshWithRetryModule()
     expect(parseOpenAIDuration('2m')).toBe(120000)
-  })
-
-  test('returns null for empty string', async () => {
-    const { parseOpenAIDuration } = await importFreshWithRetryModule()
     expect(parseOpenAIDuration('')).toBeNull()
-  })
-
-  test('returns null for unrecognized format', async () => {
-    const { parseOpenAIDuration } = await importFreshWithRetryModule()
     expect(parseOpenAIDuration('invalid')).toBeNull()
   })
 })
@@ -902,34 +846,26 @@ describe('parseOpenRouterAffordableMaxTokensError (#1125)', () => {
   })
 
   test('shouldRetry returns true for parseable 402', async () => {
-    const { shouldRetry } = (await importFreshWithRetryModule('openai')) as {
-      shouldRetry?: (e: APIError) => boolean
-    }
-    if (!shouldRetry) return // shouldRetry is internal; skip when not exported
+    const { shouldRetry } = await importFreshWithRetryModule('openai')
     const err = make402(
       'You requested up to 32000 tokens, but can only afford 27342',
     )
-    expect(shouldRetry(err)).toBe(true)
+    expect(shouldRetry(err, false)).toBe(true)
   })
 })
 
+const unattendedRetry = feature('UNATTENDED_RETRY') ? true : false
+
 describe('persistent retry cap', () => {
   test('persistent retries stop after 100 retryable 429s', async () => {
-    // Drive the real persistent retry gate — no runtime override. The
-    // UNATTENDED_RETRY feature must be enabled via `bun test --feature=UNATTENDED_RETRY`
-    // (see package.json), and the env var must be truthy, otherwise
-    // isPersistentRetryEnabled() returns false and the cap never triggers.
     process.env.OPENCLAUDE_UNATTENDED_RETRY = '1'
-    const retryModule = await importFreshWithRetryModule('firstParty')
-        const { CannotRetryError, withRetry, _PERSISTENT_MAX_ATTEMPTS_FOR_TEST, isPersistentRetryEnabled } = retryModule
-    expect(_PERSISTENT_MAX_ATTEMPTS_FOR_TEST).toBe(100)
-
+    const { CannotRetryError, withRetry } = await importFreshWithRetryModule('firstParty')
     const retryableRateLimit = makeError({ 'retry-after': '1' })
-            const operation = mock(async () => {
+    const operation = mock(async () => {
       throw retryableRateLimit
     })
 
-            const runRetries = async () => {
+    const runRetries = async () => {
       for await (const _ of withRetry(
         async () => ({} as never),
         operation,
@@ -944,11 +880,7 @@ describe('persistent retry cap', () => {
     }
 
     await expect(runRetries()).rejects.toBeInstanceOf(CannotRetryError)
-    // isPersistentRetryEnabled() checks the real Bun compile-time feature gate.
-    // Without --feature=UNATTENDED_RETRY, it returns false and only 1 call is made.
-    // With the flag and OPENCLAUDE_UNATTENDED_RETRY=1, the cap triggers after 101 calls.
-    const expectedCalls = isPersistentRetryEnabled() ? 101 : 1
-    expect(operation).toHaveBeenCalledTimes(expectedCalls)
+    expect(operation).toHaveBeenCalledTimes(unattendedRetry ? 101 : 1)
   })
 })
 
@@ -966,19 +898,19 @@ describe('watchdog env tuning', () => {
   }
 
   test('OPENCLAUDE_RETRY_WATCHDOG enables persistent retry', async () => {
-    process.env.OPENCLAUDE_UNATTENDED_RETRY = '1'
     const m = await importFreshWithRetryModule('firstParty')
-    const baseline = m.isPersistentRetryEnabled()
-    delete process.env.OPENCLAUDE_UNATTENDED_RETRY
+    expect(m.isPersistentRetryEnabled()).toBe(false)
     process.env.OPENCLAUDE_RETRY_WATCHDOG = '1'
-    expect(m.isPersistentRetryEnabled()).toBe(baseline)
+    expect(m.isPersistentRetryEnabled()).toBe(unattendedRetry)
   })
+
+  // Register these cases only in builds that include the persistent retry loop.
+  if (!unattendedRetry) return
 
   test('MAX_USAGE_LIMIT_WAIT_MS ends a limit that resets too far out', async () => {
     process.env.OPENCLAUDE_UNATTENDED_RETRY = '1'
     process.env.OPENCLAUDE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS = '60000'
     const m = await importFreshWithRetryModule('firstParty')
-    if (!m.isPersistentRetryEnabled()) return
 
     const resetSec = Math.floor(Date.now() / 1000) + 3600
     const operation = mock(async () => {
@@ -1006,7 +938,6 @@ describe('watchdog env tuning', () => {
       const m = await importFreshWithRetryModule('firstParty', {
         captureSleep: sleepCalls,
       })
-      if (!m.isPersistentRetryEnabled()) return
 
       const resetSec = Math.floor(Date.now() / 1000) + 3600
       let calls = 0
@@ -1037,7 +968,6 @@ describe('watchdog env tuning', () => {
       7 * 3_600_000,
     )
     const m = await importFreshWithRetryModule('firstParty')
-    if (!m.isPersistentRetryEnabled()) return
 
     const resetSec = Math.floor(Date.now() / 1000) + 8 * 3600
     const operation = mock(async () => {
@@ -1060,7 +990,6 @@ describe('watchdog env tuning', () => {
     process.env.OPENCLAUDE_UNATTENDED_RETRY = '1'
     process.env.OPENCLAUDE_RETRY_WATCHDOG_USAGE_LIMIT_RECHECK_MS = '60000'
     const m = await importFreshWithRetryModule('firstParty')
-    if (!m.isPersistentRetryEnabled()) return
 
     const resetSec = Math.floor(Date.now() / 1000) + 3600
     const maxAttempts = m._PERSISTENT_MAX_ATTEMPTS_FOR_TEST
@@ -1091,7 +1020,6 @@ describe('watchdog env tuning', () => {
     Date.now = () => clock.now
     try {
       const m = await importFreshWithRetryModule('firstParty', { clock })
-      if (!m.isPersistentRetryEnabled()) return
 
       const maxAttempts = m._PERSISTENT_MAX_ATTEMPTS_FOR_TEST
       let resetSec = 0

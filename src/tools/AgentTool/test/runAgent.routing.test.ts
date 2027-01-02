@@ -79,17 +79,20 @@ describe('runAgent provider routing', () => {
   })
 
   afterEach(() => {
-    mock.restore()
-    resetSettingsCache()
-    allowedModelsForTest = undefined
-    settingsForTest = {}
-    if (actualSettingsModule) {
-      mock.module('../../../utils/settings/settings.js', () => actualSettingsModule!)
+    try {
+      mock.restore()
+      resetSettingsCache()
+      allowedModelsForTest = undefined
+      settingsForTest = {}
+      if (actualSettingsModule) {
+        mock.module('../../../utils/settings/settings.js', () => actualSettingsModule!)
+      }
+      if (actualModelAllowlistModule) {
+        mock.module('../../../utils/model/modelAllowlist.js', () => actualModelAllowlistModule!)
+      }
+    } finally {
+      releaseSharedMutationLock()
     }
-    if (actualModelAllowlistModule) {
-      mock.module('../../../utils/model/modelAllowlist.js', () => actualModelAllowlistModule!)
-    }
-    releaseSharedMutationLock()
   })
 
   test('passes configured provider override into the child context', async () => {

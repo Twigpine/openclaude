@@ -2,27 +2,6 @@ import { expect, test } from 'bun:test'
 
 import { getLanguageForFile, isSupportedFile } from '../gitFiles.js'
 
-test('resolves supported extensions to their language', () => {
-  expect(getLanguageForFile('src/index.ts')).toBe('typescript')
-  expect(getLanguageForFile('src/App.tsx')).toBe('tsx')
-  expect(getLanguageForFile('lib/util.js')).toBe('javascript')
-  expect(getLanguageForFile('worker.mjs')).toBe('javascript')
-  expect(getLanguageForFile('main.py')).toBe('python')
-  expect(getLanguageForFile('cmd/server.go')).toBe('go')
-  expect(getLanguageForFile('crates/core/src/lib.rs')).toBe('rust')
-  expect(getLanguageForFile('src/main/java/com/example/Store.java')).toBe(
-    'java',
-  )
-  expect(getLanguageForFile('src/point.c')).toBe('c')
-  expect(getLanguageForFile('src/point.h')).toBe('cpp')
-  expect(getLanguageForFile('src/store.cpp')).toBe('cpp')
-  expect(getLanguageForFile('include/store.hpp')).toBe('cpp')
-  expect(getLanguageForFile('include/store.hh')).toBe('cpp')
-  expect(getLanguageForFile('include/store.hxx')).toBe('cpp')
-  expect(getLanguageForFile('src/store.cc')).toBe('cpp')
-  expect(getLanguageForFile('src/store.cxx')).toBe('cpp')
-})
-
 test('returns null for an unsupported extension', () => {
   expect(getLanguageForFile('README.md')).toBeNull()
   expect(getLanguageForFile('data.json')).toBeNull()

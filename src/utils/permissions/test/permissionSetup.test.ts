@@ -1,7 +1,9 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+
+import { snapshotEnv } from '../../../test/envSnapshot.js'
 
 import {
   applyPermissionModeChange,
@@ -313,8 +315,15 @@ describe('requestPermissionModeChange', () => {
 })
 
 describe('stripDangerousPermissionsForAutoMode permissive safety', () => {
+  let restoreEnv: (() => void) | undefined
+
+  beforeEach(() => {
+    restoreEnv = snapshotEnv(['OPENCLAUDE_SAFETY_LEVEL'])
+  })
+
   afterEach(() => {
-    delete process.env.OPENCLAUDE_SAFETY_LEVEL
+    restoreEnv?.()
+    restoreEnv = undefined
     resetSafetyLevelCache()
   })
 

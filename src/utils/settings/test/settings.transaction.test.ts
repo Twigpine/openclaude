@@ -341,6 +341,19 @@ test('reads the merge base from disk after ownership, not from warm caches', asy
   })
 })
 
+test('an unrelated settings edit preserves the status line refresh interval', async () => {
+  await withIsolatedUserSettings((_root, settingsPath) => {
+    const statusLine = { type: 'command', command: 'echo ok', refreshInterval: 5 } as const
+    writeFileSync(settingsPath, JSON.stringify({ statusLine }))
+    expect(getSettingsForSource('userSettings')?.statusLine).toEqual(statusLine)
+
+    const edit = { env: { ADDED: 'yes' } }
+    expect(updateSettingsForSource('userSettings', edit).error).toBeNull()
+    resetSettingsCache()
+    expect(getSettingsForSource('userSettings')).toMatchObject({ statusLine, ...edit })
+  })
+})
+
 test('an unrelated update keeps a command hook that runtime loading skips', async () => {
   await withIsolatedUserSettings((_root, settingsPath) => {
     const hooks = {

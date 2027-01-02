@@ -1438,18 +1438,17 @@ raise the size threshold with `OPENCLAUDE_IDLE_COMPACT_MIN_TOKENS`.
 
 ### Long-session memory guard validation
 
-For changes that touch auto-compact, provider request conversion, transcript
-retention, or in-process teammates, run the focused long-session guard checks:
+For changes to auto-compaction or transcript retention, run the context
+efficiency suite and the summary recovery tests.
 
 ```bash
-bun test --feature=UNATTENDED_RETRY src/query/test/autoCompactCooldown.test.ts src/utils/test/maxActiveMessages.test.ts src/services/api/test/openaiShim.test.ts
+bun run test:context-efficiency
+bun test src/services/compact/test/compact.test.ts
 ```
 
-These tests cover repeated over-cap turns, auto-compact cooldown blocking,
-teammate active-message compaction, malformed hard-cap overrides, and
-pruned-history tool-call/tool-result pairing. They are not a substitute for a
-multi-hour manual soak, but they pin the bounded-history and conversion
-invariants that previously let long sessions grow until Node/V8 OOM.
+These checks exercise context pressure, retrying oversized summaries and
+restoring files within the model's budget. Use a long-running session to
+check memory growth over time.
 
 ## MCP enable/disable scope
 
