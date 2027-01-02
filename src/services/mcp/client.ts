@@ -746,14 +746,18 @@ export function attachMcpRequestCancellationHandler(
 }
 
 export function getMcpServerConnectionBatchSize(): number {
-  return parseInt(process.env.MCP_SERVER_CONNECTION_BATCH_SIZE || '', 10) || 3
+  return getPositiveIntegerEnv('MCP_SERVER_CONNECTION_BATCH_SIZE', 3)
 }
 
 function getRemoteMcpServerConnectionBatchSize(): number {
-  return (
-    parseInt(process.env.MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE || '', 10) ||
-    20
-  )
+  return getPositiveIntegerEnv('MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE', 20)
+}
+
+function getPositiveIntegerEnv(name: string, defaultValue: number): number {
+  const configured = Number.parseInt(process.env[name] || '', 10)
+  return Number.isSafeInteger(configured) && configured > 0
+    ? configured
+    : defaultValue
 }
 
 type InProcessMcpServer = {
