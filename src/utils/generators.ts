@@ -22,11 +22,12 @@ export async function returnValue<A>(
 }
 
 type QueuedGenerator<A> = {
-  done: boolean | void
-  value: A | void
   generator: AsyncGenerator<A, void>
   promise: Promise<QueuedGenerator<A>>
-}
+} & (
+  | { done: false; value: A }
+  | { done: true; value: void }
+)
 
 // Run all generators concurrently up to a concurrency cap, yielding values as they come in
 export async function* all<A>(
@@ -34,14 +35,12 @@ export async function* all<A>(
   concurrencyCap = Infinity,
 ): AsyncGenerator<A, void> {
   const next = (generator: AsyncGenerator<A, void>) => {
-    const promise: Promise<QueuedGenerator<A>> = generator
-      .next()
-      .then(({ done, value }) => ({
-        done,
-        value,
-        generator,
-        promise,
-      }))
+    const promise: Promise<QueuedGenerator<A>> = generator.next().then(result => {
+      const pending = { generator, promise }
+      return result.done
+        ? { ...pending, done: true, value: result.value }
+        : { ...pending, done: false, value: result.value }
+    })
     return promise
   }
   const waiting = [...generators]
@@ -57,12 +56,10 @@ export async function* all<A>(
     const { done, value, generator, promise } = await Promise.race(promises)
     promises.delete(promise)
 
-    if (!done) {
+    if (done === false) {
       promises.add(next(generator))
-      // TODO: Clean this up
-      if (value !== undefined) {
-        yield value
-      }
+      // The iterator's done flag distinguishes a yielded undefined from completion.
+      yield value
     } else if (waiting.length > 0) {
       // Start a new generator when one finishes
       const nextGen = waiting.shift()!
