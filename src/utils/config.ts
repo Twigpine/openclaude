@@ -2182,11 +2182,16 @@ export function getCurrentProjectConfig(cwd?: string): ProjectConfig {
   }
 
   const projectConfig = config.projects[absolutePath] ?? DEFAULT_PROJECT_CONFIG
-  // Not sure how this became a string
-  // TODO: Fix upstream
   if (typeof projectConfig.allowedTools === 'string') {
-    projectConfig.allowedTools =
-      (safeParseJSON(projectConfig.allowedTools) as string[]) ?? []
+    const parsedAllowedTools = safeParseJSON(projectConfig.allowedTools)
+    return {
+      ...projectConfig,
+      allowedTools: Array.isArray(parsedAllowedTools)
+        ? parsedAllowedTools.filter(
+            (tool): tool is string => typeof tool === 'string',
+          )
+        : [],
+    }
   }
 
   return projectConfig
