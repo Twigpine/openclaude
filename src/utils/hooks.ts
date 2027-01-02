@@ -1449,15 +1449,14 @@ async function execCommandHook(
   })
 
   // Write to stdin, making sure to handle EPIPE errors that can happen when
-  // the hook command exits before reading all input.
-  // Note: EPIPE handling is difficult to set up in testing since Bun and Node
-  // have different behaviors.
-  // TODO: Add tests for EPIPE handling.
+  // the hook command exits before reading all input. Waiting for the write
+  // callback is important: Writable.write() can report EPIPE asynchronously,
+  // after the synchronous call has already returned.
   // Skip if stdin was already written (e.g., by config-based async hook path)
   const stdinWritePromise = stdinWritten
     ? Promise.resolve()
     : new Promise<void>((resolve, reject) => {
-        child.stdin.on('error', err => {
+        child.stdin.once('error', err => {
           // When requestPrompt is provided, stdin stays open for prompt responses.
           // EPIPE errors from later writes (after process exits) are expected -- suppress them.
           if (!requestPrompt) {
@@ -1466,10 +1465,19 @@ async function execCommandHook(
             logForDebugging(
               `Hooks: stdin error during prompt flow (likely process exited): ${err}`,
             )
+            resolve()
           }
         })
         // Explicitly specify UTF-8 encoding to ensure proper handling of Unicode characters
-        child.stdin.write(jsonInput + '\n', 'utf8')
+        child.stdin.write(jsonInput + '\n', 'utf8', error => {
+          if (error) {
+            if (!requestPrompt) {
+              reject(error)
+            }
+            return
+          }
+          resolve()
+        })
         // Always close stdin after writing the initial JSON payload. The Anthropic
         // hook input contract (https://docs.claude.com/en/docs/claude-code/hooks#hook-input)
         // states stdin is closed after the payload is sent, and every plugin written
@@ -1479,7 +1487,6 @@ async function execCommandHook(
         // message in interactive mode, since requestPrompt is truthy whenever the
         // REPL is mounted. See issue #825 for the full analysis.
         child.stdin.end()
-        resolve()
       })
 
   // Create promise for child process error

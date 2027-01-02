@@ -100,6 +100,40 @@ async function collectReplacementResults(
   )
 }
 
+async function collectHookResults(
+  command: string,
+  toolResponse: string,
+): Promise<AggregatedHookResult[]> {
+  const context = createHookTestContext(
+    new Map([
+      [
+        getSessionId(),
+        {
+          hooks: {
+            PostToolUse: [
+              {
+                matcher: 'HookedTool',
+                hooks: [{ hook: { type: 'command', command } }],
+              },
+            ],
+          },
+        },
+      ],
+    ]),
+  )
+  const results: AggregatedHookResult[] = []
+  for await (const result of executePostToolHooks(
+    'HookedTool',
+    'toolu_hooked',
+    {},
+    toolResponse,
+    context,
+  )) {
+    results.push(result)
+  }
+  return results
+}
+
 describe('executePostToolHooks output replacement precedence', () => {
   test('updatedToolOutput suppresses the legacy MCP replacement when both are returned', async () => {
     const results = await collectReplacementResults({
@@ -121,4 +155,37 @@ describe('executePostToolHooks output replacement precedence', () => {
       { updatedMCPToolOutput: 'legacy-mcp-replacement' },
     ])
   })
+})
+
+describe('executePostToolHooks command stdin errors', () => {
+  test(
+    'reports a hook that closes stdin before its input is written',
+    async () => {
+      const replacement = JSON.stringify({
+        hookSpecificOutput: {
+          hookEventName: 'PostToolUse',
+          updatedToolOutput: 'must-not-be-used',
+        },
+      })
+      const results = await collectHookResults(
+        `sleep 0.1; exec 0<&-; sleep 0.1; printf '%s' '${replacement}'`,
+        'x'.repeat(1024 * 1024),
+      )
+
+      expect(
+        results.some(result => result.updatedToolOutput !== undefined),
+      ).toBe(false)
+      expect(results).toContainEqual(
+        expect.objectContaining({
+          message: expect.objectContaining({
+            attachment: expect.objectContaining({
+              type: 'hook_non_blocking_error',
+              stderr: expect.any(String),
+            }),
+          }),
+        }),
+      )
+    },
+    10_000,
+  )
 })
