@@ -7,6 +7,10 @@ import {
   type ToolUseContext,
 } from '../../Tool.js'
 import {
+  checkForAsyncHookResponses,
+  getPendingAsyncHooks,
+} from '../hooks/AsyncHookRegistry.js'
+import {
   executePreToolHooks,
   executePostToolHooks,
   type AggregatedHookResult,
@@ -241,14 +245,40 @@ describe('executePostToolHooks command stdin errors', () => {
 
   test('does not wait for a backgrounded async hook to consume large stdin', async () => {
     const asyncResponse = JSON.stringify({ async: true })
+    const command = `printf '%s\\n' '${asyncResponse}'; sleep 1`
     const startedAt = performance.now()
-    await collectHookResults(
-      `printf '%s\\n' '${asyncResponse}'; sleep 0.5`,
+    const results = await collectHookResults(
+      command,
       'x'.repeat(1024 * 1024),
-      100,
+      2_000,
+    )
+    const pendingHook = getPendingAsyncHooks().find(
+      hook => hook.command === command,
     )
 
-    expect(performance.now() - startedAt).toBeLessThan(300)
+    try {
+      expect(performance.now() - startedAt).toBeLessThan(500)
+      expect(
+        results.some(
+          result =>
+            result.message?.type === 'attachment' &&
+            result.message.attachment.type === 'hook_cancelled',
+        ),
+      ).toBe(false)
+      expect(
+        results.some(
+          result =>
+            result.message?.type === 'attachment' &&
+            result.message.attachment.type === 'hook_non_blocking_error',
+        ),
+      ).toBe(false)
+      expect(pendingHook).toBeDefined()
+    } finally {
+      if (pendingHook?.shellCommand) {
+        await pendingHook.shellCommand.kill()
+        await checkForAsyncHookResponses()
+      }
+    }
   })
 })
 
