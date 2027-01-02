@@ -6,9 +6,11 @@ import { all } from '../../utils/generators.js'
 import { type MessageUpdateLazy, runToolUse } from './toolExecution.js'
 
 function getMaxToolUseConcurrency(): number {
-  return (
-    parseInt(process.env.OPENCLAUDE_MAX_TOOL_USE_CONCURRENCY || '', 10) || 10
+  const configured = Number.parseInt(
+    process.env.OPENCLAUDE_MAX_TOOL_USE_CONCURRENCY || '',
+    10,
   )
+  return Number.isSafeInteger(configured) && configured > 0 ? configured : 10
 }
 
 export type MessageUpdate = {
@@ -196,4 +198,4 @@ function markToolUseAsComplete(
  * consecutive tool-use blocks run concurrently or are serialized — see
  * AgentTool.copilotScheduling.test.ts for the Copilot scheduler contract.
  */
-export const _test = { partitionToolCalls }
+export const _test = { getMaxToolUseConcurrency, partitionToolCalls }
