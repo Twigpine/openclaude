@@ -1,7 +1,15 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 import type { ToolUseBlock } from '@anthropic-ai/sdk/resources/index.mjs'
 import { BashTool } from '../../../tools/BashTool/BashTool.js'
 import { _test } from '../toolOrchestration.js'
+
+const concurrencyEnv = 'OPENCLAUDE_MAX_TOOL_USE_CONCURRENCY'
+const originalConcurrencyEnv = process.env[concurrencyEnv]
+
+afterEach(() => {
+  if (originalConcurrencyEnv === undefined) delete process.env[concurrencyEnv]
+  else process.env[concurrencyEnv] = originalConcurrencyEnv
+})
 
 function bashToolUse(id: string, command: string): ToolUseBlock {
   return {
@@ -40,4 +48,22 @@ test('Bash commands with shell parser limitations are serialized', () => {
       blocks: [expect.objectContaining({ id: 'read-2' })],
     },
   ])
+})
+
+test.each([
+  [undefined, 10],
+  ['', 10],
+  ['0', 10],
+  ['-1', 10],
+  ['not-a-number', 10],
+  ['4abc', 10],
+  ['3.9', 10],
+  ['1e3', 10],
+  [String(Number.MAX_SAFE_INTEGER + 1), 10],
+  ['4', 4],
+])('uses a safe tool concurrency for %j', (configured, expected) => {
+  if (configured === undefined) delete process.env[concurrencyEnv]
+  else process.env[concurrencyEnv] = configured
+
+  expect(_test.getMaxToolUseConcurrency()).toBe(expected)
 })

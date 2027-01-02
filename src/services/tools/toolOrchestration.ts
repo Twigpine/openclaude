@@ -2,13 +2,12 @@ import type { ToolUseBlock } from '@anthropic-ai/sdk/resources/index.mjs'
 import type { CanUseToolFn } from '../../hooks/useCanUseTool.js'
 import { findToolByName, type ToolUseContext } from '../../Tool.js'
 import type { AssistantMessage, Message } from '../../types/message.js'
+import { getEnvNumber } from '../../utils/envUtils.js'
 import { all } from '../../utils/generators.js'
 import { type MessageUpdateLazy, runToolUse } from './toolExecution.js'
 
 function getMaxToolUseConcurrency(): number {
-  return (
-    parseInt(process.env.OPENCLAUDE_MAX_TOOL_USE_CONCURRENCY || '', 10) || 10
-  )
+  return getEnvNumber('OPENCLAUDE_MAX_TOOL_USE_CONCURRENCY', 10)
 }
 
 export type MessageUpdate = {
@@ -196,4 +195,4 @@ function markToolUseAsComplete(
  * consecutive tool-use blocks run concurrently or are serialized — see
  * AgentTool.copilotScheduling.test.ts for the Copilot scheduler contract.
  */
-export const _test = { partitionToolCalls }
+export const _test = { getMaxToolUseConcurrency, partitionToolCalls }
