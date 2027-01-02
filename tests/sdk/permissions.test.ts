@@ -101,6 +101,25 @@ describe('buildPermissionContext', () => {
       'SDK permissionMode "fullAccess" requires allowDangerouslySkipPermissions: true',
     )
   })
+
+  test('grants each SDK mode its own authority and keeps bypass opt-in', () => {
+    for (const [permissionMode, mode] of [
+      ['auto-accept', 'acceptEdits'],
+      ['acceptEdits', 'acceptEdits'],
+      ['bypass-permissions', 'bypassPermissions'],
+      ['bypassPermissions', 'bypassPermissions'],
+      ['full-access', 'fullAccess'],
+      ['fullAccess', 'fullAccess'],
+    ] as const) {
+      expect(
+        buildPermissionContext({ cwd: '/tmp', permissionMode, allowDangerouslySkipPermissions: true }),
+      ).toMatchObject({ mode, isBypassPermissionsModeAvailable: true })
+    }
+    expect(buildPermissionContext({ cwd: '/tmp' })).toMatchObject({
+      mode: 'default',
+      isBypassPermissionsModeAvailable: false,
+    })
+  })
 })
 
 describe('disallowedTools tool filtering', () => {
