@@ -161,14 +161,8 @@ describe('executePostToolHooks command stdin errors', () => {
   test(
     'reports a hook that closes stdin before its input is written',
     async () => {
-      const replacement = JSON.stringify({
-        hookSpecificOutput: {
-          hookEventName: 'PostToolUse',
-          updatedToolOutput: 'must-not-be-used',
-        },
-      })
       const results = await collectHookResults(
-        `sleep 0.1; exec 0<&-; sleep 0.1; printf '%s' '${replacement}'`,
+        'sleep 0.1; exec 0<&-; sleep 0.1',
         'x'.repeat(1024 * 1024),
       )
 

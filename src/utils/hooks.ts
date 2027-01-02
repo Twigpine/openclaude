@@ -1453,27 +1453,29 @@ async function execCommandHook(
   // callback is important: Writable.write() can report EPIPE asynchronously,
   // after the synchronous call has already returned.
   // Skip if stdin was already written (e.g., by config-based async hook path)
+  let stdinWriteError: unknown
   const stdinWritePromise = stdinWritten
     ? Promise.resolve()
-    : new Promise<void>((resolve, reject) => {
+    : new Promise<void>(resolve => {
         child.stdin.once('error', err => {
           // When requestPrompt is provided, stdin stays open for prompt responses.
           // EPIPE errors from later writes (after process exits) are expected -- suppress them.
           if (!requestPrompt) {
-            reject(err)
+            stdinWriteError = err
           } else {
             logForDebugging(
               `Hooks: stdin error during prompt flow (likely process exited): ${err}`,
             )
-            resolve()
           }
+          resolve()
         })
         // Explicitly specify UTF-8 encoding to ensure proper handling of Unicode characters
         child.stdin.write(jsonInput + '\n', 'utf8', error => {
           if (error) {
             if (!requestPrompt) {
-              reject(error)
+              stdinWriteError = error
             }
+            resolve()
             return
           }
           resolve()
@@ -1551,6 +1553,26 @@ async function execCommandHook(
     ])
     // Ensure all queued prompt responses have been sent
     await promptChain
+
+    // Hooks that ignore stdin can still produce a valid result before the
+    // pipe reports EPIPE. Preserve that output, but report an empty successful
+    // hook as an error when its input was not fully delivered.
+    if (
+      stdinWriteError &&
+      result.status === 0 &&
+      !result.aborted &&
+      !result.stdout
+    ) {
+      const errMsg =
+        'Hook command closed stdin before hook input was fully written (EPIPE)'
+      return {
+        stdout: '',
+        stderr: errMsg,
+        output: errMsg,
+        status: 1,
+      }
+    }
+
     diagExitCode = result.status
     diagAborted = result.aborted ?? false
     return result
