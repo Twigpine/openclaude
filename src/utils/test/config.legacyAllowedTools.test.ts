@@ -9,6 +9,7 @@ import {
   type ProjectConfig,
 } from '../config.js'
 import { findCanonicalGitRoot } from '../git.js'
+import { normalizePathForConfigKey } from '../path.js'
 
 let originalNodeEnv: string | undefined
 let originalProjects: ReturnType<typeof getGlobalConfig>['projects']
@@ -37,7 +38,9 @@ test.each([
 ])('normalizes legacy allowedTools value %j', (serialized, expected) => {
   const projectDir = mkdtempSync(join(tmpdir(), 'openclaude-allowed-tools-'))
   tempDirs.push(projectDir)
-  const projectKey = findCanonicalGitRoot(projectDir) ?? projectDir
+  const projectKey = normalizePathForConfigKey(
+    findCanonicalGitRoot(projectDir) ?? projectDir,
+  )
   const legacyProjectConfig = {
     allowedTools: serialized,
     mcpContextUris: [],
