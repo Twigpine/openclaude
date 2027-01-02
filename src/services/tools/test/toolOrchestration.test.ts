@@ -56,6 +56,10 @@ test.each([
   ['0', 10],
   ['-1', 10],
   ['not-a-number', 10],
+  ['4abc', 10],
+  ['3.9', 10],
+  ['1e3', 10],
+  [String(Number.MAX_SAFE_INTEGER + 1), 10],
   ['4', 4],
 ])('uses a safe tool concurrency for %j', (configured, expected) => {
   if (configured === undefined) delete process.env[concurrencyEnv]
