@@ -71,7 +71,11 @@ import {
 import { registerCleanup } from '../../utils/cleanupRegistry.js'
 import { detectCodeIndexingFromMcpServerName } from '../../utils/codeIndexing.js'
 import { logForDebugging } from '../../utils/debug.js'
-import { isEnvDefinedFalsy, isEnvTruthy } from '../../utils/envUtils.js'
+import {
+  getEnvNumber,
+  isEnvDefinedFalsy,
+  isEnvTruthy,
+} from '../../utils/envUtils.js'
 import {
   errorMessage,
   TelemetrySafeError_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
@@ -746,15 +750,14 @@ export function attachMcpRequestCancellationHandler(
 }
 
 export function getMcpServerConnectionBatchSize(): number {
-  return parseInt(process.env.MCP_SERVER_CONNECTION_BATCH_SIZE || '', 10) || 3
+  return getEnvNumber('MCP_SERVER_CONNECTION_BATCH_SIZE', 3)
 }
 
 function getRemoteMcpServerConnectionBatchSize(): number {
-  return (
-    parseInt(process.env.MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE || '', 10) ||
-    20
-  )
+  return getEnvNumber('MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE', 20)
 }
+
+export const _test = { getRemoteMcpServerConnectionBatchSize }
 
 type InProcessMcpServer = {
   connect(t: Transport): Promise<void>
